@@ -182,4 +182,14 @@ final class PublisherTranscriptWordMatcherTests: XCTestCase {
         let partial = match(words("bright um foxes cross a quiet forest before golden sunrise arrives"), [first, second])
         XCTAssertLessThan(partial.map(\.confidence).max() ?? 1, result.map(\.confidence).min() ?? 0)
     }
+
+    func testWeakNearbyPassageCanUseAdjacentCueEvidence() {
+        let first = segment("The host introduces the remarkable", at: 20)
+        let second = segment("discovery in the laboratory today", at: 24)
+        let observed = words("remarkable discovery in the laboratory")
+        let outcome = Matcher.matchOutcome(words: observed, segments: [first, second],
+                                           expectedTranscriptTime: 24, publisherLanguage: "en", speechLanguage: "en-US")
+        guard case .matched(let matches) = outcome else { return XCTFail("expected adjacent-cue match, got \(outcome)") }
+        XCTAssertEqual(matches.map(\.segmentID), [first.id, second.id, second.id, second.id])
+    }
 }

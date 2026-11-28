@@ -32,7 +32,20 @@ struct PublisherTranscriptTimingOverlay: Codable, Sendable {
         let confidence: Double
         var source: Source = .alignedSpeech
 
-        fileprivate var isUsable: Bool {
+        init(tokenIndex: Int, lineID: UUID, location: Int, length: Int,
+             audioStart: TimeInterval, audioEnd: TimeInterval, confidence: Double,
+             source: Source = .alignedSpeech) {
+            self.tokenIndex = tokenIndex
+            self.lineID = lineID
+            self.location = location
+            self.length = length
+            self.audioStart = audioStart
+            self.audioEnd = audioEnd
+            self.confidence = confidence
+            self.source = source
+        }
+
+        var isUsable: Bool {
             tokenIndex >= 0 && location >= 0 && length > 0 && location <= Int.max - length
                 && audioStart.isFinite && audioStart >= 0 && audioEnd.isFinite && audioEnd > audioStart
                 && (0...1).contains(confidence) && (source == .publisherNative || confidence >= 0.82)
@@ -41,6 +54,25 @@ struct PublisherTranscriptTimingOverlay: Codable, Sendable {
         fileprivate func supersedes(_ other: Self) -> Bool {
             if source != other.source { return source == .publisherNative }
             return confidence > other.confidence
+        }
+
+        // `source` was added after the first on-device overlay pages shipped.
+        // Keep those pages readable and interpret their mappings as Speech
+        // alignment, preserving the existing cache directory and key format.
+        private enum CodingKeys: String, CodingKey {
+            case tokenIndex, lineID, location, length, audioStart, audioEnd, confidence, source
+        }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            tokenIndex = try values.decode(Int.self, forKey: .tokenIndex)
+            lineID = try values.decode(UUID.self, forKey: .lineID)
+            location = try values.decode(Int.self, forKey: .location)
+            length = try values.decode(Int.self, forKey: .length)
+            audioStart = try values.decode(TimeInterval.self, forKey: .audioStart)
+            audioEnd = try values.decode(TimeInterval.self, forKey: .audioEnd)
+            confidence = try values.decode(Double.self, forKey: .confidence)
+            source = try values.decodeIfPresent(Source.self, forKey: .source) ?? .alignedSpeech
         }
     }
 
@@ -94,7 +126,7 @@ actor PublisherTranscriptTimingOverlayCache {
             && entry.audioStart < range.upperBound && entry.audioEnd > range.lowerBound {
             let chunk = try read(Chunk.self, from: chunkURL(entry.fileID))
             if let chunk {
-                result += chunk.mappings.values.filter { $0.audioStart < range.upperBound && $0.audioEnd > range.lowerBound }
+                result += chunk.mappings.values.filter { $0.isUsable && $0.audioStart < range.upperBound && $0.audioEnd > range.lowerBound }
             }
         }
         return result.sorted { ($0.audioStart, $0.tokenIndex) < ($1.audioStart, $1.tokenIndex) }

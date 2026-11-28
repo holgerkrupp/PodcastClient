@@ -663,11 +663,10 @@ actor PodcastSettingsModelActor {
     }
 
     func getAdvertisementDetectionEnabled() async -> Bool {
-#if DEBUG
-        await standardSettings().enableAdvertisementDetection
-#else
+        // Advertisement detection is a per-podcast, device-local choice. The
+        // old global value remains readable for store compatibility, but must
+        // never enable production analysis.
         false
-#endif
     }
 
     func getDetectedAdvertisementsVisible() async -> Bool {
@@ -684,6 +683,43 @@ actor PodcastSettingsModelActor {
 #else
         false
 #endif
+    }
+
+    /// Returns the local opt-in for one podcast without consulting the global
+    /// settings row or enabling the podcast's unrelated inherited preferences.
+    func getAdvertisementDetectionEnabled(for podcastFeed: URL?) async -> Bool {
+        guard let podcastFeed,
+              let podcast = try? fetchPodcast(podcastFeed) else { return false }
+        return podcast.settings?.enableAdvertisementDetection == true
+    }
+
+    /// Stores only the local advertisement-detection choice. A settings row is
+    /// allowed to remain disabled so the rest of the podcast still inherits
+    /// global playback and chapter rules.
+    @discardableResult
+    func setAdvertisementDetectionEnabled(for podcastFeed: URL?, to enabled: Bool) async -> Bool {
+        guard let podcastFeed,
+              let podcast = try? fetchPodcast(podcastFeed) else { return false }
+
+        let settings: PodcastSettings
+        if let existing = podcast.settings {
+            settings = existing
+        } else {
+            let created = PodcastSettings(podcast: podcast)
+            modelContext.insert(created)
+            podcast.settings = created
+            settings = created
+        }
+
+        settings.enableAdvertisementDetection = enabled
+        do {
+            try modelContext.commitChangesIfNeeded()
+            return true
+        } catch {
+            modelContext.rollback()
+            AppDiagnostics.log("Could not save local advertisement detection setting: \(error.localizedDescription)")
+            return false
+        }
     }
 
     func getAutomaticChapterGenerationEnabled() async -> Bool {

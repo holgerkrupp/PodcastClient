@@ -166,4 +166,17 @@ final class PublisherTranscriptTimingOverlayTests: XCTestCase {
         let kept = try await cache.mappings(for: key, in: 0..<5)
         XCTAssertEqual(kept.map(\.tokenIndex), [1])
     }
+
+    func testOlderPagesWithoutSourceRemainReadable() throws {
+        let mapping = Mapping(tokenIndex: 0, lineID: lineID, location: 0, length: 4,
+                              audioStart: 1, audioEnd: 2, confidence: 0.9)
+        let encoder = PropertyListEncoder()
+        let data = try encoder.encode(mapping)
+        var object = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any])
+        object.removeValue(forKey: "source")
+        let legacy = try PropertyListSerialization.data(fromPropertyList: object, format: .binary, options: 0)
+        let decoded = try PropertyListDecoder().decode(Mapping.self, from: legacy)
+        XCTAssertEqual(decoded.source.rawValue, Mapping.Source.alignedSpeech.rawValue)
+        XCTAssertTrue(decoded.isUsable)
+    }
 }

@@ -475,8 +475,20 @@ class EpisodeDownloadStatus{
     /// while ensuring duplicate rows never reach the list.
     func chaptersForDisplay(from markers: [Marker], preferredType: MarkerType? = nil) -> [Marker] {
         guard markers.isEmpty == false else { return [] }
-        let chapters = markers
-        let gapMarkers = chapters.filter { $0.type == .transcriptGap }
+        // A derived marker is reusable only for the media revision that
+        // produced it. Keep unscoped legacy markers visible for review, but do
+        // not project a known-stale range into the current chapter list.
+        let activeVariantID = url.map {
+            AudioVariantIdentity.make(episodeURL: $0, mediaURL: localFile ?? $0)
+        }
+        let chapters = markers.filter { marker in
+            guard marker.isDerivedPlaybackMarker,
+                  let markerVariant = marker.analysisVariantID else {
+                return true
+            }
+            return markerVariant == activeVariantID
+        }
+        let gapMarkers = chapters.filter { $0.isDerivedPlaybackMarker }
 
         let selectedChapters: [Marker]
         if let preferredType {
@@ -500,6 +512,28 @@ class EpisodeDownloadStatus{
         // Synchronization gap markers supplement the selected chapter source so
         // they remain visible and actionable without replacing publisher chapters.
         return deduplicatedChaptersForDisplay(selectedChapters + gapMarkers).sortedByStartTime()
+    }
+
+    /// Playback uses a stricter projection than the review/list projection:
+    /// derived ranges need both the active media identity and a validated end.
+    func chaptersForPlayback(
+        mediaVariantID: String?,
+        includeDetectedAdvertisements: Bool = true
+    ) -> [Marker] {
+        chaptersForDisplay().filter { marker in
+            guard marker.isDerivedPlaybackMarker else { return true }
+            if (marker.isAdvertisementMarker || marker.isAdvertisementResumeMarker), includeDetectedAdvertisements == false {
+                return false
+            }
+            guard let mediaVariantID,
+                  marker.analysisVariantID == mediaVariantID else {
+                return false
+            }
+            if marker.isAdvertisementMarker {
+                return marker.verifiedEndTime != nil
+            }
+            return true
+        }
     }
 
     private func deduplicatedChaptersForDisplay(_ chapters: [Marker]) -> [Marker] {

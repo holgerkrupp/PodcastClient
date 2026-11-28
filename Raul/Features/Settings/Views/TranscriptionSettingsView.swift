@@ -137,87 +137,11 @@ struct TranscriptionSettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
-                    Toggle(
-                        "Add likely ad breaks to the chapter list",
-                        isOn: Binding(
-                            get: { globalSettings.createTranscriptGapChapters },
-                            set: { enabled in
-                                globalSettings.createTranscriptGapChapters = enabled
-                                commitSettingsChange()
-                            }
-                        )
-                    )
-
-                    Toggle(
-                        "Automatically skip transcript-gap chapters",
-                        isOn: Binding(
-                            get: { globalSettings.automaticallySkipTranscriptGapChapters },
-                            set: { enabled in
-                                globalSettings.automaticallySkipTranscriptGapChapters = enabled
-                                commitSettingsChange()
-                            }
-                        )
-                    )
                 }
-                Text("Gap chapters are added only after multiple confident matches identify inserted audio. They may be ads or other audio absent from the publisher transcript.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text("Automatic skipping applies to every transcript-gap chapter. Review their boundaries in the chapter list; you can also skip individual chapters there.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Text("Turn on enhancements to let Up Next check short portions of downloaded audio against the publisher’s transcript. This can improve timing when ads are inserted and may use extra battery. Turning it off uses the original timing. You can read, search, and copy the same text either way.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-
-#if DEBUG
-            Section("Advertisement Detection") {
-                if let globalSettings {
-                    Toggle(
-                        "Detect advertisements",
-                        isOn: Binding(
-                            get: { globalSettings.enableAdvertisementDetection },
-                            set: { newValue in
-                                globalSettings.enableAdvertisementDetection = newValue
-                                if newValue == false {
-                                    globalSettings.showDetectedAdvertisements = false
-                                    globalSettings.enableAutomaticAdvertisementSkipping = false
-                                }
-                                commitSettingsChange()
-                            }
-                        )
-                    )
-
-                    Toggle(
-                        "Show detected advertisements",
-                        isOn: Binding(
-                            get: { globalSettings.showDetectedAdvertisements },
-                            set: { newValue in
-                                globalSettings.showDetectedAdvertisements = newValue
-                                commitSettingsChange()
-                            }
-                        )
-                    )
-                    .disabled(globalSettings.enableAdvertisementDetection == false)
-
-                    Toggle(
-                        "Automatically skip high-confidence advertisements",
-                        isOn: Binding(
-                            get: { globalSettings.enableAutomaticAdvertisementSkipping },
-                            set: { newValue in
-                                globalSettings.enableAutomaticAdvertisementSkipping = newValue
-                                commitSettingsChange()
-                            }
-                        )
-                    )
-                    .disabled(globalSettings.enableAdvertisementDetection == false)
-                }
-
-                Text("Detection runs on device and keeps evidence separate from publisher chapters. Showing a range never changes playback; automatic skipping is a separate opt-in.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-#endif
 
             Section("Generated Chapters") {
                 if let globalSettings {

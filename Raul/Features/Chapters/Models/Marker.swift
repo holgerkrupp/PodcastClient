@@ -110,23 +110,51 @@ class Marker: Identifiable, Equatable, Hashable{
     }
     
     @Transient var end:Double? {
+        verifiedEndTime
+    }
+
+    /// An end that is safe to use as a playback boundary. Derived ranges must
+    /// not fall back to the next chapter when this is nil: that would turn an
+    /// uncertain or stale gap into a skip over editorial audio.
+    @Transient var verifiedEndTime: TimeInterval? {
+        guard let start, start.isFinite, start >= 0 else { return nil }
+
         if let endTime {
-            if let start {
-                if endTime > start {
-                    return endTime
+            guard endTime.isFinite, endTime > start else { return nil }
+            if let duration {
+                guard duration.isFinite, duration > 0,
+                      abs((endTime - start) - duration) <= 0.5 else {
+                    return nil
                 }
-            } else if endTime > 0 {
-                return endTime
             }
+            return endTime
         }
 
-        guard let start,
-              let duration else {
-            return nil
-        }
+        guard let duration, duration.isFinite, duration > 0 else { return nil }
+        let derivedEnd = start + duration
+        return derivedEnd.isFinite && derivedEnd > start ? derivedEnd : nil
+    }
 
-        let end = start + duration
-        return end > start ? end : nil
+    /// Detection-generated advertisement markers use a stable, non-localized
+    /// title so keyword rules can be applied without depending on UI language.
+    @Transient var isAdvertisementMarker: Bool {
+        guard type == .ai else { return false }
+        let canonicalTitle = title
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return canonicalTitle == "advertisement" || canonicalTitle.hasPrefix("advertisement:")
+    }
+
+    @Transient var isAdvertisementResumeMarker: Bool {
+        guard type == .ai else { return false }
+        let canonicalTitle = title
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return canonicalTitle == "podcast continues" || canonicalTitle == "content resumes"
+    }
+
+    @Transient var isDerivedPlaybackMarker: Bool {
+        type == .transcriptGap || isAdvertisementMarker || isAdvertisementResumeMarker
     }
     
     

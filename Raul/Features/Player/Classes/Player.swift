@@ -600,6 +600,10 @@ class Player {
     private var adDetectionTask: Task<Void, Never>?
     private var adDetectionEngine: AdDetectionEngine?
     private var adDetectionConfigurationKey: String?
+    private var adDetectionPlaybackGeneration: UInt64?
+    private var adDetectionAudioVariantID: String?
+    private var lastAdvertisementProbeBucket: Int?
+    private var ruleDerivedAdvertisementChapterIDs = Set<UUID>()
     private var adDetectionLifecycleObservers: [NSObjectProtocol] = []
     private var automaticAdSkipInFlight = false
     private var lastAutomaticallySkippedAdID: UUID?
@@ -971,6 +975,12 @@ class Player {
         return currentEpisode.localFile ?? currentEpisode.url
     }
 
+    private var currentPlaybackVariantID: String? {
+        guard let episodeURL = currentEpisodeURL,
+              let mediaURL = currentPlaybackURL else { return nil }
+        return AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: mediaURL)
+    }
+
     /// A model-shaped snapshot for the compact player settings surface. The
     /// view can reuse the same controls as podcast settings without moving a
     /// SwiftData object across actors.
@@ -1194,6 +1204,25 @@ class Player {
             Task { @MainActor in
                 guard let self, let episode = self.currentEpisode, let url = self.currentEpisodeURL else { return }
                 await self.configureAdvertisementDetection(for: episode, episodeURL: url)
+            }
+        })
+        adDetectionLifecycleObservers.append(center.addObserver(
+            forName: .publisherTranscriptTimingDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let episodeURL = note.userInfo?[PublisherTimingEvidenceLoader.episodeURLKey] as? URL else {
+                return
+            }
+            Task { @MainActor in
+                guard let self,
+                      episodeURL == self.currentEpisodeURL,
+                      let episode = self.currentEpisode else { return }
+                await self.configureAdvertisementDetection(
+                    for: episode,
+                    episodeURL: episodeURL,
+                    probeStart: self.playPosition
+                )
             }
         })
 #endif
@@ -1620,6 +1649,7 @@ class Player {
                 await self?.loadPlaybackAudioProcessingSettings()
                 await self?.loadPlaybackTrimSettings(applyToCurrentPlayback: true)
                 await self?.reloadAdvertisementDetection()
+                await self?.reapplyAdvertisementChapterSkipRules()
                 self?.automaticallySkipTranscriptGapChaptersEnabled = await self?.settingsActor?
                     .getAutomaticallySkipTranscriptGapChaptersEnabled() ?? false
                 self?.rebuildChapterSkipPlan()
@@ -2097,7 +2127,10 @@ class Player {
             return
         }
 
-        chapters = currentEpisode.preferredChapters
+        chapters = currentEpisode.chaptersForPlayback(
+            mediaVariantID: currentPlaybackVariantID,
+            includeDetectedAdvertisements: adDetectionEnabled
+        )
         NotificationCenter.default.post(name: .playerChapterDataDidChange, object: nil)
         rebuildChapterSkipPlan()
         configureChapterBoundaryObserver()
@@ -2113,6 +2146,7 @@ class Player {
     }
 
     private func configureChapterBoundaryObserver() {
+        let playbackGeneration = self.playbackLoadGeneration
         let chapterStartTimes = (chapterSkipPlan.boundaryTimes + adSkipPlan.boundaryTimes)
             .sorted()
             .reduce(into: [TimeInterval]()) { result, time in
@@ -2126,50 +2160,75 @@ class Player {
             guard let self else { return }
             self.engine.setBoundaryTimeObserver(at: chapterStartTimes) { [weak self] in
                 Task { @MainActor [weak self] in
-                    await self?.handleChapterBoundary()
+                    guard let self, self.playbackLoadGeneration == playbackGeneration else { return }
+                    await self.handleChapterBoundary()
                 }
             }
         }
     }
 
     private func rebuildChapterSkipPlan() {
+        let playableDuration = currentPlaybackDuration()
         chapterSkipPlan = ChapterSkipPlan(entries: (chapters ?? []).compactMap { chapter in
             guard let start = chapter.start else { return nil }
+            let verifiedEnd = chapter.isDerivedPlaybackMarker ? chapter.verifiedEndTime : nil
+            let boundedEnd = verifiedEnd.flatMap { end in
+                guard let playableDuration,
+                      playableDuration.isFinite,
+                      playableDuration > 0 else {
+                    return end
+                }
+                return min(end, playableDuration)
+            }
             return ChapterSkipPlan.Entry(
                 id: chapter.uuid,
                 start: start,
                 shouldPlay: chapter.shouldPlay,
-                isTranscriptGap: chapter.type == .transcriptGap
+                endTime: boundedEnd,
+                isTranscriptGap: chapter.type == .transcriptGap,
+                isDerived: chapter.isDerivedPlaybackMarker
             )
         }, automaticallySkipTranscriptGaps: automaticallySkipTranscriptGapChaptersEnabled)
     }
 
-    private func configureAdvertisementDetection(for episode: Episode, episodeURL: URL) async {
-#if DEBUG
-        adDetectionEnabled = await settingsActor?.getAdvertisementDetectionEnabled() ?? false
-        showDetectedAdvertisements = await settingsActor?.getDetectedAdvertisementsVisible() ?? false
-        automaticAdvertisementSkippingEnabled = await settingsActor?.getAutomaticAdvertisementSkippingEnabled() ?? false
-        AppDiagnostics.log(
-            "ad_detection_effective_settings enabled=\(adDetectionEnabled) visible=\(showDetectedAdvertisements) automatic_skip=\(automaticAdvertisementSkippingEnabled)"
-        )
+    private func configureAdvertisementDetection(
+        for episode: Episode,
+        episodeURL: URL,
+        probeStart: TimeInterval? = nil
+    ) async {
+        let playbackGeneration = playbackLoadGeneration
+        adDetectionEnabled = await settingsActor?.getAdvertisementDetectionEnabled(
+            for: episode.podcast?.feed
+        ) ?? false
+        // Production has one opt-in: a detected range is visible, but never
+        // automatically skipped as a side effect of enabling detection.
+        showDetectedAdvertisements = adDetectionEnabled
+        automaticAdvertisementSkippingEnabled = false
 
 #if canImport(UIKit)
         let applicationIsActive = UIApplication.shared.applicationState == .active
 #else
         let applicationIsActive = true
 #endif
-        let mediaURL = episode.localFile ?? episode.url
+        let mediaURL = episode.localFile
+        let expectedVariantID = mediaURL.map {
+            AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: $0)
+        }
+        let timingEvidence = TranscriptSynchronizationStore.shared.verifiedTimingEvidence(for: episodeURL)
+        let transcriptRevision = await episodeActor?.transcriptSynchronizationRevision(for: episodeURL)
+        let probeBucket = Int(max(0, probeStart ?? playPosition) / 60)
         let configurationKey = [
             episodeURL.absoluteString,
             mediaURL?.absoluteString ?? "no-media",
+            expectedVariantID ?? "no-variant",
+            transcriptRevision ?? "no-transcript-revision",
+            timingEvidence?.transcriptRevision ?? "no-timing-evidence",
             String(adDetectionEnabled),
-            String(showDetectedAdvertisements),
-            String(automaticAdvertisementSkippingEnabled),
             String(ProcessInfo.processInfo.isLowPowerModeEnabled),
             String(applicationIsActive),
-            String(episode.transcriptLines?.count ?? 0),
-            String(episode.chapters?.count ?? 0)
+            String(probeBucket)
         ].joined(separator: "|")
+        lastAdvertisementProbeBucket = probeBucket
         if adDetectionConfigurationKey == configurationKey, adDetectionTask != nil {
             return
         }
@@ -2179,49 +2238,82 @@ class Player {
         adDetectionEngine = nil
         adSegments = []
         adSkipPlan = AdSkipPlan(segments: [])
+        adDetectionPlaybackGeneration = nil
+        adDetectionAudioVariantID = nil
         adDetectionConfigurationKey = configurationKey
 
-        guard adDetectionEnabled,
-              episode.isVideo == false,
-              let mediaURL else {
+        let mediaIsEligible = mediaURL.map {
+            $0.isFileURL && FileManager.default.fileExists(atPath: $0.path)
+        } ?? false
+        let currentVariantMatches = expectedVariantID != nil
+            && currentPlaybackURL.map {
+                AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: $0)
+            } == expectedVariantID
+        let timingIsCurrent = timingEvidence?.transcriptRevision == transcriptRevision
+        let canAnalyze = adDetectionEnabled
+            && episode.isVideo == false
+            && mediaIsEligible
+            && currentVariantMatches
+            && timingIsCurrent
+            && timingEvidence != nil
+
+        if let container = ModelContainerManager.shared.preparedContainer {
+            let didWithdrawStale = await EpisodeActor(modelContainer: container)
+                .removeDetectedAdvertisementChapters(
+                    for: episodeURL,
+                    keepingAudioVariantID: canAnalyze ? expectedVariantID : nil
+                )
+            if didWithdrawStale {
+                currentEpisode?.refresh.toggle()
+            }
+        }
+        guard canAnalyze,
+              let mediaURL,
+              let expectedVariantID,
+              let timingEvidence,
+              let transcriptRevision else {
+            if adDetectionEnabled == false {
+                await AdDetectionResultsStore.shared.remove(episodeIdentity: episodeURL.absoluteString)
+            }
+            updateChapters()
             configureChapterBoundaryObserver()
             return
         }
 
+        adDetectionPlaybackGeneration = playbackGeneration
+        adDetectionAudioVariantID = expectedVariantID
+        updateChapters()
+
         let configuration = AdDetectionConfiguration(
             enabled: true,
-            showDetectedAdvertisements: showDetectedAdvertisements,
-            automaticallySkipAdvertisements: automaticAdvertisementSkippingEnabled,
+            showDetectedAdvertisements: true,
+            automaticallySkipAdvertisements: false,
             thresholds: .default,
             windowDuration: 30,
             hopDuration: 15
         )
-        let transcriptLines = (episode.transcriptLines ?? []).map {
-            TranscriptDetectionLine(text: $0.text, start: $0.startTime, end: nil)
-        }
+        let transcriptLines = (episode.transcriptLines ?? [])
+            .filter { $0.transcriptSource == .publisher }
+            .map {
+                TranscriptDetectionLine(text: $0.text, start: $0.startTime, end: $0.endTime)
+            }
         let shouldRunPCM = AdDetectionWorkPolicy.shouldRunPCM(
             applicationIsActive: applicationIsActive,
             lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
-            sourceIsLocal: mediaURL.isFileURL
+            sourceIsLocal: true
         )
         // The speech fallback is the most expensive signal, so it follows the same policy.
         let transcriptProvider = RollingSpeechTranscriptProvider(
             existingLines: transcriptLines,
             allowsSpeechFallback: shouldRunPCM
         )
-        let audioSource: any AudioAnalysisSource
-#if !os(watchOS)
-        audioSource = AudioAnalysisSourceFactory.make(for: mediaURL)
-#else
-        audioSource = AudioAnalysisSourceFactory.make(for: mediaURL)
-#endif
-        let publisherMarkers = (episode.chapters ?? []).compactMap { marker -> AdPublisherMarker? in
-            guard let start = marker.start else { return nil }
-            return AdPublisherMarker(start: start, end: marker.end, title: marker.title)
-        }
+        let audioSource = AudioAnalysisSourceFactory.make(for: mediaURL)
         var providers: [any AdSignalProvider] = [
             TranscriptAdvertisementSignalProvider(transcriptProvider: transcriptProvider),
-            SemanticAdvertisementSignalProvider(transcriptProvider: transcriptProvider)
+            SemanticAdvertisementSignalProvider(
+                transcriptProvider: transcriptProvider,
+                classifier: .shared
+            )
         ]
         if shouldRunPCM {
             providers.append(CombinedAudioAdvertisementSignalProvider(
@@ -2230,23 +2322,23 @@ class Player {
                 podcastIdentity: episode.podcast?.feed?.absoluteString
             ))
         }
-        if publisherMarkers.isEmpty == false {
-            providers.append(PublisherMetadataAdSignalProvider(markers: publisherMarkers))
-        }
         CrashBreadcrumbs.shared.record(
             "ad_detection_policy_applied",
-            details: "pcm=\(shouldRunPCM),local=\(mediaURL.isFileURL),low_power=\(ProcessInfo.processInfo.isLowPowerModeEnabled)"
+            details: "pcm=\(shouldRunPCM),downloaded=true,low_power=\(ProcessInfo.processInfo.isLowPowerModeEnabled)"
         )
 
         let engine = AdDetectionEngine(configuration: configuration, providers: providers)
         adDetectionEngine = engine
+        let start = min(max(Double(probeBucket) * 60, 0), max((episode.duration ?? 300) - 1, 0))
+        let end = min(episode.duration ?? (start + 120), start + 120)
+        guard end > start else { return }
         let request = AdDetectionRequest(
             episodeIdentity: episodeURL.absoluteString,
             mediaURL: mediaURL,
             languageIdentifier: episode.podcast?.language,
-            // Analysis is intentionally a rolling look-ahead. Starting
-            // playback must not trigger a full-episode CPU and download job.
-            range: AdTimeRange(start: 0, end: min(episode.duration ?? 300, 300)),
+            range: AdTimeRange(start: start, end: end),
+            transcriptRevision: transcriptRevision,
+            verifiedTiming: timingEvidence.timeline,
             configuration: configuration
         )
 
@@ -2255,6 +2347,15 @@ class Player {
                 let snapshot = try await engine.detect(for: request)
                 guard let self,
                       self.currentEpisodeURL == episodeURL,
+                      self.playbackLoadGeneration == playbackGeneration,
+                      self.adDetectionPlaybackGeneration == playbackGeneration,
+                      self.adDetectionAudioVariantID == expectedVariantID,
+                      self.currentPlaybackURL.map({
+                          AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: $0)
+                      }) == expectedVariantID,
+                      TranscriptSynchronizationStore.shared.verifiedTimingEvidence(for: episodeURL)?.transcriptRevision == transcriptRevision,
+                      snapshot.episodeIdentity == episodeURL.absoluteString,
+                      snapshot.audioVariantID == expectedVariantID,
                       self.adDetectionEngine != nil else { return }
                 await AdDetectionResultsStore.shared.store(snapshot)
                 self.adSegments = snapshot.segments
@@ -2264,8 +2365,12 @@ class Player {
                 )
                 self.configureChapterBoundaryObserver()
                 if let container = ModelContainerManager.shared.preparedContainer {
-                    _ = await EpisodeActor(modelContainer: container)
+                    let didMerge = await EpisodeActor(modelContainer: container)
                         .mergeDetectedAdvertisementChapters(for: episodeURL)
+                    if didMerge {
+                        await self.reapplyAdvertisementChapterSkipRules()
+                        self.updateChapters()
+                    }
                 }
                 AppDiagnostics.log("ad detection completed: \(snapshot.segments.count) range(s)")
             } catch is CancellationError {
@@ -2274,18 +2379,6 @@ class Player {
                 AppDiagnostics.log("ad detection unavailable: \(error.localizedDescription)")
             }
         }
-#else
-        adDetectionTask?.cancel()
-        adDetectionTask = nil
-        await adDetectionEngine?.cancelEpisode()
-        adDetectionEngine = nil
-        adSegments = []
-        adSkipPlan = AdSkipPlan(segments: [])
-        adDetectionEnabled = false
-        showDetectedAdvertisements = false
-        automaticAdvertisementSkippingEnabled = false
-        configureChapterBoundaryObserver()
-#endif
     }
 
     private func reloadAdvertisementDetection() async {
@@ -2295,9 +2388,88 @@ class Player {
             adDetectionTask = nil
             adSegments = []
             adSkipPlan = AdSkipPlan(segments: [])
+            adDetectionPlaybackGeneration = nil
+            adDetectionAudioVariantID = nil
             return
         }
         await configureAdvertisementDetection(for: episode, episodeURL: episodeURL)
+    }
+
+    private func requestAdvertisementDetectionIfNeeded(at position: TimeInterval) {
+        guard adDetectionEnabled,
+              currentPlaybackSource == .local,
+              currentPlaybackUsesAlternateMedia == false,
+              currentPlaybackIsVideo == false,
+              let episode = currentEpisode,
+              let episodeURL = currentEpisodeURL else { return }
+        let bucket = Int(max(0, position) / 60)
+        guard lastAdvertisementProbeBucket != bucket else { return }
+        lastAdvertisementProbeBucket = bucket
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.configureAdvertisementDetection(
+                for: episode,
+                episodeURL: episodeURL,
+                probeStart: Double(bucket) * 60
+            )
+        }
+    }
+
+    /// Detection evidence is tied to the installed item, not just the episode
+    /// URL. Withdraw it synchronously when a new item or media variant wins so
+    /// no old range remains actionable while replacement analysis starts.
+    private func withdrawAdvertisementEvidence() {
+        adDetectionTask?.cancel()
+        adDetectionTask = nil
+        adDetectionEngine = nil
+        adSegments = []
+        adSkipPlan = AdSkipPlan(segments: [])
+        adDetectionPlaybackGeneration = nil
+        adDetectionAudioVariantID = nil
+        lastAdvertisementProbeBucket = nil
+        lastAutomaticallySkippedAdID = nil
+    }
+
+    /// Reapply the existing effective keyword policy to derived ad markers.
+    /// IDs changed by the policy are tracked only for this loaded variant so a
+    /// later rule removal can restore the marker without overwriting an
+    /// explicit manual choice made in the current session.
+    private func reapplyAdvertisementChapterSkipRules() async {
+        guard let episode = currentEpisode else { return }
+        let derivedAds = (episode.chapters ?? []).filter(\.isAdvertisementMarker)
+        guard derivedAds.isEmpty == false else { return }
+
+        let trackedIDs = ruleDerivedAdvertisementChapterIDs
+        var didChange = false
+        for marker in derivedAds {
+            guard let id = marker.uuid, trackedIDs.contains(id), marker.shouldPlay == false else {
+                continue
+            }
+            marker.shouldPlay = true
+            didChange = true
+        }
+
+        let rules = await settingsActor?.getChapterSkipKeywords(for: episode.podcast?.feed) ?? []
+        let wasPlayable = Dictionary(uniqueKeysWithValues: derivedAds.compactMap { marker in
+            marker.uuid.map { ($0, marker.shouldPlay) }
+        })
+        _ = ChapterSkipKeywordPolicy.apply(rules, to: episode.chapters ?? [])
+        for marker in derivedAds {
+            guard let id = marker.uuid else { continue }
+            if wasPlayable[id] == true, marker.shouldPlay == false {
+                ruleDerivedAdvertisementChapterIDs.insert(id)
+            } else if marker.shouldPlay {
+                ruleDerivedAdvertisementChapterIDs.remove(id)
+            }
+        }
+
+        if didChange || derivedAds.contains(where: { marker in
+            guard let id = marker.uuid else { return false }
+            return wasPlayable[id] == true && marker.shouldPlay == false
+        }) {
+            episode.refresh.toggle()
+            episodeActor?.modelContainer.mainContext.saveIfNeeded()
+        }
     }
 
     var currentAdvertisement: AdSegment? {
@@ -2324,6 +2496,9 @@ class Player {
     private func skipDetectedAdvertisementIfNeeded() async {
         guard automaticAdvertisementSkippingEnabled,
               automaticAdSkipInFlight == false,
+              chapterSkipPlan.segment(at: playPosition) == nil,
+              adDetectionPlaybackGeneration == playbackLoadGeneration,
+              adDetectionAudioVariantID == currentPlaybackVariantID,
               let segment = adSkipPlan.segment(at: playPosition),
               segment.id != lastAutomaticallySkippedAdID,
               let end = segment.end,
@@ -2351,9 +2526,10 @@ class Player {
         let currentTime = sanitizedPosition(engine.currentTime())
         playPosition = chapterEvaluationPosition(for: currentTime, snappingToUpcomingBoundary: true)
 
-        guard chapters?.isEmpty == false else { return }
-        _ = updateCurrentChapter()
-        updateChapterProgress()
+        if chapters?.isEmpty == false {
+            _ = updateCurrentChapter()
+            updateChapterProgress()
+        }
         await skipOverChapters()
         await skipDetectedAdvertisementIfNeeded()
     }
@@ -3169,6 +3345,8 @@ class Player {
 
         guard let playback = playbackItem(for: episode, mediaSelection: selectedMedia) else { return }
         let playbackGeneration = advancePlaybackLoadGeneration()
+        withdrawAdvertisementEvidence()
+        ruleDerivedAdvertisementChapterIDs.removeAll()
         currentPlaybackSource = playback.source
         currentPlaybackUsesAlternateMedia = playback.usesAlternateMedia
         if playback.source != .local || playback.usesAlternateMedia {
@@ -3400,6 +3578,8 @@ class Player {
         let hadPlaybackUpdates = playbackTask != nil
 
         let playbackGeneration = advancePlaybackLoadGeneration()
+        withdrawAdvertisementEvidence()
+        ruleDerivedAdvertisementChapterIDs.removeAll()
         mediaSelection = nextSelection
         if let episodeURL = currentEpisodeURL {
             TranscriptSynchronizationStore.shared.removeTimeline(for: episodeURL)
@@ -3413,6 +3593,12 @@ class Player {
         await resetPlaybackAudioProcessing(for: playback.item)
         engine.replaceCurrentItem(with: playback.item)
         activePlaybackEpisodeURL = currentEpisodeURL
+        if let currentEpisodeURL {
+            Task { [weak self] in
+                guard let self, let episode = self.currentEpisode else { return }
+                await self.configureAdvertisementDetection(for: episode, episodeURL: currentEpisodeURL)
+            }
+        }
         configureChapterBoundaryObserver()
         if let episodeURL = currentEpisodeURL {
             schedulePlaybackAudioProcessing(
@@ -4317,6 +4503,7 @@ class Player {
                     guard !Task.isCancelled,
                           self.isCurrentPlaybackLoad(generation, episodeURL: episodeURL, item: item) else { break playbackEvents }
                     self.requestTranscriptSynchronizationIfNeeded(at: sanitizedTime)
+                    self.requestAdvertisementDetectionIfNeeded(at: sanitizedTime)
                     self.updateEpisodeProgress(to: sanitizedTime)
                     if self.finishAtOutroIfNeeded(
                         position: sanitizedTime,
@@ -4454,11 +4641,13 @@ class Player {
         }
 
         guard let resumeAt = segment.resumeAt else {
+            guard segment.isExplicitlyBounded == false else { return }
             handlePlaybackFinished()
             return
         }
 
-        guard resumeAt < (currentEpisode?.duration ?? .greatestFiniteMagnitude) else {
+        guard segment.isExplicitlyBounded
+            || resumeAt < (currentEpisode?.duration ?? .greatestFiniteMagnitude) else {
             handlePlaybackFinished()
             return
         }
@@ -4477,6 +4666,9 @@ class Player {
     }
 
     func chapterPlaybackPreferenceChanged(_ chapter: Marker, shouldPlay: Bool) {
+        if let id = chapter.uuid {
+            ruleDerivedAdvertisementChapterIDs.remove(id)
+        }
         if shouldPlay == false && chapter.shouldPlay {
             ChapterSkipRecognition.shared.recordManuallySkippedChapter(chapter)
         }
@@ -4516,6 +4708,13 @@ class Player {
     }
     
     func skipToNextChapter(protectLargeSeek: Bool = true) async {
+        if let segment = chapterSkipPlan.segment(at: playPosition),
+           segment.isExplicitlyBounded,
+           let resumeAt = segment.resumeAt {
+            await jumpTo(time: resumeAt, protectLargeSeek: protectLargeSeek)
+            return
+        }
+
         let nextChapter = chapters?.first(where: { ($0.start ?? 0) > playPosition + 0.5 })
 
         if let start = nextChapter?.start{
@@ -4746,6 +4945,7 @@ class Player {
         chapterProgress = nil
         nextChapter = nil
         chapters = []
+        ruleDerivedAdvertisementChapterIDs.removeAll()
         advancePlaybackLoadGeneration()
         configureChapterBoundaryObserver()
         currentPlaybackSource = nil

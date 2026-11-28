@@ -201,8 +201,9 @@ struct TranscriptSynchronizationWordIndex {
     )
     private let segments: [TranscriptSegment]
     private let lines: [UUID: (segment: Int, firstToken: Int)]
+    private let matcherIndex: PublisherTranscriptWordMatcher.Index?
 
-    init?(candidates: [TranscriptAlignmentCandidate]) {
+    init?(candidates: [TranscriptAlignmentCandidate], publisherLanguage: String = "en") {
         var segments: [TranscriptSegment] = []
         var lines: [UUID: (segment: Int, firstToken: Int)] = [:]
         var token = 0
@@ -217,6 +218,8 @@ struct TranscriptSynchronizationWordIndex {
         }
         self.segments = segments
         self.lines = lines
+        let language = Locale(identifier: publisherLanguage).language.languageCode?.identifier ?? publisherLanguage
+        self.matcherIndex = PublisherTranscriptWordMatcher.Index(segments: segments, language: language)
     }
 
     func mappings(results: [AITranscripts.TimedResult], sample: Range<TimeInterval>,
@@ -236,8 +239,18 @@ struct TranscriptSynchronizationWordIndex {
                                    audioEnd: sample.lowerBound + span.endTime))
             }
         }
-        return PublisherTranscriptWordMatcher.match(words: words, segments: segments, expectedTranscriptTime: expected,
-            publisherLanguage: publisherLanguage, speechLanguage: speechLanguage).compactMap { match in
+        let matches: [PublisherWordTimingMatch]
+        if let matcherIndex,
+           let publisherCode = Locale(identifier: publisherLanguage).language.languageCode?.identifier,
+           publisherCode == matcherIndex.language,
+           publisherCode == Locale(identifier: speechLanguage).language.languageCode?.identifier {
+            matches = PublisherTranscriptWordMatcher.match(words: words, index: matcherIndex,
+                                                           expectedTranscriptTime: expected)
+        } else {
+            matches = PublisherTranscriptWordMatcher.match(words: words, segments: segments,
+                expectedTranscriptTime: expected, publisherLanguage: publisherLanguage, speechLanguage: speechLanguage)
+        }
+        return matches.compactMap { match -> PublisherTranscriptTimingOverlay.Mapping? in
                 guard match.confidence >= 0.82, let line = lines[match.segmentID] else { return nil }
                 let prefix = NSRange(location: 0, length: match.textRange.lowerBound)
                 let index = line.firstToken + Self.words.numberOfMatches(in: segments[line.segment].text, range: prefix)
@@ -258,9 +271,113 @@ struct TranscriptSynchronizationWordIndex {
         }
         return false
     }
+
+    /// Turns a verified local word match back into a conservative synchronization
+    /// anchor. Native publisher spans provide a precise transcript clock; a cue
+    /// without native spans contributes only its existing cue start. No word
+    /// timestamp is synthesized from text position.
+    func anchor(
+        from mappings: [PublisherTranscriptTimingOverlay.Mapping], near audioTime: TimeInterval
+    ) -> TranscriptSynchronizationAnchor? {
+        guard audioTime.isFinite,
+              let mapping = mappings.min(by: {
+                  abs(($0.audioStart + $0.audioEnd) / 2 - audioTime)
+                      < abs(($1.audioStart + $1.audioEnd) / 2 - audioTime)
+              }),
+              let line = lines[mapping.lineID], line.segment < segments.count else { return nil }
+        let segment = segments[line.segment]
+        let nativeTime = segment.timedSpans.first {
+            $0.cueLevel != true && $0.location >= mapping.location
+                && $0.location + $0.length <= mapping.location + mapping.length
+                && $0.startTime.isFinite && $0.endTime > $0.startTime
+        }?.startTime
+        let transcriptTime = nativeTime ?? segment.startTime
+        guard transcriptTime.isFinite, transcriptTime >= 0 else { return nil }
+        return TranscriptSynchronizationAnchor(
+            transcriptTime: transcriptTime,
+            audioTime: mapping.audioStart,
+            confidence: mapping.confidence
+        )
+    }
+}
+
+enum TranscriptAlignmentMatchOutcome: Equatable, Sendable {
+    case matched(TranscriptSynchronizationAnchor)
+    case insufficientEvidence
+    case ambiguous
+    case searchBudgetExhausted
+}
+
+/// A window is retried according to the result, not merely according to the
+/// fact that Speech was invoked. Cancellation is intentionally not represented
+/// here: cancelled work never completes an attempt.
+enum TranscriptSynchronizationAttemptOutcome: String, Equatable, Sendable {
+    case mapped
+    case cacheHit
+    case cacheStored
+    case insufficientEvidence
+    case confirmedUnmatched
+    case ambiguous
+    case searchBudgetExhausted
+    case transientFailure
 }
 
 struct TranscriptAlignmentMatcher {
+    struct Index: Sendable {
+        fileprivate struct Entry: Sendable {
+            let candidate: TranscriptAlignmentCandidate
+            let tokens: [String]
+        }
+        fileprivate let entries: [Entry]
+        fileprivate let episodeEntries: [String: [Int]]
+
+        init(candidates: [TranscriptAlignmentCandidate]) {
+            let publisher = candidates
+                .filter { $0.source == .publisher && $0.transcriptTime.isFinite && $0.transcriptTime >= 0 }
+                .sorted { $0.transcriptTime < $1.transcriptTime }
+            let individual = publisher.map { Entry(candidate: $0, tokens: normalizedTokens($0.text) ?? []) }
+            var passages: [Entry] = []
+            passages.reserveCapacity(min(12_000, publisher.count * 2))
+            let maximumPassageCues = 6
+            let maximumPassageTokens = 64
+            let maximumPassageEntries = 12_000
+            for start in publisher.indices {
+                guard passages.count < maximumPassageEntries else { break }
+                var textParts: [String] = []
+                var tokens: [String] = []
+                for end in start..<min(publisher.count, start + maximumPassageCues) {
+                    let next = publisher[end]
+                    let nextTokens = normalizedTokens(next.text) ?? []
+                    guard tokens.count + nextTokens.count <= maximumPassageTokens else { break }
+                    textParts.append(next.text)
+                    tokens.append(contentsOf: nextTokens)
+                    guard end > start, informativeTokenCount(tokens) >= 3 else { continue }
+                    passages.append(Entry(
+                        candidate: TranscriptAlignmentCandidate(
+                            id: "passage-\(start)-\(end)",
+                            transcriptTime: publisher[start].transcriptTime,
+                            text: textParts.joined(separator: " "),
+                            source: .publisher,
+                            endTime: publisher[end].endTime
+                        ),
+                        tokens: tokens
+                    ))
+                }
+            }
+            let indexed = (individual + passages).sorted {
+                $0.candidate.transcriptTime < $1.candidate.transcriptTime
+            }
+            entries = indexed
+            var postings: [String: [Int]] = [:]
+            for (index, entry) in indexed.enumerated() {
+                for token in Set(entry.tokens) where token.count > 2 && !commonWords.contains(token) {
+                    postings[token, default: []].append(index)
+                }
+            }
+            episodeEntries = postings
+        }
+    }
+
     /// Prefer nearby rows, then widen the bounded search for large insertions.
     /// Ambiguous matches are never rescued by widening the search.
     static func match(
@@ -269,33 +386,84 @@ struct TranscriptAlignmentMatcher {
         candidates: [TranscriptAlignmentCandidate],
         expectedTranscriptTime: TimeInterval
     ) -> TranscriptSynchronizationAnchor? {
+        if case .matched(let result) = matchOutcome(recognizedText: recognizedText,
+            actualAudioTime: actualAudioTime, index: Index(candidates: candidates),
+            expectedTranscriptTime: expectedTranscriptTime) { return result }
+        return nil
+    }
+
+    static func matchOutcome(
+        recognizedText: String,
+        actualAudioTime: TimeInterval,
+        candidates: [TranscriptAlignmentCandidate],
+        expectedTranscriptTime: TimeInterval
+    ) -> TranscriptAlignmentMatchOutcome {
+        matchOutcome(recognizedText: recognizedText, actualAudioTime: actualAudioTime,
+                     index: Index(candidates: candidates), expectedTranscriptTime: expectedTranscriptTime)
+    }
+
+    static func matchOutcome(
+        recognizedText: String,
+        actualAudioTime: TimeInterval,
+        index: Index,
+        expectedTranscriptTime: TimeInterval
+    ) -> TranscriptAlignmentMatchOutcome {
         guard actualAudioTime.isFinite, actualAudioTime >= 0,
               expectedTranscriptTime.isFinite,
               let observed = normalizedTokens(recognizedText),
-              informativeTokenCount(observed) >= 3 else { return nil }
+              informativeTokenCount(observed) >= 3 else { return .insufficientEvidence }
 
-        func ranked(within radius: TimeInterval) -> [(TranscriptAlignmentCandidate, Double)] {
-            candidates.compactMap { candidate -> (TranscriptAlignmentCandidate, Double)? in
-                guard candidate.source == .publisher,
-                      candidate.transcriptTime.isFinite,
-                      abs(candidate.transcriptTime - expectedTranscriptTime) <= radius,
-                      let target = normalizedTokens(candidate.text),
-                      informativeTokenCount(target) >= 3 else { return nil }
-                return (candidate, tokenSimilarity(observed, target))
-            }.sorted { $0.1 > $1.1 }
+        func ranked(within radius: TimeInterval) -> (values: [(TranscriptAlignmentCandidate, Double)], budget: Bool) {
+            var low = 0
+            var high = index.entries.count
+            let lower = expectedTranscriptTime - radius
+            let upper = expectedTranscriptTime + radius
+            while low < high {
+                let mid = (low + high) / 2
+                if index.entries[mid].candidate.transcriptTime < lower { low = mid + 1 } else { high = mid }
+            }
+            var values: [(TranscriptAlignmentCandidate, Double)] = []
+            var exhausted = false
+            var cursor = low
+            while cursor < index.entries.count {
+                let entry = index.entries[cursor]
+                guard entry.candidate.transcriptTime <= upper else { break }
+                guard values.count < 256 else { exhausted = true; break }
+                if informativeTokenCount(entry.tokens) >= 3 {
+                    values.append((entry.candidate, tokenSimilarity(observed, entry.tokens)))
+                }
+                cursor += 1
+            }
+            return (values.sorted { $0.1 > $1.1 }, exhausted)
         }
 
         var eligible = ranked(within: 90)
-        if eligible.first?.1 ?? 0 < 0.78 {
+        if eligible.values.first?.1 ?? 0 < 0.78 {
             eligible = ranked(within: 600)
+            if eligible.values.first?.1 ?? 0 < 0.78 {
+                var candidateIndexes = Set<Int>()
+                for token in Set(observed) where token.count > 2 && !commonWords.contains(token) {
+                    candidateIndexes.formUnion(index.episodeEntries[token] ?? [])
+                    if candidateIndexes.count > 512 { break }
+                }
+                let budgetExhausted = candidateIndexes.count > 512
+                let values = candidateIndexes.prefix(512).compactMap { candidateIndex -> (TranscriptAlignmentCandidate, Double)? in
+                    guard candidateIndex < index.entries.count else { return nil }
+                    let entry = index.entries[candidateIndex]
+                    return (entry.candidate, tokenSimilarity(observed, entry.tokens))
+                }.sorted { $0.1 > $1.1 }
+                if !values.isEmpty { eligible = (values, budgetExhausted) }
+            }
         }
-        guard let best = eligible.first, best.1 >= 0.78 else { return nil }
-        if eligible.count > 1, best.1 - eligible[1].1 < 0.08 { return nil }
-        return TranscriptSynchronizationAnchor(
+        guard let best = eligible.values.first, best.1 >= 0.78 else {
+            return eligible.budget ? .searchBudgetExhausted : .insufficientEvidence
+        }
+        if eligible.values.count > 1, best.1 - eligible.values[1].1 < 0.08 { return .ambiguous }
+        return .matched(TranscriptSynchronizationAnchor(
             transcriptTime: best.0.transcriptTime,
             audioTime: actualAudioTime,
             confidence: best.1
-        )
+        ))
     }
 
     private static func normalizedTokens(_ text: String) -> [String]? {
@@ -476,6 +644,17 @@ final class TranscriptSynchronizationStore {
         return entry.timeline
     }
 
+    /// Returns the currently installed timing proof together with the exact
+    /// media and publisher-transcript identities it was verified against.
+    /// Consumers doing derived analysis must carry all three values forward.
+    func verifiedTimingEvidence(
+        for episodeURL: URL?
+    ) -> (timeline: TranscriptSynchronizationTimeline, mediaFingerprint: String, transcriptRevision: String)? {
+        guard let episodeURL,
+              let entry = timelinesByEpisodeKey[episodeURL.absoluteString] else { return nil }
+        return (entry.timeline, entry.mediaFingerprint, entry.transcriptRevision)
+    }
+
     func clearActiveTimelines() {
         timelinesByEpisodeKey.removeAll()
     }
@@ -496,6 +675,24 @@ final class TranscriptSynchronizationStore {
         if time < first.audioTime || time > last.audioTime { return true }
         return entry.timeline.gaps.contains {
             $0.transcriptEnd != nil && time >= $0.audioStart && time < $0.audioEnd
+        }
+    }
+
+    /// Exact Speech word evidence may extend beyond the coarse anchor range,
+    /// but it may never be used inside a known inserted-audio interval.
+    /// Unlike `isUnverifiedAudioTime`, being outside the anchor range is not a
+    /// rejection here: the exact word is the evidence that resolves coverage.
+    func isAudioClockWordAllowed(_ time: TimeInterval, episodeURL: URL?) -> Bool {
+        guard isActive, time.isFinite, let episodeURL,
+              let entry = timelinesByEpisodeKey[episodeURL.absoluteString] else { return time.isFinite }
+        return !entry.timeline.gaps.contains { time >= $0.audioStart && time < $0.audioEnd }
+    }
+
+    func isAudioIntervalWithoutGap(_ range: Range<TimeInterval>, episodeURL: URL?) -> Bool {
+        guard isActive, !range.isEmpty, range.lowerBound.isFinite, range.upperBound.isFinite,
+              let episodeURL, let entry = timelinesByEpisodeKey[episodeURL.absoluteString] else { return true }
+        return !entry.timeline.gaps.contains {
+            $0.audioStart < range.upperBound && $0.audioEnd > range.lowerBound
         }
     }
 
@@ -662,11 +859,29 @@ actor TranscriptSynchronizationService {
     private var active: (id: UUID, task: Task<Int, Never>)?
     private var lastRequest: PlaybackRequest?
     private var wordIndex: (key: PublisherTranscriptTimingOverlay.Key, index: TranscriptSynchronizationWordIndex?)?
+    private var alignmentIndex: (revision: String, language: String, index: TranscriptAlignmentMatcher.Index)?
     /// Keyed by kind + path; reused while the file's size and modification date are unchanged.
     private var cachedFingerprints: [String: (size: Int64, modifiedAt: Date?, digest: String)] = [:]
     /// Playback windows already sent to Speech for this transcript and media,
     /// matched or not, so ads and music are not re-analyzed on every pass.
-    private var attemptedWindows: (key: PublisherTranscriptTimingOverlay.Key, starts: Set<Int>)?
+    private struct WindowAttempt {
+        let outcome: TranscriptSynchronizationAttemptOutcome
+        let attemptedAt: Date
+        let evidenceGeneration: Int
+        let attemptCount: Int
+    }
+    private var attemptedWindows: (key: PublisherTranscriptTimingOverlay.Key, attempts: [Int: WindowAttempt])?
+    private var evidenceGeneration = 0
+    private var speechResults: (key: PublisherTranscriptTimingOverlay.Key, values: [Int: [AITranscripts.TimedResult]])?
+
+    private enum SampleOutcome {
+        case anchor(TranscriptSynchronizationAnchor)
+        case mapped
+        case insufficientEvidence
+        case ambiguous
+        case searchBudgetExhausted
+        case transientFailure
+    }
 
     func setEnabled(_ enabled: Bool) {
         isEnabled = enabled
@@ -677,7 +892,10 @@ actor TranscriptSynchronizationService {
         active?.task.cancel()
         lastRequest = nil
         wordIndex = nil
+        alignmentIndex = nil
         attemptedWindows = nil
+        speechResults = nil
+        evidenceGeneration += 1
     }
 
     /// - Parameters:
@@ -709,11 +927,11 @@ actor TranscriptSynchronizationService {
         lastRequest = request
         // Cancelling the previous job is immediate; the replacement waits for
         // the playhead to settle so a burst of skips starts Speech only once.
-        startJob {
+        startJob { jobID in
             try? await Task.sleep(for: OptionalSpeechWorkPolicy.seekSettleDelay)
             guard !Task.isCancelled else { return 0 }
             let alignmentStore = TranscriptAlignmentStoreActor(modelContainer: libraryContainer)
-            return await self.run(input: input, audioTime: audioTime, alignmentStore: alignmentStore,
+            return await self.run(input: input, audioTime: audioTime, alignmentStore: alignmentStore, jobID: jobID,
                                   onScreen: onScreen, playbackRate: playbackRate,
                                   episodeActor: episodeActor, settingsActor: settingsActor) ? 1 : 0
         }
@@ -726,10 +944,11 @@ actor TranscriptSynchronizationService {
         guard isEnabled, episodeLimit > 0 else { return 0 }
         if let active, !active.task.isCancelled { return 0 }
         lastRequest = nil
-        let task = startJob {
+        let task = startJob { jobID in
             return await self.processQueuedBackgroundJobs(
                 libraryContainer: libraryContainer,
-                episodeLimit: episodeLimit
+                episodeLimit: episodeLimit,
+                jobID: jobID
             )
         }
         return await task.value
@@ -737,7 +956,8 @@ actor TranscriptSynchronizationService {
 
     private func processQueuedBackgroundJobs(
         libraryContainer: ModelContainer,
-        episodeLimit: Int
+        episodeLimit: Int,
+        jobID: UUID
     ) async -> Int {
         let queue = TranscriptAlignmentStoreActor(modelContainer: libraryContainer)
         let episodeActor = EpisodeActor(modelContainer: libraryContainer)
@@ -758,6 +978,7 @@ actor TranscriptSynchronizationService {
                 input: input,
                 audioTime: 0,
                 alignmentStore: queue,
+                jobID: jobID,
                 sampleAcrossEpisode: true,
                 episodeActor: episodeActor,
                 settingsActor: settingsActor
@@ -774,13 +995,13 @@ actor TranscriptSynchronizationService {
     /// Drain the old analyzer (including its cancellation cleanup) before
     /// starting another. A stale completion cannot clear its replacement.
     @discardableResult
-    private func startJob(_ work: @escaping @Sendable () async -> Int) -> Task<Int, Never> {
+    private func startJob(_ work: @escaping @Sendable (UUID) async -> Int) -> Task<Int, Never> {
         let previous = active?.task
         previous?.cancel()
         let id = UUID()
         let task = Task {
             _ = await previous?.value
-            let result = Task.isCancelled ? 0 : await work()
+            let result = Task.isCancelled ? 0 : await work(id)
             if active?.id == id { active = nil }
             return result
         }
@@ -832,6 +1053,7 @@ actor TranscriptSynchronizationService {
         input: TranscriptSynchronizationInput,
         audioTime: TimeInterval,
         alignmentStore: TranscriptAlignmentStoreActor,
+        jobID: UUID,
         sampleAcrossEpisode: Bool = false,
         onScreen: Bool = false,
         playbackRate: Float = 1,
@@ -839,12 +1061,19 @@ actor TranscriptSynchronizationService {
         settingsActor: PodcastSettingsModelActor? = nil
     ) async -> Bool {
         do {
+            guard active?.id == jobID else { return false }
             try Task.checkCancellation()
             let fingerprint = try mediaFingerprint(for: input.localMediaURL)
             // The disposable overlay cache uses the bounded fingerprint; alignment records keep the full digest.
             let overlayKey = try sampleAcrossEpisode ? nil : PublisherTranscriptTimingOverlay.Key(
                 episodeID: input.episodeID, mediaFingerprint: overlayMediaFingerprint(for: input.localMediaURL),
                 transcriptRevision: input.transcriptRevision)
+            let language = Locale(identifier: input.language ?? AITranscripts.defaultSpeechLanguageIdentifier)
+                .language.languageCode?.identifier ?? (input.language ?? "")
+            if alignmentIndex?.revision != input.transcriptRevision || alignmentIndex?.language != language {
+                alignmentIndex = (input.transcriptRevision, language,
+                                  TranscriptAlignmentMatcher.Index(candidates: input.candidates))
+            }
             let existing = await alignmentStore.load(
                 episodeID: input.episodeID,
                 mediaFingerprint: fingerprint,
@@ -905,15 +1134,23 @@ actor TranscriptSynchronizationService {
                     }
             }
             var observedAnchors: [TranscriptSynchronizationAnchor] = []
+            var jobAnchors = existing?.anchors ?? []
 
-            func sample(at center: TimeInterval) async throws -> TranscriptSynchronizationAnchor? {
-                try await sampleAnchor(input: input, center: center, locale: installedLocale, existing: existing,
-                                       mediaDuration: duration, overlayKey: overlayKey)
+            func currentJobTimeline() -> TranscriptSynchronizationTimeline? {
+                let anchors = Self.merge([], jobAnchors)
+                return TranscriptSynchronizationTimeline(anchors: anchors, gaps: TranscriptGapInference.infer(from: anchors) ?? [])
+            }
+
+            func sample(at center: TimeInterval, alignment: TranscriptSynchronizationTimeline?) async throws -> SampleOutcome {
+                try await sampleAnchor(input: input, center: center, locale: installedLocale, existing: alignment,
+                                       mediaDuration: duration, overlayKey: overlayKey, jobID: jobID)
             }
             for center in sampleCenters {
+                guard active?.id == jobID else { return false }
                 try Task.checkCancellation()
-                if let anchor = try await sample(at: center) {
+                if case .anchor(let anchor) = try await sample(at: center, alignment: currentJobTimeline()) {
                     observedAnchors.append(anchor)
+                    jobAnchors = Self.merge(jobAnchors, [anchor])
                 }
             }
             try Task.checkCancellation()
@@ -932,7 +1169,7 @@ actor TranscriptSynchronizationService {
                         let center = low + (high - low) * fraction
                         budget -= 1
                         try Task.checkCancellation()
-                        guard let anchor = try await sample(at: center),
+                        guard case .anchor(let anchor) = try await sample(at: center, alignment: currentJobTimeline()),
                               anchor.confidence >= 0.9,
                               anchor.transcriptTime > gap.transcriptTime,
                               anchor.transcriptTime < transcriptEnd else { continue }
@@ -943,6 +1180,7 @@ actor TranscriptSynchronizationService {
                             high = min(high, anchor.audioTime)
                         } else { continue }
                         observedAnchors.append(anchor)
+                        jobAnchors = Self.merge(jobAnchors, [anchor])
                     }
                 }
                 combined = Self.merge(existing?.anchors ?? [], observedAnchors)
@@ -957,6 +1195,7 @@ actor TranscriptSynchronizationService {
                     gaps: gaps
                   ) else { return false }
 
+            guard active?.id == jobID else { return false }
             await alignmentStore.save(
                 timeline,
                 episodeID: input.episodeID,
@@ -995,7 +1234,8 @@ actor TranscriptSynchronizationService {
 
     private func sampleAnchor(input: TranscriptSynchronizationInput, center: TimeInterval, locale: String,
                               existing: TranscriptSynchronizationTimeline?, mediaDuration: TimeInterval,
-                              overlayKey: PublisherTranscriptTimingOverlay.Key?) async throws -> TranscriptSynchronizationAnchor? {
+                              overlayKey: PublisherTranscriptTimingOverlay.Key?, jobID: UUID) async throws -> SampleOutcome {
+        guard active?.id == jobID else { throw CancellationError() }
         try Task.checkCancellation()
         if let overlayKey {
             // Optional work: yield at a window boundary under Low Power Mode or
@@ -1007,8 +1247,9 @@ actor TranscriptSynchronizationService {
             }) else { throw CancellationError() }
             let window = TranscriptAudioSampler.window(center: center, duration: 7, mediaDuration: mediaDuration)
             let windowStart = Int((window.lowerBound * 2).rounded())
-            if attemptedWindows?.key != overlayKey { attemptedWindows = (overlayKey, []) }
-            if attemptedWindows?.starts.contains(windowStart) == true { return nil }
+            if attemptedWindows?.key != overlayKey { attemptedWindows = (overlayKey, [:]) }
+            if let previous = attemptedWindows?.attempts[windowStart],
+               !Self.shouldRetry(previous, now: .now, evidenceGeneration: evidenceGeneration) { return .insufficientEvidence }
             // Reuse cached word timing. Without a timeline yet there is no gap
             // to narrow, so covered audio needs no anchor either.
             let timelineCovers = existing.map { existing in
@@ -1019,54 +1260,153 @@ actor TranscriptSynchronizationService {
             if timelineCovers,
                let cached = try? await PublisherTranscriptTimingOverlayCache.shared.mappings(for: overlayKey, in: window),
                TranscriptSynchronizationWordIndex.covers(window, mappings: cached) {
-                return nil
-            }
-        }
-        defer {
-            if !Task.isCancelled, let overlayKey, attemptedWindows?.key == overlayKey {
-                let window = TranscriptAudioSampler.window(center: center, duration: 7, mediaDuration: mediaDuration)
-                attemptedWindows?.starts.insert(Int((window.lowerBound * 2).rounded()))
+                recordAttempt(.cacheHit, key: overlayKey, start: windowStart)
+                return .mapped
             }
         }
         try Task.checkCancellation()
-        guard let snippet = try? TranscriptAudioSampler.writeSnippet(from: input.localMediaURL, centeredAt: center, duration: 7) else { return nil }
-        defer { try? FileManager.default.removeItem(at: snippet.url.deletingLastPathComponent()) }
-        let transcriber = await AITranscripts(url: snippet.url, language: locale, maxSnippetDurationSeconds: 7,
-            maxWordsPerSnippet: 30, analyzerPriority: .utility, allowModelDownload: false,
-            modelRetention: .lingering, diagnosticPurpose: "publisher_sync", usesTimeCodedInput: overlayKey != nil)
-        guard let results = try? await transcriber.transcribe(), !results.isEmpty else {
-            try Task.checkCancellation()
-            return nil
+        let window = TranscriptAudioSampler.window(center: center, duration: 7, mediaDuration: mediaDuration)
+        let cacheKey = overlayKey.map { _ in Int((window.lowerBound * 2).rounded()) }
+        let cachedResults = overlayKey.flatMap { key in
+            cacheKey.flatMap { speechResults?.key == key ? speechResults?.values[$0] : nil }
+        }
+        let results: [AITranscripts.TimedResult]
+        if let cachedResults {
+            results = cachedResults
+        } else {
+            guard let snippet = try? TranscriptAudioSampler.writeSnippet(from: input.localMediaURL, centeredAt: center, duration: 7) else {
+                if let overlayKey, let cacheKey { recordAttempt(.transientFailure, key: overlayKey, start: cacheKey) }
+                return .transientFailure
+            }
+            defer { try? FileManager.default.removeItem(at: snippet.url.deletingLastPathComponent()) }
+            let transcriber = await AITranscripts(url: snippet.url, language: locale, maxSnippetDurationSeconds: 7,
+                maxWordsPerSnippet: 30, analyzerPriority: .utility, allowModelDownload: false,
+                modelRetention: .lingering, diagnosticPurpose: "publisher_sync", usesTimeCodedInput: overlayKey != nil)
+            guard let recognized = try? await transcriber.transcribe(), !recognized.isEmpty else {
+                try Task.checkCancellation()
+                if let overlayKey, let cacheKey { recordAttempt(.insufficientEvidence, key: overlayKey, start: cacheKey) }
+                return .insufficientEvidence
+            }
+            results = Array(recognized.prefix(48))
+            if let overlayKey, let cacheKey {
+                var values = speechResults?.key == overlayKey ? speechResults?.values ?? [:] : [:]
+                values[cacheKey] = results
+                while values.count > 8, let oldest = values.keys.min() {
+                    values.removeValue(forKey: oldest)
+                }
+                speechResults = (overlayKey, values)
+            }
         }
         let firstOffset = results.map { CMTimeGetSeconds($0.range.start) }.filter(\.isFinite).min() ?? 0
-        let actualTime = snippet.startTime + firstOffset
+        let actualTime = window.lowerBound + firstOffset
         let expected = existing?.transcriptTime(forAudioTime: actualTime) ?? actualTime
-        let anchor = TranscriptAlignmentMatcher.match(recognizedText: results.map(\.text).joined(separator: " "),
-            actualAudioTime: actualTime, candidates: input.candidates, expectedTranscriptTime: expected)
+        let alignmentOutcome: TranscriptAlignmentMatchOutcome
+        if let index = alignmentIndex?.index {
+            alignmentOutcome = TranscriptAlignmentMatcher.matchOutcome(
+                recognizedText: results.map(\.text).joined(separator: " "), actualAudioTime: actualTime,
+                index: index, expectedTranscriptTime: expected)
+        } else {
+            alignmentOutcome = .insufficientEvidence
+        }
+        var anchor: TranscriptSynchronizationAnchor?
+        if case .matched(let value) = alignmentOutcome { anchor = value } else { anchor = nil }
         try Task.checkCancellation()
-        if let overlayKey, let duration = snippet.duration, results.contains(where: { !$0.timedSpans.isEmpty }) {
+        var didMapWords = false
+        if let overlayKey, results.contains(where: { !$0.timedSpans.isEmpty }) {
             guard try overlayMediaFingerprint(for: input.localMediaURL) == overlayKey.mediaFingerprint else {
                 throw CancellationError()
             }
             if wordIndex?.key != overlayKey {
-                wordIndex = (overlayKey, TranscriptSynchronizationWordIndex(candidates: input.candidates))
+                wordIndex = (overlayKey, TranscriptSynchronizationWordIndex(
+                    candidates: input.candidates,
+                    publisherLanguage: input.language ?? AITranscripts.defaultSpeechLanguageIdentifier
+                ))
             }
             let mappings = wordIndex?.index?.mappings(results: results,
-                sample: snippet.startTime..<(snippet.startTime + duration),
+                sample: window,
                 expected: anchor?.transcriptTime ?? expected,
                 publisherLanguage: input.language ?? AITranscripts.defaultSpeechLanguageIdentifier,
                 speechLanguage: locale) ?? []
             try Task.checkCancellation()
-            if !mappings.isEmpty,
-               (try? await PublisherTranscriptTimingOverlayCache.shared.merge(mappings, for: overlayKey)) == true {
-                let episodeURL = input.episodeURL
-                await MainActor.run {
-                    NotificationCenter.default.post(name: .publisherTranscriptTimingDidChange, object: nil,
-                                                    userInfo: [PublisherTimingEvidenceLoader.episodeURLKey: episodeURL])
+            if !mappings.isEmpty {
+                // Exact audio-clock evidence is stronger than a cue-level
+                // anchor, including when the coarse matcher was uncertain.
+                anchor = wordIndex?.index?.anchor(from: mappings, near: actualTime) ?? anchor
+                if (try? await PublisherTranscriptTimingOverlayCache.shared.merge(mappings, for: overlayKey)) == true {
+                    didMapWords = true
+                    evidenceGeneration += 1
+                    let episodeURL = input.episodeURL
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .publisherTranscriptTimingDidChange, object: nil,
+                                                        userInfo: [PublisherTimingEvidenceLoader.episodeURLKey: episodeURL])
+                    }
                 }
             }
         }
-        return anchor
+        if let overlayKey, let cacheKey {
+            let outcome: TranscriptSynchronizationAttemptOutcome
+            switch alignmentOutcome {
+            case .matched: outcome = didMapWords ? .cacheStored : (anchor != nil ? .mapped : .insufficientEvidence)
+            case .insufficientEvidence:
+                outcome = didMapWords ? .cacheStored
+                    : (Self.hasInformativeRecognition(results) ? .confirmedUnmatched : .insufficientEvidence)
+            case .ambiguous: outcome = didMapWords ? .cacheStored : .ambiguous
+            case .searchBudgetExhausted: outcome = didMapWords ? .cacheStored : .searchBudgetExhausted
+            }
+            recordAttempt(outcome, key: overlayKey, start: cacheKey)
+        }
+        if let anchor { evidenceGeneration += 1; return .anchor(anchor) }
+        if didMapWords { return .mapped }
+        switch alignmentOutcome {
+        case .matched: return .insufficientEvidence
+        case .insufficientEvidence: return .insufficientEvidence
+        case .ambiguous: return .ambiguous
+        case .searchBudgetExhausted: return .searchBudgetExhausted
+        }
+    }
+
+    private func recordAttempt(_ outcome: TranscriptSynchronizationAttemptOutcome,
+                               key: PublisherTranscriptTimingOverlay.Key, start: Int) {
+        guard !Task.isCancelled else { return }
+        if attemptedWindows?.key != key { attemptedWindows = (key, [:]) }
+        let previous = attemptedWindows?.attempts[start]
+        let attemptCount = previous?.evidenceGeneration == evidenceGeneration
+            ? (previous?.attemptCount ?? 0) + 1 : 1
+        attemptedWindows?.attempts[start] = WindowAttempt(
+            outcome: outcome, attemptedAt: .now, evidenceGeneration: evidenceGeneration,
+            attemptCount: attemptCount)
+        if var values = speechResults, values.key == key {
+            while values.values.count > 8, let oldest = values.values.keys.min() {
+                values.values.removeValue(forKey: oldest)
+            }
+            speechResults = values
+        }
+    }
+
+    private static func shouldRetry(_ attempt: WindowAttempt, now: Date, evidenceGeneration: Int) -> Bool {
+        if evidenceGeneration > attempt.evidenceGeneration { return true }
+        guard attempt.attemptCount < 3 else { return false }
+        let cooldown: TimeInterval
+        switch attempt.outcome {
+        case .mapped, .cacheHit, .cacheStored: cooldown = 90
+        case .insufficientEvidence: cooldown = 30
+        case .confirmedUnmatched: cooldown = 120
+        case .ambiguous: cooldown = 120
+        case .searchBudgetExhausted: cooldown = 45
+        case .transientFailure: cooldown = 15
+        }
+        return now.timeIntervalSince(attempt.attemptedAt) >= cooldown
+    }
+
+    /// A bounded recognition result with several distinct words is useful
+    /// negative evidence for this window, but it is not an advertisement or a
+    /// published gap. The outcome only controls retry backoff; no user-visible
+    /// state is written from it.
+    private static func hasInformativeRecognition(_ results: [AITranscripts.TimedResult]) -> Bool {
+        let tokens = results
+            .flatMap { $0.text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted) }
+            .filter { $0.count > 2 }
+        return Set(tokens).count >= 3
     }
 
     private func materializeGapChaptersIfEnabled(

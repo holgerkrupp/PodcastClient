@@ -11,6 +11,13 @@ struct PublisherWordTimingMatch: Equatable, Sendable {
 }
 
 enum PublisherTranscriptWordMatcher {
+    enum MatchOutcome: Equatable, Sendable {
+        case matched([PublisherWordTimingMatch])
+        case insufficientEvidence
+        case ambiguous
+        case searchBudgetExhausted
+    }
+
     struct SpeechWord: Sendable {
         let text: String
         let audioStart: TimeInterval
@@ -24,43 +31,124 @@ enum PublisherTranscriptWordMatcher {
         words: [SpeechWord], segments: [TranscriptSegment], expectedTranscriptTime: TimeInterval,
         publisherLanguage: String, speechLanguage: String
     ) -> [PublisherWordTimingMatch] {
+        switch matchOutcome(words: words, segments: segments, expectedTranscriptTime: expectedTranscriptTime,
+                            publisherLanguage: publisherLanguage, speechLanguage: speechLanguage) {
+        case .matched(let matches): return matches
+        case .insufficientEvidence, .ambiguous, .searchBudgetExhausted: return []
+        }
+    }
+
+    static func match(
+        words: [SpeechWord], index: Index, expectedTranscriptTime: TimeInterval
+    ) -> [PublisherWordTimingMatch] {
+        switch matchOutcome(words: words, index: index, expectedTranscriptTime: expectedTranscriptTime) {
+        case .matched(let matches): return matches
+        case .insufficientEvidence, .ambiguous, .searchBudgetExhausted: return []
+        }
+    }
+
+    /// The old `match` API intentionally remains a fail-closed projection of this
+    /// result. Callers which decide whether to retry need to retain the reason.
+    static func matchOutcome(
+        words: [SpeechWord], segments: [TranscriptSegment], expectedTranscriptTime: TimeInterval,
+        publisherLanguage: String, speechLanguage: String
+    ) -> MatchOutcome {
         let language = Locale(identifier: publisherLanguage).language.languageCode?.identifier
         guard let language, commonWords[language] != nil,
               language == Locale(identifier: speechLanguage).language.languageCode?.identifier,
               expectedTranscriptTime.isFinite, expectedTranscriptTime >= 0,
-              (3...48).contains(words.count) else { return [] }
+              (3...48).contains(words.count) else { return .insufficientEvidence }
+
+        guard let index = Index(segments: segments, language: language) else {
+            return .searchBudgetExhausted
+        }
+        return matchOutcome(words: words, index: index, expectedTranscriptTime: expectedTranscriptTime)
+    }
+
+    /// Reuses the bounded token index for every seven-second sample of one
+    /// transcript revision. The index is deliberately capped; matching never
+    /// falls back to whole-transcript dynamic programming.
+    struct Index: Sendable {
+        fileprivate let segments: [IndexedSegment]
+        let language: String
+
+        init?(segments: [TranscriptSegment], language: String) {
+            guard commonWords[language] != nil else { return nil }
+            var indexed: [IndexedSegment] = []
+            var tokenCount = 0
+            for (number, segment) in segments.enumerated() {
+                guard segment.startTime.isFinite, segment.startTime >= 0,
+                      segment.endTime.map({ $0.isFinite && $0 >= segment.startTime }) ?? true,
+                      segment.text.utf8.prefix(4097).count <= 4096,
+                      segment.timedSpans.count <= 256 else { return nil }
+                let native = segment.timedSpans.compactMap { span -> Range<Int>? in
+                    guard span.cueLevel != true, span.startTime.isFinite, span.startTime >= 0,
+                          span.endTime.isFinite, span.endTime > span.startTime,
+                          span.location >= 0, span.length > 0,
+                          span.location <= segment.text.utf16.count,
+                          span.length <= segment.text.utf16.count - span.location,
+                          Range(NSRange(location: span.location, length: span.length), in: segment.text) != nil
+                    else { return nil }
+                    return span.location..<(span.location + span.length)
+                }
+                var tokens = PublisherTranscriptWordMatcher.tokens(in: segment.text, language: language)
+                for index in tokens.indices { tokens[index].segment = number }
+                tokenCount += tokens.count
+                guard tokenCount <= 24_000 else { return nil }
+                indexed.append(IndexedSegment(segment: segment, tokens: tokens, native: native))
+            }
+            self.segments = indexed
+            self.language = language
+        }
+    }
+
+    fileprivate struct IndexedSegment: Sendable {
+        let segment: TranscriptSegment
+        let tokens: [Token]
+        let native: [Range<Int>]
+    }
+
+    private static func matchOutcome(
+        words: [SpeechWord], index: Index, expectedTranscriptTime: TimeInterval
+    ) -> MatchOutcome {
 
         var speech: [Token] = []
         var previousEnd = 0.0
         for word in words {
             guard word.audioStart.isFinite, word.audioEnd.isFinite,
                   word.audioStart >= previousEnd, word.audioEnd > word.audioStart,
-                  word.text.utf8.prefix(257).count <= 256 else { return [] }
-            let parts = tokens(in: word.text, language: language)
+                  word.text.utf8.prefix(257).count <= 256 else { return .insufficientEvidence }
+            let parts = tokens(in: word.text, language: index.language)
             // Speech must supply an interval for each word. Splitting a phrase-sized
             // recognition result would invent audio boundaries.
-            guard parts.count == 1 else { return [] }
+            guard parts.count == 1 else { return .insufficientEvidence }
             var token = parts[0]
             token.joinsPrevious = !speech.isEmpty && word.audioStart - previousEnd <= 0.45
             speech.append(token)
             previousEnd = word.audioEnd
         }
 
-        for radius in [45.0, 180.0] {
-            guard let passage = passage(in: segments, near: expectedTranscriptTime, radius: radius,
-                                        language: language) else { return [] }
+        var sawAmbiguity = false
+        // Keep the passage local even when the expected clock is hundreds of
+        // seconds away. Searching every cue in a 600-second radius would make
+        // ordinary short cues exceed the alignment budget and would increase
+        // repeated-phrase ambiguity.
+        for radius in [45.0, 180.0, 600.0] {
+            guard let passage = passage(in: index, near: expectedTranscriptTime, radius: radius) else { continue }
             let alignment = align(speech, passage)
             // Widen only when the nearby text lacks evidence. A repeated passage must
             // not acquire an arbitrary winner by expanding the search.
             if alignment.score >= 3 {
-                return confirmed(alignment.edges, words: words, speech: speech,
-                                 passage: passage, segments: segments, language: language)
+                if alignment.ambiguous { sawAmbiguity = true; continue }
+                let matches = confirmed(alignment.edges, words: words, speech: speech,
+                                        passage: passage, segments: index.segments.map(\.segment), language: index.language)
+                if !matches.isEmpty { return .matched(matches) }
             }
         }
-        return []
+        return sawAmbiguity ? .ambiguous : .insufficientEvidence
     }
 
-    private struct Token {
+    fileprivate struct Token: Sendable {
         let key: String
         let range: Range<Int>
         var segment = 0
@@ -103,47 +191,39 @@ enum PublisherTranscriptWordMatcher {
         "de": Set("der die das den dem des und oder ist sind war mit von für auf ein eine einer einen ich wir sie ihr nicht auch dann hier dort jetzt".split(separator: " ").map(String.init))
     ]
 
-    private static func passage(in segments: [TranscriptSegment], near time: Double, radius: Double,
-                                language: String) -> [Token]? {
+    private static func passage(in index: Index, near time: Double, radius: Double) -> [Token]? {
+        let segments = index.segments
         let lower = time - radius
         var low = 0
         var high = segments.count
         while low < high {
             let mid = low + (high - low) / 2
-            if segments[mid].startTime < lower { low = mid + 1 } else { high = mid }
+            if segments[mid].segment.startTime < lower { low = mid + 1 } else { high = mid }
         }
-        var index = low
-        if index > 0, let end = segments[index - 1].endTime, end >= lower { index -= 1 }
-        let first = index
+        // Center a bounded local passage around the expected position rather
+        // than materializing every cue in the search radius. The radius is a
+        // location bracket; it is not a request to compare a whole episode.
+        let center = min(max(low, 0), max(segments.count - 1, 0))
+        let first = max(0, center - 48)
+        let limit = min(segments.count, first + 96)
+        var cursor = first
+        if cursor > 0, let end = segments[cursor - 1].segment.endTime, end >= lower { cursor -= 1 }
         var passage: [Token] = []
         var ids = Set<UUID>()
-        while index < segments.count {
-            let segment = segments[index]
+        while cursor < limit {
+            let entry = segments[cursor]
+            let segment = entry.segment
             if segment.startTime > time + radius { break }
-            guard index - first < 192, segment.startTime.isFinite, segment.startTime >= 0,
-                  segment.endTime.map({ $0.isFinite && $0 >= segment.startTime }) ?? true,
-                  ids.insert(segment.id).inserted,
-                  segment.text.utf8.prefix(4097).count <= 4096,
-                  segment.timedSpans.count <= 256 else { return nil }
-            let native = segment.timedSpans.compactMap { span -> Range<Int>? in
-                guard span.cueLevel != true, span.startTime.isFinite, span.startTime >= 0,
-                      span.endTime.isFinite, span.endTime > span.startTime,
-                      span.location >= 0, span.length > 0,
-                      span.location <= segment.text.utf16.count,
-                      span.length <= segment.text.utf16.count - span.location,
-                      Range(NSRange(location: span.location, length: span.length), in: segment.text) != nil
-                else { return nil }
-                return span.location..<(span.location + span.length)
-            }
-            let parts = tokens(in: segment.text, language: language)
+            guard cursor - first < 192, ids.insert(segment.id).inserted else { return nil }
+            let parts = entry.tokens
             guard passage.count + parts.count <= 1024 else { return nil }
             for (offset, var token) in parts.enumerated() {
-                token.segment = index
+                token.segment = cursor
                 token.joinsPrevious = offset > 0 && token.joinsPrevious
-                token.native = native.contains { $0.overlaps(token.range) }
+                token.native = entry.native.contains { $0.overlaps(token.range) }
                 passage.append(token)
             }
-            index += 1
+            cursor += 1
         }
         return passage
     }
@@ -156,8 +236,9 @@ enum PublisherTranscriptWordMatcher {
     /// Longest common subsequence with single-word and two-to-one compound transitions.
     /// Trace *all* optimal predecessors. A Speech word is eligible only if every best
     /// path assigns it to exactly the same publisher range, including the option to skip.
-    private static func align(_ speech: [Token], _ publisher: [Token]) -> (score: Int, edges: [Edge]) {
-        guard !publisher.isEmpty else { return (0, []) }
+    private static func align(_ speech: [Token], _ publisher: [Token])
+        -> (score: Int, edges: [Edge], ambiguous: Bool) {
+        guard !publisher.isEmpty else { return (0, [], false) }
         func pairs(_ tokens: [Token]) -> [String?] {
             tokens.indices.map { i in
                 i > 0 && tokens[i].joinsPrevious ? tokens[i - 1].key + tokens[i].key : nil
@@ -216,7 +297,7 @@ enum PublisherTranscriptWordMatcher {
                   !edge.speech.contains(where: { ambiguous[$0] }) else { return nil }
             return edge
         }
-        return (score.last ?? 0, certain)
+        return (score.last ?? 0, certain, ambiguous.contains(true))
     }
 
     private static func confirmed(_ edges: [Edge], words: [SpeechWord], speech: [Token],

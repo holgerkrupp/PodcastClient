@@ -55,15 +55,115 @@ final class ChapterSkipPlanTests: XCTestCase {
         let plan = ChapterSkipPlan(
             entries: [
                 .init(id: nil, start: 0, shouldPlay: true),
-                .init(id: gapID, start: 60, shouldPlay: true, isTranscriptGap: true),
+                .init(id: gapID, start: 60, shouldPlay: true, endTime: 90, isTranscriptGap: true),
                 .init(id: regularID, start: 120, shouldPlay: true)
             ],
             automaticallySkipTranscriptGaps: true
         )
 
         let segment = try XCTUnwrap(plan.segment(at: 60))
-        XCTAssertEqual(segment.resumeAt, 120)
+        XCTAssertEqual(segment.resumeAt, 90)
         XCTAssertEqual(segment.chapterIDs, [gapID])
         XCTAssertNil(plan.segment(at: 120))
+    }
+
+    func testDerivedIntervalUsesVerifiedEndInsteadOfDistantPublisherChapter() throws {
+        let gapID = UUID()
+        let plan = ChapterSkipPlan(
+            entries: [
+                .init(id: nil, start: 0, shouldPlay: true),
+                .init(id: gapID, start: 60, shouldPlay: false, endTime: 90, isDerived: true),
+                .init(id: nil, start: 600, shouldPlay: true)
+            ]
+        )
+
+        let segment = try XCTUnwrap(plan.segment(at: 60))
+        XCTAssertEqual(segment.resumeAt, 90)
+        XCTAssertTrue(segment.isExplicitlyBounded)
+        XCTAssertNotNil(plan.segment(at: 89.99))
+        XCTAssertNil(plan.segment(at: 90))
+    }
+
+    func testDerivedIntervalWithoutEndCannotSkipOrFinishEpisode() {
+        let plan = ChapterSkipPlan(
+            entries: [
+                .init(id: nil, start: 0, shouldPlay: true),
+                .init(id: UUID(), start: 60, shouldPlay: false, isDerived: true),
+                .init(id: nil, start: 600, shouldPlay: true)
+            ]
+        )
+
+        XCTAssertNil(plan.segment(at: 60))
+        XCTAssertTrue(plan.boundaryTimes.isEmpty)
+    }
+
+    func testEnabledEditorialBridgeStopsDerivedIntervalBeforeIt() throws {
+        let plan = ChapterSkipPlan(
+            entries: [
+                .init(id: nil, start: 0, shouldPlay: true),
+                .init(id: UUID(), start: 60, shouldPlay: false, endTime: 200, isDerived: true),
+                .init(id: nil, start: 120, shouldPlay: true),
+                .init(id: nil, start: 600, shouldPlay: true)
+            ]
+        )
+
+        XCTAssertEqual(try XCTUnwrap(plan.segment(at: 60)).resumeAt, 120)
+        XCTAssertNil(plan.segment(at: 120))
+    }
+
+    func testOverlappingDerivedIntervalsCoalesceWithoutUsingNextChapter() throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let plan = ChapterSkipPlan(entries: [
+            .init(id: nil, start: 0, shouldPlay: true),
+            .init(id: firstID, start: 60, shouldPlay: false, endTime: 90, isDerived: true),
+            .init(id: secondID, start: 89.9, shouldPlay: false, endTime: 120, isDerived: true),
+            .init(id: nil, start: 600, shouldPlay: true)
+        ])
+
+        let segment = try XCTUnwrap(plan.segment(at: 60))
+        XCTAssertEqual(segment.resumeAt, 120)
+        XCTAssertEqual(segment.chapterIDs, [firstID, secondID])
+    }
+
+    func testMarkerEndRequiresConsistentEndTimeAndDuration() {
+        let marker = Marker(start: 60, title: "Advertisement", type: .ai, duration: 30)
+        XCTAssertEqual(marker.verifiedEndTime, 90)
+
+        marker.endTime = 100
+        XCTAssertNil(marker.verifiedEndTime)
+        XCTAssertNil(marker.end)
+    }
+
+    func testPlaybackProjectionDropsStaleDerivedVariantButKeepsPublisherChapter() {
+        let episodeURL = URL(string: "https://example.com/episode.mp3")!
+        let episode = Episode(title: "Variant", url: episodeURL)
+        let currentVariant = AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: episodeURL)
+
+        let publisher = Marker(start: 0, title: "Discussion", type: .podlove)
+        let staleGap = Marker(start: 60, title: "Likely ad break", type: .transcriptGap, duration: 30)
+        staleGap.analysisVariantID = "old-variant"
+        let currentGap = Marker(start: 120, title: "Likely ad break", type: .transcriptGap, duration: 30)
+        currentGap.analysisVariantID = currentVariant
+        episode.chapters = [publisher, staleGap, currentGap]
+
+        XCTAssertFalse(episode.preferredChapters.contains { $0 === staleGap })
+        XCTAssertTrue(episode.chaptersForPlayback(mediaVariantID: currentVariant).contains { $0 === currentGap })
+        XCTAssertFalse(episode.chaptersForPlayback(mediaVariantID: currentVariant).contains { $0 === staleGap })
+    }
+
+    func testPlaybackProjectionWithdrawsAdvertisementWhenDetectionIsDisabled() {
+        let episodeURL = URL(string: "https://example.com/episode.mp3")!
+        let episode = Episode(title: "Disabled", url: episodeURL)
+        let currentVariant = AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: episodeURL)
+        let advertisement = Marker(start: 60, title: "Advertisement", type: .ai, duration: 30)
+        advertisement.analysisVariantID = currentVariant
+        episode.chapters = [advertisement]
+
+        XCTAssertTrue(episode.chaptersForPlayback(mediaVariantID: currentVariant).contains { $0 === advertisement })
+        XCTAssertFalse(episode.chaptersForPlayback(
+            mediaVariantID: currentVariant,
+            includeDetectedAdvertisements: false
+        ).contains { $0 === advertisement })
     }
 }

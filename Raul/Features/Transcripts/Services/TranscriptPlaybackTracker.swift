@@ -248,20 +248,26 @@ final class TranscriptPlaybackTracker {
             at: transcriptTime ?? .nan,
             audioTime: audioTime,
             enhancedWords: enhancedIndex,
-            isAudioVerified: { !store.isUnverifiedAudioTime($0, episodeURL: episodeURL) }
-        ) { gapStart, gapEnd in
-            // Never hold a highlight across an advertising insertion or audio
-            // the synchronization could not verify: the audio gap between the
-            // neighbours must itself be short and verified.
-            guard !store.isUnverifiedAudioTime(audioTime, episodeURL: episodeURL) else { return false }
-            guard alignment else { return true }
-            guard let audioStart = store.audioTime(forTranscriptTime: gapStart, episodeURL: episodeURL),
-                  let audioEnd = store.audioTime(forTranscriptTime: gapEnd, episodeURL: episodeURL),
-                  audioEnd >= audioStart,
-                  audioEnd - audioStart <= TranscriptHighlightContinuity.maximumGap else { return false }
-            return !store.isUnverifiedAudioTime(audioStart, episodeURL: episodeURL)
-                && !store.isUnverifiedAudioTime(audioEnd, episodeURL: episodeURL)
-        }
+            isAudioVerified: { store.isAudioClockWordAllowed($0, episodeURL: episodeURL) },
+            isBridgeAllowed: { gapStart, gapEnd in
+                // Never hold a highlight across an advertising insertion or audio
+                // the synchronization could not verify: the audio gap between the
+                // neighbours must itself be short and verified.
+                guard !store.isUnverifiedAudioTime(audioTime, episodeURL: episodeURL) else { return false }
+                guard alignment else { return true }
+                guard let audioStart = store.audioTime(forTranscriptTime: gapStart, episodeURL: episodeURL),
+                      let audioEnd = store.audioTime(forTranscriptTime: gapEnd, episodeURL: episodeURL),
+                      audioEnd >= audioStart,
+                      audioEnd - audioStart <= TranscriptHighlightContinuity.maximumGap else { return false }
+                return !store.isUnverifiedAudioTime(audioStart, episodeURL: episodeURL)
+                    && !store.isUnverifiedAudioTime(audioEnd, episodeURL: episodeURL)
+            },
+            isEnhancedBridgeAllowed: { start, end in
+                !store.isUnverifiedAudioTime(start, episodeURL: episodeURL)
+                    && !store.isUnverifiedAudioTime(end, episodeURL: episodeURL)
+                    && store.isAudioIntervalWithoutGap(start..<end, episodeURL: episodeURL)
+            }
+        )
         if active != newValue { active = newValue }
     }
 
@@ -333,7 +339,8 @@ final class TranscriptPlaybackTracker {
         audioTime: TimeInterval?,
         enhancedWords: EnhancedWordIndex,
         isAudioVerified: (TimeInterval) -> Bool = { _ in true },
-        isBridgeAllowed: ((TimeInterval, TimeInterval) -> Bool)? = nil
+        isBridgeAllowed: ((TimeInterval, TimeInterval) -> Bool)? = nil,
+        isEnhancedBridgeAllowed: ((TimeInterval, TimeInterval) -> Bool)? = nil
     ) -> Active? {
         let transcriptSegment = segment(in: segments, containing: transcriptTime)
 
@@ -351,7 +358,7 @@ final class TranscriptPlaybackTracker {
         // Moving to a segment the transcript clock does not place us in is only
         // trustworthy while the audio itself is verified.
         func mayUse(_ segmentID: UUID, at audio: TimeInterval) -> Bool {
-            segmentID == transcriptSegment?.id || isAudioVerified(audio)
+            isAudioVerified(audio)
         }
 
         if canUseEnhanced, let audio,
@@ -365,9 +372,11 @@ final class TranscriptPlaybackTracker {
                let bridged = TranscriptHighlightContinuity.bridgedSpan(in: transcriptSegment, at: transcriptTime, isBridgeAllowed: isBridgeAllowed) {
                 return Active(segmentID: transcriptSegment.id, location: bridged.location, length: bridged.length, quality: .nativeWords)
             }
-            if canUseEnhanced, let audio, isAudioVerified(audio),
-               let (segmentID, bridged) = enhancedBridge(in: enhancedWords, segments: segments, at: audio, isAudioVerified: isAudioVerified),
+            if canUseEnhanced, let audio, transcriptSegment != nil, isAudioVerified(audio),
+               let (segmentID, bridged, gapStart, gapEnd) = enhancedBridge(in: enhancedWords, segments: segments, at: audio, isAudioVerified: isAudioVerified),
                mayUse(segmentID, at: audio) {
+                if let isEnhancedBridgeAllowed,
+                   !isEnhancedBridgeAllowed(gapStart, gapEnd) { return transcriptSegment.map { Active(segmentID: $0.id, location: nil, length: nil) } }
                 return Active(segmentID: segmentID, location: bridged.location, length: bridged.length, quality: .enhancedWords)
             }
         }
@@ -423,7 +432,7 @@ final class TranscriptPlaybackTracker {
         segments: [TranscriptSegment],
         at audio: TimeInterval,
         isAudioVerified: (TimeInterval) -> Bool
-    ) -> (UUID, TranscriptTimedSpan)? {
+    ) -> (UUID, TranscriptTimedSpan, TimeInterval, TimeInterval)? {
         let position = index.insertionIndex(for: audio)
         guard position > 0 else { return nil }
         let previous = index.wordsByStart[position - 1]
@@ -436,6 +445,8 @@ final class TranscriptPlaybackTracker {
         ) { gapStart, gapEnd in
             isAudioVerified(gapStart) && isAudioVerified(gapEnd)
         }
-        return bridged.map { (previous.segmentID, $0) }
+        guard let bridged else { return nil }
+        guard let after = words.first(where: { $0.startTime > previous.span.endTime }) else { return nil }
+        return (previous.segmentID, bridged, previous.span.endTime, after.startTime)
     }
 }

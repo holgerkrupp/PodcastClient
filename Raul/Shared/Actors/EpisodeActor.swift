@@ -134,7 +134,9 @@ enum ChapterSkipKeywordPolicy {
             case .EndsWith:
                 matches = { $0.hasSuffix(keyword) }
             }
-            for chapter in chapters where matches(chapter.title.lowercased()) {
+            for chapter in chapters
+            where chapter.isAdvertisementResumeMarker == false
+                && matches(chapter.title.lowercased()) {
                 didChange = didChange || chapter.shouldPlay
                 chapter.shouldPlay = false
             }
@@ -2764,8 +2766,7 @@ actor EpisodeActor {
     /// without rerunning transcript or semantic analysis.
     @discardableResult
     func mergeDetectedAdvertisementChapters(for episodeURL: URL) async -> Bool {
-        guard await shouldAutomaticallyGenerateChapters(),
-              let episode = await fetchEpisode(byURL: episodeURL) else { return false }
+        guard let episode = await fetchEpisode(byURL: episodeURL) else { return false }
         let expectedVariantID = AudioVariantIdentity.make(
             episodeURL: episodeURL,
             mediaURL: episode.localFile ?? episode.url
@@ -2774,19 +2775,158 @@ actor EpisodeActor {
             for: episodeURL.absoluteString,
             audioVariantID: expectedVariantID
         )
-        guard adSegments.isEmpty == false else { return false }
-        let editorialCandidates = (episode.chapters ?? [])
-            .filter { $0.type == .ai }
-            .compactMap { chapter -> GeneratedEditorialChapterCandidate? in
-                guard let start = chapter.start else { return nil }
-                return GeneratedEditorialChapterCandidate(title: chapter.title, start: start)
-            }
-        return await materializeGeneratedChapters(
-            for: episode,
-            fileURL: episodeURL,
-            editorialCandidates: editorialCandidates,
-            adSegments: adSegments
+        return await materializeDetectedAdvertisementChapters(
+            for: episodeURL,
+            segments: adSegments,
+            audioVariantID: expectedVariantID
         )
+    }
+
+    /// Materializes only confirmed, explicitly bounded detector output. This
+    /// path supplements publisher chapters directly and never requires the
+    /// editorial chapter generator to run.
+    @discardableResult
+    func materializeDetectedAdvertisementChapters(
+        for episodeURL: URL,
+        segments: [AdSegment],
+        audioVariantID: String
+    ) async -> Bool {
+        guard let episode = await fetchEpisode(byURL: episodeURL),
+              audioVariantID.isEmpty == false else { return false }
+        let expectedVariantID = AudioVariantIdentity.make(
+            episodeURL: episodeURL,
+            mediaURL: episode.localFile ?? episode.url
+        )
+        guard audioVariantID == expectedVariantID else { return false }
+
+        let proposals = segments.compactMap { segment -> (start: TimeInterval, end: TimeInterval)? in
+            guard segment.state == .confirmed,
+                  segment.episodeIdentity == episodeURL.absoluteString,
+                  segment.confidence >= AdDetectionThresholds.default.displayThreshold,
+                  let segmentEnd = segment.end,
+                  segment.start.isFinite, segment.start >= 0,
+                  segmentEnd.isFinite, segmentEnd > segment.start else { return nil }
+            let start = segment.start
+            let end = episode.duration.map { min(segmentEnd, $0) } ?? segmentEnd
+            guard end > start else { return nil }
+            return (start, end)
+        }
+        guard proposals.isEmpty == false else { return false }
+
+        var didChange = false
+        // A new media revision must not retain markers from the previous
+        // downloaded file, while markers for the current revision are merged
+        // so a bounded ahead probe cannot erase an earlier confirmed range.
+        for chapter in episode.chapters ?? [] where chapter.isAdvertisementMarker || chapter.isAdvertisementResumeMarker {
+            if chapter.analysisVariantID != audioVariantID {
+                chapter.episode = nil
+                didChange = true
+            }
+        }
+        episode.chapters?.removeAll { chapter in
+            (chapter.isAdvertisementMarker || chapter.isAdvertisementResumeMarker)
+                && chapter.analysisVariantID != audioVariantID
+        }
+
+        if episode.chapters == nil { episode.chapters = [] }
+
+        for proposal in proposals {
+            if let existing = (episode.chapters ?? []).first(where: {
+                $0.isAdvertisementMarker
+                    && $0.analysisVariantID == audioVariantID
+                    && abs(($0.start ?? .nan) - proposal.start) < 0.5
+            }) {
+                if existing.endTime != proposal.end {
+                    let previousEnd = existing.endTime
+                    existing.endTime = proposal.end
+                    existing.duration = proposal.end - proposal.start
+                    if let previousEnd,
+                       abs(previousEnd - proposal.end) >= 0.5 {
+                        let staleResumeMarkers = (episode.chapters ?? []).filter {
+                            $0.isAdvertisementResumeMarker
+                                && $0.analysisVariantID == audioVariantID
+                                && abs(($0.start ?? .nan) - previousEnd) < 0.5
+                        }
+                        for staleResume in staleResumeMarkers {
+                            staleResume.episode = nil
+                        }
+                        episode.chapters?.removeAll { staleResume in
+                            staleResumeMarkers.contains { $0 === staleResume }
+                        }
+                    }
+                    didChange = true
+                }
+                if !(episode.chapters ?? []).contains(where: {
+                    guard let start = $0.start else { return false }
+                    return abs(start - proposal.end) < 0.5
+                }) {
+                    let resume = Marker(start: proposal.end, title: "Podcast continues", type: .ai)
+                    resume.analysisVariantID = audioVariantID
+                    resume.episode = episode
+                    episode.chapters?.append(resume)
+                    didChange = true
+                }
+                continue
+            }
+
+            let marker = Marker(
+                start: proposal.start,
+                title: "Advertisement",
+                type: .ai,
+                duration: proposal.end - proposal.start
+            )
+            marker.endTime = proposal.end
+            marker.analysisVariantID = audioVariantID
+            marker.episode = episode
+            episode.chapters?.append(marker)
+            didChange = true
+
+            // A verified end is also a navigation boundary. Reuse an existing
+            // publisher marker when it already starts there; otherwise add a
+            // neutral continuation marker rather than inventing an editorial
+            // topic or inheriting ad skip intent.
+            let hasResumeBoundary = (episode.chapters ?? []).contains {
+                guard let start = $0.start else { return false }
+                return abs(start - proposal.end) < 0.5
+            }
+            if !hasResumeBoundary {
+                let resume = Marker(start: proposal.end, title: "Podcast continues", type: .ai)
+                resume.analysisVariantID = audioVariantID
+                resume.episode = episode
+                episode.chapters?.append(resume)
+                didChange = true
+            }
+        }
+
+        guard didChange else { return false }
+        let rules = await PodcastSettingsModelActor(modelContainer: modelContainer)
+            .getChapterSkipKeywords(for: episode.podcast?.feed) ?? []
+        _ = ChapterSkipKeywordPolicy.apply(rules, to: episode.chapters ?? [])
+        episode.chapters?.sort { ($0.start ?? 0) < ($1.start ?? 0) }
+        episode.refresh.toggle()
+        modelContext.saveIfNeeded()
+        return true
+    }
+
+    /// Removes detector-derived markers when the podcast opt-in is disabled or
+    /// when playback moves to a different downloaded media revision.
+    @discardableResult
+    func removeDetectedAdvertisementChapters(
+        for episodeURL: URL,
+        keepingAudioVariantID: String? = nil
+    ) async -> Bool {
+        guard let episode = await fetchEpisode(byURL: episodeURL) else { return false }
+        let removable = (episode.chapters ?? []).filter { chapter in
+            guard chapter.isAdvertisementMarker || chapter.isAdvertisementResumeMarker else { return false }
+            guard let keepingAudioVariantID else { return true }
+            return chapter.analysisVariantID != keepingAudioVariantID
+        }
+        guard removable.isEmpty == false else { return false }
+        for chapter in removable { chapter.episode = nil }
+        episode.chapters?.removeAll { chapter in removable.contains { $0 === chapter } }
+        episode.refresh.toggle()
+        modelContext.saveIfNeeded()
+        return true
     }
 
     private func generateEpisodeChapters(
@@ -3477,24 +3617,18 @@ actor EpisodeActor {
         audioVariantID: String
     ) async -> Bool {
         guard let episode = await fetchEpisode(byURL: episodeURL) else { return false }
-        let chapters = gaps.compactMap { gap -> Marker? in
-            let duration = gap.audioEnd - gap.audioStart
-            guard gap.transcriptEnd == nil, gap.audioStart.isFinite, gap.audioStart >= 0,
-                  duration.isFinite, duration >= 20 else { return nil }
-            let chapter = Marker(
-                start: gap.audioStart,
-                title: "Likely ad break",
-                type: .transcriptGap,
-                duration: duration
-            )
-            chapter.endTime = gap.audioEnd
-            chapter.analysisVariantID = audioVariantID
-            return chapter
-        }
+        // A synchronization gap is timing evidence, not an advertisement
+        // classification. Never turn an uncertain gap into an actionable
+        // chapter; older markers are withdrawn as the verified timeline is
+        // refreshed.
+        _ = gaps
+        _ = audioVariantID
+        let hadGapChapters = (episode.chapters ?? []).contains { $0.type == .transcriptGap }
+        guard hadGapChapters else { return false }
         EpisodeChapterMerger.replaceChapters(
             on: episode,
             replacingTypes: [.transcriptGap],
-            with: chapters
+            with: []
         )
         episode.refresh.toggle()
         modelContext.saveIfNeeded()

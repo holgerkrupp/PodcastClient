@@ -135,6 +135,7 @@ struct PodcastSettingsView: View {
     @State private var showSideloadingAlert = false
     @State private var hasPendingAutoDownloadReconciliation = false
     @State private var transcriptLineCount: Int = 0
+    @State private var advertisementDetectionEnabled = false
     @State private var isDeletingTranscriptLines = false
     @State private var showDeleteTranscriptLinesConfirmation = false
     @State private var showOnboarding = false
@@ -320,6 +321,15 @@ struct PodcastSettingsView: View {
                 CrashBreadcrumbs.shared.record("standard_settings_initialization_failed", details: error.localizedDescription)
             }
             useCustomSettings = podcast?.settings?.isEnabled == true
+        }
+        .task(id: podcastID) {
+            guard let feed = podcast?.feed else {
+                advertisementDetectionEnabled = false
+                return
+            }
+            advertisementDetectionEnabled = await PodcastSettingsModelActor(
+                modelContainer: context.container
+            ).getAdvertisementDetectionEnabled(for: feed)
         }
         .alert("Couldn’t Save Settings", isPresented: Binding(
             get: { settingsSaveError != nil },
@@ -571,6 +581,8 @@ struct PodcastSettingsView: View {
                 )
             }
         }
+
+        podcastAdvertisementDetectionSection()
 
         AutoDownloadEpisodeFilterEditor(settings: settings) {
             saveAndNotify(autoDownloadPolicyChanged: true)
@@ -1491,6 +1503,43 @@ struct PodcastSettingsView: View {
                     systemImage: "text.line.first.and.arrowtriangle.forward",
                     source: resolvedSettingsSource
                 )
+            }
+        }
+
+        podcastAdvertisementDetectionSection()
+    }
+
+    @ViewBuilder
+    private func podcastAdvertisementDetectionSection() -> some View {
+        if podcast != nil {
+            Section("Advertisement Detection") {
+                Toggle(
+                    "Detect advertisements",
+                    isOn: Binding(
+                        get: { advertisementDetectionEnabled },
+                        set: { setPodcastAdvertisementDetectionEnabled($0) }
+                    )
+                )
+                Text("When enabled, Up Next uses bounded checks of downloaded episodes for positively classified sponsor ranges. The choice is stored only for this podcast on this device.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func setPodcastAdvertisementDetectionEnabled(_ enabled: Bool) {
+        guard let feed = podcast?.feed else { return }
+        let previous = advertisementDetectionEnabled
+        advertisementDetectionEnabled = enabled
+        Task {
+            let saved = await PodcastSettingsModelActor(modelContainer: context.container)
+                .setAdvertisementDetectionEnabled(for: feed, to: enabled)
+            await MainActor.run {
+                if saved == false {
+                    advertisementDetectionEnabled = previous
+                } else {
+                    postSettingsDidChange()
+                }
             }
         }
     }

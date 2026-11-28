@@ -29,7 +29,14 @@ struct RollingSpeechTranscriptProvider: AdTranscriptProvider, Sendable {
     }
 
     func lines(for request: AdDetectionRequest) async throws -> [TranscriptDetectionLine] {
-        let requested = existingLines.filter { $0.range.overlaps(request.range, tolerance: 0.1) }
+        let audioClockLines = existingLines.compactMap { line -> TranscriptDetectionLine? in
+            guard let timing = request.verifiedTiming else { return line }
+            guard let start = timing.audioTime(forTranscriptTime: line.start) else { return nil }
+            let end = line.end.flatMap { timing.audioTime(forTranscriptTime: $0) }
+            guard end == nil || end! > start else { return nil }
+            return TranscriptDetectionLine(id: line.id, text: line.text, start: start, end: end)
+        }
+        let requested = audioClockLines.filter { $0.range.overlaps(request.range, tolerance: 0.1) }
         if requested.isEmpty == false
             || request.mediaURL.isFileURL == false
             || allowsSpeechFallback == false {

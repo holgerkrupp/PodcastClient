@@ -127,7 +127,7 @@ struct TranscriptView: View {
                 }
                 .onDisappear { tracker.stop() }
                 .onChange(of: enhancedWords) {
-                    tracker.updateEnhancedWords(enhancedWords.words)
+                    tracker.updateEnhancedWords(rebasedEnhancedWords)
                 }
                 .publisherTimingDemand(episodeURL: usesPublisherAlignment ? episodeURL : nil)
                 .onChange(of: currentTime) {
@@ -230,10 +230,49 @@ struct TranscriptView: View {
         guard episodeURL == Player.shared.currentEpisodeURL, currentTime.isFinite else {
             return window.center
         }
-        let time = usesPublisherAlignment
-            ? (TranscriptSynchronizationStore.shared.transcriptTime(forAudioTime: currentTime, episodeURL: episodeURL) ?? currentTime)
-            : currentTime
-        return InlineCaptionWindow.segmentIndex(in: snapshot.segments, at: time)
+        if usesPublisherAlignment {
+            // Verified audio-clock evidence is the most precise source and is
+            // safe even while the coarse synchronization timeline is inside an
+            // uncertain insertion interval.
+            let store = TranscriptSynchronizationStore.shared
+            if store.isAudioClockWordAllowed(currentTime, episodeURL: episodeURL),
+               let exactIndex = exactEvidenceCenter {
+                return exactIndex
+            }
+
+            // A raw audio time is not a transcript clock. Without a verified
+            // timeline, keep the current window rather than centering on an
+            // editorial caption that may be unrelated to this audio.
+            guard store.hasVerifiedTimeline(for: episodeURL),
+                  let transcriptTime = store.transcriptTime(forAudioTime: currentTime, episodeURL: episodeURL)
+            else { return window.center }
+            return InlineCaptionWindow.segmentIndex(in: snapshot.segments, at: transcriptTime)
+        }
+        return InlineCaptionWindow.segmentIndex(in: snapshot.segments, at: currentTime)
+    }
+
+    /// The source segment containing the verified audio-clock word at the
+    /// playhead. This is used only to choose the Follow window; highlighting is
+    /// still resolved by ``TranscriptPlaybackTracker``.
+    private var exactEvidenceCenter: Int? {
+        let candidates = enhancedWords.words.compactMap { sourceID, spans -> (index: Int, time: TimeInterval)? in
+            guard let activeSpan = spans.filter({ span in
+                span.cueLevel != true && span.startTime >= 0 && span.startTime.isFinite && span.endTime.isFinite
+                    && span.endTime > span.startTime && currentTime >= span.startTime
+                    && currentTime < span.endTime
+            }).max(by: { $0.startTime < $1.startTime }) else { return nil }
+            if let index = snapshot.segments.firstIndex(where: { $0.id == sourceID }) {
+                return (index, activeSpan.startTime)
+            }
+            // Accept already-rebased evidence as well. This keeps the helper
+            // compatible with callers that have no grouped source segment.
+            guard let caption = window.captions.first(where: { $0.id == sourceID }),
+                  let index = snapshot.segments.firstIndex(where: { $0.id == caption.sourceSegmentID }) else {
+                return nil
+            }
+            return (index, activeSpan.startTime)
+        }
+        return candidates.min { $0.time < $1.time }?.index
     }
 
     private func speakerColor(_ speaker: String) -> Color {
@@ -299,12 +338,17 @@ struct TranscriptView: View {
 
     private func startTracker() {
         tracker.start(segments: window.captionSegments, episodeURL: episodeURL, useAlignment: usesPublisherAlignment)
-        if !enhancedWords.words.isEmpty { tracker.updateEnhancedWords(enhancedWords.words) }
+        tracker.updateEnhancedWords(rebasedEnhancedWords)
     }
 
     private func updateTracker() {
         guard canFollowPlayback else { return }
         tracker.update(segments: window.captionSegments, episodeURL: episodeURL, useAlignment: usesPublisherAlignment)
+        tracker.updateEnhancedWords(rebasedEnhancedWords)
+    }
+
+    private var rebasedEnhancedWords: [UUID: [TranscriptTimedSpan]] {
+        InlineCaptionBuilder.rebaseEnhancedWords(enhancedWords.words, onto: window.captions)
     }
 
     /// Wraps only the captions near the playback position. Unchanged segments
@@ -317,12 +361,18 @@ struct TranscriptView: View {
         let center = recenter ? currentCenter : window.center
         let previous = window.captionSegments
         window.materialize(segments: snapshot.segments, center: center, radius: radius, layout: layout)
-        if window.captionSegments != previous { updateTracker() }
+        // Rebase even when the segment list happens to compare equal: the
+        // initial materialization and every layout/window pass are the points
+        // at which derived caption IDs become authoritative.
+        if window.captionSegments != previous || !enhancedWords.words.isEmpty {
+            updateTracker()
+        }
     }
 }
 
-/// Verified audio-clock word spans keyed by displayed segment ID (#492).
-/// Compared by `revision` only, so SwiftUI change checks stay cheap.
+/// Verified audio-clock word spans keyed by the grouped display/source segment
+/// ID (#492). The inline caption view rebases them onto its layout-derived
+/// caption IDs. Compared by `revision` only, so SwiftUI change checks stay cheap.
 struct TranscriptEnhancedWords: Equatable, Sendable {
     static let empty = Self(revision: 0, words: [:])
 
@@ -469,9 +519,30 @@ private struct CaptionLineID: Hashable {
 
 struct PlaybackCaption: Identifiable, Equatable {
     let segment: TranscriptSegment
+    /// The grouped segment from which this display caption was derived.
+    let sourceSegmentID: UUID
+    /// UTF-16 range into the grouped source segment's text.
+    let sourceTextRange: NSRange
+    /// Compatibility alias for existing callers; ranges remain UTF-16 offsets
+    /// into the grouped source segment's text.
+    var sourceRange: NSRange { sourceTextRange }
     // UTF-16 ranges into segment.text, not the original source segment.
     let lines: [NSRange]
     var id: UUID { segment.id }
+
+    init(
+        segment: TranscriptSegment,
+        lines: [NSRange],
+        sourceSegmentID: UUID? = nil,
+        sourceTextRange: NSRange? = nil,
+        sourceRange: NSRange? = nil
+    ) {
+        self.segment = segment
+        self.lines = lines
+        self.sourceSegmentID = sourceSegmentID ?? segment.id
+        self.sourceTextRange = sourceTextRange ?? sourceRange
+            ?? NSRange(location: 0, length: segment.text.utf16.count)
+    }
 }
 
 struct CaptionLayout: Equatable {
@@ -542,6 +613,67 @@ enum InlineCaptionBuilder {
         split(segment, nextStart: nextStart, layout: layout)
     }
 
+    /// Rebases verified audio-clock words from grouped source segments onto
+    /// the actual layout-derived captions. A word must fit wholly in one
+    /// caption; dropping a crossing or malformed span is preferable to
+    /// fabricating a timed fragment.
+    static func rebaseEnhancedWords(
+        _ words: [UUID: [TranscriptTimedSpan]],
+        onto captions: [PlaybackCaption]
+    ) -> [UUID: [TranscriptTimedSpan]] {
+        guard !words.isEmpty, !captions.isEmpty else { return [:] }
+        var result: [UUID: [TranscriptTimedSpan]] = [:]
+
+        for caption in captions {
+            let sourceSpans: [TranscriptTimedSpan]
+            let sourceCoordinates: Bool
+            if let spans = words[caption.sourceSegmentID] {
+                sourceSpans = spans
+                sourceCoordinates = true
+            } else if let spans = words[caption.id] {
+                // Already-rebased callers use displayed caption coordinates.
+                sourceSpans = spans
+                sourceCoordinates = false
+            } else {
+                continue
+            }
+
+            let text = caption.segment.text
+            let displayBounds = NSRange(location: 0, length: text.utf16.count)
+            let sourceBounds = caption.sourceTextRange
+            let mapped = sourceSpans.compactMap { span -> TranscriptTimedSpan? in
+                guard span.cueLevel != true,
+                      span.startTime >= 0, span.startTime.isFinite, span.endTime.isFinite,
+                      span.endTime > span.startTime,
+                      span.location >= 0, span.length > 0 else { return nil }
+                let spanRange = NSRange(location: span.location, length: span.length)
+                let localRange: NSRange
+                if sourceCoordinates {
+                    guard sourceBounds.location >= 0,
+                          sourceBounds.length == text.utf16.count,
+                          NSMaxRange(sourceBounds) >= sourceBounds.location,
+                          NSLocationInRange(spanRange.location, sourceBounds),
+                          NSMaxRange(spanRange) <= NSMaxRange(sourceBounds) else { return nil }
+                    localRange = NSRange(location: spanRange.location - sourceBounds.location,
+                                         length: spanRange.length)
+                } else {
+                    localRange = spanRange
+                }
+                guard localRange.location >= displayBounds.location,
+                      NSMaxRange(localRange) <= NSMaxRange(displayBounds),
+                      Range(localRange, in: text) != nil,
+                      (text as NSString).rangeOfComposedCharacterSequences(for: localRange) == localRange else {
+                    return nil
+                }
+                return TranscriptTimedSpan(location: localRange.location, length: localRange.length,
+                                           startTime: span.startTime, endTime: span.endTime,
+                                           cueLevel: span.cueLevel)
+            }
+            if !mapped.isEmpty { result[caption.id] = mapped }
+        }
+        return result
+    }
+
     private static func split(_ source: TranscriptSegment, nextStart: TimeInterval?, layout: CaptionLayout) -> [PlaybackCaption] {
         let ns = source.text as NSString
         let tokens = tokenRanges(in: source.text)
@@ -552,7 +684,9 @@ enum InlineCaptionBuilder {
             $0.endTime.isFinite && $0.endTime > $0.startTime &&
             Range(NSRange(location: $0.location, length: $0.length), in: source.text) != nil
         }
-        let words: [TranscriptTimedSpan] = validSpans.filter { $0.cueLevel == false }.sorted { $0.location < $1.location }
+        // Only an explicit cue marker is cue-level. Older stored word spans
+        // predate the marker and carry nil, matching the tracker contract.
+        let words: [TranscriptTimedSpan] = validSpans.filter { $0.cueLevel != true }.sorted { $0.location < $1.location }
         // An open-ended final cue has no honest duration estimate. Keep it
         // whole rather than inventing timing or hiding subsequent words.
         let knownEnd = source.endTime ?? nextStart ?? validSpans.map { $0.endTime }.max()
@@ -656,12 +790,18 @@ enum InlineCaptionBuilder {
             let startTime = timing[start]
             let endTime = timing[finish]
             let spans = validSpans.compactMap { span -> TranscriptTimedSpan? in
-                let intersection = NSIntersectionRange(slice, NSRange(location: span.location, length: span.length))
+                let originalRange = NSRange(location: span.location, length: span.length)
+                let intersection = NSIntersectionRange(slice, originalRange)
                 guard intersection.length > 0 else { return nil }
-                // Real word timing is untouched. Cue timing may be clipped
-                // because one original cue can now cover several captions.
-                let spanStart = span.cueLevel != false ? max(startTime, span.startTime) : span.startTime
-                let spanEnd = span.cueLevel != false ? min(endTime, span.endTime) : span.endTime
+                // Real word timing is never clipped: a word crossing a display
+                // boundary is omitted instead of becoming an artificial timed
+                // fragment. Cue timing may be clipped because one original cue
+                // can now cover several captions.
+                if span.cueLevel != true {
+                    guard intersection == originalRange else { return nil }
+                }
+                let spanStart = span.cueLevel != true ? span.startTime : max(startTime, span.startTime)
+                let spanEnd = span.cueLevel != true ? span.endTime : min(endTime, span.endTime)
                 guard spanEnd > spanStart else { return nil }
                 let local = NSRange(location: intersection.location - slice.location, length: intersection.length)
                 guard Range(local, in: text) != nil else { return nil }
@@ -674,7 +814,12 @@ enum InlineCaptionBuilder {
                 lineIDs: source.lineIDs, timedSpans: spans
             )
             let localLines = selected.lines.map { NSRange(location: $0.location - slice.location, length: $0.length) }
-            result.append(PlaybackCaption(segment: segment, lines: localLines))
+            result.append(PlaybackCaption(
+                segment: segment,
+                lines: localLines,
+                sourceSegmentID: source.id,
+                sourceTextRange: slice
+            ))
             start = finish
         }
         return result

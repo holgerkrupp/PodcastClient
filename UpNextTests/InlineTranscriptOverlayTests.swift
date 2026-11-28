@@ -159,6 +159,63 @@ final class InlineTranscriptOverlayTests: XCTestCase {
         XCTAssertEqual(window.captions, InlineCaptionBuilder.makeCaptions(from: accumulator.segments, layout: narrow))
     }
 
+    func testDerivedCaptionsRetainSourceRangesAndRebaseVerifiedWords() {
+        let source = TranscriptSegment(
+            id: UUID(), speaker: nil, text: "alpha beta gamma", startTime: 0, endTime: 20,
+            lineIDs: [], timedSpans: [])
+        let captions = InlineCaptionBuilder.captions(
+            for: source, nextStart: nil, layout: CaptionLayout(width: 90, height: 80, fontSize: 17))
+        XCTAssertGreaterThan(captions.count, 1)
+
+        let sourceText = source.text as NSString
+        for caption in captions {
+            XCTAssertEqual(caption.sourceSegmentID, source.id)
+            XCTAssertEqual(sourceText.substring(with: caption.sourceRange), caption.segment.text)
+            XCTAssertEqual(caption.sourceRange.length, caption.segment.text.utf16.count)
+        }
+
+        let alpha = sourceText.range(of: "alpha")
+        let beta = sourceText.range(of: "beta")
+        let evidence = [source.id: [
+            TranscriptTimedSpan(location: alpha.location, length: alpha.length, startTime: 12.125, endTime: 12.875),
+            TranscriptTimedSpan(location: beta.location, length: beta.length, startTime: 13.25, endTime: 13.75)
+        ]]
+        let rebased = InlineCaptionBuilder.rebaseEnhancedWords(evidence, onto: captions)
+        XCTAssertEqual(rebased.values.flatMap { $0 }.map { $0.startTime }.sorted(), [12.125, 13.25])
+
+        for (captionID, spans) in rebased {
+            let caption = captions.first { $0.id == captionID }
+            XCTAssertNotNil(caption)
+            XCTAssertTrue(spans.allSatisfy { $0.location >= 0 && $0.length <= (caption?.segment.text.utf16.count ?? 0) })
+        }
+    }
+
+    func testRebaseDropsCrossingWordsAndComposedCharacterSplits() {
+        let source = TranscriptSegment(
+            id: UUID(), speaker: nil, text: "alpha beta", startTime: 0, endTime: 4,
+            lineIDs: [], timedSpans: [])
+        let first = TranscriptSegment(
+            id: UUID(), speaker: nil, text: "alpha", startTime: 0, endTime: 2,
+            lineIDs: [], timedSpans: [])
+        let firstCaption = PlaybackCaption(
+            segment: first, lines: [NSRange(location: 0, length: 5)],
+            sourceSegmentID: source.id, sourceRange: NSRange(location: 0, length: 5))
+        let crossing = TranscriptTimedSpan(location: 4, length: 4, startTime: 1, endTime: 2)
+        XCTAssertTrue(InlineCaptionBuilder.rebaseEnhancedWords(
+            [source.id: [crossing]], onto: [firstCaption]).isEmpty)
+
+        let composed = "cafe\u{301} now"
+        let composedSource = TranscriptSegment(
+            id: UUID(), speaker: nil, text: composed, startTime: 0, endTime: 4,
+            lineIDs: [], timedSpans: [])
+        let composedCaption = PlaybackCaption(
+            segment: composedSource,
+            lines: [NSRange(location: 0, length: composed.utf16.count)])
+        let splitComposedCharacter = TranscriptTimedSpan(location: 3, length: 1, startTime: 1, endTime: 2)
+        XCTAssertTrue(InlineCaptionBuilder.rebaseEnhancedWords(
+            [composedSource.id: [splitComposedCharacter]], onto: [composedCaption]).isEmpty)
+    }
+
     func testSpeakerHeadersMatchTurnChanges() {
         var accumulator = InlineSegmentAccumulator()
         accumulator.update(with: [

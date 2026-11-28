@@ -54,7 +54,7 @@ enum PublisherTimingEvidenceLoader {
         lineIDs: Set<UUID>
     ) -> [UUID: [TranscriptTimedSpan]] {
         var result: [UUID: [TranscriptTimedSpan]] = [:]
-        for mapping in mappings where lineIDs.contains(mapping.lineID) {
+        for mapping in mappings where mapping.isUsable && lineIDs.contains(mapping.lineID) {
             result[mapping.lineID, default: []].append(TranscriptTimedSpan(
                 location: mapping.location, length: mapping.length,
                 startTime: mapping.audioStart, endTime: mapping.audioEnd))

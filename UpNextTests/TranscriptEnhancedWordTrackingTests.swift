@@ -106,4 +106,15 @@ final class TranscriptEnhancedWordTrackingTests: XCTestCase {
         tracker.updateEnhancedWords([:])
         XCTAssertNil(tracker.active)
     }
+
+    func testExactAudioWordCanResolveOutsideCoarseAnchorCoverage() {
+        let value = segment("alpha beta gamma", start: 0, end: 10)
+        let index = Tracker.EnhancedWordIndex(
+            [value.id: spans(in: value.text, [("gamma", 70, 70.5)])], segments: [value]
+        )
+        let active = Tracker.lookup(segments: [value], at: .nan, audioTime: 70.2, enhancedWords: index,
+                                    isAudioVerified: { _ in true })
+        XCTAssertEqual(word(active, in: [value]), "gamma")
+        XCTAssertEqual(active?.quality, .enhancedWords)
+    }
 }

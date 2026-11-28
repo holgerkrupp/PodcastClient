@@ -195,6 +195,10 @@ struct AdDetectionRequest: Codable, Equatable, Sendable {
     let mediaURL: URL
     let languageIdentifier: String?
     let range: AdTimeRange
+    /// The revision- and media-bound timing proof used to map publisher text
+    /// onto this downloaded audio. Detection remains conservative without it.
+    let transcriptRevision: String?
+    let verifiedTiming: TranscriptSynchronizationTimeline?
     let configuration: AdDetectionConfiguration
 
     init(
@@ -202,12 +206,16 @@ struct AdDetectionRequest: Codable, Equatable, Sendable {
         mediaURL: URL,
         languageIdentifier: String? = nil,
         range: AdTimeRange = AdTimeRange(start: 0),
+        transcriptRevision: String? = nil,
+        verifiedTiming: TranscriptSynchronizationTimeline? = nil,
         configuration: AdDetectionConfiguration = .default
     ) {
         self.episodeIdentity = episodeIdentity
         self.mediaURL = mediaURL
         self.languageIdentifier = languageIdentifier
         self.range = range
+        self.transcriptRevision = transcriptRevision
+        self.verifiedTiming = verifiedTiming
         self.configuration = configuration
     }
 }
