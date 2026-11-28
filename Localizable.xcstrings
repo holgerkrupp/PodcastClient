@@ -2065,6 +2065,54 @@
         }
       }
     },
+    "Advertisement Detection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werbeerkennung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détection des publicités"
+          }
+        }
+      }
+    },
+    "Detect advertisements" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werbung erkennen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détecter les publicités"
+          }
+        }
+      }
+    },
+    "Find advertisements in downloaded episodes and add chapter markers. Existing chapter skip rules determine whether they are skipped." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werbung in heruntergeladenen Episoden finden und Kapitelmarkierungen hinzufügen. Vorhandene Regeln zum Überspringen von Kapiteln bestimmen, ob sie übersprungen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détecter les publicités dans les épisodes téléchargés et ajouter des marqueurs de chapitre. Les règles existantes de saut de chapitre déterminent si elles sont ignorées."
+          }
+        }
+      }
+    },
     "Africa" : {
       "localizations" : {
         "de" : {
