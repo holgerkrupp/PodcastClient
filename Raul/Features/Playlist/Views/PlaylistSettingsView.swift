@@ -10,6 +10,7 @@ private struct SmartPlaylistCountRefreshKey: Equatable {
     let playlistID: UUID
     let filter: SmartPlaylistFilter?
     let generation: Int
+    let collectionRevision: UInt64
 }
 
 /// Everything about one playlist that is not its contents: its name and icon,
@@ -31,6 +32,7 @@ struct PlaylistSettingsView: View {
     @State private var smartPlaylistEpisodeCount: Int?
     @State private var smartPlaylistCountFailed = false
     @State private var smartPlaylistCountGeneration = 0
+    @State private var collectionWorkspace = PodcastCollectionWorkspace.shared
     @FocusState private var isNameFocused: Bool
 
     init(playlist: Playlist) {
@@ -215,7 +217,8 @@ struct PlaylistSettingsView: View {
         .task(id: SmartPlaylistCountRefreshKey(
             playlistID: playlist.id,
             filter: playlist.smartFilter,
-            generation: smartPlaylistCountGeneration
+            generation: smartPlaylistCountGeneration,
+            collectionRevision: collectionWorkspace.snapshot.revision
         )) {
             guard playlist.isSmartPlaylist else { return }
             await refreshSmartPlaylistCount()
@@ -330,7 +333,12 @@ struct PlaylistSettingsView: View {
     @MainActor
     private func refreshSmartPlaylistCount() async {
         let filter = playlist.smartFilter
-        if let cachedIDs = SmartPlaylistMembershipCache.episodeIDs(for: playlist.id, filter: filter) {
+        let collectionSnapshot = SmartPlaylistCollectionMembershipSnapshot(collectionWorkspace.snapshot)
+        if let cachedIDs = SmartPlaylistMembershipCache.episodeIDs(
+            for: playlist.id,
+            filter: filter,
+            collectionSnapshot: collectionSnapshot
+        ) {
             smartPlaylistEpisodeCount = cachedIDs.count
             smartPlaylistCountFailed = false
             return
@@ -342,7 +350,8 @@ struct PlaylistSettingsView: View {
             let episodeIDs = try await SmartPlaylistMembershipCache.matchingEpisodeIDs(
                 for: playlist.id,
                 filter: filter,
-                using: modelContext.container
+                using: modelContext.container,
+                collectionSnapshot: collectionSnapshot
             )
             guard Task.isCancelled == false else { return }
             smartPlaylistEpisodeCount = episodeIDs.count

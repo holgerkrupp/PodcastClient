@@ -32,6 +32,8 @@ struct PodcastListView: View {
     /// load/refresh. Rows only read this value; they never fetch episodes.
     @State private var likelyCancelledAssessments = PodcastFeedHealthCache.shared.likelyCancelledAssessments
     @State private var wasRefreshingAll = false
+    @State private var collectionWorkspace = PodcastCollectionWorkspace.shared
+    @State private var selectedCollectionID: UUID?
 
     init(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
@@ -40,6 +42,22 @@ struct PodcastListView: View {
 
     var body: some View {
         List {
+            HStack(spacing: 12) {
+                Label("Collection", systemImage: "folder")
+                    .font(.headline)
+                Spacer()
+                PodcastCollectionFilterMenu(
+                    snapshot: collectionWorkspace.snapshot,
+                    selection: $selectedCollectionID
+                )
+            }
+            .listRowSeparator(.hidden)
+
+            NavigationLink(destination: PodcastCollectionManagementView()) {
+                Label("Manage Collections", systemImage: "folder.badge.gearshape")
+                    .font(.headline)
+            }
+
             NavigationLink(destination: LibrarySearchView()) {
                 Label("Search library", systemImage: "magnifyingglass")
                     .font(.headline)
@@ -95,7 +113,12 @@ struct PodcastListView: View {
                     .font(.headline)
             }
 
-            PodcastScopeQueryView(scope: selectedScope) { podcasts in
+            PodcastScopeQueryView(
+                scope: selectedScope,
+                collectionMembershipKeys: selectedCollectionID.map {
+                    collectionWorkspace.snapshot.membershipKeys(for: $0)
+                }
+            ) { podcasts in
                 let visiblePodcasts = podcasts.filter {
                     pendingDeletionIDs.contains($0.persistentModelID) == false
                 }
@@ -249,6 +272,24 @@ struct PodcastListView: View {
             guard wasRefreshingAll == false else { return }
             Task { await refreshFeedHealth() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastCollectionOpenRequested)) { notification in
+            guard let rawID = notification.userInfo?[PodcastCollectionNotificationKey.collectionID] as? String,
+                  let id = UUID(uuidString: rawID),
+                  collectionWorkspace.snapshot.definition(for: id) != nil else { return }
+            selectedCollectionID = id
+        }
+        .onAppear {
+            if let id = collectionWorkspace.consumePendingOpenCollectionID(),
+               collectionWorkspace.snapshot.definition(for: id) != nil {
+                selectedCollectionID = id
+            }
+        }
+        .onChange(of: collectionWorkspace.snapshot.revision) { _, _ in
+            if let selectedCollectionID,
+               collectionWorkspace.snapshot.definition(for: selectedCollectionID) == nil {
+                self.selectedCollectionID = nil
+            }
+        }
     }
 
     /// Unchanged podcasts are skipped by revision, so repeated triggers are cheap.
@@ -305,6 +346,7 @@ private struct PodcastScopeQueryView<Content: View>: View {
 
     init(
         scope: PodcastListView.LibraryScope,
+        collectionMembershipKeys: Set<String>? = nil,
         @ViewBuilder content: @escaping ([Podcast]) -> Content
     ) {
         switch scope {
@@ -321,10 +363,20 @@ private struct PodcastScopeQueryView<Content: View>: View {
         case .all:
             _podcasts = Query(sort: \Podcast.title)
         }
+        self.collectionMembershipKeys = collectionMembershipKeys
         self.content = content
     }
 
-    var body: some View { content(podcasts) }
+    private let collectionMembershipKeys: Set<String>?
+
+    var body: some View {
+        let visiblePodcasts = collectionMembershipKeys.map { keys in
+            podcasts.filter {
+                keys.contains($0.stablePodcastIdentityKey)
+            }
+        } ?? podcasts
+        content(visiblePodcasts)
+    }
 }
 
 private struct LibraryRefreshToolbarControl: View {

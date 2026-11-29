@@ -104,6 +104,84 @@ struct StorageFileEntry: Identifiable, Hashable, Sendable {
 
     var id: String { url.path }
     var displayName: String { url.lastPathComponent }
+
+    var storageKind: StorageFileKind {
+        StorageFileKind.classify(url: url, root: root, relativePath: relativePath)
+    }
+}
+
+enum StorageFileKind: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case media
+    case transcript
+    case artwork
+    case cache
+    case other
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .media: "Media"
+        case .transcript: "Transcripts"
+        case .artwork: "Artwork"
+        case .cache: "Cache"
+        case .other: "Other"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .media: "waveform"
+        case .transcript: "captions.bubble"
+        case .artwork: "photo"
+        case .cache: "internaldrive"
+        case .other: "doc"
+        }
+    }
+
+    fileprivate static func classify(url: URL, root: StorageFileRoot, relativePath: String) -> StorageFileKind {
+        let path = relativePath.lowercased()
+        let ext = url.pathExtension.lowercased()
+        if path.contains("transcript") || path.contains("caption") || path.contains("subtitle")
+            || ["vtt", "srt", "lrc"].contains(ext) {
+            return .transcript
+        }
+        if path.contains("artwork") || path.contains("cover") || path.contains("thumbnail")
+            || ["jpg", "jpeg", "png", "heic", "webp", "gif"].contains(ext) {
+            return .artwork
+        }
+        if root == .caches { return .cache }
+        if ["mp3", "m4a", "m4b", "aac", "wav", "flac", "mp4", "mov", "m4v"].contains(ext) {
+            return .media
+        }
+        return .other
+    }
+}
+
+struct StorageKindUsage: Identifiable, Hashable, Sendable {
+    let kind: StorageFileKind
+    let fileCount: Int
+    let bytes: Int64
+
+    var id: StorageFileKind { kind }
+}
+
+struct StorageCleanupPreview: Sendable, Hashable {
+    let generatedAt: Date
+    let totalBytes: Int64
+    let uniqueFileCount: Int
+    let uniqueFileBytes: Int64
+    let candidateFileCount: Int
+    let candidateBytes: Int64
+    let protectedFileCount: Int
+    let protectedBytes: Int64
+    let budgetBytes: Int64?
+    let overBudgetBytes: Int64
+
+    var canMeetBudgetWithCandidates: Bool {
+        guard budgetBytes != nil else { return true }
+        return overBudgetBytes <= candidateBytes
+    }
 }
 
 struct PodcastStorageUsage: Identifiable, Hashable, Sendable {
@@ -144,6 +222,36 @@ struct StorageUsageReport: Sendable {
 
     var totalStorageBytes: Int64 {
         databaseBytes + fileBytes
+    }
+
+    /// File enumeration is path-based and can encounter the same physical
+    /// item through more than one app-owned root. Report unique standardized
+    /// paths for budget decisions and user-facing counts.
+    var uniqueFiles: [StorageFileEntry] {
+        Dictionary(grouping: files, by: { $0.url.standardizedFileURL.path })
+            .values
+            .compactMap { $0.max { lhs, rhs in lhs.size < rhs.size } }
+    }
+
+    var uniqueFileCount: Int { uniqueFiles.count }
+
+    var uniqueFileBytes: Int64 {
+        uniqueFiles.reduce(into: Int64(0)) { $0 += $1.size }
+    }
+
+    var fileKindBreakdown: [StorageKindUsage] {
+        let grouped = Dictionary(grouping: uniqueFiles, by: \.storageKind)
+        return grouped.map { kind, entries in
+            StorageKindUsage(
+                kind: kind,
+                fileCount: entries.count,
+                bytes: entries.reduce(into: Int64(0)) { $0 += $1.size }
+            )
+        }
+        .sorted {
+            if $0.bytes == $1.bytes { return $0.kind.title < $1.kind.title }
+            return $0.bytes > $1.bytes
+        }
     }
 }
 
@@ -598,6 +706,29 @@ actor StorageManagementService {
         )
     }
 
+    /// Read-only preview. Deletion re-runs the eligibility calculation at the
+    /// point of action, so this snapshot can never authorize a stale cleanup.
+    func makeCleanupPreview(budgetBytes: Int64? = nil) async throws -> StorageCleanupPreview {
+        let report = try await makeReport()
+        let uniqueFiles = report.uniqueFiles
+        let candidates = Self.uniqueFiles(Self.filesOutsideUpNext(in: report))
+        let candidatePaths = Set(candidates.map { $0.url.standardizedFileURL.path })
+        let protectedFiles = uniqueFiles.filter { candidatePaths.contains($0.url.standardizedFileURL.path) == false }
+        let overBudgetBytes = budgetBytes.map { max(report.totalStorageBytes - $0, 0) } ?? 0
+        return StorageCleanupPreview(
+            generatedAt: report.generatedAt,
+            totalBytes: report.totalStorageBytes,
+            uniqueFileCount: uniqueFiles.count,
+            uniqueFileBytes: report.uniqueFileBytes,
+            candidateFileCount: candidates.count,
+            candidateBytes: candidates.reduce(into: Int64(0)) { $0 += $1.size },
+            protectedFileCount: protectedFiles.count,
+            protectedBytes: protectedFiles.reduce(into: Int64(0)) { $0 += $1.size },
+            budgetBytes: budgetBytes,
+            overBudgetBytes: overBudgetBytes
+        )
+    }
+
     private func makeCleanupPlan() async throws -> (filesToDelete: [StorageFileEntry], keptUpNextFileCount: Int) {
         let context = ModelContext(modelContainer)
         let podcasts = try context.fetch(FetchDescriptor<Podcast>())
@@ -734,7 +865,7 @@ extension StorageManagementService {
     }
 
     static func filesOutsideUpNext(in report: StorageUsageReport) -> [StorageFileEntry] {
-        report.files.filter { file in
+        uniqueFiles(report.files.filter { file in
             guard let episodeURLString = file.associatedEpisodeURL?.absoluteString else {
                 return true
             }
@@ -748,7 +879,13 @@ extension StorageManagementService {
             }
 
             return true
-        }
+        })
+    }
+
+    static func uniqueFiles(_ files: [StorageFileEntry]) -> [StorageFileEntry] {
+        Dictionary(grouping: files, by: { $0.url.standardizedFileURL.path })
+            .values
+            .compactMap { $0.max { lhs, rhs in lhs.size < rhs.size } }
     }
 
     static func isProtectedByUpNext(_ file: StorageFileEntry, in report: StorageUsageReport) -> Bool {

@@ -779,6 +779,12 @@ actor StoreSplitUserStateImporter {
             )
             resolveLocalPlaylistTarget(of: settings, match: match, playlists: playlists)
         }
+        if record.schemaVersion >= 1 {
+            setIfChanged(settings, \.settingsSchemaVersion, record.schemaVersion)
+            setIfChanged(settings, \.fieldOverridesJSON, record.fieldOverridesJSON)
+            setIfChanged(settings, \.automaticRoutesJSON, record.automaticRoutesJSON)
+            setIfChanged(settings, \.assignedProfileSyncID, record.assignedProfileSyncID)
+        }
         if let value = record.autoDownload {
             setIfChanged(settings, \.autoDownload, value)
         }

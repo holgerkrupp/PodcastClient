@@ -103,12 +103,9 @@ actor PlaylistAutoDownloadService {
             let customSettings = episode.podcast?.settings
             let resolvedSettings = customSettings?.isEnabled == true ? customSettings : globalSettings
             if let resolvedSettings,
-               resolvedSettings.autoDownloadFilter.allows(
-                   title: episode.title,
-                   duration: episode.duration,
-                   publishDate: episode.publishDate,
-                   type: episode.type
-               ) == false {
+               resolvedSettings.autoDownloadFilter
+                   .eligibility(for: SmartPlaylistEngine.eligibilityValues(for: episode))
+                   .isEligible == false {
                 return nil
             }
             return episodeURL

@@ -215,21 +215,30 @@ actor PlaylistModelActor {
         return p
     }
 
-    private func orderedEpisodes(for playlist: Playlist) throws -> [Episode] {
+    private func orderedEpisodes(
+        for playlist: Playlist,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
+    ) throws -> [Episode] {
         if playlist.isSmartPlaylist {
             let candidates = try SmartPlaylistEngine.candidateEpisodes(
                 in: modelContext,
                 for: playlist.smartFilter
             )
-            return SmartPlaylistEngine.episodes(from: candidates, for: playlist)
+            return SmartPlaylistEngine.episodes(
+                from: candidates,
+                for: playlist,
+                collectionSnapshot: collectionSnapshot
+            )
         }
 
         return try fetchOrderedEntries().compactMap { $0.episode }
     }
 
-    func orderedEpisodes() throws -> [Episode] {
+    func orderedEpisodes(
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
+    ) throws -> [Episode] {
         guard let playlist = try fetchPlaylist() else { return [] }
-        return try orderedEpisodes(for: playlist)
+        return try orderedEpisodes(for: playlist, collectionSnapshot: collectionSnapshot)
     }
 
     public func orderedEpisodeURLs() throws -> [URL] {

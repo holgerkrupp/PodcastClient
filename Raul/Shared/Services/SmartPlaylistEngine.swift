@@ -14,12 +14,32 @@ enum SmartPlaylistEngine {
     static func episodes(
         from allEpisodes: [Episode],
         for playlist: Playlist,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil,
         shouldContinue: () -> Bool = { true }
     ) -> [Episode] {
         guard playlist.isSmartPlaylist else {
             return playlist.ordered.compactMap { $0.episode }
         }
         guard let filter = playlist.smartFilter else { return [] }
+
+        return episodes(
+            from: allEpisodes,
+            filter: filter,
+            collectionSnapshot: collectionSnapshot,
+            shouldContinue: shouldContinue
+        )
+    }
+
+    /// The single value-oriented evaluation pipeline used by saved membership
+    /// and draft previews. The input is an immutable episode collection and
+    /// the only external state accepted by collection rules is a value
+    /// snapshot, never a SwiftData collection model or actor.
+    static func episodes(
+        from allEpisodes: [Episode],
+        filter: SmartPlaylistFilter,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil,
+        shouldContinue: () -> Bool = { true }
+    ) -> [Episode] {
 
         // These values depend only on the filter. Preparing them once avoids
         // allocating and scanning the rules for every episode in a large library.
@@ -37,6 +57,7 @@ enum SmartPlaylistEngine {
                 filter: filter,
                 activeRules: activeRules,
                 explicitlyMatchesArchive: explicitlyMatchesArchive,
+                collectionSnapshot: collectionSnapshot,
                 shouldContinue: shouldContinue
             ) {
                 filtered.append(episode)
@@ -44,29 +65,25 @@ enum SmartPlaylistEngine {
         }
         guard shouldContinue() else { return [] }
 
-        filtered.sort { lhs, rhs in
-            let lhsDate = lhs.publishDate ?? .distantPast
-            let rhsDate = rhs.publishDate ?? .distantPast
-            if lhsDate != rhsDate {
-                return lhsDate > rhsDate
-            }
-
-            let lhsTitle = lhs.title
-            let rhsTitle = rhs.title
-            if lhsTitle != rhsTitle {
-                return lhsTitle.localizedCaseInsensitiveCompare(rhsTitle) == .orderedAscending
-            }
-
-            return (lhs.url?.absoluteString ?? "") < (rhs.url?.absoluteString ?? "")
-        }
+        filtered = orderedEpisodes(
+            filtered,
+            using: filter,
+            shouldContinue: shouldContinue
+        )
         guard shouldContinue() else { return [] }
-        if let limit = filter.resultLimit, limit > 0, filtered.count > limit {
-            filtered.removeSubrange(limit...)
-        }
-        return filtered
+
+        let perPodcastLimited = applyPerPodcastLimit(filtered, limit: filter.perPodcastEpisodeLimit)
+        let finalOrder = applyFinalOrder(perPodcastLimited, filter: filter)
+        let durationLimited = applyDurationLimit(finalOrder, filter: filter)
+        guard shouldContinue() else { return [] }
+        return applyTotalLimit(durationLimited, limit: filter.resultLimit)
     }
 
-    static func matches(_ episode: Episode, filter: SmartPlaylistFilter?) -> Bool {
+    static func matches(
+        _ episode: Episode,
+        filter: SmartPlaylistFilter?,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
+    ) -> Bool {
         guard let filter else {
             return false
         }
@@ -80,8 +97,53 @@ enum SmartPlaylistEngine {
             filter: filter,
             activeRules: activeRules,
             explicitlyMatchesArchive: explicitlyMatchesArchive,
+            collectionSnapshot: collectionSnapshot,
             shouldContinue: { true }
         )
+    }
+
+    /// Prepares the model-independent values shared with automatic download
+    /// policy evaluation. No SwiftData model crosses an actor boundary.
+    static func eligibilityValues(for episode: Episode) -> EpisodeEligibilityValues {
+        EpisodeEligibilityValues(
+            title: episode.title,
+            duration: episode.duration,
+            publishDate: episode.publishDate,
+            typeRawValue: episode.type?.rawValue
+        )
+    }
+
+    /// Returns a bounded, privacy-safe explanation for the current smart
+    /// predicate decision. It reports current policy state only; it is not a
+    /// claim about historical membership provenance.
+    static func eligibilityReason(
+        for episode: Episode,
+        filter: SmartPlaylistFilter?,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
+    ) -> EpisodeEligibilityReasonCode {
+        guard let filter else { return .noMatchingRule }
+        if filter.rules.contains(where: { $0.field == .collection && $0.collectionIDs.isEmpty == false }) {
+            guard let collectionSnapshot,
+                  filter.referencedCollectionIDs.allSatisfy({ collectionSnapshot.isKnown(collectionID: $0) }) else {
+                return .collectionUnavailable
+            }
+        }
+        let activeRules = filter.rules.filter(isConfigured)
+        let explicitlyMatchesArchive = activeRules.contains {
+            $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
+        }
+        if filter.includeArchived == false,
+           explicitlyMatchesArchive == false,
+           episode.metaData?.isArchived == true {
+            return .archived
+        }
+        if filter.requireDownloaded,
+           episode.metaData?.calculatedIsAvailableLocally != true {
+            return .notDownloaded
+        }
+        return matches(episode, filter: filter, collectionSnapshot: collectionSnapshot)
+            ? .eligible
+            : .noMatchingRule
     }
 
     /// Restricts a database fetch only when a supported rule is a necessary
@@ -156,6 +218,7 @@ enum SmartPlaylistEngine {
         filter: SmartPlaylistFilter,
         activeRules: [SmartPlaylistRule],
         explicitlyMatchesArchive: Bool,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?,
         shouldContinue: () -> Bool
     ) -> Bool {
         var isAvailableLocally: Bool?
@@ -182,13 +245,23 @@ enum SmartPlaylistEngine {
         case .all:
             for (index, rule) in activeRules.enumerated() {
                 if index.isMultiple(of: 16), shouldContinue() == false { return false }
-                guard matches(episode, rule: rule, isAvailableLocally: &isAvailableLocally) else { return false }
+                guard matches(
+                    episode,
+                    rule: rule,
+                    isAvailableLocally: &isAvailableLocally,
+                    collectionSnapshot: collectionSnapshot
+                ) else { return false }
             }
             return true
         case .any:
             for (index, rule) in activeRules.enumerated() {
                 if index.isMultiple(of: 16), shouldContinue() == false { return false }
-                if matches(episode, rule: rule, isAvailableLocally: &isAvailableLocally) { return true }
+                if matches(
+                    episode,
+                    rule: rule,
+                    isAvailableLocally: &isAvailableLocally,
+                    collectionSnapshot: collectionSnapshot
+                ) { return true }
             }
             return false
         }
@@ -197,7 +270,8 @@ enum SmartPlaylistEngine {
     private static func matches(
         _ episode: Episode,
         rule: SmartPlaylistRule,
-        isAvailableLocally: inout Bool?
+        isAvailableLocally: inout Bool?,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?
     ) -> Bool {
         let queryValue = rule.values.first ?? rule.query
         if rule.field == .downloaded {
@@ -226,7 +300,8 @@ enum SmartPlaylistEngine {
             }
         }
         if rule.field == .duration {
-            guard let duration = episode.duration, duration.isFinite, let amount = Double(queryValue), amount >= 0 else { return false }
+            let values = eligibilityValues(for: episode)
+            guard let duration = values.duration, duration.isFinite, let amount = Double(queryValue), amount >= 0 else { return false }
             let minutes = duration / 60
             switch rule.comparator {
             case .lessThan: return minutes < amount
@@ -236,7 +311,7 @@ enum SmartPlaylistEngine {
             }
         }
         if rule.field == .published {
-            guard let date = episode.publishDate else { return false }
+            guard let date = eligibilityValues(for: episode).publishDate else { return false }
             if rule.comparator == .withinLastDays, let days = Double(queryValue), days >= 0 {
                 return date >= Calendar.current.date(byAdding: .day, value: -Int(days), to: .now) ?? .distantFuture
             }
@@ -244,7 +319,7 @@ enum SmartPlaylistEngine {
             return rule.comparator == .greaterThan ? date >= target : date <= target
         }
         if rule.field == .episodeType {
-            return episode.type?.rawValue.caseInsensitiveCompare(queryValue) == .orderedSame
+            return eligibilityValues(for: episode).typeRawValue?.caseInsensitiveCompare(queryValue) == .orderedSame
         }
         if rule.field == .source {
             let expected = queryValue.lowercased()
@@ -259,6 +334,22 @@ enum SmartPlaylistEngine {
         if rule.field == .category {
             return categories(for: episode.podcast?.optionalTags).contains { normalize($0) == normalize(queryValue) }
         }
+        if rule.field == .collection {
+            guard rule.collectionIDs.isEmpty == false,
+                  let collectionSnapshot,
+                  let podcastIdentityKey = episode.podcast?.stablePodcastIdentityKey else {
+                // A missing snapshot or deleted/unknown IDs must not broaden a
+                // collection rule into a match-all rule.
+                return false
+            }
+            let matches = rule.collectionIDs.map {
+                collectionSnapshot.contains(
+                    podcastIdentityKey: podcastIdentityKey,
+                    in: $0
+                )
+            }
+            return rule.collectionMatchMode == .all ? matches.allSatisfy { $0 } : matches.contains { $0 }
+        }
         let normalizedQuery = normalize(rule.query)
         guard normalizedQuery.isEmpty == false else {
             return true
@@ -270,8 +361,137 @@ enum SmartPlaylistEngine {
     }
 
     private static func isConfigured(_ rule: SmartPlaylistRule) -> Bool {
+        if rule.collectionIDs.isEmpty == false { return true }
         if rule.values.isEmpty == false { return rule.values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
         return !rule.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func orderedEpisodes(
+        _ episodes: [Episode],
+        using filter: SmartPlaylistFilter,
+        shouldContinue: () -> Bool
+    ) -> [Episode] {
+        guard episodes.count > 1 else {
+            if filter.unknownMetadataPolicy == .exclude,
+               let episode = episodes.first,
+               sortValue(for: episode, option: filter.sortOption) == nil {
+                return []
+            }
+            return episodes
+        }
+
+        var known: [Episode] = []
+        var unknown: [Episode] = []
+        known.reserveCapacity(episodes.count)
+        unknown.reserveCapacity(episodes.count)
+        for (index, episode) in episodes.enumerated() {
+            if index.isMultiple(of: 128), shouldContinue() == false { return [] }
+            if sortValue(for: episode, option: filter.sortOption) == nil {
+                unknown.append(episode)
+            } else {
+                known.append(episode)
+            }
+        }
+
+        known.sort { lhs, rhs in
+            guard let left = sortValue(for: lhs, option: filter.sortOption),
+                  let right = sortValue(for: rhs, option: filter.sortOption) else {
+                return stableEpisodeKey(lhs) < stableEpisodeKey(rhs)
+            }
+            if left != right {
+                switch filter.sortOption {
+                case .newestFirst, .longestFirst:
+                    return left > right
+                case .oldestFirst, .shortestFirst, .recentlyAdded:
+                    return left < right
+                }
+            }
+            return stableEpisodeKey(lhs) < stableEpisodeKey(rhs)
+        }
+
+        if filter.unknownMetadataPolicy == .exclude {
+            return known
+        }
+        unknown.sort { stableEpisodeKey($0) < stableEpisodeKey($1) }
+        return known + unknown
+    }
+
+    private static func sortValue(for episode: Episode, option: SmartPlaylistSortOption) -> Double? {
+        switch option {
+        case .newestFirst, .oldestFirst:
+            return episode.publishDate?.timeIntervalSinceReferenceDate
+        case .shortestFirst, .longestFirst:
+            guard let duration = episode.duration, duration.isFinite, duration >= 0 else { return nil }
+            return duration
+        case .recentlyAdded:
+            // Episode has no authoritative library-added timestamp. Do not
+            // substitute publication or first-listen dates: those are different
+            // concepts and would make this ordering appear reliable when it is
+            // not. A coordinator may provide a prepared value in a future
+            // value snapshot without changing this portable definition.
+            return nil
+        }
+    }
+
+    private static func stableEpisodeKey(_ episode: Episode) -> String {
+        episode.stableEpisodeIdentityKey
+    }
+
+    private static func podcastGroupKey(_ episode: Episode) -> String {
+        if let podcast = episode.podcast {
+            return "podcast:\(podcast.stablePodcastIdentityKey)"
+        }
+        return "episode:\(stableEpisodeKey(episode))"
+    }
+
+    private static func applyPerPodcastLimit(_ episodes: [Episode], limit: Int?) -> [Episode] {
+        guard let limit, limit > 0 else { return episodes }
+        var counts: [String: Int] = [:]
+        var result: [Episode] = []
+        result.reserveCapacity(min(episodes.count, limit * max(1, Set(episodes.map { podcastGroupKey($0) }).count)))
+        for episode in episodes {
+            let key = podcastGroupKey(episode)
+            guard counts[key, default: 0] < limit else { continue }
+            counts[key, default: 0] += 1
+            result.append(episode)
+        }
+        return result
+    }
+
+    private static func applyFinalOrder(_ episodes: [Episode], filter: SmartPlaylistFilter) -> [Episode] {
+        guard filter.interleavePodcasts || filter.podcastPriorities.isEmpty == false else { return episodes }
+        let groupKeys = episodes.map(podcastGroupKey)
+        let indices = SmartShuffleOrdering.dynamicIndices(
+            groupKeys: groupKeys,
+            priorities: filter.podcastPriorities,
+            roundRobin: filter.interleavePodcasts
+        )
+        return indices.map { episodes[$0] }
+    }
+
+    private static func applyDurationLimit(_ episodes: [Episode], filter: SmartPlaylistFilter) -> [Episode] {
+        guard let minutes = filter.durationLimitMinutes, minutes.isFinite, minutes > 0 else { return episodes }
+        let budget = minutes * 60
+        var total: Double = 0
+        var result: [Episode] = []
+        result.reserveCapacity(episodes.count)
+        for episode in episodes {
+            guard let duration = episode.duration, duration.isFinite, duration >= 0 else {
+                // Unknown durations are explicitly excluded. Counting them as
+                // zero would make the preview and saved playlist overpromise
+                // the available listening time.
+                continue
+            }
+            guard total + duration <= budget else { break }
+            result.append(episode)
+            total += duration
+        }
+        return result
+    }
+
+    private static func applyTotalLimit(_ episodes: [Episode], limit: Int?) -> [Episode] {
+        guard let limit, limit > 0, episodes.count > limit else { return episodes }
+        return Array(episodes.prefix(limit))
     }
 
     /// Category values shared by smart playlists and transient queue filters.
@@ -333,7 +553,7 @@ enum SmartPlaylistEngine {
             let podcastTags = flattenedNamespaceText(tags: episode.podcast?.optionalTags)
             return [episodeTags, podcastTags].compactMap { $0 }
         case .downloaded, .language, .duration, .published, .status, .archived,
-             .savedForLater, .favorite, .episodeType, .source, .category:
+             .savedForLater, .favorite, .episodeType, .source, .category, .collection:
             return []
         }
     }
@@ -421,7 +641,8 @@ enum SmartPlaylistEngine {
 actor SmartPlaylistEvaluationActor {
     func matchingEpisodeIDs(
         for playlistID: UUID,
-        expectedFilter: SmartPlaylistFilter?
+        expectedFilter: SmartPlaylistFilter?,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
     ) throws -> [PersistentIdentifier] {
         let startedAt = Date.now
         let candidateSource = SmartPlaylistEngine.candidatePlan(for: expectedFilter) == nil
@@ -455,7 +676,8 @@ actor SmartPlaylistEvaluationActor {
             try Task.checkCancellation()
             let matching = SmartPlaylistEngine.episodes(
                 from: episodes,
-                for: playlist,
+                filter: playlist.smartFilter ?? SmartPlaylistFilter(),
+                collectionSnapshot: collectionSnapshot,
                 shouldContinue: { withUnsafeCurrentTask { $0?.isCancelled == false } }
             )
             try Task.checkCancellation()
@@ -490,18 +712,60 @@ actor SmartPlaylistEvaluationActor {
     }
 }
 
+struct SmartPlaylistPreview: Sendable, Equatable {
+    let count: Int
+    let totalDurationSeconds: Double
+    let unknownDurationCount: Int
+    let firstTitles: [String]
+
+    var durationSummary: String {
+        guard totalDurationSeconds > 0 else { return "duration unknown" }
+        let minutes = Int(totalDurationSeconds / 60)
+        return "about \(minutes) min"
+    }
+}
+
+/// Read-only preview actor. It shares the exact evaluator used by saved smart
+/// playlists and never inserts, downloads, queues, or mutates user state.
+@ModelActor
+actor SmartPlaylistPreviewActor {
+    func preview(
+        filter: SmartPlaylistFilter,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
+    ) throws -> SmartPlaylistPreview {
+        try Task.checkCancellation()
+        let candidates = try SmartPlaylistEngine.candidateEpisodes(in: modelContext, for: filter)
+        let episodes = SmartPlaylistEngine.episodes(
+            from: candidates,
+            filter: filter,
+            collectionSnapshot: collectionSnapshot,
+            shouldContinue: { withUnsafeCurrentTask { $0?.isCancelled == false } }
+        )
+        try Task.checkCancellation()
+        let knownDurations = episodes.compactMap(\.duration)
+        return SmartPlaylistPreview(
+            count: episodes.count,
+            totalDurationSeconds: knownDurations.reduce(0, +),
+            unknownDurationCount: episodes.count - knownDurations.count,
+            firstTitles: Array(episodes.prefix(5).map(\.title))
+        )
+    }
+}
+
 /// A process-local cache of derived membership. It stores identifiers only;
 /// playlist membership remains virtual and is never written as PlaylistEntry.
 @MainActor
 enum SmartPlaylistMembershipCache {
     private struct Entry {
         let filter: SmartPlaylistFilter?
+        let collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?
         let episodeIDs: [PersistentIdentifier]
         let createdAt: Date
     }
 
     private struct InFlightEvaluation {
         let filter: SmartPlaylistFilter?
+        let collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?
         let generation: Int
         let id: UUID
         let task: Task<[PersistentIdentifier], Error>
@@ -514,10 +778,15 @@ enum SmartPlaylistMembershipCache {
     private static var invalidationGeneration = 0
     private static let lifetime: TimeInterval = 30
 
-    static func episodeIDs(for playlistID: UUID, filter: SmartPlaylistFilter?) -> [PersistentIdentifier]? {
+    static func episodeIDs(
+        for playlistID: UUID,
+        filter: SmartPlaylistFilter?,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
+    ) -> [PersistentIdentifier]? {
         ensureObservingMembershipChanges()
         guard let entry = entries[playlistID],
               entry.filter == filter,
+              entry.collectionSnapshot == collectionSnapshot,
               Date.now.timeIntervalSince(entry.createdAt) < lifetime else { return nil }
         return entry.episodeIDs
     }
@@ -531,6 +800,30 @@ enum SmartPlaylistMembershipCache {
                 await cancelAndRetire(evaluation, for: playlistID)
             }
         }
+    }
+
+    /// Invalidates only smart playlists that reference changed collections.
+    /// The collection feature can call this after assignment, rename or
+    /// deletion without throwing away unrelated episode-rule evaluations.
+    static func invalidate(collectionIDs: Set<String>) {
+        guard collectionIDs.isEmpty == false else { return }
+        let affected = entries.filter { _, entry in
+            !(entry.filter?.referencedCollectionIDs.isDisjoint(with: collectionIDs) ?? true)
+        }.map(\.key)
+        for playlistID in affected {
+            entries[playlistID] = nil
+        }
+
+        let staleEvaluations = evaluations.filter { _, evaluation in
+            !(evaluation.filter?.referencedCollectionIDs.isDisjoint(with: collectionIDs) ?? true)
+        }
+        for (playlistID, evaluation) in staleEvaluations {
+            evaluation.task.cancel()
+            Task { @MainActor in
+                await cancelAndRetire(evaluation, for: playlistID)
+            }
+        }
+        NotificationCenter.default.post(name: .smartPlaylistMembershipCacheDidInvalidate, object: collectionIDs)
     }
 
     private static func ensureObservingMembershipChanges() {
@@ -567,20 +860,22 @@ enum SmartPlaylistMembershipCache {
     static func matchingEpisodeIDs(
         for playlistID: UUID,
         filter: SmartPlaylistFilter?,
-        using container: ModelContainer
+        using container: ModelContainer,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
     ) async throws -> [PersistentIdentifier] {
         try Task.checkCancellation()
-        if let cached = episodeIDs(for: playlistID, filter: filter) { return cached }
+        if let cached = episodeIDs(for: playlistID, filter: filter, collectionSnapshot: collectionSnapshot) { return cached }
 
         var generation = invalidationGeneration
         var selectedEvaluation: InFlightEvaluation?
         while selectedEvaluation == nil {
             try Task.checkCancellation()
             generation = invalidationGeneration
-            if let cached = episodeIDs(for: playlistID, filter: filter) { return cached }
+            if let cached = episodeIDs(for: playlistID, filter: filter, collectionSnapshot: collectionSnapshot) { return cached }
 
             if let existing = evaluations[playlistID] {
                 if existing.filter == filter,
+                   existing.collectionSnapshot == collectionSnapshot,
                    existing.generation == generation,
                    existing.task.isCancelled == false {
                     selectedEvaluation = existing
@@ -593,10 +888,15 @@ enum SmartPlaylistMembershipCache {
             let id = UUID()
             let evaluator = SmartPlaylistEvaluationActor(modelContainer: container)
             let task = Task<[PersistentIdentifier], Error>(priority: .userInitiated) {
-                try await evaluator.matchingEpisodeIDs(for: playlistID, expectedFilter: filter)
+                try await evaluator.matchingEpisodeIDs(
+                    for: playlistID,
+                    expectedFilter: filter,
+                    collectionSnapshot: collectionSnapshot
+                )
             }
             let evaluation = InFlightEvaluation(
                 filter: filter,
+                collectionSnapshot: collectionSnapshot,
                 generation: generation,
                 id: id,
                 task: task
@@ -620,9 +920,18 @@ enum SmartPlaylistMembershipCache {
                 throw CancellationError()
             }
             if evaluations[playlistID]?.id == evaluation.id {
-                entries[playlistID] = Entry(filter: filter, episodeIDs: matchedEpisodeIDs, createdAt: .now)
+                entries[playlistID] = Entry(
+                    filter: filter,
+                    collectionSnapshot: collectionSnapshot,
+                    episodeIDs: matchedEpisodeIDs,
+                    createdAt: .now
+                )
                 evaluations[playlistID] = nil
-            } else if let cached = episodeIDs(for: playlistID, filter: filter) {
+            } else if let cached = episodeIDs(
+                for: playlistID,
+                filter: filter,
+                collectionSnapshot: collectionSnapshot
+            ) {
                 // Another caller sharing this evaluation may have stored the
                 // result first and removed the in-flight entry.
                 return cached

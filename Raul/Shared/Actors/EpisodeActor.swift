@@ -1436,12 +1436,13 @@ actor EpisodeActor {
         // metadata rules only gate downloads, so they never alter queue membership.
         let policyTargetEpisodes = Array(sortedEpisodes.prefix(keepCount))
         let targetEpisodes = policyTargetEpisodes.filter { episode in
-            episodeFilter.allows(
+            let result = episodeFilter.eligibility(
                 title: episode.title,
                 duration: episode.duration,
                 publishDate: episode.publishDate,
                 type: episode.type
             )
+            return result.isEligible
         }
         let overflowEpisodes = Array(sortedEpisodes.dropFirst(keepCount))
         let targetEpisodeURLs = Set(policyTargetEpisodes.compactMap(\.url))
@@ -1684,48 +1685,54 @@ actor EpisodeActor {
         print("Processing episode: \(episode.title) - playnext Status is \(playnext)")
 
         if playnext != .none {
-            var playlistActor = routing.playlistID.flatMap { playlistID in
-                try? PlaylistModelActor(modelContainer: modelContainer, playlistID: playlistID)
-            }
-            if playlistActor == nil {
-                playlistActor = try? PlaylistModelActor(
-                    modelContainer: modelContainer,
-                    playlistTitle: Playlist.defaultQueueTitle
-                )
+            let targets: [(playlistID: UUID?, position: Playlist.Position)]
+            if routing.hasConfiguredRoutes {
+                // A configured multi-route document is authoritative. An
+                // unresolved route is not silently redirected to Up Next.
+                targets = routing.routes.map { ($0.playlistID, $0.position) }
+            } else {
+                // Preserve legacy single-route fallback behavior exactly.
+                targets = [(routing.playlistID, playnext)]
             }
 
-            var insertionError: Error?
-            if let playlistActor {
-                // Playlist insertion is idempotent, so retrying a transient
-                // store failure cannot create a second queue entry.
-                for attempt in 0..<3 {
-                    do {
-                        try await playlistActor.add(
-                            episodeURL: episodeURL,
-                            to: playnext,
-                            origin: .automatic
-                        )
-                        insertionError = nil
-                        break
-                    } catch {
-                        insertionError = error
-                        if attempt < 2 {
-                            try? await Task.sleep(for: .milliseconds(150 * (attempt + 1)))
+            for target in targets {
+                var playlistActor = target.playlistID.flatMap { playlistID in
+                    try? PlaylistModelActor(modelContainer: modelContainer, playlistID: playlistID)
+                }
+                if playlistActor == nil, routing.hasConfiguredRoutes == false {
+                    playlistActor = try? PlaylistModelActor(
+                        modelContainer: modelContainer,
+                        playlistTitle: Playlist.defaultQueueTitle
+                    )
+                }
+
+                var insertionError: Error?
+                if let playlistActor {
+                    // Playlist insertion is idempotent, so retrying a transient
+                    // store failure cannot create a second entry.
+                    for attempt in 0..<3 {
+                        do {
+                            try await playlistActor.add(
+                                episodeURL: episodeURL,
+                                to: target.position,
+                                origin: .automatic
+                            )
+                            insertionError = nil
+                            break
+                        } catch {
+                            insertionError = error
+                            if attempt < 2 {
+                                try? await Task.sleep(for: .milliseconds(150 * (attempt + 1)))
+                            }
                         }
                     }
                 }
-            } else {
-                insertionError = NSError(
-                    domain: "EpisodeActor",
-                    code: 503,
-                    userInfo: [NSLocalizedDescriptionKey: "Could not resolve the target playlist"]
-                )
-            }
-            if let error = insertionError {
-                CrashBreadcrumbs.shared.record(
-                    "episode_automatic_playlist_insert_failed",
-                    details: "code=\((error as NSError).code)"
-                )
+                if let error = insertionError {
+                    CrashBreadcrumbs.shared.record(
+                        "episode_automatic_playlist_insert_failed",
+                        details: "code=\((error as NSError).code)"
+                    )
+                }
             }
         }
 

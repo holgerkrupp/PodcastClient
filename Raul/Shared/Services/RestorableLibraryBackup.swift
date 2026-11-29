@@ -133,7 +133,8 @@ enum RestorableLibraryBackupArchive {
                     "Queue and playlist definitions and ordering",
                     "Playback progress, bookmarks and listening history",
                     "Local chapter edits and transcript data",
-                    "Podcast and episode preferences stored in the databases"
+                    "Podcast and episode preferences stored in the databases",
+                    "Personal collections, memberships and subscription automation definitions"
                 ],
                 excludes: [
                     "Downloaded and imported media files",

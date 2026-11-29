@@ -183,6 +183,9 @@ struct ContentView: View {
             Task { await LocalSpotlightIndexer.refresh(container: modelContext.container) }
 #endif
         }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastCollectionOpenRequested)) { _ in
+            navigation.select(.library)
+        }
         .onChange(of: selectedPlaylistID) { _, newValue in
             refreshWidgetForSelectedPlaylist(newValue)
         }
@@ -232,6 +235,9 @@ struct ContentView: View {
             }
         }
         .task {
+            if let userStateContainer = ModelContainerManager.shared.preparedUserStateContainer {
+                await PodcastCollectionWorkspace.shared.configure(userStateContainer: userStateContainer)
+            }
 #if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
             await LocalSpotlightIndexer.refresh(container: modelContext.container)
 #endif

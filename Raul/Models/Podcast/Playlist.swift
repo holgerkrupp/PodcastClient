@@ -54,6 +54,7 @@ enum SmartPlaylistField: String, Codable, CaseIterable, Hashable, Sendable {
     case episodeType
     case source
     case category
+    case collection
 
     var displayName: String {
         switch self {
@@ -82,6 +83,7 @@ enum SmartPlaylistField: String, Codable, CaseIterable, Hashable, Sendable {
         case .episodeType: return "Episode type"
         case .source: return "Source"
         case .category: return "Podcast category"
+        case .collection: return "Personal collection"
         }
     }
 }
@@ -112,6 +114,114 @@ enum SmartPlaylistComparator: String, Codable, CaseIterable, Hashable, Sendable 
     }
 }
 
+/// The ordering used by a smart playlist after its rules have matched. The
+/// raw values are part of the portable playlist definition; do not rename the
+/// legacy default without a decoding alias.
+enum SmartPlaylistSortOption: String, Codable, CaseIterable, Hashable, Sendable {
+    case newestFirst
+    case oldestFirst
+    case shortestFirst
+    case longestFirst
+    case recentlyAdded
+
+    var displayName: String {
+        switch self {
+        case .newestFirst: return "Newest first"
+        case .oldestFirst: return "Oldest first"
+        case .shortestFirst: return "Shortest first"
+        case .longestFirst: return "Longest first"
+        case .recentlyAdded: return "Recently added"
+        }
+    }
+
+    var requiredMetadataDescription: String {
+        switch self {
+        case .newestFirst, .oldestFirst, .recentlyAdded:
+            return "Episodes without a reliable date stay after dated episodes."
+        case .shortestFirst, .longestFirst:
+            return "Episodes without a duration stay after episodes with a duration."
+        }
+    }
+}
+
+/// How a smart playlist orders an episode whose selected sort value is absent.
+/// `.last` preserves the old newest-first behavior while making the choice
+/// explicit for new orderings. `.exclude` is useful for deliberately strict
+/// previews and never treats missing metadata as a real value.
+enum SmartPlaylistUnknownMetadataPolicy: String, Codable, CaseIterable, Hashable, Sendable {
+    case last
+    case exclude
+
+    var displayName: String {
+        switch self {
+        case .last: return "Keep unknown metadata last"
+        case .exclude: return "Exclude unknown metadata"
+        }
+    }
+}
+
+/// A value-only hand-off from the personal collections feature to playlist
+/// evaluation. Collection models and persistence stay outside the playlist
+/// layer; the evaluator only needs stable podcast identity keys.
+struct SmartPlaylistCollectionMembershipSnapshot: Codable, Hashable, Sendable {
+    var memberships: [String: Set<String>]
+    var deletedCollectionIDs: Set<String>
+
+    init(
+        memberships: [String: Set<String>] = [:],
+        deletedCollectionIDs: Set<String> = []
+    ) {
+        self.memberships = memberships
+        self.deletedCollectionIDs = deletedCollectionIDs
+    }
+
+    func contains(podcastIdentityKey: String, in collectionID: String) -> Bool {
+        guard deletedCollectionIDs.contains(collectionID) == false,
+              let members = memberships[collectionID] else {
+            return false
+        }
+        return members.contains(podcastIdentityKey)
+    }
+
+    func isKnown(collectionID: String) -> Bool {
+        deletedCollectionIDs.contains(collectionID) || memberships[collectionID] != nil
+    }
+}
+
+extension SmartPlaylistCollectionMembershipSnapshot {
+    /// Adapter for the coordinator's immutable collection snapshot. Playlist
+    /// code stores only the stable string IDs and feed identity keys it needs.
+    init(_ snapshot: PodcastCollectionsSnapshot) {
+        var values: [String: Set<String>] = [:]
+        var deleted: Set<String> = []
+        for definition in snapshot.definitions {
+            let id = definition.id.uuidString
+            if definition.isDeleted {
+                deleted.insert(id)
+            } else {
+                values[id] = snapshot.membershipKeys(for: definition.id)
+            }
+        }
+        self.init(memberships: values, deletedCollectionIDs: deleted)
+    }
+}
+
+/// Coordinator-owned collection stores can conform to this narrow value
+/// contract without exposing SwiftData actors or model instances here.
+protocol SmartPlaylistCollectionMembershipSnapshotProviding: Sendable {
+    func smartPlaylistMembershipSnapshot() async -> SmartPlaylistCollectionMembershipSnapshot
+}
+
+struct SmartPlaylistCollectionOption: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+
+    init(id: String, title: String) {
+        self.id = id
+        self.title = title
+    }
+}
+
 struct SmartPlaylistRule: Codable, Hashable, Identifiable, Sendable {
     var id: UUID = UUID()
     var field: SmartPlaylistField = .episodeTitle
@@ -119,22 +229,33 @@ struct SmartPlaylistRule: Codable, Hashable, Identifiable, Sendable {
     var query: String = ""
     /// Typed value storage for new predicates. Legacy text rules keep using `query`.
     var values: [String] = []
+    /// Stable personal-collection IDs for `.collection` rules. This is kept
+    /// separate from `values` so an unknown/deleted collection can never be
+    /// mistaken for a publisher category or a free-text rule.
+    var collectionIDs: [String] = []
+    var collectionMatchMode: SmartPlaylistMatchMode = .any
 
     init(
         id: UUID = UUID(),
         field: SmartPlaylistField,
         comparator: SmartPlaylistComparator = .contains,
         query: String,
-        values: [String] = []
+        values: [String] = [],
+        collectionIDs: [String] = [],
+        collectionMatchMode: SmartPlaylistMatchMode = .any
     ) {
         self.id = id
         self.field = field
         self.comparator = comparator
         self.query = query
         self.values = values
+        self.collectionIDs = collectionIDs
+        self.collectionMatchMode = collectionMatchMode
     }
 
-    private enum CodingKeys: String, CodingKey { case id, field, comparator, query, values }
+    private enum CodingKeys: String, CodingKey {
+        case id, field, comparator, query, values, collectionIDs, collectionMatchMode
+    }
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -142,6 +263,8 @@ struct SmartPlaylistRule: Codable, Hashable, Identifiable, Sendable {
         comparator = try container.decodeIfPresent(SmartPlaylistComparator.self, forKey: .comparator) ?? .contains
         query = try container.decodeIfPresent(String.self, forKey: .query) ?? ""
         values = try container.decodeIfPresent([String].self, forKey: .values) ?? []
+        collectionIDs = try container.decodeIfPresent([String].self, forKey: .collectionIDs) ?? []
+        collectionMatchMode = try container.decodeIfPresent(SmartPlaylistMatchMode.self, forKey: .collectionMatchMode) ?? .any
     }
 }
 
@@ -151,9 +274,74 @@ struct SmartPlaylistFilter: Codable, Hashable, Sendable {
     var includeArchived: Bool = false
     var rules: [SmartPlaylistRule] = []
     var resultLimit: Int? = nil
+    /// New fields are encoded in the existing smartFilter payload. Missing
+    /// fields decode to these values so every pre-Phase-6 definition retains
+    /// newest-first ordering and an unlimited per-show result.
+    var sortOption: SmartPlaylistSortOption = .newestFirst
+    var perPodcastEpisodeLimit: Int? = nil
+    var durationLimitMinutes: Double? = nil
+    var interleavePodcasts: Bool = false
+    /// Lower values are shown first. Keys are stable podcast identity keys.
+    var podcastPriorities: [String: Int] = [:]
+    var unknownMetadataPolicy: SmartPlaylistUnknownMetadataPolicy = .last
+
+    private enum CodingKeys: String, CodingKey {
+        case matchMode, requireDownloaded, includeArchived, rules, resultLimit
+        case sortOption, perPodcastEpisodeLimit, durationLimitMinutes
+        case interleavePodcasts, podcastPriorities, unknownMetadataPolicy
+    }
+
+    init(
+        matchMode: SmartPlaylistMatchMode = .all,
+        requireDownloaded: Bool = false,
+        includeArchived: Bool = false,
+        rules: [SmartPlaylistRule] = [],
+        resultLimit: Int? = nil,
+        sortOption: SmartPlaylistSortOption = .newestFirst,
+        perPodcastEpisodeLimit: Int? = nil,
+        durationLimitMinutes: Double? = nil,
+        interleavePodcasts: Bool = false,
+        podcastPriorities: [String: Int] = [:],
+        unknownMetadataPolicy: SmartPlaylistUnknownMetadataPolicy = .last
+    ) {
+        self.matchMode = matchMode
+        self.requireDownloaded = requireDownloaded
+        self.includeArchived = includeArchived
+        self.rules = rules
+        self.resultLimit = resultLimit
+        self.sortOption = sortOption
+        self.perPodcastEpisodeLimit = perPodcastEpisodeLimit
+        self.durationLimitMinutes = durationLimitMinutes
+        self.interleavePodcasts = interleavePodcasts
+        self.podcastPriorities = podcastPriorities
+        self.unknownMetadataPolicy = unknownMetadataPolicy
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        matchMode = try container.decodeIfPresent(SmartPlaylistMatchMode.self, forKey: .matchMode) ?? .all
+        requireDownloaded = try container.decodeIfPresent(Bool.self, forKey: .requireDownloaded) ?? false
+        includeArchived = try container.decodeIfPresent(Bool.self, forKey: .includeArchived) ?? false
+        rules = try container.decodeIfPresent([SmartPlaylistRule].self, forKey: .rules) ?? []
+        resultLimit = try container.decodeIfPresent(Int.self, forKey: .resultLimit)
+        sortOption = try container.decodeIfPresent(SmartPlaylistSortOption.self, forKey: .sortOption) ?? .newestFirst
+        perPodcastEpisodeLimit = try container.decodeIfPresent(Int.self, forKey: .perPodcastEpisodeLimit)
+        durationLimitMinutes = try container.decodeIfPresent(Double.self, forKey: .durationLimitMinutes)
+        interleavePodcasts = try container.decodeIfPresent(Bool.self, forKey: .interleavePodcasts) ?? false
+        podcastPriorities = try container.decodeIfPresent([String: Int].self, forKey: .podcastPriorities) ?? [:]
+        unknownMetadataPolicy = try container.decodeIfPresent(SmartPlaylistUnknownMetadataPolicy.self, forKey: .unknownMetadataPolicy) ?? .last
+    }
 
     var hasRules: Bool {
-        rules.contains { !$0.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !$0.values.isEmpty }
+        rules.contains {
+            !$0.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || !$0.values.isEmpty
+                || !$0.collectionIDs.isEmpty
+        }
+    }
+
+    var referencedCollectionIDs: Set<String> {
+        Set(rules.flatMap(\.collectionIDs))
     }
 }
 

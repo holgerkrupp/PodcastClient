@@ -6,6 +6,10 @@ struct PortablePodcastPreferenceSnapshot: Sendable {
     var isEnabled: Bool
     var playNextPositionRawValue: String
     var defaultPlaylistID: String?
+    var schemaVersion: Int
+    var fieldOverridesJSON: String?
+    var automaticRoutesJSON: String?
+    var assignedProfileSyncID: String?
     var autoDownload: Bool?
     var autoDownloadEpisodeCount: Int?
     var autoDownloadSelectionRawValue: String?
@@ -59,6 +63,10 @@ struct PortablePodcastPreferenceSnapshot: Sendable {
             // setting here never replaces another device's playlist choice.
             defaultPlaylistID: settings.defaultPlaylistSyncID
                 ?? settings.defaultPlaylistID.map { defaultPlaylistSyncID ?? $0.uuidString },
+            schemaVersion: settings.settingsSchemaVersion,
+            fieldOverridesJSON: settings.fieldOverridesJSON,
+            automaticRoutesJSON: settings.automaticRoutesJSON,
+            assignedProfileSyncID: settings.assignedProfileSyncID,
             autoDownload: settings.autoDownload,
             autoDownloadEpisodeCount: settings.autoDownloadEpisodeCount,
             autoDownloadSelectionRawValue: settings.autoDownloadSelectionRawValue,
@@ -135,12 +143,16 @@ actor StoreSplitPreferenceSyncWriter {
             sleepTimerDurationToReactivate: value.sleepTimerDurationToReactivate,
             sleepTimerVoiceFeedbackEnabled: value.sleepTimerVoiceFeedbackEnabled,
             sleepTimerText: value.sleepTimerText,
+            schemaVersion: value.schemaVersion,
+            fieldOverridesJSON: value.fieldOverridesJSON,
+            automaticRoutesJSON: value.automaticRoutesJSON,
+            assignedProfileSyncID: value.assignedProfileSyncID,
             updatedAt: date,
             sourceDeviceID: ListeningDeviceIdentity.current().id
         )
         let preferenceID = candidate.id
         var descriptor = FetchDescriptor<PodcastPreferenceSync>(
-            predicate: #Predicate { $0.id == preferenceID }
+            predicate: #Predicate<PodcastPreferenceSync> { $0.id == preferenceID }
         )
         descriptor.fetchLimit = 1
         do {
@@ -152,6 +164,10 @@ actor StoreSplitPreferenceSyncWriter {
                 current.isEnabled = candidate.isEnabled
                 current.playNextPositionRawValue = candidate.playNextPositionRawValue
                 current.defaultPlaylistID = candidate.defaultPlaylistID
+                current.schemaVersion = candidate.schemaVersion
+                current.fieldOverridesJSON = candidate.fieldOverridesJSON
+                current.automaticRoutesJSON = candidate.automaticRoutesJSON
+                current.assignedProfileSyncID = candidate.assignedProfileSyncID
                 current.autoDownload = candidate.autoDownload
                 current.autoDownloadEpisodeCount = candidate.autoDownloadEpisodeCount
                 current.autoDownloadSelectionRawValue = candidate.autoDownloadSelectionRawValue

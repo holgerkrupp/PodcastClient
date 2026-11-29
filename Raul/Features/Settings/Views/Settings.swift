@@ -17,6 +17,94 @@ extension Notification.Name {
     static let livePodcastNotificationTapped = Notification.Name("livePodcastNotificationTapped")
 }
 
+/// Stable keys for the field-level override document. Keep this list additive:
+/// older clients ignore unknown keys while newer clients preserve them.
+enum PodcastSettingsOverrideField: String, Codable, CaseIterable, Sendable {
+    case playbackSpeed
+    case reduceSilenceGapsEnabled
+    case silenceGapReductionLevel
+    case voiceEnhancementEnabled
+    case equalizerPreset
+    case cutFront
+    case cutEnd
+    case skipForward
+    case skipBack
+    case skipForwardBehavior
+    case skipBackBehavior
+    case autoDownload
+    case autoDownloadEpisodeCount
+    case autoDownloadSelection
+    case autoDownloadNetworkMode
+    case autoDownloadIncludesArchivedEpisodes
+    case autoDownloadFilterJSON
+    case archiveFileRetentionDays
+    case playnextPosition
+    case defaultPlaylistSyncID
+    case autoSkipKeywords
+    case networkTrackingProtectionEnabled
+    case enableAdvertisementDetection
+    case enableLiveItemNotifications
+}
+
+struct PodcastSettingsOverridePayload: Codable, Hashable, Sendable {
+    var schemaVersion: Int = 1
+    var values: [String: String] = [:]
+
+    var encodedString: String? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    init(encodedString: String?) {
+        guard let encodedString,
+              let data = encodedString.data(using: .utf8),
+              let payload = try? JSONDecoder().decode(Self.self, from: data) else {
+            self.init()
+            return
+        }
+        self = payload
+    }
+
+    init(schemaVersion: Int = 1, values: [String: String] = [:]) {
+        self.schemaVersion = schemaVersion
+        self.values = values
+    }
+
+    subscript(field: PodcastSettingsOverrideField) -> String? {
+        get { values[field.rawValue] }
+        set { values[field.rawValue] = newValue }
+    }
+
+    static func allCustomizableFields(from settings: PodcastSettings) -> Self {
+        var result = Self()
+        result[.playbackSpeed] = settings.playbackSpeed.map { String(describing: $0) } ?? ""
+        result[.reduceSilenceGapsEnabled] = String(settings.reduceSilenceGapsEnabled)
+        result[.silenceGapReductionLevel] = settings.silenceGapReductionLevel.rawValue
+        result[.voiceEnhancementEnabled] = String(settings.voiceEnhancementEnabled)
+        result[.equalizerPreset] = settings.equalizerPreset.rawValue
+        result[.cutFront] = String(settings.cutFront ?? 0)
+        result[.cutEnd] = String(settings.cutEnd ?? 0)
+        result[.skipForward] = String(settings.skipForward.rawValue)
+        result[.skipBack] = String(settings.skipBack.rawValue)
+        result[.skipForwardBehavior] = settings.skipForwardBehavior.rawValue
+        result[.skipBackBehavior] = settings.skipBackBehavior.rawValue
+        result[.autoDownload] = String(settings.autoDownload)
+        result[.autoDownloadEpisodeCount] = String(settings.autoDownloadEpisodeCount)
+        result[.autoDownloadSelection] = settings.autoDownloadSelection.rawValue
+        result[.autoDownloadNetworkMode] = settings.autoDownloadNetworkMode.rawValue
+        result[.autoDownloadIncludesArchivedEpisodes] = String(settings.autoDownloadIncludesArchivedEpisodes)
+        result[.autoDownloadFilterJSON] = settings.autoDownloadFilterJSON ?? ""
+        result[.archiveFileRetentionDays] = String(settings.archiveFileRetentionDays)
+        result[.playnextPosition] = (try? String(decoding: JSONEncoder().encode(settings.playnextPosition), as: UTF8.self))
+        result[.defaultPlaylistSyncID] = settings.defaultPlaylistSyncID ?? ""
+        result[.autoSkipKeywords] = try? String(decoding: JSONEncoder().encode(settings.autoSkipKeywords), as: UTF8.self)
+        result[.networkTrackingProtectionEnabled] = settings.networkTrackingProtectionEnabled.map(String.init) ?? ""
+        result[.enableAdvertisementDetection] = String(settings.enableAdvertisementDetection)
+        result[.enableLiveItemNotifications] = String(settings.enableLiveItemNotifications)
+        return result
+    }
+}
+
 enum EqualizerPreset: String, CaseIterable, Codable, Hashable, Sendable, Identifiable {
     case flat
     case speechClarity
@@ -63,6 +151,14 @@ class PodcastSettings {
     /// (SharedDatabase); never a CloudKit field. Resolve targets through
     /// `PodcastPlaylistTargetResolver` rather than reading either field alone.
     var defaultPlaylistSyncID: String?
+    /// Versioned field-level overrides. A missing key inherits the global or
+    /// assigned profile value; a present key may encode an explicit OFF or
+    /// explicit nil without copying unrelated settings.
+    var settingsSchemaVersion: Int = 1
+    var fieldOverridesJSON: String?
+    /// Stable route definitions are portable; the local UUID is only a cache.
+    var automaticRoutesJSON: String?
+    var assignedProfileSyncID: String?
     var playbackSpeed:Float? = 1.0
     var reduceSilenceGapsEnabled: Bool = false
     var silenceGapReductionLevelRawValue: String? = SilenceGapReductionLevel.low.rawValue
@@ -178,6 +274,11 @@ class PodcastSettings {
         settings.archiveFileRetentionDays = global.archiveFileRetentionDays
         settings.enableLiveItemNotifications = global.enableLiveItemNotifications
         settings.networkTrackingProtectionEnabled = PodcastNetworkPrivacyPolicy.isEnabled
+        settings.settingsSchemaVersion = 1
+        // New custom rows inherit field-by-field. The raw properties remain a
+        // compatibility projection for older callers, while the empty
+        // versioned payload is the authoritative mask for new consumers.
+        settings.fieldOverridesJSON = PodcastSettingsOverridePayload().encodedString
         return settings
     }
 

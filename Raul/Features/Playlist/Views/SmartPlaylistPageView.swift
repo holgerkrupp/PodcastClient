@@ -6,6 +6,7 @@ private struct SmartPlaylistRefreshKey: Equatable {
     let filter: SmartPlaylistFilter?
     let generation: Int
     let scenePhase: ScenePhase
+    let collectionRevision: UInt64
 }
 
 /// Smart playlist membership is derived from library episodes and never
@@ -27,6 +28,7 @@ struct SmartPlaylistPageView: View {
     /// Bumped whenever matches are re-read or hydration publishes, so the
     /// same episode IDs with changed episode data are re-snapshotted (#519).
     @State private var projectionGeneration = 0
+    @State private var collectionWorkspace = PodcastCollectionWorkspace.shared
 
     let playlist: Playlist
 
@@ -156,7 +158,8 @@ struct SmartPlaylistPageView: View {
             playlistID: playlist.id,
             filter: playlist.smartFilter,
             generation: refreshGeneration,
-            scenePhase: scenePhase
+            scenePhase: scenePhase,
+            collectionRevision: collectionWorkspace.snapshot.revision
         )) {
             guard scenePhase == .active else { return }
             await refreshMatches()
@@ -180,7 +183,8 @@ struct SmartPlaylistPageView: View {
     private func refreshMatches() async {
         if let cachedIDs = SmartPlaylistMembershipCache.episodeIDs(
             for: playlist.id,
-            filter: playlist.smartFilter
+            filter: playlist.smartFilter,
+            collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot(collectionWorkspace.snapshot)
         ) {
             matchingEpisodes = cachedIDs.compactMap { modelContext.model(for: $0) as? Episode }
             projectionGeneration &+= 1
@@ -194,7 +198,8 @@ struct SmartPlaylistPageView: View {
             let episodeIDs = try await SmartPlaylistMembershipCache.matchingEpisodeIDs(
                 for: playlist.id,
                 filter: playlist.smartFilter,
-                using: modelContext.container
+                using: modelContext.container,
+                collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot(collectionWorkspace.snapshot)
             )
             guard Task.isCancelled == false else { return }
             matchingEpisodes = episodeIDs.compactMap { modelContext.model(for: $0) as? Episode }

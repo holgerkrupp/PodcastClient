@@ -15,6 +15,11 @@ struct StorageManagementView: View {
     @State private var loadingMessage = "Preparing storage scan…"
     @State private var isDeleting = false
     @State private var presentedAlert: StorageAlert?
+    @AppStorage("storage.local.budget.enabled") private var localBudgetEnabled = false
+    @AppStorage("storage.local.budget.gigabytes") private var localBudgetGigabytes = 10
+    @State private var cleanupPreview: StorageCleanupPreview?
+    @State private var isLoadingCleanupPreview = false
+    @State private var cleanupPreviewMessage: String?
 
     var body: some View {
         List {
@@ -24,6 +29,8 @@ struct StorageManagementView: View {
 
             if let report {
                 overviewSection(report)
+                storageInventorySection(report)
+                storageBudgetSection(report)
 
                 if report.databaseArtifacts.isEmpty == false {
                     databaseArtifactsSection(report)
@@ -260,7 +267,7 @@ struct StorageManagementView: View {
             }
 
             LabeledContent("Stored Files") {
-                Text("\(report.files.count)")
+                Text("\(report.uniqueFileCount)")
                     .monospacedDigit()
             }
 
@@ -275,6 +282,108 @@ struct StorageManagementView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    private func storageInventorySection(_ report: StorageUsageReport) -> some View {
+        Section("Local Inventory") {
+            LabeledContent("Unique Files") {
+                Text("\(report.uniqueFileCount)")
+                    .monospacedDigit()
+            }
+
+            LabeledContent("Unique File Storage") {
+                Text(report.uniqueFileBytes.formattedAsStorage)
+                    .monospacedDigit()
+            }
+
+            ForEach(report.fileKindBreakdown) { usage in
+                HStack {
+                    Label(usage.kind.title, systemImage: usage.kind.systemImage)
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(usage.bytes.formattedAsStorage)
+                            .monospacedDigit()
+                        Text("\(usage.fileCount) file\(usage.fileCount == 1 ? "" : "s")")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Text("Counts use unique standardized file paths. Media, transcripts, artwork, cache, and other files remain device-local and are not synchronized.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func storageBudgetSection(_ report: StorageUsageReport) -> some View {
+        Section {
+            Toggle("Use a device-local budget", isOn: $localBudgetEnabled)
+
+            if localBudgetEnabled {
+                Stepper(value: $localBudgetGigabytes, in: 1...1000) {
+                    LabeledContent("Budget") {
+                        Text("\(localBudgetGigabytes) GB")
+                            .monospacedDigit()
+                    }
+                }
+
+                if report.totalStorageBytes > localBudgetBytes {
+                    Text("This device is \((report.totalStorageBytes - localBudgetBytes).formattedAsStorage) over budget. A preview can show which unprotected files are eligible for cleanup.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("The current report is within this device-local budget.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Button {
+                Task { await loadCleanupPreview() }
+            } label: {
+                if isLoadingCleanupPreview {
+                    Label("Preparing cleanup preview…", systemImage: "arrow.triangle.2.circlepath")
+                } else {
+                    Label("Preview Safe Cleanup", systemImage: "checkmark.shield")
+                }
+            }
+            .disabled(isLoadingCleanupPreview || isDeleting)
+
+            if let cleanupPreview {
+                LabeledContent("Eligible Files") {
+                    Text("\(cleanupPreview.candidateFileCount) (\(cleanupPreview.candidateBytes.formattedAsStorage))")
+                        .monospacedDigit()
+                }
+                LabeledContent("Protected Files") {
+                    Text("\(cleanupPreview.protectedFileCount) (\(cleanupPreview.protectedBytes.formattedAsStorage))")
+                        .monospacedDigit()
+                }
+                if cleanupPreview.budgetBytes != nil {
+                    Text(cleanupPreview.overBudgetBytes == 0
+                        ? "The report is within the \(cleanupPreview.budgetBytes?.formattedAsStorage ?? "device") budget."
+                        : cleanupPreview.canMeetBudgetWithCandidates
+                            ? "Up to \(cleanupPreview.overBudgetBytes.formattedAsStorage) could be reclaimed while keeping protected files."
+                            : "The budget cannot be met from eligible files alone; protected storage remains in use.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if let cleanupPreviewMessage {
+                Text(cleanupPreviewMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Local Storage Budget")
+        } footer: {
+            Text("The budget is stored only on this device. Preview never deletes files; deletion rechecks playback and retention protection after you confirm an existing cleanup action.")
+        }
+    }
+
+    private var localBudgetBytes: Int64 {
+        Int64(localBudgetGigabytes) * 1_000_000_000
     }
 
     private func databaseArtifactsSection(_ report: StorageUsageReport) -> some View {
@@ -469,6 +578,23 @@ struct StorageManagementView: View {
 #endif
         } catch {
             presentedAlert = .error(error.localizedDescription)
+        }
+    }
+
+    private func loadCleanupPreview() async {
+        isLoadingCleanupPreview = true
+        cleanupPreviewMessage = nil
+        defer { isLoadingCleanupPreview = false }
+
+        let budgetBytes: Int64? = localBudgetEnabled
+            ? Int64(localBudgetGigabytes) * 1_000_000_000
+            : nil
+        do {
+            cleanupPreview = try await StorageManagementService(modelContainer: modelContainer)
+                .makeCleanupPreview(budgetBytes: budgetBytes)
+        } catch {
+            cleanupPreview = nil
+            cleanupPreviewMessage = "Cleanup preview is unavailable. Refresh storage and try again."
         }
     }
 

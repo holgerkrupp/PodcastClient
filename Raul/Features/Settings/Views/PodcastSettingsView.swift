@@ -1070,6 +1070,14 @@ struct PodcastSettingsView: View {
             }
             .disabled(settings.playnextPosition == .none)
             unresolvedPlaylistTargetFootnote(for: settings)
+
+            if settings.playnextPosition != .none {
+                AutomaticRoutesEditor(
+                    settings: settings,
+                    playlists: manualPlaylists,
+                    onSave: { saveAndNotify(autoDownloadPolicyChanged: true) }
+                )
+            }
         }
 
         Section("Episode Handling") {
@@ -1383,6 +1391,14 @@ struct PodcastSettingsView: View {
             }
             .disabled(settings.playnextPosition == .none)
             unresolvedPlaylistTargetFootnote(for: settings)
+
+            if settings.playnextPosition != .none {
+                AutomaticRoutesEditor(
+                    settings: settings,
+                    playlists: manualPlaylists,
+                    onSave: { saveAndNotify(autoDownloadPolicyChanged: true) }
+                )
+            }
         }
 
         Section("Automatic Downloads") {
@@ -2379,6 +2395,9 @@ struct PodcastSettingsView: View {
                 let chosen = UUID(uuidString: newValue).flatMap { id in
                     manualPlaylists.first { $0.id == id }
                 }
+                // Choosing the legacy picker explicitly returns to the
+                // established single-destination behavior.
+                settings.automaticRoutesJSON = nil
                 settings.chooseDefaultPlaylist(chosen)
                 saveAndNotify(autoDownloadPolicyChanged: true)
             }
@@ -2489,6 +2508,7 @@ struct PodcastSettingsView: View {
     }
 
     private func saveAndNotify(autoDownloadPolicyChanged: Bool) {
+        updatePodcastOverrideMaskIfNeeded()
         do {
             try context.commitChangesIfNeeded()
             settingsSaveError = nil
@@ -2509,6 +2529,51 @@ struct PodcastSettingsView: View {
         if autoDownloadPolicyChanged {
             markAutoDownloadPolicyReconciliationPending(trigger: "settings-change")
         }
+    }
+
+    /// Keeps the portable field mask aligned with edits made by the existing
+    /// form controls. Existing explicit keys are preserved even when their
+    /// value equals the current global default; newly changed fields are added
+    /// without copying unrelated settings.
+    private func updatePodcastOverrideMaskIfNeeded() {
+        guard let podcast,
+              podcast.settings?.isEnabled == true,
+              let settings = podcast.settings,
+              let globalSettings,
+              settings !== globalSettings else { return }
+
+        var payload = PodcastSettingsOverridePayload(encodedString: settings.fieldOverridesJSON)
+        func update(_ field: PodcastSettingsOverrideField, _ value: String, differsFromGlobal: Bool) {
+            if differsFromGlobal || payload.values.keys.contains(field.rawValue) {
+                payload[field] = value
+            }
+        }
+
+        update(.playbackSpeed, settings.playbackSpeed.map { String(describing: $0) } ?? "", differsFromGlobal: settings.playbackSpeed != globalSettings.playbackSpeed)
+        update(.reduceSilenceGapsEnabled, String(settings.reduceSilenceGapsEnabled), differsFromGlobal: settings.reduceSilenceGapsEnabled != globalSettings.reduceSilenceGapsEnabled)
+        update(.silenceGapReductionLevel, settings.silenceGapReductionLevel.rawValue, differsFromGlobal: settings.silenceGapReductionLevel != globalSettings.silenceGapReductionLevel)
+        update(.voiceEnhancementEnabled, String(settings.voiceEnhancementEnabled), differsFromGlobal: settings.voiceEnhancementEnabled != globalSettings.voiceEnhancementEnabled)
+        update(.equalizerPreset, settings.equalizerPreset.rawValue, differsFromGlobal: settings.equalizerPreset != globalSettings.equalizerPreset)
+        update(.cutFront, String(settings.cutFront ?? 0), differsFromGlobal: settings.cutFront != globalSettings.cutFront)
+        update(.cutEnd, String(settings.cutEnd ?? 0), differsFromGlobal: settings.cutEnd != globalSettings.cutEnd)
+        update(.skipForward, String(settings.skipForward.rawValue), differsFromGlobal: settings.skipForward != globalSettings.skipForward)
+        update(.skipBack, String(settings.skipBack.rawValue), differsFromGlobal: settings.skipBack != globalSettings.skipBack)
+        update(.skipForwardBehavior, settings.skipForwardBehavior.rawValue, differsFromGlobal: settings.skipForwardBehavior != globalSettings.skipForwardBehavior)
+        update(.skipBackBehavior, settings.skipBackBehavior.rawValue, differsFromGlobal: settings.skipBackBehavior != globalSettings.skipBackBehavior)
+        update(.autoDownload, String(settings.autoDownload), differsFromGlobal: settings.autoDownload != globalSettings.autoDownload)
+        update(.autoDownloadEpisodeCount, String(settings.autoDownloadEpisodeCount), differsFromGlobal: settings.autoDownloadEpisodeCount != globalSettings.autoDownloadEpisodeCount)
+        update(.autoDownloadSelection, settings.autoDownloadSelection.rawValue, differsFromGlobal: settings.autoDownloadSelection != globalSettings.autoDownloadSelection)
+        update(.autoDownloadNetworkMode, settings.autoDownloadNetworkMode.rawValue, differsFromGlobal: settings.autoDownloadNetworkMode != globalSettings.autoDownloadNetworkMode)
+        update(.autoDownloadIncludesArchivedEpisodes, String(settings.autoDownloadIncludesArchivedEpisodes), differsFromGlobal: settings.autoDownloadIncludesArchivedEpisodes != globalSettings.autoDownloadIncludesArchivedEpisodes)
+        update(.autoDownloadFilterJSON, settings.autoDownloadFilterJSON ?? "", differsFromGlobal: settings.autoDownloadFilterJSON != globalSettings.autoDownloadFilterJSON)
+        update(.archiveFileRetentionDays, String(settings.archiveFileRetentionDays), differsFromGlobal: settings.archiveFileRetentionDays != globalSettings.archiveFileRetentionDays)
+        update(.playnextPosition, (try? String(decoding: JSONEncoder().encode(settings.playnextPosition), as: UTF8.self)) ?? "", differsFromGlobal: settings.playnextPosition != globalSettings.playnextPosition)
+        update(.defaultPlaylistSyncID, settings.defaultPlaylistSyncID ?? "", differsFromGlobal: settings.defaultPlaylistSyncID != globalSettings.defaultPlaylistSyncID)
+        let settingsRulesJSON = (try? String(decoding: JSONEncoder().encode(settings.autoSkipKeywords), as: UTF8.self)) ?? "[]"
+        let globalRulesJSON = (try? String(decoding: JSONEncoder().encode(globalSettings.autoSkipKeywords), as: UTF8.self)) ?? "[]"
+        update(.autoSkipKeywords, settingsRulesJSON, differsFromGlobal: settingsRulesJSON != globalRulesJSON)
+        update(.networkTrackingProtectionEnabled, settings.networkTrackingProtectionEnabled.map { String(describing: $0) } ?? "", differsFromGlobal: settings.networkTrackingProtectionEnabled != globalSettings.networkTrackingProtectionEnabled)
+        settings.fieldOverridesJSON = payload.encodedString
     }
 
     private func retrySettingsSave() {
@@ -3374,6 +3439,81 @@ private enum SettingsSource {
         case .podcast:
             .accentColor
         }
+    }
+}
+
+private struct AutomaticRoutesEditor: View {
+    @Bindable var settings: PodcastSettings
+
+    let playlists: [Playlist]
+    let onSave: () -> Void
+
+    @State private var selectedSyncIDs: Set<String> = []
+    @State private var isExpanded = false
+
+    private var existingDocument: PodcastAutomaticRoutesDocument {
+        PodcastAutomaticRoutesDocument(encodedString: settings.automaticRoutesJSON)
+    }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $isExpanded) {
+            ForEach(playlists) { playlist in
+                let syncID = stableID(for: playlist)
+                Toggle(playlist.displayTitle, isOn: Binding(
+                    get: { selectedSyncIDs.contains(syncID) },
+                    set: { isSelected in
+                        if isSelected {
+                            selectedSyncIDs.insert(syncID)
+                        } else {
+                            selectedSyncIDs.remove(syncID)
+                        }
+                    }
+                ))
+            }
+
+            if existingDocument.routes.contains(where: { route in
+                playlists.contains { stableID(for: $0) == route.playlistSyncID } == false
+            }) {
+                Text("Some saved destinations are pending on this device or unavailable. They are kept by Save and will resolve when their manual playlist arrives; smart playlists are never routing targets.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button("Save destinations") {
+                let localIDs = Set(playlists.map { stableID(for: $0) })
+                let unresolvedRoutes = existingDocument.routes.filter {
+                    localIDs.contains($0.playlistSyncID) == false
+                }
+                let localRoutes = playlists
+                    .filter { selectedSyncIDs.contains(stableID(for: $0)) }
+                    .map {
+                        PodcastAutomaticRoute(
+                            playlistSyncID: stableID(for: $0),
+                            position: settings.playnextPosition
+                        )
+                    }
+                let routes = unresolvedRoutes + localRoutes
+                settings.automaticRoutesJSON = routes.isEmpty
+                    ? nil
+                    : PodcastAutomaticRoutesDocument(routes: routes).encodedString
+                onSave()
+            }
+            .disabled(playlists.isEmpty && existingDocument.routes.isEmpty)
+
+            Text("Choose one or more manual playlists. New episodes are inserted once in each available destination, in the selected order. Removing an episode later does not cause historical backfill.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } label: {
+            Label("Additional destinations", systemImage: "arrow.triangle.branch")
+        }
+        .task {
+            selectedSyncIDs = Set(existingDocument.routes.map(\.playlistSyncID))
+                .intersection(Set(playlists.map { stableID(for: $0) }))
+        }
+    }
+
+    private func stableID(for playlist: Playlist) -> String {
+        playlist.storeSplitSyncID
     }
 }
 
@@ -4375,6 +4515,11 @@ private func enableCustomSettings(for podcast: Podcast, in context: ModelContext
 
     if let settings = podcast.settings {
         settings.isEnabled = true
+        if settings.fieldOverridesJSON == nil {
+            settings.fieldOverridesJSON = PodcastSettingsOverridePayload
+                .allCustomizableFields(from: settings)
+                .encodedString
+        }
         settings.podcast = podcast
         if settings.title == nil || settings.title?.isEmpty == true {
             settings.title = podcast.title

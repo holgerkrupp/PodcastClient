@@ -122,6 +122,168 @@ struct PodcastEntityQuery: EntityStringQuery {
     }
 }
 
+// MARK: - Personal collections
+
+struct PodcastCollectionEntity: AppEntity {
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Podcast Collection")
+    static let defaultQuery = PodcastCollectionEntityQuery()
+
+    /// The collection's portable UUID string, not a SwiftData persistent ID.
+    let id: String
+    let title: String
+    let symbolName: String
+
+    var displayRepresentation: DisplayRepresentation {
+        DisplayRepresentation(title: "\(title)")
+    }
+
+    init(snapshot: PodcastCollectionDefinition) {
+        id = snapshot.id.uuidString
+        title = snapshot.name
+        symbolName = snapshot.symbolName
+    }
+}
+
+struct PodcastCollectionEntityQuery: EntityStringQuery {
+    @MainActor
+    func entities(for identifiers: [PodcastCollectionEntity.ID]) async throws -> [PodcastCollectionEntity] {
+        let snapshot = try await PodcastCollectionIntentSupport.snapshot()
+        return snapshot.activeDefinitions
+            .filter { identifiers.contains($0.id.uuidString) }
+            .map(PodcastCollectionEntity.init(snapshot:))
+    }
+
+    @MainActor
+    func entities(matching string: String) async throws -> [PodcastCollectionEntity] {
+        let snapshot = try await PodcastCollectionIntentSupport.snapshot()
+        return snapshot.activeDefinitions
+            .filter { $0.name.localizedCaseInsensitiveContains(string) }
+            .prefix(25)
+            .map(PodcastCollectionEntity.init(snapshot:))
+    }
+
+    @MainActor
+    func suggestedEntities() async throws -> [PodcastCollectionEntity] {
+        let snapshot = try await PodcastCollectionIntentSupport.snapshot()
+        return snapshot.activeDefinitions
+            .prefix(25)
+            .map(PodcastCollectionEntity.init(snapshot:))
+    }
+}
+
+@MainActor
+enum PodcastCollectionIntentSupport {
+    static func workspace() async throws -> PodcastCollectionWorkspace {
+        let workspace = PodcastCollectionWorkspace.shared
+        if workspace.isConfigured == false {
+            await workspace.configure(userStateContainer: try await preparedIntentModelContainer())
+        } else {
+            await workspace.refresh()
+        }
+        return workspace
+    }
+
+    static func snapshot() async throws -> PodcastCollectionsSnapshot {
+        let workspace = try await workspace()
+        return workspace.snapshot
+    }
+
+    static func collectionID(for entity: PodcastCollectionEntity) throws -> UUID {
+        guard let id = UUID(uuidString: entity.id) else {
+            throw PodcastIntentError("That collection is no longer available.")
+        }
+        return id
+    }
+
+    static func podcastKeys(for podcasts: [PodcastEntity]) throws -> Set<String> {
+        let keys = podcasts.compactMap { entity in
+            URL(string: entity.id).map(PodcastFeedIdentity.normalizedFeedURLString)
+        }
+        guard keys.count == podcasts.count else {
+            throw PodcastIntentError("One or more selected podcasts are no longer available.")
+        }
+        return Set(keys)
+    }
+}
+
+struct AddPodcastsToCollectionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Add Podcasts to Collection"
+    static let description = IntentDescription("Add selected podcasts to a personal collection without changing subscriptions or episodes.")
+
+    @Parameter(title: "Podcasts") var podcasts: [PodcastEntity]
+    @Parameter(title: "Collection") var collection: PodcastCollectionEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Add \(\.$podcasts) to \(\.$collection)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let workspace = try await PodcastCollectionIntentSupport.workspace()
+        let collectionID = try PodcastCollectionIntentSupport.collectionID(for: collection)
+        guard workspace.snapshot.definition(for: collectionID) != nil else {
+            throw PodcastIntentError("That collection is no longer available.")
+        }
+        let keys = try PodcastCollectionIntentSupport.podcastKeys(for: podcasts)
+        await workspace.addMembership(collectionID: collectionID, podcastKeys: keys)
+        NotificationCenter.default.post(name: .podcastCollectionsDidChange, object: nil)
+        return .result(dialog: "Added \(keys.count) podcast\(keys.count == 1 ? "" : "s") to \(collection.title).")
+    }
+}
+
+struct RemovePodcastsFromCollectionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Remove Podcasts from Collection"
+    static let description = IntentDescription("Remove selected podcasts from a personal collection without unsubscribing.")
+
+    @Parameter(title: "Podcasts") var podcasts: [PodcastEntity]
+    @Parameter(title: "Collection") var collection: PodcastCollectionEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Remove \(\.$podcasts) from \(\.$collection)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let workspace = try await PodcastCollectionIntentSupport.workspace()
+        let collectionID = try PodcastCollectionIntentSupport.collectionID(for: collection)
+        guard workspace.snapshot.definition(for: collectionID) != nil else {
+            throw PodcastIntentError("That collection is no longer available.")
+        }
+        let keys = try PodcastCollectionIntentSupport.podcastKeys(for: podcasts)
+        await workspace.removeMembership(collectionID: collectionID, podcastKeys: keys)
+        NotificationCenter.default.post(name: .podcastCollectionsDidChange, object: nil)
+        return .result(dialog: "Removed \(keys.count) podcast\(keys.count == 1 ? "" : "s") from \(collection.title).")
+    }
+}
+
+struct OpenPodcastCollectionIntent: AppIntent {
+    static let title: LocalizedStringResource = "Open Podcast Collection"
+    static let description = IntentDescription("Open a personal podcast collection in Library.")
+    static let openAppWhenRun = true
+
+    @Parameter(title: "Collection") var collection: PodcastCollectionEntity
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Open \(\.$collection)")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let workspace = try await PodcastCollectionIntentSupport.workspace()
+        let collectionID = try PodcastCollectionIntentSupport.collectionID(for: collection)
+        guard workspace.snapshot.definition(for: collectionID) != nil else {
+            throw PodcastIntentError("That collection is no longer available.")
+        }
+        workspace.requestOpen(collectionID: collectionID)
+        NotificationCenter.default.post(
+            name: .podcastCollectionOpenRequested,
+            object: nil,
+            userInfo: [PodcastCollectionNotificationKey.collectionID: collectionID.uuidString]
+        )
+        return .result(dialog: "Opening \(collection.title) in Library.")
+    }
+}
+
 // MARK: - Lookup
 
 /// Value data extracted inside `AppIntentLibraryQueryActor`. App Intents must

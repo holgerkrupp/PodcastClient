@@ -26,6 +26,7 @@ class CarPlayPlayNext {
     private var refreshTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var inbox: CarPlayInbox?
+    private var collectionSelection: CarPlayCollectionSelection?
     private var textChapterList: CarPlayChapterMarkList?
     private var generation = 0
     private var selectedPlaylistID: UUID?
@@ -58,6 +59,7 @@ class CarPlayPlayNext {
         artworkTask = nil
         inbox?.invalidate()
         inbox = nil
+        collectionSelection = nil
         textChapterList?.invalidate()
         textChapterList = nil
         notificationObserver = nil
@@ -300,7 +302,10 @@ class CarPlayPlayNext {
         let playlistsButton = CPBarButton(title: "Playlists") { [weak self] _ in
             self?.presentPlaylistSelection()
         }
-        template.leadingNavigationBarButtons = [playlistsButton]
+        let collectionsButton = CPBarButton(title: "Collections") { [weak self] _ in
+            self?.presentCollectionSelection()
+        }
+        template.leadingNavigationBarButtons = [playlistsButton, collectionsButton]
         template.trailingNavigationBarButtons = [inboxButton]
     }
 
@@ -324,6 +329,15 @@ class CarPlayPlayNext {
             guard let self else { return }
             self.applyPlaylistSelection(id: selectedID, title: selectedTitle)
         }
+        interfaceController.pushTemplate(selector.template, animated: true, completion: nil)
+    }
+
+    private func presentCollectionSelection() {
+        let selector = CarPlayCollectionSelection(
+            modelContainer: playlistActor.modelContainer,
+            interfaceController: interfaceController
+        )
+        collectionSelection = selector
         interfaceController.pushTemplate(selector.template, animated: true, completion: nil)
     }
 

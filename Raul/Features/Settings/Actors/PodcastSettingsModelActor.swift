@@ -7,6 +7,163 @@
 import Foundation
 import SwiftData
 
+/// Actor-safe value projection for the settings consumers. The JSON payload is
+/// a field mask: an absent key inherits, while a present false/empty value is
+/// an explicit choice. Legacy enabled rows are projected once as explicit
+/// values by `migrateLegacyFieldOverridesIfNeeded()` below.
+struct EffectivePodcastSettings: Sendable {
+    var playbackSpeed: Float = 1
+    var reduceSilenceGapsEnabled = false
+    var silenceGapReductionLevelRawValue = SilenceGapReductionLevel.low.rawValue
+    var voiceEnhancementEnabled = false
+    var equalizerPresetRawValue = EqualizerPreset.flat.rawValue
+    var cutFront: Float = 0
+    var cutEnd: Float = 0
+    var skipForward: Int = SkipSteps.thirty.rawValue
+    var skipBack: Int = SkipSteps.fifteen.rawValue
+    var skipForwardBehaviorRawValue = SkipButtonBehavior.seconds.rawValue
+    var skipBackBehaviorRawValue = SkipButtonBehavior.seconds.rawValue
+    var autoDownload = false
+    var autoDownloadEpisodeCount = 3
+    var autoDownloadSelectionRawValue = AutoDownloadSelection.newestUnplayed.rawValue
+    var autoDownloadNetworkModeRawValue = AutoDownloadNetworkMode.wifiAndCellular.rawValue
+    var autoDownloadIncludesArchivedEpisodes = true
+    var autoDownloadFilterJSON: String?
+    var archiveFileRetentionDays = 7
+    var playnextPositionRawValue = ""
+    var defaultPlaylistID: UUID?
+    var defaultPlaylistSyncID: String?
+    var networkTrackingProtectionEnabled = false
+    var automaticRoutesJSON: String?
+    var assignedProfileSyncID: String?
+    /// Advertisement detection is explicit per podcast and never inherited.
+    var enableAdvertisementDetection = false
+    var enableLiveItemNotifications = true
+
+    init(global: PodcastSettings) {
+        playbackSpeed = global.playbackSpeed ?? 1
+        reduceSilenceGapsEnabled = global.reduceSilenceGapsEnabled
+        silenceGapReductionLevelRawValue = global.silenceGapReductionLevel.rawValue
+        voiceEnhancementEnabled = global.voiceEnhancementEnabled
+        equalizerPresetRawValue = global.equalizerPreset.rawValue
+        cutFront = global.cutFront ?? 0
+        cutEnd = global.cutEnd ?? 0
+        skipForward = global.skipForward.rawValue
+        skipBack = global.skipBack.rawValue
+        skipForwardBehaviorRawValue = global.skipForwardBehavior.rawValue
+        skipBackBehaviorRawValue = global.skipBackBehavior.rawValue
+        autoDownload = global.autoDownload
+        autoDownloadEpisodeCount = global.autoDownloadEpisodeCount
+        autoDownloadSelectionRawValue = global.autoDownloadSelection.rawValue
+        autoDownloadNetworkModeRawValue = global.autoDownloadNetworkMode.rawValue
+        autoDownloadIncludesArchivedEpisodes = global.autoDownloadIncludesArchivedEpisodes
+        autoDownloadFilterJSON = global.autoDownloadFilterJSON
+        archiveFileRetentionDays = global.archiveFileRetentionDays
+        playnextPositionRawValue = (try? String(decoding: JSONEncoder().encode(global.playnextPosition), as: UTF8.self)) ?? ""
+        defaultPlaylistID = global.defaultPlaylistID
+        defaultPlaylistSyncID = global.defaultPlaylistSyncID
+        automaticRoutesJSON = global.automaticRoutesJSON
+        networkTrackingProtectionEnabled = global.networkTrackingProtectionEnabled ?? PodcastNetworkPrivacyPolicy.isEnabled
+        enableLiveItemNotifications = global.enableLiveItemNotifications
+    }
+
+    static func resolve(
+        global: PodcastSettings,
+        profile: PodcastSettingsOverridePayload? = nil,
+        podcast: PodcastSettings? = nil
+    ) -> Self {
+        var result = Self(global: global)
+        if let profile { result.apply(profile) }
+        if let podcast {
+            let payload = PodcastSettingsOverridePayload(
+                encodedString: podcast.fieldOverridesJSON
+            )
+            if podcast.fieldOverridesJSON == nil {
+                result.apply(PodcastSettingsOverridePayload.allCustomizableFields(from: podcast))
+            } else {
+                result.apply(payload)
+            }
+            if let routes = podcast.automaticRoutesJSON {
+                result.automaticRoutesJSON = routes
+            }
+            result.defaultPlaylistID = podcast.defaultPlaylistID
+            result.assignedProfileSyncID = podcast.assignedProfileSyncID
+            // Consent only reads from the podcast payload. Missing means OFF.
+            result.enableAdvertisementDetection = payload[.enableAdvertisementDetection]
+                .flatMap(Bool.init) ?? false
+            result.enableLiveItemNotifications = payload[.enableLiveItemNotifications]
+                .flatMap(Bool.init) ?? result.enableLiveItemNotifications
+        }
+        return result
+    }
+
+    mutating func apply(_ payload: PodcastSettingsOverridePayload) {
+        if let value = payload[.playbackSpeed].flatMap(Float.init) { playbackSpeed = value }
+        if let value = payload[.reduceSilenceGapsEnabled].flatMap(Bool.init) { reduceSilenceGapsEnabled = value }
+        if let value = payload[.silenceGapReductionLevel] { silenceGapReductionLevelRawValue = value }
+        if let value = payload[.voiceEnhancementEnabled].flatMap(Bool.init) { voiceEnhancementEnabled = value }
+        if let value = payload[.equalizerPreset] { equalizerPresetRawValue = value }
+        if let value = payload[.cutFront].flatMap(Float.init) { cutFront = value }
+        if let value = payload[.cutEnd].flatMap(Float.init) { cutEnd = value }
+        if let value = payload[.skipForward].flatMap(Int.init) { skipForward = value }
+        if let value = payload[.skipBack].flatMap(Int.init) { skipBack = value }
+        if let value = payload[.skipForwardBehavior] { skipForwardBehaviorRawValue = value }
+        if let value = payload[.skipBackBehavior] { skipBackBehaviorRawValue = value }
+        if let value = payload[.autoDownload].flatMap(Bool.init) { autoDownload = value }
+        if let value = payload[.autoDownloadEpisodeCount].flatMap(Int.init) { autoDownloadEpisodeCount = value }
+        if let value = payload[.autoDownloadSelection] { autoDownloadSelectionRawValue = value }
+        if let value = payload[.autoDownloadNetworkMode] { autoDownloadNetworkModeRawValue = value }
+        if let value = payload[.autoDownloadIncludesArchivedEpisodes].flatMap(Bool.init) { autoDownloadIncludesArchivedEpisodes = value }
+        if payload.values.keys.contains(PodcastSettingsOverrideField.autoDownloadFilterJSON.rawValue) {
+            autoDownloadFilterJSON = payload[.autoDownloadFilterJSON].flatMap { $0.isEmpty ? nil : $0 }
+        }
+        if let value = payload[.archiveFileRetentionDays].flatMap(Int.init) { archiveFileRetentionDays = value }
+        if let value = payload[.playnextPosition] { playnextPositionRawValue = value }
+        if payload.values.keys.contains(PodcastSettingsOverrideField.defaultPlaylistSyncID.rawValue) {
+            defaultPlaylistSyncID = payload[.defaultPlaylistSyncID].flatMap { $0.isEmpty ? nil : $0 }
+        }
+        if let value = payload[.networkTrackingProtectionEnabled] {
+            networkTrackingProtectionEnabled = Bool(value) ?? networkTrackingProtectionEnabled
+        }
+        if let value = payload[.enableLiveItemNotifications].flatMap(Bool.init) {
+            enableLiveItemNotifications = value
+        }
+    }
+
+    var autoDownloadSelection: AutoDownloadSelection {
+        AutoDownloadSelection(rawValue: autoDownloadSelectionRawValue) ?? .newestUnplayed
+    }
+
+    var autoDownloadNetworkMode: AutoDownloadNetworkMode {
+        AutoDownloadNetworkMode(rawValue: autoDownloadNetworkModeRawValue) ?? .wifiAndCellular
+    }
+
+    var autoDownloadFilter: AutoDownloadEpisodeFilter {
+        guard let autoDownloadFilterJSON,
+              let data = autoDownloadFilterJSON.data(using: .utf8),
+              let filter = try? JSONDecoder().decode(AutoDownloadEpisodeFilter.self, from: data) else {
+            return .none
+        }
+        return filter
+    }
+
+    var playnextPosition: Playlist.Position {
+        guard let data = playnextPositionRawValue.data(using: .utf8),
+              let position = try? JSONDecoder().decode(Playlist.Position.self, from: data) else {
+            return .none
+        }
+        return position
+    }
+
+    var skipForwardBehavior: SkipButtonBehavior {
+        SkipButtonBehavior(rawValue: skipForwardBehaviorRawValue) ?? .seconds
+    }
+
+    var skipBackBehavior: SkipButtonBehavior {
+        SkipButtonBehavior(rawValue: skipBackBehaviorRawValue) ?? .seconds
+    }
+}
+
 /// A subscribed podcast whose new episodes land in one particular playlist.
 struct PlaylistRoutedPodcast: Sendable, Identifiable, Hashable {
     /// The feed URL, which is how podcasts are addressed everywhere else here —
@@ -33,6 +190,20 @@ struct AutoDownloadPolicySnapshot: Sendable {
 struct AutomaticEpisodeRoutingSnapshot: Sendable {
     let position: Playlist.Position
     let playlistID: UUID?
+    let routes: [PodcastAutomaticResolvedRoute]
+    let hasConfiguredRoutes: Bool
+
+    init(
+        position: Playlist.Position,
+        playlistID: UUID?,
+        routes: [PodcastAutomaticResolvedRoute] = [],
+        hasConfiguredRoutes: Bool = false
+    ) {
+        self.position = position
+        self.playlistID = playlistID
+        self.routes = routes
+        self.hasConfiguredRoutes = hasConfiguredRoutes
+    }
 }
 
 @ModelActor
@@ -83,6 +254,28 @@ actor PodcastSettingsModelActor {
         }
         try modelContext.commitChangesIfNeeded()
         defaults.set(true, forKey: Self.includeArchivedEpisodesMigrationKey)
+    }
+
+    /// Legacy enabled podcast rows stored a complete copied snapshot. Freeze
+    /// that snapshot as explicit field values once, so future global changes
+    /// affect only rows whose field is absent from the override document.
+    /// Disabled rows are intentionally left untouched and remain inactive.
+    private func migrateLegacyFieldOverridesIfNeeded() throws {
+        let settings = try modelContext.fetch(FetchDescriptor<PodcastSettings>())
+        var changed = false
+        for setting in settings {
+            guard setting.podcast != nil,
+                  setting.isEnabled,
+                  setting.fieldOverridesJSON == nil else { continue }
+            setting.settingsSchemaVersion = 1
+            setting.fieldOverridesJSON = PodcastSettingsOverridePayload
+                .allCustomizableFields(from: setting)
+                .encodedString
+            changed = true
+        }
+        if changed {
+            try modelContext.commitChangesIfNeeded()
+        }
     }
 
     private func defaultQueueID() throws -> UUID {
@@ -148,6 +341,7 @@ actor PodcastSettingsModelActor {
 
     func ensureStandardSettingsExists() async throws {
         try migrateAutoDownloadIncludeArchivedSettingIfNeeded()
+        try migrateLegacyFieldOverridesIfNeeded()
         _ = try fetchOrCreateStandardSettings()
     }
     
@@ -155,6 +349,7 @@ actor PodcastSettingsModelActor {
     func standardSettings() async -> PodcastSettings {
         do {
             try migrateAutoDownloadIncludeArchivedSettingIfNeeded()
+            try migrateLegacyFieldOverridesIfNeeded()
             return try fetchOrCreateStandardSettings()
         } catch {
             AppDiagnostics.log("Could not load standard settings: \(error.localizedDescription)")
@@ -162,6 +357,39 @@ actor PodcastSettingsModelActor {
             // Return an ephemeral value. A failed read must never create durable
             // replacement settings or a replacement default queue.
             return PodcastSettings()
+        }
+    }
+
+    /// Resolves one immutable snapshot using global → assigned profile →
+    /// podcast field-mask precedence. The model actor owns the read so every
+    /// consumer observes the same values for one evaluation.
+    func effectiveSettings(for podcastFeed: URL?) async -> EffectivePodcastSettings {
+        let global = await standardSettings()
+        let custom: PodcastSettings?
+        if let podcastFeed {
+            custom = try? await fetchPodcastSettings(for: podcastFeed)
+        } else {
+            custom = nil
+        }
+        let profile = await profileOverridePayload(for: custom?.assignedProfileSyncID)
+        return EffectivePodcastSettings.resolve(global: global, profile: profile, podcast: custom)
+    }
+
+    private func profileOverridePayload(for profileID: String?) async -> PodcastSettingsOverridePayload? {
+        guard let profileID, profileID.isEmpty == false else { return nil }
+        return await MainActor.run {
+            guard let container = ModelContainerManager.shared.preparedUserStateContainer else {
+                return nil
+            }
+            let context = ModelContext(container)
+            let descriptor = FetchDescriptor<SubscriptionProfileSync>(
+                predicate: #Predicate<SubscriptionProfileSync> { profile in
+                    profile.id == profileID && profile.isDeleted == false
+                }
+            )
+            let profiles = (try? context.fetch(descriptor)) ?? []
+            guard let profile = profiles.first else { return nil }
+            return PodcastSettingsOverridePayload(encodedString: profile.overridesJSON)
         }
     }
 
@@ -199,13 +427,11 @@ actor PodcastSettingsModelActor {
     /// longer exists falls back to the built-in queue the same way the insert
     /// path does.
     func podcastsRouted(toPlaylistID playlistID: UUID) async -> [PlaylistRoutedPodcast] {
-        let globalSettings = await standardSettings()
         let resolvedDefaultQueueID: UUID
         do { resolvedDefaultQueueID = try defaultQueueID() } catch {
             AppDiagnostics.log("Could not resolve default queue for playlist routing: \(error.localizedDescription)")
             return []
         }
-        let globalPosition = globalSettings.playnextPosition
         guard let allPlaylists = try? modelContext.fetch(FetchDescriptor<Playlist>()) else {
             AppDiagnostics.log("Could not read playlists for playlist routing")
             return []
@@ -231,12 +457,32 @@ actor PodcastSettingsModelActor {
             guard podcast.isSubscribed, let feed = podcast.feed else { continue }
 
             let customSettings = customSettingsByFeed[feed]
-            let position = customSettings?.playnextPosition ?? globalPosition
+            let effective = await effectiveSettings(for: feed)
+            if let routesJSON = effective.automaticRoutesJSON {
+                let document = PodcastAutomaticRoutesDocument(encodedString: routesJSON)
+                let matches = PodcastPlaylistTargetResolver.resolve(document: document, playlists: allPlaylists)
+                    .availableRoutes
+                    .filter { $0.playlistID == playlistID && $0.position != .none }
+                for route in matches {
+                    routed.append(
+                        PlaylistRoutedPodcast(
+                            id: feed,
+                            title: podcast.title,
+                            imageURL: podcast.imageURL,
+                            position: route.position,
+                            usesCustomSettings: true
+                        )
+                    )
+                }
+                continue
+            }
+
+            let position = effective.playnextPosition
             guard position != .none else { continue }
 
             let resolvedPlaylistID = PodcastPlaylistTargetResolver.routingPlaylistID(
-                settings: customSettings,
-                global: globalSettings,
+                syncID: effective.defaultPlaylistSyncID,
+                localID: effective.defaultPlaylistID,
                 playlists: allPlaylists,
                 defaultQueueID: resolvedDefaultQueueID
             )
@@ -361,6 +607,11 @@ actor PodcastSettingsModelActor {
 
         if let settings = existingSettings {
             settings.isEnabled = true
+            if settings.fieldOverridesJSON == nil {
+                settings.fieldOverridesJSON = PodcastSettingsOverridePayload
+                    .allCustomizableFields(from: settings)
+                    .encodedString
+            }
             podcast.settings = settings
             if settings.title == nil || settings.title?.isEmpty == true {
                 settings.title = podcast.title
@@ -401,11 +652,17 @@ actor PodcastSettingsModelActor {
     }
     
     func getChapterSkipKeywords(for podcastFeed: URL?) async -> [skipKey]?{
-        guard let podcastFeed ,let playbackSpeed = try? await fetchPodcastSettings(for: podcastFeed)?.autoSkipKeywords  else {
-           //  AppDiagnostics.log("getChapterSkipKeywords no PodcastID -> standard")
+        guard let podcastFeed,
+              let settings = try? await fetchPodcastSettings(for: podcastFeed) else {
             return await standardSettings().autoSkipKeywords
         }
-        return playbackSpeed
+        let payload = PodcastSettingsOverridePayload(encodedString: settings.fieldOverridesJSON)
+        guard let encoded = payload[.autoSkipKeywords],
+              let data = encoded.data(using: .utf8),
+              let rules = try? JSONDecoder().decode([skipKey].self, from: data) else {
+            return await standardSettings().autoSkipKeywords
+        }
+        return rules
     }
     
     func setChapterSkipKeywords(for podcastFeed: URL?, to value: [skipKey]) async {
@@ -429,109 +686,51 @@ actor PodcastSettingsModelActor {
     
     
     func getPlaybackSpeed(for podcastFeed: URL?) async -> Float{
-        
-        guard let podcastFeed  else {
-           //  AppDiagnostics.log("no PodcastID - standard PlaybackSpeed")
-            return await standardSettings().playbackSpeed ?? 1.0 // is no podcastID is given, the global Settings are returned
-        }
-        guard let playbackSpeed = try? await fetchPodcastSettings(for: podcastFeed)?.playbackSpeed else {
-           //  AppDiagnostics.log("no Podcast Settings - standard PlaybackSpeed")
-
-            return await standardSettings().playbackSpeed ?? 1.0 // is no podcastID is found, the global Settings are returned
-        }
-       //  AppDiagnostics.log("custom PlaybackSpeed: \(playbackSpeed.formatted())")
-
-        return playbackSpeed
+        await effectiveSettings(for: podcastFeed).playbackSpeed
     }
 
     func getReduceSilenceGapsEnabled(for podcastFeed: URL?) async -> Bool {
-        if let podcastFeed,
-           let settings = try? await fetchPodcastSettings(for: podcastFeed),
-           settings.isEnabled {
-            return settings.reduceSilenceGapsEnabled
-        }
-
-        return await standardSettings().reduceSilenceGapsEnabled
+        await effectiveSettings(for: podcastFeed).reduceSilenceGapsEnabled
     }
 
     func getSilenceGapReductionLevel(for podcastFeed: URL?) async -> SilenceGapReductionLevel {
-        if let podcastFeed,
-           let settings = try? await fetchPodcastSettings(for: podcastFeed),
-           settings.isEnabled {
-            return settings.silenceGapReductionLevel
-        }
-
-        return await standardSettings().silenceGapReductionLevel
+        let raw = await effectiveSettings(for: podcastFeed).silenceGapReductionLevelRawValue
+        return SilenceGapReductionLevel(rawValue: raw) ?? .low
     }
 
     func getVoiceEnhancementEnabled(for podcastFeed: URL?) async -> Bool {
-        if let podcastFeed,
-           let settings = try? await fetchPodcastSettings(for: podcastFeed),
-           settings.isEnabled {
-            return settings.voiceEnhancementEnabled
-        }
-
-        return await standardSettings().voiceEnhancementEnabled
+        await effectiveSettings(for: podcastFeed).voiceEnhancementEnabled
     }
 
     func getEqualizerPreset(for podcastFeed: URL?) async -> EqualizerPreset {
-        if let podcastFeed,
-           let settings = try? await fetchPodcastSettings(for: podcastFeed),
-           settings.isEnabled {
-            return settings.equalizerPreset
-        }
-        return await standardSettings().equalizerPreset
+        let raw = await effectiveSettings(for: podcastFeed).equalizerPresetRawValue
+        return EqualizerPreset(rawValue: raw) ?? .flat
     }
 
     func getPlaybackTrim(for podcastFeed: URL?) async -> PodcastPlaybackTrim {
-        let settings: PodcastSettings
-        if let podcastFeed,
-           let customSettings = try? await fetchPodcastSettings(for: podcastFeed) {
-            settings = customSettings
-        } else {
-            settings = await standardSettings()
-        }
-
+        let settings = await effectiveSettings(for: podcastFeed)
         return PodcastPlaybackTrim(
-            introSkipSeconds: Double(settings.cutFront ?? 0),
-            outroSkipSeconds: Double(settings.cutEnd ?? 0)
+            introSkipSeconds: Double(settings.cutFront),
+            outroSkipSeconds: Double(settings.cutEnd)
         )
     }
 
     func getSkipForwardStep(for podcastFeed: URL?) async -> SkipSteps {
-        if let podcastFeed,
-           let customValue = try? await fetchPodcastSettings(for: podcastFeed)?.skipForward {
-            return customValue
-        }
-
-        return await standardSettings().skipForward
+        let raw = await effectiveSettings(for: podcastFeed).skipForward
+        return SkipSteps(rawValue: raw) ?? .thirty
     }
 
     func getSkipBackStep(for podcastFeed: URL?) async -> SkipSteps {
-        if let podcastFeed,
-           let customValue = try? await fetchPodcastSettings(for: podcastFeed)?.skipBack {
-            return customValue
-        }
-
-        return await standardSettings().skipBack
+        let raw = await effectiveSettings(for: podcastFeed).skipBack
+        return SkipSteps(rawValue: raw) ?? .fifteen
     }
 
     func getSkipForwardBehavior(for podcastFeed: URL?) async -> SkipButtonBehavior {
-        if let podcastFeed,
-           let customValue = try? await fetchPodcastSettings(for: podcastFeed)?.skipForwardBehavior {
-            return customValue
-        }
-
-        return await standardSettings().skipForwardBehavior
+        await effectiveSettings(for: podcastFeed).skipForwardBehavior
     }
 
     func getSkipBackBehavior(for podcastFeed: URL?) async -> SkipButtonBehavior {
-        if let podcastFeed,
-           let customValue = try? await fetchPodcastSettings(for: podcastFeed)?.skipBackBehavior {
-            return customValue
-        }
-
-        return await standardSettings().skipBackBehavior
+        await effectiveSettings(for: podcastFeed).skipBackBehavior
     }
     
     func setPlaybackSpeed(for podcastFeed: URL?, to value: Float) async{
@@ -551,51 +750,46 @@ actor PodcastSettingsModelActor {
     }
     
     func getPlaynextposition(for podcastFeed: URL?) async -> Playlist.Position{
-       //  AppDiagnostics.log("getPlaynextposition for PodcastID: \(String(describing: podcastID))")
-        guard let podcastFeed else {
-           //  AppDiagnostics.log("getPlaynextposition no PodcastID - standard Playnextposition")
-            return await standardSettings().playnextPosition
-        }
-        if let position =  try? await fetchPodcastSettings(for: podcastFeed)?.playnextPosition {
-           //  AppDiagnostics.log("getPlaynextposition PodcastID - position: \(position)")
-
-            return position
-        }else{
-           //  AppDiagnostics.log("getPlaynextposition no result - standard Playnextposition 2")
-
-            return await standardSettings().playnextPosition
-        }
+        await effectiveSettings(for: podcastFeed).playnextPosition
     }
 
     func getDefaultPlaylistID(for podcastFeed: URL?) async -> UUID? {
-        guard let podcastFeed else {
-            return await standardSettings().defaultPlaylistID
-        }
-
-        if let playlistID = try? await fetchPodcastSettings(for: podcastFeed)?.defaultPlaylistID {
-            return playlistID
-        }
-
-        return await standardSettings().defaultPlaylistID
+        await effectiveSettings(for: podcastFeed).defaultPlaylistID
     }
 
-    /// Resolves automatic episode routing in one actor turn so a settings
-    /// change cannot pair a position from one preference read with a playlist
-    /// from another. Invalid, deleted, and smart playlist targets fall back to
-    /// the built-in manual queue. `.none` deliberately has no target.
+    /// Resolves automatic episode routing in one actor turn. A versioned route
+    /// document is authoritative when present: pending/deleted/smart targets
+    /// are reported as unresolved and never silently replaced by Up Next.
+    /// Legacy single-target rows retain their historical queue fallback.
     func automaticEpisodeRouting(for podcastFeed: URL?) async -> AutomaticEpisodeRoutingSnapshot {
         do {
-            let globalSettings = try fetchOrCreateStandardSettings()
             let defaultQueueID = try defaultQueueID()
-            let customSettings = try podcastFeed.flatMap { try fetchPodcastSettingsSync(for: $0) }
-            let position = customSettings?.playnextPosition ?? globalSettings.playnextPosition
+            let effective = await effectiveSettings(for: podcastFeed)
+            let position = effective.playnextPosition
             guard position != .none else {
                 return AutomaticEpisodeRoutingSnapshot(position: .none, playlistID: nil)
             }
 
-            let targetID = try routingPlaylistID(
-                settings: customSettings,
-                global: globalSettings,
+            let playlists = try modelContext.fetch(FetchDescriptor<Playlist>())
+            if let routesJSON = effective.automaticRoutesJSON {
+                let document = PodcastAutomaticRoutesDocument(encodedString: routesJSON)
+                let resolution = PodcastPlaylistTargetResolver.resolve(
+                    document: document,
+                    playlists: playlists
+                )
+                let routes = resolution.availableRoutes.filter { $0.position != .none }
+                return AutomaticEpisodeRoutingSnapshot(
+                    position: routes.first?.position ?? .none,
+                    playlistID: routes.first?.playlistID,
+                    routes: routes,
+                    hasConfiguredRoutes: true
+                )
+            }
+
+            let targetID = PodcastPlaylistTargetResolver.routingPlaylistID(
+                syncID: effective.defaultPlaylistSyncID,
+                localID: effective.defaultPlaylistID,
+                playlists: playlists,
                 defaultQueueID: defaultQueueID
             )
             return AutomaticEpisodeRoutingSnapshot(position: position, playlistID: targetID)
@@ -688,9 +882,7 @@ actor PodcastSettingsModelActor {
     /// Returns the local opt-in for one podcast without consulting the global
     /// settings row or enabling the podcast's unrelated inherited preferences.
     func getAdvertisementDetectionEnabled(for podcastFeed: URL?) async -> Bool {
-        guard let podcastFeed,
-              let podcast = try? fetchPodcast(podcastFeed) else { return false }
-        return podcast.settings?.enableAdvertisementDetection == true
+        await effectiveSettings(for: podcastFeed).enableAdvertisementDetection
     }
 
     /// Stores only the local advertisement-detection choice. A settings row is
@@ -712,6 +904,9 @@ actor PodcastSettingsModelActor {
         }
 
         settings.enableAdvertisementDetection = enabled
+        var overrides = PodcastSettingsOverridePayload(encodedString: settings.fieldOverridesJSON)
+        overrides[.enableAdvertisementDetection] = String(enabled)
+        settings.fieldOverridesJSON = overrides.encodedString
         do {
             try modelContext.commitChangesIfNeeded()
             return true
@@ -732,18 +927,8 @@ actor PodcastSettingsModelActor {
     }
 
     func getLiveItemNotificationsEnabled(for podcastFeed: URL?) async -> Bool {
-        let globalSettings = await standardSettings()
-        guard globalSettings.enableLiveItemNotifications else {
-            return false
-        }
-
-        guard let podcastFeed,
-              let customSettings = try? await fetchPodcastSettings(for: podcastFeed),
-              customSettings.isEnabled else {
-            return true
-        }
-
-        return customSettings.enableLiveItemNotifications
+        guard (await standardSettings()).enableLiveItemNotifications else { return false }
+        return await effectiveSettings(for: podcastFeed).enableLiveItemNotifications
     }
 
     func getShowLivePodcastsEnabled() async -> Bool {
@@ -751,12 +936,7 @@ actor PodcastSettingsModelActor {
     }
 
     func getArchiveFileRetentionDays(for podcastFeed: URL?) async -> Int {
-        if let podcastFeed,
-           let customValue = try? await fetchPodcastSettings(for: podcastFeed)?.archiveFileRetentionDays {
-            return max(customValue, 0)
-        }
-
-        return max(await standardSettings().archiveFileRetentionDays, 0)
+        max(await effectiveSettings(for: podcastFeed).archiveFileRetentionDays, 0)
     }
 
     func podcastFeedsRequiringAutoDownloadReconciliationOnWiFi() async -> [URL] {
@@ -766,13 +946,11 @@ actor PodcastSettingsModelActor {
             return []
         }
 
-        let globalSettings = await standardSettings()
         var feeds = Set<URL>()
 
         for podcast in podcasts {
-            guard let feed = autoDownloadCandidateFeed(
+            guard let feed = await autoDownloadCandidateFeed(
                 for: podcast,
-                globalSettings: globalSettings,
                 requireWiFiOnly: true
             ) else {
                 continue
@@ -790,13 +968,11 @@ actor PodcastSettingsModelActor {
             return []
         }
 
-        let globalSettings = await standardSettings()
         var feeds = Set<URL>()
 
         for podcast in podcasts {
-            guard let feed = autoDownloadCandidateFeed(
+            guard let feed = await autoDownloadCandidateFeed(
                 for: podcast,
-                globalSettings: globalSettings,
                 requireWiFiOnly: false
             ) else {
                 continue
@@ -809,22 +985,14 @@ actor PodcastSettingsModelActor {
 
     private func autoDownloadCandidateFeed(
         for podcast: Podcast,
-        globalSettings: PodcastSettings,
         requireWiFiOnly: Bool
-    ) -> URL? {
+    ) async -> URL? {
         guard podcast.isSubscribed,
               let feed = podcast.feed else {
             return nil
         }
 
-        let resolvedSettings: PodcastSettings
-        if let customSettings = podcast.settings,
-           customSettings.isEnabled {
-            resolvedSettings = customSettings
-        } else {
-            resolvedSettings = globalSettings
-        }
-
+        let resolvedSettings = await effectiveSettings(for: feed)
         guard resolvedSettings.autoDownload else {
             return nil
         }
@@ -875,11 +1043,11 @@ actor PodcastSettingsModelActor {
 
         let customSettings = try? await fetchPodcastSettings(for: podcastFeed)
         let globalSettings = await standardSettings()
-        let settings = (customSettings?.isEnabled == true) ? customSettings : globalSettings
+        let effective = await effectiveSettings(for: podcastFeed)
+        let settings = (customSettings?.isEnabled == true) ? customSettings! : globalSettings
         let source = (customSettings?.isEnabled == true) ? "podcast" : "global"
 
-        guard let settings,
-              settings.autoDownload else {
+        guard effective.autoDownload else {
             await logAutoDownload("policy-resolution/none feed=\(podcastFeed.redactedPodcastURLString) source=\(source) reason=auto-download-disabled")
             return nil
         }
@@ -891,10 +1059,15 @@ actor PodcastSettingsModelActor {
             await logAutoDownload("policy-resolution/failed feed=\(podcastFeed.redactedPodcastURLString) reason=queue-read-failed")
             return nil
         }
-        var resolvedQueuePosition = settings.playnextPosition
+        var resolvedQueuePosition = effective.playnextPosition
         if resolvedQueuePosition == .none {
             resolvedQueuePosition = .end
             settings.playnextPosition = .end
+            if customSettings?.isEnabled == true {
+                var overrides = PodcastSettingsOverridePayload(encodedString: settings.fieldOverridesJSON)
+                overrides[.playnextPosition] = (try? String(decoding: JSONEncoder().encode(Playlist.Position.end), as: UTF8.self)) ?? ""
+                settings.fieldOverridesJSON = overrides.encodedString
+            }
             didMutateSettings = true
             await logAutoDownload("policy-resolution/repair-queue-position feed=\(podcastFeed.redactedPodcastURLString) action=none-to-end")
         }
@@ -902,16 +1075,24 @@ actor PodcastSettingsModelActor {
         // Resolve without rewriting the stored choice: a playlist that is not
         // on this device yet (or is hidden) routes to the built-in queue until
         // it is available again.
+        let playlists = (try? modelContext.fetch(FetchDescriptor<Playlist>())) ?? []
         let resolvedPlaylistID: UUID
-        do {
-            resolvedPlaylistID = try routingPlaylistID(
-                settings: customSettings?.isEnabled == true ? customSettings : nil,
-                global: globalSettings,
+        if let routesJSON = effective.automaticRoutesJSON {
+            let document = PodcastAutomaticRoutesDocument(encodedString: routesJSON)
+            guard let first = PodcastPlaylistTargetResolver.resolve(document: document, playlists: playlists)
+                .availableRoutes.first(where: { $0.position != .none }) else {
+                await logAutoDownload("policy-resolution/none feed=\(podcastFeed.redactedPodcastURLString) source=\(source) reason=route-unresolved")
+                return nil
+            }
+            resolvedPlaylistID = first.playlistID
+            resolvedQueuePosition = first.position
+        } else {
+            resolvedPlaylistID = PodcastPlaylistTargetResolver.routingPlaylistID(
+                syncID: effective.defaultPlaylistSyncID,
+                localID: effective.defaultPlaylistID,
+                playlists: playlists,
                 defaultQueueID: ensuredDefaultQueueID
             )
-        } catch {
-            await logAutoDownload("policy-resolution/failed feed=\(podcastFeed.redactedPodcastURLString) reason=target-playlist-read-failed")
-            return nil
         }
 
         if didMutateSettings {
@@ -924,17 +1105,17 @@ actor PodcastSettingsModelActor {
         }
 
         await logAutoDownload(
-            "policy-resolution/result feed=\(podcastFeed.redactedPodcastURLString) source=\(source) keep=\(max(settings.autoDownloadEpisodeCount, 1)) selection=\(settings.autoDownloadSelection.rawValue) queuePosition=\(resolvedQueuePosition) playlistID=\(resolvedPlaylistID.uuidString) network=\(settings.autoDownloadNetworkMode.rawValue) includeBackCatalog=\(settings.autoDownloadIncludesArchivedEpisodes)"
+            "policy-resolution/result feed=\(podcastFeed.redactedPodcastURLString) source=\(source) keep=\(max(effective.autoDownloadEpisodeCount, 1)) selection=\(effective.autoDownloadSelection.rawValue) queuePosition=\(resolvedQueuePosition) playlistID=\(resolvedPlaylistID.uuidString) network=\(effective.autoDownloadNetworkMode.rawValue) includeBackCatalog=\(effective.autoDownloadIncludesArchivedEpisodes)"
         )
 
         return AutoDownloadPolicySnapshot(
-            keepCount: max(settings.autoDownloadEpisodeCount, 1),
-            selection: settings.autoDownloadSelection,
+            keepCount: max(effective.autoDownloadEpisodeCount, 1),
+            selection: effective.autoDownloadSelection,
             queuePosition: resolvedQueuePosition,
             playlistID: resolvedPlaylistID,
-            networkMode: settings.autoDownloadNetworkMode,
-            includesArchivedEpisodes: settings.autoDownloadIncludesArchivedEpisodes,
-            episodeFilter: settings.autoDownloadFilter
+            networkMode: effective.autoDownloadNetworkMode,
+            includesArchivedEpisodes: effective.autoDownloadIncludesArchivedEpisodes,
+            episodeFilter: effective.autoDownloadFilter
         )
     }
 }

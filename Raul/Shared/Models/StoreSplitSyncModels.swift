@@ -338,6 +338,13 @@ final class PodcastPreferenceSync: Identifiable {
     var sleepTimerText: String = "Sleep Timer extended"
     var updatedAt: Date = Date.distantPast
     var sourceDeviceID: String?
+    /// Additive Phase 6 payloads. Older clients ignore these fields and keep
+    /// the legacy preference values intact; newer clients preserve them when
+    /// importing an older record.
+    var schemaVersion: Int = 1
+    var fieldOverridesJSON: String?
+    var automaticRoutesJSON: String?
+    var assignedProfileSyncID: String?
 
     init(
         feedURL: String?,
@@ -375,6 +382,10 @@ final class PodcastPreferenceSync: Identifiable {
         sleepTimerDurationToReactivate: Double = 300,
         sleepTimerVoiceFeedbackEnabled: Bool = true,
         sleepTimerText: String = "Sleep Timer extended",
+        schemaVersion: Int = 1,
+        fieldOverridesJSON: String? = nil,
+        automaticRoutesJSON: String? = nil,
+        assignedProfileSyncID: String? = nil,
         updatedAt: Date = .now,
         sourceDeviceID: String? = nil
     ) {
@@ -415,8 +426,272 @@ final class PodcastPreferenceSync: Identifiable {
         self.sleepTimerDurationToReactivate = sleepTimerDurationToReactivate
         self.sleepTimerVoiceFeedbackEnabled = sleepTimerVoiceFeedbackEnabled
         self.sleepTimerText = sleepTimerText
+        self.schemaVersion = schemaVersion
+        self.fieldOverridesJSON = fieldOverridesJSON
+        self.automaticRoutesJSON = automaticRoutesJSON
+        self.assignedProfileSyncID = assignedProfileSyncID
         self.updatedAt = updatedAt
         self.sourceDeviceID = sourceDeviceID
+    }
+}
+
+/// Portable, user-owned podcast collections. These records deliberately keep
+/// only stable feed identities; feed metadata and episode relationships remain
+/// in the local SharedDatabase projection.
+@Model
+final class CollectionSync: Identifiable {
+    var id: String = ""
+    var name: String = ""
+    var symbolName: String = "folder"
+    var sortIndex: Int = 0
+    var schemaVersion: Int = 1
+    var isDeleted: Bool = false
+    var deletedAt: Date?
+    var createdAt: Date = Foundation.Date.distantPast
+    var updatedAt: Date = Foundation.Date.distantPast
+    var sourceDeviceID: String?
+
+    init(
+        id: String,
+        name: String,
+        symbolName: String = "folder",
+        sortIndex: Int = 0,
+        schemaVersion: Int = 1,
+        isDeleted: Bool = false,
+        deletedAt: Date? = nil,
+        createdAt: Date = .now,
+        updatedAt: Date = .now,
+        sourceDeviceID: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.symbolName = symbolName
+        self.sortIndex = sortIndex
+        self.schemaVersion = schemaVersion
+        self.isDeleted = isDeleted
+        self.deletedAt = deletedAt
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.sourceDeviceID = sourceDeviceID
+    }
+}
+
+/// Many-to-many collection membership keyed by collection ID and normalized
+/// stable podcast feed identity. A tombstone is retained for convergence.
+@Model
+final class CollectionMembershipSync: Identifiable {
+    var id: String = ""
+    var collectionID: String = ""
+    var feedURL: String = ""
+    var schemaVersion: Int = 1
+    var isDeleted: Bool = false
+    var deletedAt: Date?
+    var updatedAt: Date = Foundation.Date.distantPast
+    var sourceDeviceID: String?
+
+    init(
+        collectionID: String,
+        feedURL: String,
+        schemaVersion: Int = 1,
+        isDeleted: Bool = false,
+        deletedAt: Date? = nil,
+        updatedAt: Date = .now,
+        sourceDeviceID: String? = nil
+    ) {
+        self.collectionID = collectionID
+        self.feedURL = URL(string: feedURL).map(PodcastFeedIdentity.normalizedFeedURLString) ?? feedURL
+        self.id = StableIdentityKey.make("collection-membership", collectionID, self.feedURL)
+        self.schemaVersion = schemaVersion
+        self.isDeleted = isDeleted
+        self.deletedAt = deletedAt
+        self.updatedAt = updatedAt
+        self.sourceDeviceID = sourceDeviceID
+    }
+}
+
+/// Reusable subscription policy definitions. The payload is a typed, versioned
+/// partial-settings document; it is not a second settings authority.
+@Model
+final class SubscriptionProfileSync: Identifiable {
+    var id: String = ""
+    var name: String = ""
+    var overridesJSON: String = "{}"
+    var schemaVersion: Int = 1
+    var isBuiltIn: Bool = false
+    var isDeleted: Bool = false
+    var deletedAt: Date?
+    var createdAt: Date = Foundation.Date.distantPast
+    var updatedAt: Date = Foundation.Date.distantPast
+    var sourceDeviceID: String?
+
+    init(
+        id: String,
+        name: String,
+        overridesJSON: String = "{}",
+        schemaVersion: Int = 1,
+        isBuiltIn: Bool = false,
+        isDeleted: Bool = false,
+        deletedAt: Date? = nil,
+        createdAt: Date = .now,
+        updatedAt: Date = .now,
+        sourceDeviceID: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.overridesJSON = overridesJSON
+        self.schemaVersion = schemaVersion
+        self.isBuiltIn = isBuiltIn
+        self.isDeleted = isDeleted
+        self.deletedAt = deletedAt
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.sourceDeviceID = sourceDeviceID
+    }
+}
+
+@Model
+final class SubscriptionProfileAssignmentSync: Identifiable {
+    var id: String = ""
+    var feedURL: String = ""
+    var profileID: String = ""
+    var schemaVersion: Int = 1
+    var isDeleted: Bool = false
+    var deletedAt: Date?
+    var updatedAt: Date = Foundation.Date.distantPast
+    var sourceDeviceID: String?
+
+    init(
+        feedURL: String,
+        profileID: String,
+        schemaVersion: Int = 1,
+        isDeleted: Bool = false,
+        deletedAt: Date? = nil,
+        updatedAt: Date = .now,
+        sourceDeviceID: String? = nil
+    ) {
+        self.feedURL = URL(string: feedURL).map(PodcastFeedIdentity.normalizedFeedURLString) ?? feedURL
+        self.profileID = profileID
+        self.id = StableIdentityKey.make("profile-assignment", self.feedURL)
+        self.schemaVersion = schemaVersion
+        self.isDeleted = isDeleted
+        self.deletedAt = deletedAt
+        self.updatedAt = updatedAt
+        self.sourceDeviceID = sourceDeviceID
+    }
+}
+
+struct PersonalCollectionSnapshot: Identifiable, Hashable, Sendable {
+    let id: String
+    let name: String
+    let symbolName: String
+    let sortIndex: Int
+    let isDeleted: Bool
+    let memberFeedURLs: [String]
+
+    var memberCount: Int { memberFeedURLs.count }
+}
+
+/// The single actor-owned mutation boundary for collections. It operates on
+/// UserState records only and returns immutable snapshots to UI/library code.
+@ModelActor
+actor PersonalCollectionModelActor {
+    @discardableResult
+    func upsertCollection(
+        id: String = UUID().uuidString,
+        name: String,
+        symbolName: String = "folder",
+        sortIndex: Int = 0,
+        at date: Date = .now
+    ) throws -> String {
+        let normalizedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalizedName.isEmpty == false else { return id }
+        let descriptor = FetchDescriptor<CollectionSync>(predicate: #Predicate { $0.id == id })
+        if let existing = try modelContext.fetch(descriptor).first {
+            guard date >= existing.updatedAt else { return id }
+            existing.name = normalizedName
+            existing.symbolName = symbolName
+            existing.sortIndex = sortIndex
+            existing.isDeleted = false
+            existing.deletedAt = nil
+            existing.updatedAt = date
+        } else {
+            modelContext.insert(CollectionSync(
+                id: id,
+                name: normalizedName,
+                symbolName: symbolName,
+                sortIndex: sortIndex,
+                createdAt: date,
+                updatedAt: date,
+                sourceDeviceID: ListeningDeviceIdentity.current().id
+            ))
+        }
+        try modelContext.commitChangesIfNeeded()
+        return id
+    }
+
+    func deleteCollection(id: String, at date: Date = .now) throws {
+        let descriptor = FetchDescriptor<CollectionSync>(predicate: #Predicate { $0.id == id })
+        guard let collection = try modelContext.fetch(descriptor).first else { return }
+        guard date >= collection.updatedAt else { return }
+        collection.isDeleted = true
+        collection.deletedAt = date
+        collection.updatedAt = date
+        try modelContext.commitChangesIfNeeded()
+    }
+
+    func assign(feedURLs: [URL], to collectionID: String, at date: Date = .now) throws {
+        let collectionDescriptor = FetchDescriptor<CollectionSync>(predicate: #Predicate { $0.id == collectionID })
+        guard let collection = try modelContext.fetch(collectionDescriptor).first,
+              collection.isDeleted == false else { return }
+        for feedURL in feedURLs {
+            let feedKey = PodcastFeedIdentity.normalizedFeedURLString(feedURL)
+            let id = StableIdentityKey.make("collection-membership", collectionID, feedKey)
+            let descriptor = FetchDescriptor<CollectionMembershipSync>(predicate: #Predicate { $0.id == id })
+            if let current = try modelContext.fetch(descriptor).first {
+                guard date >= current.updatedAt else { continue }
+                current.feedURL = feedKey
+                current.collectionID = collectionID
+                current.isDeleted = false
+                current.deletedAt = nil
+                current.updatedAt = date
+            } else {
+                modelContext.insert(CollectionMembershipSync(collectionID: collectionID, feedURL: feedKey, updatedAt: date, sourceDeviceID: ListeningDeviceIdentity.current().id))
+            }
+        }
+        try modelContext.commitChangesIfNeeded()
+    }
+
+    func remove(feedURLs: [URL], from collectionID: String, at date: Date = .now) throws {
+        for feedURL in feedURLs {
+            let feedKey = PodcastFeedIdentity.normalizedFeedURLString(feedURL)
+            let id = StableIdentityKey.make("collection-membership", collectionID, feedKey)
+            let descriptor = FetchDescriptor<CollectionMembershipSync>(predicate: #Predicate { $0.id == id })
+            if let current = try modelContext.fetch(descriptor).first {
+                guard date >= current.updatedAt else { continue }
+                current.isDeleted = true
+                current.deletedAt = date
+                current.updatedAt = date
+            }
+        }
+        try modelContext.commitChangesIfNeeded()
+    }
+
+    func snapshots(includeDeleted: Bool = false) throws -> [PersonalCollectionSnapshot] {
+        let collections = try modelContext.fetch(FetchDescriptor<CollectionSync>(sortBy: [SortDescriptor(\.sortIndex), SortDescriptor(\.id)]))
+        let memberships = try modelContext.fetch(FetchDescriptor<CollectionMembershipSync>())
+        let membersByCollection = Dictionary(grouping: memberships.filter { !$0.isDeleted }, by: \.collectionID)
+        return collections
+            .filter { includeDeleted || !$0.isDeleted }
+            .map { collection in
+                PersonalCollectionSnapshot(
+                    id: collection.id,
+                    name: collection.name,
+                    symbolName: collection.symbolName,
+                    sortIndex: collection.sortIndex,
+                    isDeleted: collection.isDeleted,
+                    memberFeedURLs: (membersByCollection[collection.id] ?? []).map(\.feedURL).sorted()
+                )
+            }
     }
 }
 

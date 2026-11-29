@@ -76,6 +76,8 @@ struct InboxListView: View {
     @State private var liveNotificationFeed: URL?
     @State private var showLiveNotificationPodcast = false
     @State private var undoTriage: InboxTriageUndo?
+    @State private var collectionWorkspace = PodcastCollectionWorkspace.shared
+    @State private var selectedCollectionID: UUID?
 #if DEBUG
     @State private var showReleaseCalendar = false
 #endif
@@ -119,9 +121,17 @@ struct InboxListView: View {
                 hasPlaybackHistory: false
             ))
         }
-        episodeByStableIdentity = byIdentity
-        inboxProjections = projections
-        selectedEpisodeKeys.formIntersection(byIdentity.keys)
+        let visibleProjections: [InboxEpisodeProjection]
+        if let selectedCollectionID {
+            let membershipKeys = collectionWorkspace.snapshot.membershipKeys(for: selectedCollectionID)
+            visibleProjections = projections.filter { membershipKeys.contains($0.podcastKey) }
+        } else {
+            visibleProjections = projections
+        }
+        let visibleIDs = Set(visibleProjections.map(\.id))
+        episodeByStableIdentity = byIdentity.filter { visibleIDs.contains($0.key) }
+        inboxProjections = visibleProjections
+        selectedEpisodeKeys.formIntersection(visibleIDs)
         regroup()
     }
 
@@ -160,45 +170,66 @@ struct InboxListView: View {
             if !hasLoaded {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if episodes.isEmpty {
-                if refreshProgress.isRefreshing {
-                    InboxRefreshPlaceholderView(
-                        completed: refreshProgress.completed,
-                        total: refreshProgress.total
-                    )
+            } else if inboxProjections.isEmpty {
+                if episodes.isEmpty {
+                    if refreshProgress.isRefreshing {
+                        InboxRefreshPlaceholderView(
+                            completed: refreshProgress.completed,
+                            total: refreshProgress.total
+                        )
+                    } else {
+                        InboxEmptyView()
+                    }
                 } else {
-                    InboxEmptyView()
+                    ContentUnavailableView(
+                        "No Episodes in Collection",
+                        systemImage: "folder",
+                        description: Text("Choose All Podcasts or assign Inbox podcasts to this collection.")
+                    )
                 }
             } else {
-                List(selection: $selectedEpisodeKeys) {
-                    ForEach(groupedEpisodes) { group in
-                        Section {
-                            ForEach(Array(group.episodes.enumerated()), id: \.element.id) { index, projection in
-                                if let episode = episodeByStableIdentity[projection.id] {
-                                    inboxRow(
-                                        episode,
-                                        projection: projection,
-                                        groupPosition: EpisodeRowGroupPosition(
-                                            index: index,
-                                            count: group.episodes.count
+                VStack(spacing: 0) {
+                    HStack {
+                        Label("Collection", systemImage: "folder")
+                        Spacer()
+                        PodcastCollectionFilterMenu(
+                            snapshot: collectionWorkspace.snapshot,
+                            selection: $selectedCollectionID
+                        )
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+
+                    List(selection: $selectedEpisodeKeys) {
+                        ForEach(groupedEpisodes) { group in
+                            Section {
+                                ForEach(Array(group.episodes.enumerated()), id: \.element.id) { index, projection in
+                                    if let episode = episodeByStableIdentity[projection.id] {
+                                        inboxRow(
+                                            episode,
+                                            projection: projection,
+                                            groupPosition: EpisodeRowGroupPosition(
+                                                index: index,
+                                                count: group.episodes.count
+                                            )
                                         )
-                                    )
+                                    }
                                 }
+                            } header: {
+                                InboxGroupHeader(group: group, grouping: grouping)
                             }
-                        } header: {
-                            InboxGroupHeader(group: group, grouping: grouping)
                         }
                     }
-                }
-                .listStyle(.plain)
+                    .listStyle(.plain)
 #if !os(macOS)
-                .environment(\.editMode, $editMode)
+                    .environment(\.editMode, $editMode)
 #endif
-                .animation(.default, value: grouping)
-                .animation(.default, value: selectedEpisodeKeys)
-                .refreshable {
-                    await refreshEpisodes()
-                    await loadEpisodes()
+                    .animation(.default, value: grouping)
+                    .animation(.default, value: selectedEpisodeKeys)
+                    .refreshable {
+                        await refreshEpisodes()
+                        await loadEpisodes()
+                    }
                 }
             }
             }
@@ -219,6 +250,22 @@ struct InboxListView: View {
         }
         .onChange(of: grouping) { _, _ in
             regroup()
+        }
+        .onChange(of: selectedCollectionID) { _, _ in
+            rebuildProjections()
+        }
+        .onChange(of: collectionWorkspace.snapshot.revision) { _, _ in
+            if let selectedCollectionID,
+               collectionWorkspace.snapshot.definition(for: selectedCollectionID) == nil {
+                self.selectedCollectionID = nil
+            }
+            rebuildProjections()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastCollectionOpenRequested)) { notification in
+            guard let rawID = notification.userInfo?[PodcastCollectionNotificationKey.collectionID] as? String,
+                  let id = UUID(uuidString: rawID),
+                  collectionWorkspace.snapshot.definition(for: id) != nil else { return }
+            selectedCollectionID = id
         }
         .onReceive(NotificationCenter.default.publisher(for: .livePodcastNotificationTapped)) { notification in
             guard let feedString = notification.userInfo?["podcastFeed"] as? String,

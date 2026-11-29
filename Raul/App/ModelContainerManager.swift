@@ -5018,7 +5018,11 @@ class ModelContainerManager: ObservableObject {
             PodcastPreferenceSync.self,
             ListeningBaselineSync.self,
             ListeningHistorySync.self,
-            PlaybackSessionSync.self
+            PlaybackSessionSync.self,
+            CollectionSync.self,
+            CollectionMembershipSync.self,
+            SubscriptionProfileSync.self,
+            SubscriptionProfileAssignmentSync.self
         ])
         let configuration: ModelConfiguration
 

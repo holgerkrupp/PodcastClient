@@ -67,6 +67,7 @@ enum SiriShortcutCapabilityCatalog {
         ]
 
         capabilities.append(.init(id: "playlist", title: "Named Playlist Actions", summary: "Add, remove, list, and play episodes in a named playlist.", systemImage: "list.bullet.rectangle", examples: [], category: .queue, surface: .shortcuts, minimumOS: nil))
+        capabilities.append(.init(id: "collections", title: "Personal Podcast Collections", summary: "Open collections and add or remove podcasts without changing subscriptions.", systemImage: "folder", examples: [], category: .podcasts, surface: .shortcuts, minimumOS: nil))
 
         if #available(iOS 27.0, macOS 27.0, *) {
             capabilities.append(.init(id: "bulk-queue", title: "Add Multiple Episodes to Up Next", summary: "Add an entity collection while preserving its order.", systemImage: "text.badge.plus", examples: [], category: .queue, surface: .shortcuts, minimumOS: 27))

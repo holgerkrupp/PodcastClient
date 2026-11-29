@@ -1,5 +1,55 @@
 import Foundation
 
+struct PodcastAutomaticRoute: Codable, Hashable, Identifiable, Sendable {
+    let playlistSyncID: String
+    let position: Playlist.Position
+
+    var id: String { playlistSyncID }
+}
+
+struct PodcastAutomaticRoutesDocument: Codable, Hashable, Sendable {
+    var schemaVersion: Int = 1
+    var routes: [PodcastAutomaticRoute] = []
+
+    static let empty = Self()
+
+    init(schemaVersion: Int = 1, routes: [PodcastAutomaticRoute] = []) {
+        self.schemaVersion = schemaVersion
+        self.routes = routes
+    }
+
+    init(encodedString: String?) {
+        guard let encodedString,
+              let data = encodedString.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(Self.self, from: data) else {
+            self = .empty
+            return
+        }
+        self = decoded
+    }
+
+    var encodedString: String? {
+        guard let data = try? JSONEncoder().encode(self) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+struct PodcastAutomaticRouteResolution: Sendable {
+    let availableRoutes: [PodcastAutomaticResolvedRoute]
+    let availablePlaylistIDs: [UUID]
+    let pendingSyncIDs: [String]
+    let unavailableSyncIDs: [String]
+
+    var hasConfiguredRoutes: Bool {
+        availablePlaylistIDs.isEmpty == false || pendingSyncIDs.isEmpty == false || unavailableSyncIDs.isEmpty == false
+    }
+}
+
+struct PodcastAutomaticResolvedRoute: Sendable, Hashable {
+    let playlistID: UUID
+    let position: Playlist.Position
+}
+
 /// What a settings row's chosen auto-add playlist means on this device.
 enum PodcastPlaylistTargetStatus: Equatable, Sendable {
     /// No playlist was chosen; the row inherits the global target.
@@ -27,6 +77,41 @@ enum PodcastPlaylistTargetStatus: Equatable, Sendable {
 /// newer synchronized preference) changes it, so it resolves by itself once
 /// the playlist arrives.
 enum PodcastPlaylistTargetResolver {
+    static func resolve(
+        document: PodcastAutomaticRoutesDocument,
+        playlists: [Playlist]
+    ) -> PodcastAutomaticRouteResolution {
+        var available: [UUID] = []
+        var availableRoutes: [PodcastAutomaticResolvedRoute] = []
+        var pending: [String] = []
+        var unavailable: [String] = []
+        var seen = Set<String>()
+
+        for route in document.routes {
+            let syncID = route.playlistSyncID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard syncID.isEmpty == false, seen.insert(syncID).inserted else { continue }
+            guard let playlist = matchingPlaylist(syncID: syncID, in: playlists) else {
+                pending.append(syncID)
+                continue
+            }
+            guard playlist.hidden == false, playlist.isSmartPlaylist == false else {
+                unavailable.append(syncID)
+                continue
+            }
+            available.append(playlist.id)
+            availableRoutes.append(
+                PodcastAutomaticResolvedRoute(playlistID: playlist.id, position: route.position)
+            )
+        }
+
+        return PodcastAutomaticRouteResolution(
+            availableRoutes: availableRoutes,
+            availablePlaylistIDs: available,
+            pendingSyncIDs: pending,
+            unavailableSyncIDs: unavailable
+        )
+    }
+
     /// The local playlist a synchronized target identity names.
     ///
     /// Matches the playlist's stable sync identity first and otherwise only a
@@ -58,6 +143,42 @@ enum PodcastPlaylistTargetResolver {
             return .unavailable(playlist.id, title: playlist.displayTitle)
         }
         return .available(playlist.id)
+    }
+
+    static func status(
+        syncID: String?,
+        localID: UUID?,
+        playlists: [Playlist]
+    ) -> PodcastPlaylistTargetStatus {
+        if let syncID, syncID.isEmpty == false {
+            guard let playlist = matchingPlaylist(syncID: syncID, in: playlists) else {
+                return .pending(syncID: syncID)
+            }
+            guard playlist.hidden == false, playlist.isSmartPlaylist == false else {
+                return .unavailable(playlist.id, title: playlist.displayTitle)
+            }
+            return .available(playlist.id)
+        }
+        guard let localID else { return .notSet }
+        guard let playlist = playlists.first(where: { $0.id == localID }) else {
+            return .unavailable(localID, title: nil)
+        }
+        guard playlist.hidden == false, playlist.isSmartPlaylist == false else {
+            return .unavailable(playlist.id, title: playlist.displayTitle)
+        }
+        return .available(playlist.id)
+    }
+
+    static func routingPlaylistID(
+        syncID: String?,
+        localID: UUID?,
+        playlists: [Playlist],
+        defaultQueueID: UUID
+    ) -> UUID {
+        if case .available(let id) = status(syncID: syncID, localID: localID, playlists: playlists) {
+            return id
+        }
+        return defaultQueueID
     }
 
     /// Where new episodes for these settings are added.
