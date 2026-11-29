@@ -333,7 +333,8 @@ struct PodcastDetailView: View {
                             Link(destination: podcastLink) {
                                 Label("Open podcast website", systemImage: "safari")
                                     .labelStyle(.iconOnly)
-                                    .frame(width: 44, height: 44)
+                                    .frame(minHeight: 44)
+                                    .padding(.horizontal, 8)
                             }
                             .buttonStyle(.glass(.clear))
                             .accessibilityLabel("Open podcast website")

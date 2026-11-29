@@ -607,36 +607,24 @@ private struct EpisodeDetailContentToolsView: View {
                         Button {
                             isShowingChapters = true
                         } label: {
-                            Image(systemName: "list.bullet")
-                                .font(.body.weight(.semibold))
-                                .symbolRenderingMode(.hierarchical)
-                                .frame(width: EpisodeCompactActionMetrics.diameter,
-                                       height: EpisodeCompactActionMetrics.diameter)
+                            Label("Chapters", systemImage: "list.bullet")
+                                .frame(minHeight: 44)
                         }
                         .buttonStyle(.glass(.clear))
-                        .controlSize(.small)
-                        .accessibilityLabel("Chapters")
                         .accessibilityHint("Opens this episode's chapter list")
                     }
 
                     if hasTranscript {
                         Button(action: openTranscript) {
                             if isLoadingTranscript {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .frame(width: EpisodeCompactActionMetrics.diameter,
-                                           height: EpisodeCompactActionMetrics.diameter)
+                                Label("Loading transcript", systemImage: "ellipsis")
+                                    .frame(minHeight: 44)
                             } else {
-                                Image("custom.quote.bubble.rectangle.portrait")
-                                    .resizable()
-                                    .scaledToFit()
-                                    .frame(width: 20, height: 20)
-                                    .frame(width: EpisodeCompactActionMetrics.diameter,
-                                           height: EpisodeCompactActionMetrics.diameter)
+                                Label("Transcript", image: "custom.quote.bubble.rectangle.portrait")
+                                    .frame(minHeight: 44)
                             }
                         }
                         .buttonStyle(.glass(.clear))
-                        .controlSize(.small)
                         .disabled(isLoadingTranscript)
                         .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
                         .accessibilityHint("Opens episode captions if available")
@@ -645,16 +633,10 @@ private struct EpisodeDetailContentToolsView: View {
 
                     if bookmarkCount > 0 {
                         NavigationLink(destination: BookmarkListView(episode: episode)) {
-                            Image(systemName: "bookmark.fill")
-                                .font(.body.weight(.semibold))
-                                .symbolRenderingMode(.hierarchical)
-                                .frame(width: EpisodeCompactActionMetrics.diameter,
-                                       height: EpisodeCompactActionMetrics.diameter)
+                            Label("Bookmarks (\(bookmarkCount))", systemImage: "bookmark.fill")
+                                .frame(minHeight: 44)
                         }
                         .buttonStyle(.glass(.clear))
-                        .controlSize(.small)
-                        .accessibilityLabel("Bookmarks")
-                        .accessibilityValue("\(bookmarkCount) saved")
                     }
 
 
