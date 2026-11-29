@@ -7,12 +7,20 @@
 
 import SwiftUI
 
+enum EpisodeCompactActionMetrics {
+    static let diameter: CGFloat = 44
+}
+
 struct DownloadControllView: View {
     @Environment(DownloadedFilesManager.self) var fileManager
 
     @State var episode: Episode
     var showDelete: Bool = true
     var showsLabels: Bool = false
+    /// List rows historically hide the completed state. Detail/discovery
+    /// controls opt in so the same compact control remains stable after the
+    /// transient episode has been materialized.
+    var showsCompletedState: Bool = false
 
     var body: some View {
         let downloadedFiles = fileManager.downloadedFiles
@@ -22,42 +30,98 @@ struct DownloadControllView: View {
         let presentation = episode.url.map { EpisodeDownloadPresentationStore.shared.entry(for: $0) }
 
         Group {
-            Group {
-                if episode.source == .sideLoaded {
-                    EmptyView()
-                } else if isDownloaded {
-                    if showDelete {
-                        Button {
-                            Task {
-                                if let container = episode.modelContext?.container {
-                                    await EpisodeActor(modelContainer: container).deleteFile(episodeURL: episode.url)
-                                }
-                            }
-                        } label: {
-                            Label("Remove Download", systemImage: "trash")
-                        }
-                        .accessibilityHint("Deletes the local file from this device")
-                    } else {
-                        EmptyView()
-                    }
-                } else if presentation?.isStarting == true {
-                    ProgressView()
-                        .accessibilityLabel("Starting download")
-                } else if let item = presentation?.item, item.isDownloading || item.isPaused || item.errorMessage != nil {
-                    DownloadProgressView(item: item, episode: episode)
-                        .progressViewStyle(CircularProgressViewStyle())
-                } else if episode.url != nil {
-                    Button {
-                        EpisodeDownloadPresentationStore.shared.startDownload(for: episode)
-                    } label: {
-                        Label("Download", systemImage: "arrow.down.circle")
-                    }
-                    .accessibilityHint("Downloads this episode for offline playback")
+            if episode.source == .sideLoaded {
+                EmptyView()
+            } else if isDownloaded {
+                if showDelete {
+                    downloadedMenu
+                } else if showsCompletedState {
+                    completedStatus
                 }
+            } else if presentation?.isStarting == true {
+                startingStatus
+            } else if let item = presentation?.item,
+                      item.isDownloading || item.isPaused || item.isStalled || item.errorMessage != nil {
+                DownloadProgressView(item: item, episode: episode)
+            } else if episode.url != nil {
+                downloadButton
             }
-            .labelStyle(AnyEpisodeDownloadLabelStyle(showsTitle: showsLabels))
+        }
+    }
+
+    private var downloadButton: some View {
+        Button {
+            EpisodeDownloadPresentationStore.shared.startDownload(for: episode)
+        } label: {
+            Label("Download", systemImage: "arrow.down")
+                .labelStyle(AnyEpisodeDownloadLabelStyle(showsTitle: showsLabels))
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.circle)
+        .contentShape(Circle())
+        .accessibilityLabel("Download episode")
+        .accessibilityHint("Downloads this episode for offline playback")
+    }
+
+    private var startingStatus: some View {
+        Button(action: {}) {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+        }
+        .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.circle)
+        .disabled(true)
+        .accessibilityLabel("Starting download")
+    }
+
+    private var completedStatus: some View {
+        Button(action: {}) {
+            Label("Downloaded", systemImage: "checkmark")
+                .labelStyle(.iconOnly)
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+        }
+        .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.circle)
+        .disabled(true)
+        .accessibilityLabel("Downloaded")
+        .accessibilityValue("Available offline")
+    }
+
+    private var downloadedMenu: some View {
+        Menu {
+            Button("Remove Download", systemImage: "trash", role: .destructive) {
+                deleteDownload()
+            }
+        } label: {
+            Label("Downloaded", systemImage: "checkmark")
+                .labelStyle(.iconOnly)
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+        }
+        .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.circle)
+        .contentShape(Circle())
+        .accessibilityLabel("Downloaded")
+        .accessibilityHint("Shows actions for this downloaded episode")
+    }
+
+    private func deleteDownload() {
+        Task {
+            if let container = episode.modelContext?.container {
+                await EpisodeActor(modelContainer: container).deleteFile(episodeURL: episode.url)
+            }
+        }
     }
 
     private func isDownloaded(downloadedFiles: Set<URL>) -> Bool {
@@ -90,60 +154,91 @@ struct DownloadProgressView: View {
 
     var body: some View {
         if let error = item.errorMessage {
-            VStack(alignment: .leading, spacing: 6) {
-                Label("Download failed", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-                Text(error).font(.caption)
-                Button("Retry", systemImage: "arrow.clockwise") {
-                    store.retryDownload(for: episode)
-                }
-            }
+            retryMenu(
+                label: "Download failed",
+                systemImage: "exclamationmark.triangle.fill",
+                accessibilityValue: error
+            )
+        } else if item.isStalled {
+            retryMenu(
+                label: "Download stalled",
+                systemImage: "exclamationmark.triangle.fill",
+                accessibilityValue: "No progress. Retry available."
+            )
         } else if !item.isFinished {
-            VStack {
-                if item.isStalled {
-                    Text("No download progress for over 90 seconds. Check the connection or retry.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Button("Retry", systemImage: "arrow.clockwise") {
-                        store.retryDownload(for: episode)
+            Menu {
+                if item.isPaused {
+                    Button("Resume", systemImage: "play.fill") {
+                        store.resumeDownload(for: episode)
+                    }
+                } else if item.isDownloading {
+                    Button("Pause", systemImage: "pause.fill") {
+                        store.pauseDownload(for: item.url)
                     }
                 }
-                if item.totalBytes != nil {
-                    ProgressView(value: item.progress)
-                        .progressViewStyle(.linear)
-                } else {
-                    ProgressView()
+                Button("Cancel", systemImage: "xmark", role: .destructive) {
+                    store.cancelDownload(for: item.url)
                 }
-                    
-                HStack {
-                    if item.totalBytes != nil {
-                        Text("\(item.progress, format: .percent.precision(.fractionLength(0)))")
-                    } else {
-                        Text(item.downloadedBytes.formatted(.byteCount(style: .file)))
-                    }
-                    Spacer()
-                    if item.isPaused {
-                        Button(action: { store.resumeDownload(for: episode) }) {
-                            Label("Resume", systemImage: "play.circle")
-                        }
-                        .accessibilityHint("Continues the paused download")
-                    } else if item.isDownloading {
-                        Button(action: { store.pauseDownload(for: item.url) }) {
-                            Label("Pause", systemImage: "pause.circle")
-                        }
-                        .accessibilityHint("Pauses the active download")
-                    }
-                    if !item.isFinished {
-                        Button(action: { store.cancelDownload(for: item.url) }) {
-                            Label("Cancel", systemImage: "xmark.circle")
-                                .foregroundColor(.red)
-                        }
-                        .accessibilityHint("Stops and removes this download")
-                    }
-                }
-                .buttonStyle(.glass(.clear))
+            } label: {
+                progressIndicator
             }
+            .buttonStyle(.glass(.clear))
+            .buttonBorderShape(.circle)
+            .contentShape(Circle())
+            .accessibilityLabel(item.isPaused ? "Download paused" : "Downloading episode")
+            .accessibilityValue(progressValue)
+            .accessibilityHint(item.isPaused
+                ? "Opens actions to resume or cancel the download"
+                : "Opens actions to pause or cancel the download")
         }
+    }
+
+    @ViewBuilder
+    private var progressIndicator: some View {
+        if let totalBytes = item.totalBytes, totalBytes > 0 {
+            ProgressView(value: item.progress)
+                .progressViewStyle(CircularProgressViewStyle())
+                .tint(.accent)
+                .frame(width: 26, height: 26)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+        }
+    }
+
+    private var progressValue: String {
+        if let totalBytes = item.totalBytes, totalBytes > 0 {
+            return item.progress.formatted(.percent.precision(.fractionLength(0)))
+        }
+        return item.downloadedBytes.formatted(.byteCount(style: .file))
+    }
+
+    private func retryMenu(
+        label: String,
+        systemImage: String,
+        accessibilityValue: String
+    ) -> some View {
+        Menu {
+            Button("Retry", systemImage: "arrow.clockwise") {
+                store.retryDownload(for: episode)
+            }
+        } label: {
+            Label(label, systemImage: systemImage)
+                .labelStyle(.iconOnly)
+                .foregroundStyle(.orange)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+        }
+        .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.circle)
+        .contentShape(Circle())
+        .accessibilityLabel(label)
+        .accessibilityValue(accessibilityValue)
+        .accessibilityHint("Opens the retry action")
     }
 }
 

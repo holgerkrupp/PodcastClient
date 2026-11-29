@@ -9,6 +9,7 @@ enum OnboardingPreferenceKeys {
 
 struct OnboardingView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var selectedPage = 0
     @AppStorage(UpNextVisualDesignPreference.storageKey, store: UpNextVisualDesignPreference.appDefaults())
     private var storedVisualStyle = ESAVisualStyle.artwork.rawValue
@@ -24,99 +25,107 @@ struct OnboardingView: View {
         _selectedVisualStyle = State(initialValue: ESAVisualStyle(rawValue: rawStyle) ?? .artwork)
     }
 
-    private let pages: [OnboardingPage] = [
-        OnboardingPage(
-            title: "Welcome to Up Next",
-            summary: "Up Next helps you collect new podcast episodes, choose what is worth hearing, and keep one clear playback list.",
-            systemImage: "play.circle.fill",
-            tint: .accentColor,
-            bullets: [
-                "Subscribe to podcasts from search, categories, hot podcasts, or an OPML import.",
-                "Fresh episodes arrive in Inbox first unless your settings send them directly to a playlist.",
-                "The player follows your playlist order and keeps playback ready across the app."
-            ]
-        ),
-        OnboardingPage(
-            title: "Subscribe",
-            summary: "Use Add to find shows by name, paste a feed URL, browse categories, or import your subscriptions.",
-            systemImage: "plus.circle.fill",
-            tint: .green,
-            bullets: [
-                "Open Add from the tab bar.",
-                "Search for a podcast or paste its RSS feed URL.",
-                "Tap Subscribe to add the show to your library and start receiving episodes."
-            ]
-        ),
-        OnboardingPage(
-            title: "Inbox",
-            summary: "Inbox is the calm sorting place for new episodes before they join your listening queue.",
-            systemImage: "tray.fill",
-            tint: .orange,
-            bullets: [
-                "Review newly found episodes without cluttering your playlist.",
-                "Move episodes you want to hear into a playlist.",
-                "Adding an episode to a playlist removes it from Inbox. You can also remove it directly when you are done triaging."
-            ]
-        ),
-        OnboardingPage(
-            title: "Playlists",
-            summary: "Playlists decide what plays next. Keep one main Up Next queue or create separate lists for different moods.",
-            systemImage: "text.line.first.and.arrowtriangle.forward",
-            tint: .blue,
-            bullets: [
-                "Add episodes from Inbox, Library, or podcast detail screens.",
-                "Reorder episodes manually when your listening priorities change.",
-                "Use Settings to choose where new episodes from subscriptions should go."
-            ]
-        )
-    ]
-
-    private var pageCount: Int {
-        pages.count + 1 + (requiresInitialCloudImport && modelContainer != nil ? 1 : 0)
+    private func pages(for layout: AdaptiveAppLayout) -> [OnboardingPage] {
+        [
+            OnboardingPage(
+                title: "Welcome to Up Next",
+                summary: "Up Next helps you collect new podcast episodes, choose what is worth hearing, and keep one clear playback list.",
+                systemImage: "play.circle.fill",
+                tint: .accentColor,
+                bullets: [
+                    "Subscribe to podcasts from search, categories, hot podcasts, or an OPML import.",
+                    "Fresh episodes arrive in Inbox first unless your settings send them directly to a playlist.",
+                    "The player follows your playlist order and keeps playback ready across the app."
+                ]
+            ),
+            OnboardingPage(
+                title: "Subscribe",
+                summary: "Use Add to find shows by name, paste a feed URL, browse categories, or import your subscriptions.",
+                systemImage: "plus.circle.fill",
+                tint: .green,
+                bullets: [
+                    layout.usesSidebar ? "Select Search in the sidebar." : "Select the Search tab.",
+                    "Search for a podcast or paste its RSS feed URL.",
+                    "Tap Subscribe to add the show to your library and start receiving episodes."
+                ]
+            ),
+            OnboardingPage(
+                title: "Inbox",
+                summary: "Inbox is the calm sorting place for new episodes before they join your listening queue.",
+                systemImage: "tray.fill",
+                tint: .orange,
+                bullets: [
+                    "Review newly found episodes without cluttering your playlist.",
+                    "Move episodes you want to hear into a playlist.",
+                    "Adding an episode to a playlist removes it from Inbox. You can also remove it directly when you are done triaging."
+                ]
+            ),
+            OnboardingPage(
+                title: "Playlists",
+                summary: "Playlists decide what plays next. Keep one main Up Next queue or create separate lists for different moods.",
+                systemImage: "text.line.first.and.arrowtriangle.forward",
+                tint: .blue,
+                bullets: [
+                    "Add episodes from Inbox, Library, or podcast detail screens.",
+                    "Reorder episodes manually when your listening priorities change.",
+                    "Use Settings to choose where new episodes from subscriptions should go."
+                ]
+            )
+        ]
     }
 
     var body: some View {
-        NavigationStack {
-            pageContent
-                .navigationTitle("Getting Started")
-                .platformInlineNavigationTitle()
-                .safeAreaInset(edge: .bottom) {
-                    HStack {
+        GeometryReader { geometry in
+            let layout = AdaptiveAppLayout.resolve(
+                width: geometry.size.width,
+                horizontalSizeClass: horizontalSizeClass,
+                isDesktop: PlatformSupport.usesDesktopLayout
+            )
+            let pages = pages(for: layout)
+            let pageCount = pages.count + 1 + (requiresInitialCloudImport && modelContainer != nil ? 1 : 0)
+
+            NavigationStack {
+                pageContent(pages: pages)
+                    .navigationTitle("Getting Started")
+                    .platformInlineNavigationTitle()
+                    .safeAreaInset(edge: .bottom) {
                         HStack {
-                            ForEach(0..<pageCount, id: \.self) { index in
-                                Button {
-                                    withAnimation { selectedPage = index }
-                                } label: {
-                                    Image(systemName: selectedPage == index ? "circle.fill" : "circle")
-                                        .font(.caption)
-                                        .foregroundStyle(selectedPage == index ? Color.accentColor : .secondary)
+                            HStack {
+                                ForEach(0..<pageCount, id: \.self) { index in
+                                    Button {
+                                        withAnimation { selectedPage = index }
+                                    } label: {
+                                        Image(systemName: selectedPage == index ? "circle.fill" : "circle")
+                                            .font(.caption)
+                                            .foregroundStyle(selectedPage == index ? Color.accentColor : .secondary)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Page \(index + 1) of \(pageCount)")
+                                    .accessibilityAddTraits(selectedPage == index ? .isSelected : [])
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Page \(index + 1) of \(pageCount)")
-                                .accessibilityAddTraits(selectedPage == index ? .isSelected : [])
                             }
-                        }
 
-                        Spacer()
+                            Spacer()
 
-                        Button {
-                            storedVisualStyle = selectedVisualStyle.rawValue
-                            WidgetAppearancePublisher.publishAndReloadDebounced()
-                            dismiss()
-                        } label: {
-                            Text("Start Listening")
-                                .font(.headline)
+                            Button {
+                                storedVisualStyle = selectedVisualStyle.rawValue
+                                WidgetAppearancePublisher.publishAndReloadDebounced()
+                                dismiss()
+                            } label: {
+                                Text("Start Listening")
+                                    .font(.headline)
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .padding(.horizontal)
+                        .padding(.vertical)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical)
-                }
+            }
         }
     }
 
     @ViewBuilder
-    private var pageContent: some View {
+    private func pageContent(pages: [OnboardingPage]) -> some View {
         #if os(macOS)
         ZStack {
             ForEach(Array(pages.enumerated()), id: \.offset) { index, page in

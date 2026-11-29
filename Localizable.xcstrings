@@ -2,7 +2,14 @@
   "sourceLanguage" : "en",
   "strings" : {
     "" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ""
+          }
+        }
+      }
     },
     " - " : {
       "localizations" : {
@@ -122,6 +129,32 @@
         }
       }
     },
+    "%@ · %@%@ remaining" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ · %2$@%3$@ verbleibend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ · %2$@%3$@ remaining"
+          }
+        }
+      }
+    },
+    "%@ · duration unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ · Dauer nicht verfügbar"
+          }
+        }
+      }
+    },
     "%@ · setup %@ at %@ · import %@ at %@ · latest export %@ (event %@, %@–%@) · last successful export %@ · last failed export at %@ (event %@) · failed exports in retained history %@ · retry hint %@ seconds · failure categories %@" : {
       "localizations" : {
         "de" : {
@@ -137,6 +170,9 @@
           }
         }
       }
+    },
+    "%@ (unavailable)" : {
+
     },
     "%@ %@" : {
       "localizations" : {
@@ -367,7 +403,24 @@
       }
     },
     "%@ playback" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ Wiedergabe"
+          }
+        }
+      }
+    },
+    "%@ remaining" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ verbleibend"
+          }
+        }
+      }
     },
     "%@ Sessions" : {
       "localizations" : {
@@ -483,6 +536,38 @@
         }
       }
     },
+    "%@%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@%2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@"
+          }
+        }
+      }
+    },
+    "%@%@%@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@%2$@%3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@%2$@%3$@"
+          }
+        }
+      }
+    },
     "%d %@ + %d collateral batch failures" : {
       "comment" : "Summary of a primary CloudKit error and collateral atomic batch failures",
       "localizations" : {
@@ -536,21 +621,75 @@
     "%lld × %@" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld × %@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld × %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld × %@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld × %@"
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld × %2$@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld × %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld × %2$@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld × %2$@"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld × %@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld × %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld × %@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld × %@"
+                }
+              }
+            }
           }
         }
       }
@@ -587,24 +726,244 @@
         }
       }
     },
-    "%lld episodes · %lld matches" : {
+    "%lld episode%@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Episoden · %2$lld Treffer"
+            "state" : "machine_translated",
+            "value" : "%1$lld Episode%2$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "%1$lld episodes · %2$lld matches"
+            "value" : "%1$lld episode%2$@"
+          }
+        }
+      }
+    },
+    "%lld episode%@ would be dismissed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$lld Episode%2$@ wird verworfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld episode%2$@ would be dismissed"
+          }
+        }
+      }
+    },
+    "%lld episodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$lld Episoden"
+          }
+        }
+      }
+    },
+    "%lld episodes · %@ remaining" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$lld Episoden · %2$@ verbleibend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld episodes · %2$@ remaining"
+          }
+        }
+      }
+    },
+    "%lld episodes · %lld matches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "needs_review",
+            "value" : "%#@episodes@ Episoden · %#@matches@ Treffer"
+          },
+          "substitutions" : {
+            "episodes" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            },
+            "matches" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%#@episodes@ · %#@matches@"
+          },
+          "substitutions" : {
+            "episodes" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg episode"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg episodes"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg episodes"
+                    }
+                  }
+                }
+              }
+            },
+            "matches" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg match"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg matches"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg matches"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Épisodes %lld · Matchs %lld"
+            "state" : "needs_review",
+            "value" : "Épisodes %#@episodes@ · Matchs %#@matches@"
+          },
+          "substitutions" : {
+            "episodes" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            },
+            "matches" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -634,21 +993,75 @@
     "%lld file%@" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Datei%2$@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@"
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld file%2$@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld file%2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld files%2$@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld file%2$@"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fichier %lld%@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Fichier %lld%@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Fichier %lld%@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Fichier %lld%@"
+                }
+              }
+            }
           }
         }
       }
@@ -656,21 +1069,75 @@
     "%lld file%@ (%@) are currently protected because their episodes are in Up Next." : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit geschützt, weil sich die zugehörigen Episoden in „Als Nächstes“ befinden."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit geschützt, weil sich die zugehörigen Episoden in „Als Nächstes“ befinden."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit geschützt, weil sich die zugehörigen Episoden in „Als Nächstes“ befinden."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit geschützt, weil sich die zugehörigen Episoden in „Als Nächstes“ befinden."
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld file%2$@ (%3$@) are currently protected because their episodes are in Up Next."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld file%2$@ (%3$@) is currently protected because its episode is in Up Next."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld files%2$@ (%3$@) are currently protected because their episodes are in Up Next."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld files%2$@ (%3$@) are currently protected because their episodes are in Up Next."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fichier %lld%@ (%@) sont actuellement protégés car leurs épisodes sont dans Up Next."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Fichier %lld%@ (%@) sont actuellement protégés car leurs épisodes sont dans Up Next."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Fichier %lld%@ (%@) sont actuellement protégés car leurs épisodes sont dans Up Next."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Fichier %lld%@ (%@) sont actuellement protégés car leurs épisodes sont dans Up Next."
+                }
+              }
+            }
           }
         }
       }
@@ -678,21 +1145,75 @@
     "%lld file%@ (%@) are currently protected by archive retention settings." : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit durch die Archiv-Aufbewahrung geschützt."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit durch die Archiv-Aufbewahrung geschützt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit durch die Archiv-Aufbewahrung geschützt."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) sind derzeit durch die Archiv-Aufbewahrung geschützt."
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld file%2$@ (%3$@) are currently protected by archive retention settings."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld file%2$@ (%3$@) is currently protected by archive retention settings."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld files%2$@ (%3$@) are currently protected by archive retention settings."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld files%2$@ (%3$@) are currently protected by archive retention settings."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le fichier %lld%@ (%@) est actuellement protégé par les paramètres de conservation des archives."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Le fichier %lld%@ (%@) est actuellement protégé par les paramètres de conservation des archives."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Le fichier %lld%@ (%@) est actuellement protégé par les paramètres de conservation des archives."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Le fichier %lld%@ (%@) est actuellement protégé par les paramètres de conservation des archives."
+                }
+              }
+            }
           }
         }
       }
@@ -700,21 +1221,75 @@
     "%lld file%@ (%@) can be removed without deleting downloads needed for Up Next or archived episodes still inside their retention window." : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Datei%2$@ (%3$@) können entfernt werden, ohne Downloads zu löschen, die für „Als Nächstes“ benötigt werden oder noch innerhalb der Archiv-Aufbewahrung liegen."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) können entfernt werden, ohne Downloads zu löschen, die für „Als Nächstes“ benötigt werden oder noch innerhalb der Archiv-Aufbewahrung liegen."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) können entfernt werden, ohne Downloads zu löschen, die für „Als Nächstes“ benötigt werden oder noch innerhalb der Archiv-Aufbewahrung liegen."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Datei%2$@ (%3$@) können entfernt werden, ohne Downloads zu löschen, die für „Als Nächstes“ benötigt werden oder noch innerhalb der Archiv-Aufbewahrung liegen."
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld file%2$@ (%3$@) can be removed without deleting downloads needed for Up Next or archived episodes still inside their retention window."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld file%2$@ (%3$@) can be removed without deleting downloads needed for Up Next or an archived episode still inside its retention window."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld files%2$@ (%3$@) can be removed without deleting downloads needed for Up Next or archived episodes still inside their retention window."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld files%2$@ (%3$@) can be removed without deleting downloads needed for Up Next or archived episodes still inside their retention window."
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le fichier %lld%@ (%@) peut être supprimé sans supprimer les téléchargements nécessaires pour Up Next ou les épisodes archivés encore dans leur fenêtre de conservation."
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Le fichier %lld%@ (%@) peut être supprimé sans supprimer les téléchargements nécessaires pour Up Next ou les épisodes archivés encore dans leur fenêtre de conservation."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Le fichier %lld%@ (%@) peut être supprimé sans supprimer les téléchargements nécessaires pour Up Next ou les épisodes archivés encore dans leur fenêtre de conservation."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Le fichier %lld%@ (%@) peut être supprimé sans supprimer les téléchargements nécessaires pour Up Next ou les épisodes archivés encore dans leur fenêtre de conservation."
+                }
+              }
+            }
           }
         }
       }
@@ -723,14 +1298,104 @@
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld im Eingang / %2$lld auf der Watch"
+            "state" : "needs_review",
+            "value" : "%#@inbox@ im Eingang / %2$lld auf der Watch"
+          },
+          "substitutions" : {
+            "inbox" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%#@inbox@ / %2$lld on watch"
+          },
+          "substitutions" : {
+            "inbox" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg inbox"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg inboxes"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg inbox"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Boîte de réception %lld / %lld sur montre"
+            "state" : "needs_review",
+            "value" : "Boîte de réception %#@inbox@ / %2$lld sur montre"
+          },
+          "substitutions" : {
+            "inbox" : {
+              "argNum" : 1,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -738,21 +1403,75 @@
     "%lld item%@" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld Artikel%2$@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Artikel%2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Artikel%2$@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%1$lld Artikel%2$@"
+                }
+              }
+            }
           }
         },
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld item%2$@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld item%2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld items%2$@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld item%2$@"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Article %lld%@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Article %lld%@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Article %lld%@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Article %lld%@"
+                }
+              }
+            }
           }
         }
       }
@@ -760,15 +1479,75 @@
     "%lld left" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch %lld"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Noch %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Noch %lld"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Noch %lld"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld left"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld left"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld left"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld gauche"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld gauche"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld gauche"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld gauche"
+                }
+              }
+            }
           }
         }
       }
@@ -776,15 +1555,75 @@
     "%lld left in %@" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch %1$lld in %2$@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Noch %1$lld in %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Noch %1$lld in %2$@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Noch %1$lld in %2$@"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld left in %2$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld left in %2$@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$lld left in %2$@"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld gauche dans %@"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld gauche dans %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld gauche dans %@"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld gauche dans %@"
+                }
+              }
+            }
           }
         }
       }
@@ -792,31 +1631,85 @@
     "%lld matches" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Treffer"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Treffer"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Treffer"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Treffer"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld match"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld matches"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld matches"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Correspondances avec %lld"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Correspondances avec %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Correspondances avec %lld"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Correspondances avec %lld"
+                }
+              }
+            }
           }
         }
       }
     },
-    "%lld matching episodes" : {
+    "%lld minutes" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld passende Episoden"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Épisodes correspondants %lld"
+            "state" : "machine_translated",
+            "value" : "%1$lld Minuten"
           }
         }
       }
@@ -824,15 +1717,125 @@
     "%lld next" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch %lld"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Noch %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Noch %lld"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Noch %lld"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld next"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld next"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld next"
+                }
+              }
+            }
           }
         },
         "fr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld suivant"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld suivant"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld suivant"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld episodes ready. A private podcast needs you to sign in on this device." : {
+      "localizations" : {
+        "en" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld suivant"
+            "state" : "new",
+            "value" : "%1$lld of %2$lld episodes ready. A private podcast needs you to sign in on this device."
+          }
+        }
+      }
+    },
+    "%lld of %lld episodes ready. Podcast feeds are loading on this device; episodes appear as each feed finishes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld episodes ready. Podcast feeds are loading on this device; episodes appear as each feed finishes."
+          }
+        }
+      }
+    },
+    "%lld of %lld episodes ready. Restoring continues when this device is back online." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld episodes ready. Restoring continues when this device is back online."
+          }
+        }
+      }
+    },
+    "%lld of %lld episodes ready. Their podcast feeds didn’t include them or couldn’t be loaded." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld episodes ready. Their podcast feeds didn’t include them or couldn’t be loaded."
+          }
+        }
+      }
+    },
+    "%lld of %lld episodes ready. Their podcast feeds load again automatically, or tap Retry." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld episodes ready. Their podcast feeds load again automatically, or tap Retry."
           }
         }
       }
@@ -841,20 +1844,114 @@
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$lld von %2$lld Podcasts geprüft"
+            "state" : "needs_review",
+            "value" : "%#@podcasts@ von %2$lld Podcasts geprüft"
+          },
+          "substitutions" : {
+            "podcasts" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld of %2$lld podcasts checked"
+            "state" : "machine_translated",
+            "value" : "%1$lld of %#@podcasts@ checked"
+          },
+          "substitutions" : {
+            "podcasts" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg podcast"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg podcasts"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "machine_translated",
+                      "value" : "%arg podcasts"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld des podcasts %lld vérifiés"
+            "state" : "needs_review",
+            "value" : "%#@podcasts@ des podcasts %2$lld vérifiés"
+          },
+          "substitutions" : {
+            "podcasts" : {
+              "argNum" : 2,
+              "formatSpecifier" : "lld",
+              "variations" : {
+                "plural" : {
+                  "one" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "other" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  },
+                  "zero" : {
+                    "stringUnit" : {
+                      "state" : "needs_review",
+                      "value" : "%arg"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld of %lld subscribed podcasts loaded on this device" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld subscribed podcasts loaded on this device"
           }
         }
       }
@@ -862,18 +1959,84 @@
     "%lld podcasts" : {
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld Podcasts"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Podcasts"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld Podcasts"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "%lld Podcasts"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld podcast"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld podcasts"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld podcasts"
+                }
+              }
+            }
           }
         },
         "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podcasts %lld"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Podcasts %lld"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Podcasts %lld"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "needs_review",
+                  "value" : "Podcasts %lld"
+                }
+              }
+            }
           }
         }
       }
+    },
+    "%lld podcasts couldn’t be loaded yet. Up Next retries automatically." : {
+
+    },
+    "%lld private podcasts need you to sign in on this device." : {
+
     },
     "%lld. %@: %@" : {
       "localizations" : {
@@ -1122,7 +2285,14 @@
       }
     },
     "A current chapter with an upcoming end time is required." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein aktuelles Kapitel mit einer bevorstehenden Endzeit ist erforderlich."
+          }
+        }
+      }
     },
     "About & Podcast Details" : {
       "localizations" : {
@@ -1188,6 +2358,26 @@
         }
       }
     },
+    "Actions (%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aktionen (%1$lld)"
+          }
+        }
+      }
+    },
+    "Actions for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aktionen für %1$@"
+          }
+        }
+      }
+    },
     "Active" : {
       "localizations" : {
         "de" : {
@@ -1205,7 +2395,24 @@
       }
     },
     "Active playback and downloads may continue using their current request. Resuming or retrying a download uses this setting." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die laufende Wiedergabe und Downloads können ihre aktuelle Anfrage weiterverwenden. Beim Fortsetzen oder erneuten Versuch eines Downloads wird diese Einstellung verwendet."
+          }
+        }
+      }
+    },
+    "Active: %@ left" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aktiv: Noch %@"
+          }
+        }
+      }
     },
     "Add" : {
       "localizations" : {
@@ -1315,6 +2522,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter un épisode au suivant"
+          }
+        }
+      }
+    },
+    "Add an episode to Up Next to continue listening after this one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Füge eine Episode zu „Als Nächstes“ hinzu, um danach weiterzuhören."
           }
         }
       }
@@ -1464,6 +2681,7 @@
       }
     },
     "Add likely ad breaks to the chapter list" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1855,7 +3073,14 @@
       }
     },
     "Added to Favorites." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zu Favoriten hinzugefügt."
+          }
+        }
+      }
     },
     "Added to the bottom · Global default" : {
       "localizations" : {
@@ -2081,38 +3306,6 @@
         }
       }
     },
-    "Detect advertisements" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Werbung erkennen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Détecter les publicités"
-          }
-        }
-      }
-    },
-    "Find advertisements in downloaded episodes and add chapter markers. Existing chapter skip rules determine whether they are skipped." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Werbung in heruntergeladenen Episoden finden und Kapitelmarkierungen hinzufügen. Vorhandene Regeln zum Überspringen von Kapiteln bestimmen, ob sie übersprungen werden."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Détecter les publicités dans les épisodes téléchargés et ajouter des marqueurs de chapitre. Les règles existantes de saut de chapitre déterminent si elles sont ignorées."
-          }
-        }
-      }
-    },
     "Africa" : {
       "localizations" : {
         "de" : {
@@ -2130,6 +3323,7 @@
       }
     },
     "After a download, the app queues short audio samples for analysis when iOS allows background work, usually while the device is charging and idle. iOS may delay or stop the work; playback analysis fills in later if needed." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2144,6 +3338,9 @@
           }
         }
       }
+    },
+    "After a download, Up Next can create a transcript on this device for episodes that don’t provide one. When an episode provides a transcript, Up Next uses the publisher’s wording." : {
+
     },
     "After a number of minutes" : {
       "localizations" : {
@@ -2225,6 +3422,9 @@
         }
       }
     },
+    "All %lld subscribed podcasts are loaded on this device." : {
+
+    },
     "All Bookmarks" : {
       "localizations" : {
         "de" : {
@@ -2253,6 +3453,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous les épisodes"
+          }
+        }
+      }
+    },
+    "All Podcast Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alle Podcast-Einstellungen"
           }
         }
       }
@@ -2483,13 +3693,34 @@
       }
     },
     "Analyzed: %@" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Analysiert: %@"
+          }
+        }
+      }
     },
     "Analyzed: %@, and more" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Analysiert: %@ und weitere"
+          }
+        }
+      }
     },
     "Analyzes the downloaded episode with on-device speech recognition" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Analysiert die heruntergeladene Episode mit der Spracherkennung auf dem Gerät"
+          }
+        }
+      }
     },
     "App %@ (%@) · %@ · %@" : {
       "localizations" : {
@@ -2572,6 +3803,7 @@
       }
     },
     "Apple SpeechTranscriber" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2631,6 +3863,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Applique ces filtres aux téléchargements automatiques"
+          }
+        }
+      }
+    },
+    "Apply" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anwenden"
           }
         }
       }
@@ -2876,26 +4118,34 @@
       }
     },
     "At the end of this chapter" : {
-
-    },
-    "Audio Enhancements" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Audioverbesserungen"
+            "state" : "machine_translated",
+            "value" : "Am Ende dieses Kapitels"
           }
-        },
-        "fr" : {
+        }
+      }
+    },
+    "Audio & Speed" : {
+      "localizations" : {
+        "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Améliorations audio"
+            "state" : "machine_translated",
+            "value" : "Audio & Geschwindigkeit"
           }
         }
       }
     },
     "Audio Output" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audioausgabe"
+          }
+        }
+      }
     },
     "Audio Schema Playlist Actions" : {
       "localizations" : {
@@ -3122,6 +4372,7 @@
       }
     },
     "Automatic skipping applies to every transcript-gap chapter. Review their boundaries in the chapter list; you can also skip individual chapters there." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3154,6 +4405,7 @@
       }
     },
     "Automatically skip transcript-gap chapters" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3186,6 +4438,7 @@
       }
     },
     "Automatically synchronize publisher transcripts" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3202,6 +4455,16 @@
       }
     },
     "Available after full transcription finishes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nach Abschluss der vollständigen Transkription verfügbar."
+          }
+        }
+      }
+    },
+    "Available offline" : {
 
     },
     "Back" : {
@@ -3317,10 +4580,24 @@
       }
     },
     "Backup Couldn’t Be Created" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup konnte nicht erstellt werden"
+          }
+        }
+      }
     },
     "Backup Couldn’t Be Restored" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup konnte nicht wiederhergestellt werden"
+          }
+        }
+      }
     },
     "Backwards Offset" : {
       "localizations" : {
@@ -3334,22 +4611,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Décalage vers l'arrière"
-          }
-        }
-      }
-    },
-    "Balance voices, reduce low-frequency rumble, and control loud peaks." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stimmen ausgleichen, tieffrequentes Rumpeln reduzieren und laute Spitzen kontrollieren."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Équilibrez les voix, réduisez les grondements des basses fréquences et contrôlez les pics forts."
           }
         }
       }
@@ -3643,7 +4904,14 @@
       }
     },
     "Calculating…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wird berechnet …"
+          }
+        }
+      }
     },
     "Calendar" : {
       "localizations" : {
@@ -3694,9 +4962,17 @@
       }
     },
     "Cancel caption generation" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untertitelgenerierung abbrechen"
+          }
+        }
+      }
     },
     "Cancel generation" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3777,7 +5053,14 @@
       }
     },
     "Captions" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untertitel"
+          }
+        }
+      }
     },
     "Captions & Audio Descriptions" : {
       "localizations" : {
@@ -3812,13 +5095,34 @@
       }
     },
     "Captions are available for only part of this clip." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untertitel sind nur für einen Teil dieses Clips verfügbar."
+          }
+        }
+      }
     },
     "Captions are ready" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untertitel sind bereit"
+          }
+        }
+      }
     },
     "Captions are unavailable for this media." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untertitel sind für dieses Medium nicht verfügbar."
+          }
+        }
+      }
     },
     "Captions processing" : {
       "localizations" : {
@@ -3933,6 +5237,16 @@
         }
       }
     },
+    "Category" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kategorie"
+          }
+        }
+      }
+    },
     "Change how fast episodes play" : {
       "localizations" : {
         "de" : {
@@ -3961,6 +5275,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modifiez la vitesse de lecture en utilisant le même paramètre que le lecteur."
+          }
+        }
+      }
+    },
+    "Changes affect playback settings only. Queued episodes and downloaded files are not rewritten." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Änderungen wirken sich nur auf die Wiedergabeeinstellungen aus. Vorgemerkte Episoden und heruntergeladene Dateien werden nicht neu geschrieben."
           }
         }
       }
@@ -4222,10 +5546,34 @@
       }
     },
     "Checking backup…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup wird geprüft …"
+          }
+        }
+      }
     },
     "Checking captions…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untertitel werden geprüft …"
+          }
+        }
+      }
+    },
+    "Checking eligible episodes…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geeignete Episoden werden geprüft …"
+          }
+        }
+      }
     },
     "Checking Feed Availability" : {
       "localizations" : {
@@ -4292,16 +5640,34 @@
       }
     },
     "Choose a duration, chapter, or episode end. Selecting one replaces the active sleep mode." : {
-
-    },
-    "Choose a gentle tone preset. Flat bypasses equalization." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle eine Dauer, ein Kapitel oder das Ende einer Episode aus. Die Auswahl ersetzt den aktiven Sleep-Timer."
+          }
+        }
+      }
     },
     "Choose a playback source" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wiedergabequelle auswählen"
+          }
+        }
+      }
     },
     "Choose an audio destination from the system controls" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audioziel über die Systemsteuerung auswählen"
+          }
+        }
+      }
     },
     "Choose an audio output device" : {
       "localizations" : {
@@ -4336,7 +5702,14 @@
       }
     },
     "Choose Another Backup" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anderes Backup auswählen"
+          }
+        }
+      }
     },
     "Choose how long downloaded files remain after an episode is archived." : {
       "localizations" : {
@@ -4355,7 +5728,15 @@
       }
     },
     "Choose how to create captions from this downloaded episode." : {
-
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle aus, wie Untertitel für diese heruntergeladene Episode erstellt werden."
+          }
+        }
+      }
     },
     "Choose the background color used by the Uniform design and its widgets." : {
       "localizations" : {
@@ -4469,6 +5850,26 @@
         }
       }
     },
+    "Cleanup is disabled" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bereinigung ist deaktiviert"
+          }
+        }
+      }
+    },
+    "Cleanup is off by default. It only dismisses pending Inbox episodes and never touches saved, favorite, queued, downloaded, started, or played items." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Bereinigung ist standardmäßig deaktiviert. Sie blendet nur ausstehende Episoden im Eingang aus und ändert niemals gespeicherte, favorisierte, in die Warteschlange eingereihte, heruntergeladene, gestartete oder abgespielte Elemente."
+          }
+        }
+      }
+    },
     "Clear" : {
       "localizations" : {
         "de" : {
@@ -4481,6 +5882,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clair"
+          }
+        }
+      }
+    },
+    "Clear All" : {
+
+    },
+    "Clear Filters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filter löschen"
+          }
+        }
+      }
+    },
+    "Clear filters to see every episode in this playlist." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lösche die Filter, um alle Episoden in dieser Wiedergabeliste anzuzeigen."
+          }
+        }
+      }
+    },
+    "Clear filters to see every matching episode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lösche die Filter, um alle passenden Episoden anzuzeigen."
           }
         }
       }
@@ -4517,6 +5951,9 @@
         }
       }
     },
+    "Clear Recent Links?" : {
+
+    },
     "Clear recent searches" : {
       "localizations" : {
         "de" : {
@@ -4529,22 +5966,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Effacer les recherches récentes"
-          }
-        }
-      }
-    },
-    "Clearing inbox" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eingang wird geleert"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vider la boîte de réception"
           }
         }
       }
@@ -4614,7 +6035,14 @@
       }
     },
     "Close clip export" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Clip-Export schließen"
+          }
+        }
+      }
     },
     "Close live podcasts" : {
       "localizations" : {
@@ -4714,6 +6142,7 @@
       }
     },
     "Compare small portions of podcast audio with publisher transcripts to correct caption timing when ads or other audio have been inserted. Processing happens on device and may use additional battery. Your transcript text stays unchanged." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4746,7 +6175,14 @@
       }
     },
     "Confirm" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bestätigen"
+          }
+        }
+      }
     },
     "Connected accounts" : {
       "localizations" : {
@@ -4845,6 +6281,7 @@
       }
     },
     "Continues the paused download" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4924,6 +6361,16 @@
         }
       }
     },
+    "Copy Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Link kopieren"
+          }
+        }
+      }
+    },
     "Copy Report" : {
       "localizations" : {
         "de" : {
@@ -4941,10 +6388,24 @@
       }
     },
     "Correct" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Korrigieren"
+          }
+        }
+      }
     },
     "Correct suggestion" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vorschlag korrigieren"
+          }
+        }
+      }
     },
     "Could Not Open Podcast" : {
       "localizations" : {
@@ -5028,10 +6489,24 @@
       }
     },
     "Couldn't Load Smart Playlist" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Intelligente Wiedergabeliste konnte nicht geladen werden"
+          }
+        }
+      }
     },
     "Couldn't refresh this smart playlist." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese intelligente Wiedergabeliste konnte nicht aktualisiert werden."
+          }
+        }
+      }
     },
     "Couldn’t Remove Bookmark" : {
       "localizations" : {
@@ -5306,7 +6781,14 @@
       }
     },
     "Create Backup…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup erstellen …"
+          }
+        }
+      }
     },
     "Create playlist" : {
       "localizations" : {
@@ -5339,6 +6821,9 @@
           }
         }
       }
+    },
+    "Creating transcript…" : {
+
     },
     "Credentials" : {
       "localizations" : {
@@ -5628,6 +7113,46 @@
         }
       }
     },
+    "Custom" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Individuell"
+          }
+        }
+      }
+    },
+    "Custom duration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Individuelle Dauer"
+          }
+        }
+      }
+    },
+    "Custom Duration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Individuelle Dauer"
+          }
+        }
+      }
+    },
+    "Custom maximum…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eigenes Maximum …"
+          }
+        }
+      }
+    },
     "Custom Settings" : {
       "localizations" : {
         "de" : {
@@ -5820,22 +7345,6 @@
         }
       }
     },
-    "Default speed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Standardgeschwindigkeit"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vitesse par défaut"
-          }
-        }
-      }
-    },
     "Delete" : {
       "localizations" : {
         "de" : {
@@ -5869,7 +7378,14 @@
       }
     },
     "Delete All Data" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alle Daten löschen"
+          }
+        }
+      }
     },
     "Delete All Stored Files" : {
       "localizations" : {
@@ -5920,7 +7436,14 @@
       }
     },
     "Delete All Up Next Data?" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alle Up-Next-Daten löschen?"
+          }
+        }
+      }
     },
     "Delete Bookmark" : {
       "localizations" : {
@@ -6051,9 +7574,17 @@
       }
     },
     "Delete Without a Backup" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ohne Backup löschen"
+          }
+        }
+      }
     },
     "Deletes the local file from this device" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6086,7 +7617,14 @@
       }
     },
     "Deleting Up Next data…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Up-Next-Daten werden gelöscht …"
+          }
+        }
+      }
     },
     "Descriptions" : {
       "localizations" : {
@@ -6132,6 +7670,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dessins"
+          }
+        }
+      }
+    },
+    "Detect advertisements" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werbung erkennen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détecter les publicités"
           }
         }
       }
@@ -6216,6 +7770,26 @@
         }
       }
     },
+    "Dismiss eligible episodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Berechtigte Episoden ausblenden"
+          }
+        }
+      }
+    },
+    "Dismiss from Inbox" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aus Inbox entfernen"
+          }
+        }
+      }
+    },
     "Diwali" : {
       "localizations" : {
         "de" : {
@@ -6249,13 +7823,34 @@
       }
     },
     "Done Copying" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopieren beenden"
+          }
+        }
+      }
     },
     "Done selecting" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Auswahl beenden"
+          }
+        }
+      }
     },
     "Done Selecting" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Auswahl beenden"
+          }
+        }
+      }
     },
     "Double tap anywhere on the mini player to open full player controls" : {
       "localizations" : {
@@ -6449,6 +8044,9 @@
         }
       }
     },
+    "Download paused" : {
+
+    },
     "Download sort" : {
       "localizations" : {
         "de" : {
@@ -6482,7 +8080,14 @@
       }
     },
     "Download the episode to create a full transcript or transcribe as you listen." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lade die Episode herunter, um ein vollständiges Transkript zu erstellen oder während des Hörens zu transkribieren."
+          }
+        }
+      }
     },
     "Download this episode in Up Next" : {
       "localizations" : {
@@ -6501,10 +8106,24 @@
       }
     },
     "Download this episode to generate clip captions." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lade diese Episode herunter, um Untertitel für den Clip zu erstellen."
+          }
+        }
+      }
     },
     "Download this episode to transcribe as you listen." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lade diese Episode herunter, um während des Hörens zu transkribieren."
+          }
+        }
+      }
     },
     "Downloaded" : {
       "localizations" : {
@@ -6571,10 +8190,27 @@
       }
     },
     "Downloaded files, local transcripts, private-feed credentials, and app preferences are removed. Sources stored outside Up Next, such as files in iCloud Drive, stay where they are. A full backup restores database records; downloaded media, credentials, and app preferences are not included." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Heruntergeladene Dateien, lokale Transkripte, Zugangsdaten für private Feeds und App-Einstellungen werden entfernt. Quellen außerhalb von Up Next, etwa Dateien in iCloud Drive, bleiben an ihrem Speicherort. Ein vollständiges Backup stellt Datenbankeinträge wieder her; heruntergeladene Medien, Zugangsdaten und App-Einstellungen sind nicht enthalten."
+          }
+        }
+      }
+    },
+    "Downloading episode" : {
 
     },
     "Downloading episode…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episode wird geladen …"
+          }
+        }
+      }
     },
     "Downloads" : {
       "localizations" : {
@@ -6672,6 +8308,16 @@
         }
       }
     },
+    "Duration" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dauer"
+          }
+        }
+      }
+    },
     "Duration: %@" : {
       "localizations" : {
         "de" : {
@@ -6753,7 +8399,14 @@
       }
     },
     "Enable “Suggest people from episode text” in Settings → Transcriptions to use this optional feature." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aktiviere „Personen aus dem Episodentext vorschlagen“ unter „Einstellungen → Transkriptionen“, um diese optionale Funktion zu verwenden."
+          }
+        }
+      }
     },
     "Enable Notifications" : {
       "localizations" : {
@@ -6836,6 +8489,7 @@
       }
     },
     "Engine" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6879,6 +8533,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "épisode"
+          }
+        }
+      }
+    },
+    "Episode actions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episodenaktionen"
           }
         }
       }
@@ -7251,6 +8915,16 @@
         }
       }
     },
+    "Episodes without a known duration are excluded from duration filters." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episoden ohne bekannte Dauer werden aus den Dauerfiltern ausgeschlossen."
+          }
+        }
+      }
+    },
     "Episodes you download will appear here." : {
       "localizations" : {
         "de" : {
@@ -7266,9 +8940,6 @@
           }
         }
       }
-    },
-    "Equalizer" : {
-
     },
     "Error" : {
       "localizations" : {
@@ -7415,7 +9086,14 @@
       }
     },
     "Explore other episodes featuring this credited person" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Weitere Episoden mit dieser Person entdecken"
+          }
+        }
+      }
     },
     "Export a clip from the current local episode." : {
       "localizations" : {
@@ -7450,7 +9128,14 @@
       }
     },
     "Export clip" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Clip exportieren"
+          }
+        }
+      }
     },
     "Export Podcast Clip" : {
       "localizations" : {
@@ -7549,19 +9234,54 @@
       }
     },
     "Favorite" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Favorisieren"
+          }
+        }
+      }
     },
     "Favorite an episode or remove it from Favorites. Favorite is separate from bookmarks and queue placement." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Episode zu den Favoriten hinzufügen oder sie daraus entfernen. Favoriten sind unabhängig von Lesezeichen und der Platzierung in der Warteschlange."
+          }
+        }
+      }
     },
     "Favorite Episode" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episode favorisieren"
+          }
+        }
+      }
     },
     "Favorite episodes from Inbox or episode actions to find them here." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Favorisiere Episoden im Eingang oder über die Episodenaktionen, um sie hier zu finden."
+          }
+        }
+      }
     },
     "Favorites" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Favoriten"
+          }
+        }
+      }
     },
     "Featured" : {
       "localizations" : {
@@ -7787,6 +9507,23 @@
         }
       }
     },
+    "Find advertisements in downloaded episodes and add chapter markers. Existing chapter skip rules determine whether they are skipped." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werbung in heruntergeladenen Episoden finden und Kapitelmarkierungen hinzufügen. Vorhandene Regeln zum Überspringen von Kapiteln bestimmen, ob sie übersprungen werden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détecter les publicités dans les épisodes téléchargés et ajouter des marqueurs de chapitre. Les règles existantes de saut de chapitre déterminent si elles sont ignorées."
+          }
+        }
+      }
+    },
     "Find current live subscribed podcasts and play or stop them." : {
       "localizations" : {
         "de" : {
@@ -7980,7 +9717,14 @@
       }
     },
     "Follows the current playback position and saves analyzed portions." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Folgt der aktuellen Wiedergabeposition und speichert analysierte Abschnitte."
+          }
+        }
+      }
     },
     "For example, Bits und so episode 900, or episode 900 of Bits und so." : {
       "localizations" : {
@@ -8165,6 +9909,7 @@
       }
     },
     "Gap chapters are added only after multiple confident matches identify inserted audio. They may be ads or other audio absent from the publisher transcript." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8229,7 +9974,14 @@
       }
     },
     "Generate captions for clip" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untertitel für Clip generieren"
+          }
+        }
+      }
     },
     "Generate chapters" : {
       "localizations" : {
@@ -8408,18 +10160,12 @@
         }
       }
     },
-    "Gentle preserves more pauses; stronger levels shorten more silence." : {
+    "Generation complete" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sanft erhält mehr Pausen; stärkere Stufen kürzen mehr Stille."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les préservatifs doux prolongent davantage les pauses ; les niveaux plus forts raccourcissent davantage le silence."
+            "state" : "machine_translated",
+            "value" : "Generierung abgeschlossen"
           }
         }
       }
@@ -8660,6 +10406,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aller au chapitre précédent de l'épisode actuel."
+          }
+        }
+      }
+    },
+    "Group by" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gruppieren nach"
           }
         }
       }
@@ -9380,6 +11136,16 @@
         }
       }
     },
+    "Inbox cleanup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eingang bereinigen"
+          }
+        }
+      }
+    },
     "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist." : {
       "localizations" : {
         "de" : {
@@ -9392,6 +11158,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La boîte de réception garde les épisodes hors de « À suivre ». En haut et en bas, ajoutez-les à la playlist sélectionnée."
+          }
+        }
+      }
+    },
+    "Inbox options" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Optionen für den Eingang"
           }
         }
       }
@@ -9461,7 +11237,14 @@
       }
     },
     "Indexes podcast names and downloaded episode titles on this device. Private feeds and transcript contents are excluded. Spotlight indexing runs only while this setting is enabled." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Indiziert Podcastnamen und Titel geladener Episoden auf diesem Gerät. Private Feeds und Transkriptinhalte werden ausgeschlossen. Die Spotlight-Indizierung läuft nur, solange diese Einstellung aktiviert ist."
+          }
+        }
+      }
     },
     "Install Apple Podcasts Shortcut" : {
       "localizations" : {
@@ -9544,7 +11327,14 @@
       }
     },
     "iPhone playback is unavailable or out of date." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone-Wiedergabe ist nicht verfügbar oder veraltet."
+          }
+        }
+      }
     },
     "iPhone remote" : {
       "localizations" : {
@@ -9727,6 +11517,29 @@
           }
         }
       }
+    },
+    "Keep latest %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die letzten %lld behalten"
+          }
+        }
+      }
+    },
+    "Keep latest per podcast" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Neueste pro Podcast behalten"
+          }
+        }
+      }
+    },
+    "Keep links for" : {
+
     },
     "Keep playback controls and the selected playlist available from the macOS menu bar." : {
       "localizations" : {
@@ -9984,6 +11797,9 @@
         }
       }
     },
+    "Latest available caption" : {
+
+    },
     "Launch Up Next from your watch face." : {
       "localizations" : {
         "de" : {
@@ -10129,6 +11945,7 @@
       }
     },
     "Likely ad break" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10175,6 +11992,12 @@
           }
         }
       }
+    },
+    "Links are stored only on this device. Up Next records an entry only when you explicitly open an HTTP or HTTPS link from episode show notes; it does not record browsing outside Up Next or preview requests." : {
+
+    },
+    "Links you open from episode show notes will appear here." : {
+
     },
     "Listen Live" : {
       "localizations" : {
@@ -10332,6 +12155,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Temps d'écoute"
+          }
+        }
+      }
+    },
+    "Listening trend" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hörtrend"
           }
         }
       }
@@ -10752,6 +12585,9 @@
         }
       }
     },
+    "Loading podcast feeds…" : {
+
+    },
     "Loading podcasts..." : {
       "localizations" : {
         "de" : {
@@ -10800,6 +12636,19 @@
         }
       }
     },
+    "Loading transcript…" : {
+
+    },
+    "Loading Up Next…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als Nächstes wird geladen …"
+          }
+        }
+      }
+    },
     "Loading…" : {
       "localizations" : {
         "de" : {
@@ -10832,6 +12681,9 @@
         }
       }
     },
+    "Loads the missing podcast feeds again" : {
+
+    },
     "Local network privacy request counts" : {
       "localizations" : {
         "de" : {
@@ -10848,8 +12700,18 @@
         }
       }
     },
-    "Local Search" : {
+    "Local Podcast Library" : {
 
+    },
+    "Local Search" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lokale Suche"
+          }
+        }
+      }
     },
     "Lock screen slider" : {
       "localizations" : {
@@ -11012,7 +12874,14 @@
       }
     },
     "Manually suggest hosts and guests from show notes or saved transcripts using an on-device language model. You review every suggestion; audio is never analyzed." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hosts und Gäste anhand von Begleittexten oder gespeicherten Transkripten manuell vorschlagen – mit einem Sprachmodell auf dem Gerät. Du prüfst jeden Vorschlag; Audio wird niemals analysiert."
+          }
+        }
+      }
     },
     "March" : {
       "localizations" : {
@@ -11058,6 +12927,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Épisode marqué joué"
+          }
+        }
+      }
+    },
+    "Mark Played" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als abgespielt markieren"
           }
         }
       }
@@ -11174,6 +13053,16 @@
         }
       }
     },
+    "Matches App Defaults" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Entspricht den App-Standardwerten"
+          }
+        }
+      }
+    },
     "Matching chapter titles will be marked to skip as soon as chapter data is loaded." : {
       "localizations" : {
         "de" : {
@@ -11250,6 +13139,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Maximum d'épisodes"
+          }
+        }
+      }
+    },
+    "Maximum minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Maximale Minuten"
           }
         }
       }
@@ -11558,6 +13457,16 @@
         }
       }
     },
+    "More (%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mehr (%lld)"
+          }
+        }
+      }
+    },
     "More episode actions" : {
       "localizations" : {
         "de" : {
@@ -11586,6 +13495,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus d'épisodes s'affichent au fur et à mesure que vous faites défiler"
+          }
+        }
+      }
+    },
+    "More filters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Weitere Filter"
+          }
+        }
+      }
+    },
+    "More Filters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Weitere Filter"
+          }
+        }
+      }
+    },
+    "More filters, %lld active" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Weitere Filter, %lld aktiv"
           }
         }
       }
@@ -11654,6 +13593,16 @@
         }
       }
     },
+    "Move Earlier" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Weiter nach vorne verschieben"
+          }
+        }
+      }
+    },
     "Move later" : {
       "localizations" : {
         "de" : {
@@ -11666,6 +13615,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déplacez-vous plus tard"
+          }
+        }
+      }
+    },
+    "Move Later" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Weiter nach hinten verschieben"
           }
         }
       }
@@ -11990,6 +13949,16 @@
         }
       }
     },
+    "Never" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie"
+          }
+        }
+      }
+    },
     "New episodes appear here as soon as their podcast has been checked." : {
       "localizations" : {
         "de" : {
@@ -12214,6 +14183,16 @@
         }
       }
     },
+    "Next predicted release: Unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nächste voraussichtliche Veröffentlichung: Nicht verfügbar"
+          }
+        }
+      }
+    },
     "Next transcript match" : {
       "localizations" : {
         "de" : {
@@ -12376,7 +14355,14 @@
       }
     },
     "No current or upcoming chapter has a known end time." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Für kein aktuelles oder bevorstehendes Kapitel ist eine Endzeit bekannt."
+          }
+        }
+      }
     },
     "No current RSS feed could be verified for this programme. Try another lookup or visit the programme website." : {
       "localizations" : {
@@ -12395,6 +14381,7 @@
       }
     },
     "No download progress for over 90 seconds. Check the connection or retry." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12491,7 +14478,14 @@
       }
     },
     "No Favorite Episodes" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Keine favorisierten Episoden"
+          }
+        }
+      }
     },
     "No Files for This Podcast" : {
       "localizations" : {
@@ -12542,7 +14536,14 @@
       }
     },
     "No library episodes match these filters. Open Settings to edit the filters or wait for matching episodes to appear." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Keine Mediathek-Episoden entsprechen diesen Filtern. Öffne die Einstellungen, um die Filter zu bearbeiten, oder warte, bis passende Episoden erscheinen."
+          }
+        }
+      }
     },
     "No listening data yet." : {
       "localizations" : {
@@ -12640,6 +14641,9 @@
         }
       }
     },
+    "No Matching Links" : {
+
+    },
     "No Matching Transcript" : {
       "localizations" : {
         "de" : {
@@ -12673,7 +14677,14 @@
       }
     },
     "No Other Credits Found" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Keine weiteren Mitwirkenden gefunden"
+          }
+        }
+      }
     },
     "No playlists yet." : {
       "localizations" : {
@@ -12867,6 +14878,9 @@
         }
       }
     },
+    "No Recent Links" : {
+
+    },
     "No record-count reference has been received from another device yet." : {
       "localizations" : {
         "de" : {
@@ -12932,7 +14946,14 @@
       }
     },
     "No Saved Episodes" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Keine gespeicherten Episoden"
+          }
+        }
+      }
     },
     "No Sessions" : {
       "localizations" : {
@@ -12967,7 +14988,14 @@
       }
     },
     "No show notes or transcript text is available for suggestions." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Für Vorschläge sind keine Begleittexte oder Transkripttexte verfügbar."
+          }
+        }
+      }
     },
     "No Storage Report" : {
       "localizations" : {
@@ -13016,6 +15044,9 @@
           }
         }
       }
+    },
+    "No subscriptions on this device yet." : {
+
     },
     "No Transcript" : {
       "localizations" : {
@@ -13273,6 +15304,16 @@
         }
       }
     },
+    "Nothing Queued Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nichts als Nächstes eingereiht"
+          }
+        }
+      }
+    },
     "Nothing Up Next" : {
       "localizations" : {
         "de" : {
@@ -13402,7 +15443,14 @@
       }
     },
     "Off / Cancel sleep timer" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aus / Sleep-Timer abbrechen"
+          }
+        }
+      }
     },
     "Offline" : {
       "localizations" : {
@@ -13452,6 +15500,26 @@
         }
       }
     },
+    "Older than %lld days" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Älter als %lld Tage"
+          }
+        }
+      }
+    },
+    "Older than…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Älter als …"
+          }
+        }
+      }
+    },
     "On" : {
       "localizations" : {
         "de" : {
@@ -13469,9 +15537,26 @@
       }
     },
     "On-device language models are not available on this device." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Auf diesem Gerät sind keine Sprachmodelle verfügbar."
+          }
+        }
+      }
     },
     "On-device suggestions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vorschläge auf dem Gerät"
+          }
+        }
+      }
+    },
+    "On-device transcript enhancements" : {
 
     },
     "On-Device Transcription" : {
@@ -13524,6 +15609,7 @@
       }
     },
     "Only publisher-provided transcripts are eligible. On-device AI transcripts and transcripts with unknown origin are left unchanged. Turning this off immediately restores original transcript timing." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13817,6 +15903,16 @@
         }
       }
     },
+    "Open Full Queue (%lld more)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vollständige Warteschlange öffnen (noch %lld)"
+          }
+        }
+      }
+    },
     "Open full transcript" : {
       "localizations" : {
         "de" : {
@@ -13882,7 +15978,14 @@
       }
     },
     "Open Now Playing to choose Apple Watch or iPhone. Each source keeps its own playback state and controls." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffne „Jetzt läuft“, um Apple Watch oder iPhone auszuwählen. Jede Quelle behält ihren eigenen Wiedergabestatus und ihre eigenen Bedienelemente."
+          }
+        }
+      }
     },
     "Open Player" : {
       "localizations" : {
@@ -13965,7 +16068,24 @@
       }
     },
     "Open publisher profile for %@" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Publisher-Profil für %@ öffnen"
+          }
+        }
+      }
+    },
+    "Open Queue" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warteschlange öffnen"
+          }
+        }
+      }
     },
     "Open settings" : {
       "localizations" : {
@@ -14030,6 +16150,12 @@
           }
         }
       }
+    },
+    "Open the full transcript to create one." : {
+
+    },
+    "Open the full transcript to follow progress." : {
+
     },
     "Open the iPhone app once so the watch can control playback." : {
       "localizations" : {
@@ -14158,6 +16284,12 @@
           }
         }
       }
+    },
+    "Opens actions to pause or cancel the download" : {
+
+    },
+    "Opens actions to resume or cancel the download" : {
+
     },
     "Opens clip export for the current episode" : {
       "localizations" : {
@@ -14415,6 +16547,16 @@
         }
       }
     },
+    "Opens the playlist that supplies playback" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnet die Playlist, aus der die Wiedergabe erfolgt"
+          }
+        }
+      }
+    },
     "Opens the podcast and its episodes" : {
       "localizations" : {
         "de" : {
@@ -14430,6 +16572,15 @@
           }
         }
       }
+    },
+    "Opens the retry action" : {
+
+    },
+    "Opens the saved show-note link" : {
+
+    },
+    "Opens the source episode in your library" : {
+
     },
     "Opens this episode details screen" : {
       "localizations" : {
@@ -14464,7 +16615,14 @@
       }
     },
     "Opens this playback source" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnet diese Wiedergabequelle"
+          }
+        }
+      }
     },
     "Opens this podcast details screen" : {
       "localizations" : {
@@ -14601,7 +16759,14 @@
       }
     },
     "Partial transcript: only analyzed portions are available." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teilweises Transkript: Nur analysierte Abschnitte sind verfügbar."
+          }
+        }
+      }
     },
     "Password" : {
       "localizations" : {
@@ -14764,6 +16929,7 @@
       }
     },
     "Pauses the active download" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15329,6 +17495,16 @@
         }
       }
     },
+    "Play Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jetzt abspielen"
+          }
+        }
+      }
+    },
     "Play or Pause" : {
       "localizations" : {
         "de" : {
@@ -15649,6 +17825,9 @@
         }
       }
     },
+    "Playback is unavailable for this passage" : {
+
+    },
     "Playback moved" : {
       "localizations" : {
         "de" : {
@@ -15826,7 +18005,14 @@
       }
     },
     "Playback will stop at the end of %@." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Wiedergabe endet nach %@."
+          }
+        }
+      }
     },
     "Played" : {
       "localizations" : {
@@ -16080,6 +18266,9 @@
         }
       }
     },
+    "Playlist not on this device yet" : {
+
+    },
     "Playlist Remaining" : {
       "localizations" : {
         "de" : {
@@ -16108,6 +18297,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Listes de lecture"
+          }
+        }
+      }
+    },
+    "Plays this episode now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spielt diese Episode jetzt ab."
           }
         }
       }
@@ -16224,6 +18423,9 @@
         }
       }
     },
+    "Podcast feeds are loaded separately on each device. This is not part of iCloud sync." : {
+
+    },
     "Podcast listening distribution" : {
       "localizations" : {
         "de" : {
@@ -16241,7 +18443,14 @@
       }
     },
     "Podcast Not Found" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Podcast nicht gefunden"
+          }
+        }
+      }
     },
     "Podcast Overrides" : {
       "localizations" : {
@@ -16964,10 +19173,24 @@
       }
     },
     "Preparing backup…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup wird vorbereitet …"
+          }
+        }
+      }
     },
     "Preparing local playback…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lokale Wiedergabe wird vorbereitet …"
+          }
+        }
+      }
     },
     "Preparing shownotes" : {
       "localizations" : {
@@ -17034,7 +19257,14 @@
       }
     },
     "Preparing transcription…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkription wird vorbereitet …"
+          }
+        }
+      }
     },
     "Preparing your podcast library" : {
       "localizations" : {
@@ -17053,6 +19283,7 @@
       }
     },
     "Preset" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17244,6 +19475,9 @@
         }
       }
     },
+    "Privacy" : {
+
+    },
     "Private podcasts will appear here after you add one." : {
       "localizations" : {
         "de" : {
@@ -17325,10 +19559,24 @@
       }
     },
     "Publisher credits are searched in your library only." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verlagsangaben werden nur in deiner Mediathek gesucht."
+          }
+        }
+      }
     },
     "Publisher-provided credits in your library" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vom Verlag bereitgestellte Angaben in deiner Mediathek"
+          }
+        }
+      }
     },
     "Pull new episodes from the phone, then send the ones you want into %@." : {
       "localizations" : {
@@ -17454,6 +19702,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente de transcription"
+          }
+        }
+      }
+    },
+    "Quick durations" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kurze Zeitspannen"
+          }
+        }
+      }
+    },
+    "Quick Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Schnelleinstellungen"
           }
         }
       }
@@ -17667,6 +19935,9 @@
         }
       }
     },
+    "Recent Links" : {
+
+    },
     "Recent on-device transcriptions will appear here once you create one." : {
       "localizations" : {
         "de" : {
@@ -17711,6 +19982,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recherches récentes"
+          }
+        }
+      }
+    },
+    "Recent timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Letzter Timer"
           }
         }
       }
@@ -17791,22 +20072,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réduire le suivi dans les requêtes réseau"
-          }
-        }
-      }
-    },
-    "Reduction level" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reduktionsstufe"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Niveau de réduction"
           }
         }
       }
@@ -18031,6 +20296,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actualiser les podcasts"
+          }
+        }
+      }
+    },
+    "Refresh preview" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vorschau aktualisieren"
           }
         }
       }
@@ -18291,22 +20566,6 @@
         }
       }
     },
-    "Remove all inbox episodes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Episoden aus dem Eingang entfernen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer tous les épisodes de la boîte de réception"
-          }
-        }
-      }
-    },
     "Remove an episode from a named playlist." : {
       "localizations" : {
         "de" : {
@@ -18452,7 +20711,14 @@
       }
     },
     "Remove Favorite" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Favorit entfernen"
+          }
+        }
+      }
     },
     "Remove Filter" : {
       "localizations" : {
@@ -18503,7 +20769,24 @@
       }
     },
     "Remove from Saved for Later" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aus „Für später gespeichert“ entfernen"
+          }
+        }
+      }
+    },
+    "Remove from Up Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aus „Als Nächstes“ entfernen"
+          }
+        }
+      }
     },
     "Remove podcast credentials?" : {
       "localizations" : {
@@ -18538,7 +20821,14 @@
       }
     },
     "Remove Saved" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gespeichertes entfernen"
+          }
+        }
+      }
     },
     "Remove the current episode from your Up Next queue." : {
       "localizations" : {
@@ -18579,23 +20869,21 @@
       }
     },
     "Removed from Favorites." : {
-
-    },
-    "Removed from Saved for Later." : {
-
-    },
-    "Removes every episode from the inbox without changing playlists or archive state" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entfernt alle Episoden aus dem Eingang, ohne Playlists oder den Archivstatus zu ändern"
+            "state" : "machine_translated",
+            "value" : "Aus Favoriten entfernt."
           }
-        },
-        "fr" : {
+        }
+      }
+    },
+    "Removed from Saved for Later." : {
+      "localizations" : {
+        "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprime chaque épisode de la boîte de réception sans modifier les listes de lecture ou l'état de l'archive"
+            "state" : "machine_translated",
+            "value" : "Aus „Für später gespeichert“ entfernt."
           }
         }
       }
@@ -18617,7 +20905,14 @@
       }
     },
     "Removes recognized tracking parameters from new feed refresh and audio download requests for this podcast. Some servers can still identify requests. A few podcasts may need the original link." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Entfernt erkannte Tracking-Parameter aus neuen Feed-Aktualisierungs- und Audio-Download-Anfragen für diesen Podcast. Einige Server können Anfragen weiterhin zuordnen. Bei einigen Podcasts wird möglicherweise der ursprüngliche Link benötigt."
+          }
+        }
+      }
     },
     "Removes the transcript panel below the artwork" : {
       "localizations" : {
@@ -18763,6 +21058,16 @@
         }
       }
     },
+    "Reset Audio & Speed to App Defaults" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Audio & Geschwindigkeit auf App-Standardwerte zurücksetzen"
+          }
+        }
+      }
+    },
     "Reset to default" : {
       "localizations" : {
         "de" : {
@@ -18875,6 +21180,16 @@
         }
       }
     },
+    "Restart Last Timer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Letzten Timer neu starten"
+          }
+        }
+      }
+    },
     "Restart the current chapter of the playing episode." : {
       "localizations" : {
         "de" : {
@@ -18908,7 +21223,14 @@
       }
     },
     "Restore Backup" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup wiederherstellen"
+          }
+        }
+      }
     },
     "Restore Custom" : {
       "localizations" : {
@@ -18927,12 +21249,40 @@
       }
     },
     "Restore from Backup…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aus Backup wiederherstellen …"
+          }
+        }
+      }
     },
     "Restore Up Next Backup?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup von „Als Nächstes“ wiederherstellen?"
+          }
+        }
+      }
+    },
+    "Restores the last sleep timer setting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Letzte Sleeptimer-Einstellung wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restoring Playlist" : {
 
     },
     "Restoring saved playlist episodes…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18947,6 +21297,9 @@
           }
         }
       }
+    },
+    "Restoring Up Next" : {
+
     },
     "Restoring your playback progress and playlists" : {
       "localizations" : {
@@ -18965,6 +21318,7 @@
       }
     },
     "Restoring your saved Up Next episodes…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19029,7 +21383,14 @@
       }
     },
     "Resumes transcript updates" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkriptaktualisierungen fortsetzen"
+          }
+        }
+      }
     },
     "Retries importing episodes for this podcast" : {
       "localizations" : {
@@ -19096,7 +21457,14 @@
       }
     },
     "Retry Backup" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Backup erneut versuchen"
+          }
+        }
+      }
     },
     "Retry episode import" : {
       "localizations" : {
@@ -19130,11 +21498,25 @@
         }
       }
     },
-    "Retry full transcription" : {
-
+    "Retry generation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Generierung erneut versuchen"
+          }
+        }
+      }
     },
     "Retry iCloud Reset" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud-Zurücksetzung erneut versuchen"
+          }
+        }
+      }
     },
     "Retry import" : {
       "localizations" : {
@@ -19168,10 +21550,30 @@
         }
       }
     },
-    "Retry saving" : {
+    "Retry Loading Feeds" : {
 
     },
+    "Retry saving" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speichern erneut versuchen"
+          }
+        }
+      }
+    },
     "Retrying iCloud reset…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iCloud-Zurücksetzung wird erneut versucht …"
+          }
+        }
+      }
+    },
+    "Retrying…" : {
 
     },
     "Return an episode transcript as a text file for use in Shortcuts." : {
@@ -19334,8 +21736,18 @@
         }
       }
     },
-    "Returns to the playback source cards" : {
+    "Returns to the currently playing caption" : {
 
+    },
+    "Returns to the playback source cards" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zu den Karten der Wiedergabequellen zurückkehren"
+          }
+        }
+      }
     },
     "Returns to the previous playback position" : {
       "localizations" : {
@@ -19370,10 +21782,24 @@
       }
     },
     "Reviewing episode text…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episodentext wird geprüft …"
+          }
+        }
+      }
     },
     "Role" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rolle"
+          }
+        }
+      }
     },
     "Romansh-language radio and podcasts from SRG SSR." : {
       "localizations" : {
@@ -19387,6 +21813,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Radio et podcasts en langue romanche de SRG SSR."
+          }
+        }
+      }
+    },
+    "Rule" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regel"
           }
         }
       }
@@ -19439,6 +21875,16 @@
         }
       }
     },
+    "Safe Inbox cleanup" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sichere Bereinigung des Eingangs"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "de" : {
@@ -19456,10 +21902,24 @@
       }
     },
     "Save an episode for later to keep it here without adding it to Up Next." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episode für später sichern, damit sie hier bleibt, ohne sie zu „Als Nächstes“ hinzuzufügen."
+          }
+        }
+      }
     },
     "Save an episode for later without adding it to Up Next, or remove it from Saved for Later." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episode für später sichern, ohne sie zu „Als Nächstes“ hinzuzufügen, oder aus „Für später gespeichert“ entfernen."
+          }
+        }
+      }
     },
     "Save Chapter Skip Rule" : {
       "localizations" : {
@@ -19494,7 +21954,14 @@
       }
     },
     "Save Episode for Later" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episode für später sichern"
+          }
+        }
+      }
     },
     "Save episode transcriptions" : {
       "localizations" : {
@@ -19513,6 +21980,16 @@
       }
     },
     "Save for Later" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Für später sichern"
+          }
+        }
+      }
+    },
+    "Save Recent Links" : {
 
     },
     "Save Replacement Feed" : {
@@ -19580,10 +22057,24 @@
       }
     },
     "Saved for Later" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Für später gespeichert"
+          }
+        }
+      }
     },
     "Saved for later. It was not added to Up Next." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Für später gespeichert. Nicht zu „Als Nächstes“ hinzugefügt."
+          }
+        }
+      }
     },
     "Saves the current playback position as a bookmark" : {
       "localizations" : {
@@ -19698,6 +22189,7 @@
       }
     },
     "Scrolls the transcript back to the line that is playing" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19762,6 +22254,7 @@
       }
     },
     "Search captions…" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19937,6 +22430,9 @@
         }
       }
     },
+    "Search transcript…" : {
+
+    },
     "Search transcripts" : {
       "localizations" : {
         "de" : {
@@ -20049,6 +22545,12 @@
         }
       }
     },
+    "Secure credential storage could not be accessed. Try again when the device is unlocked." : {
+
+    },
+    "Secure credential storage is unavailable on this device. Unlock the device and try again." : {
+
+    },
     "See All Recent Searches" : {
       "localizations" : {
         "de" : {
@@ -20081,14 +22583,45 @@
         }
       }
     },
+    "Select All" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alle auswählen"
+          }
+        }
+      }
+    },
     "Select and copy words across multiple transcript lines without changing playback" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wörter über mehrere Transkriptzeilen hinweg auswählen und kopieren, ohne die Wiedergabe zu ändern"
+          }
+        }
+      }
     },
     "Select Passage" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Passage auswählen"
+          }
+        }
+      }
     },
     "Selected" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ausgewählt"
+          }
+        }
+      }
     },
     "Selected Uniform color" : {
       "localizations" : {
@@ -20118,6 +22651,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sélection"
+          }
+        }
+      }
+    },
+    "Selects this episode for batch actions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wählt diese Episode für Stapelaktionen aus"
           }
         }
       }
@@ -20155,16 +22698,44 @@
       }
     },
     "Set Episode Favorite" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episode favorisieren"
+          }
+        }
+      }
     },
     "Set Episode Saved for Later" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Episode für später speichern"
+          }
+        }
+      }
     },
     "Set or clear the episode's Favorite flag, separately from bookmarks." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Setze oder entferne den Favoritenstatus der Episode unabhängig von Lesezeichen."
+          }
+        }
+      }
     },
     "Set or clear the episode's Saved for Later flag without queueing it." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Setze oder entferne den Status „Für später gespeichert“ der Episode, ohne sie zu „Als Nächstes“ hinzuzufügen."
+          }
+        }
+      }
     },
     "Set Playback Speed" : {
       "localizations" : {
@@ -20210,6 +22781,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Définir la minuterie de veille"
+          }
+        }
+      }
+    },
+    "Set sleep timer for %lld minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sleep-Timer für %lld Minuten einstellen"
           }
         }
       }
@@ -20534,23 +23115,11 @@
         }
       }
     },
-    "Shorten Pauses" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pausen verkürzen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réduire les pauses"
-          }
-        }
-      }
+    "Shorter snippets break generated transcripts into smaller passages." : {
+
     },
     "Shorter snippets follow playback more closely and are better for word-level highlighting, but they create more transcript rows." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20646,6 +23215,9 @@
         }
       }
     },
+    "Show Episode" : {
+
+    },
     "Show error categories" : {
       "localizations" : {
         "de" : {
@@ -20727,7 +23299,14 @@
       }
     },
     "Show my library in Spotlight" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Meine Mediathek in Spotlight anzeigen"
+          }
+        }
+      }
     },
     "Show Notes" : {
       "localizations" : {
@@ -20857,6 +23436,9 @@
         }
       }
     },
+    "Shows actions for this downloaded episode" : {
+
+    },
     "Shows all chapter markers" : {
       "localizations" : {
         "de" : {
@@ -20874,7 +23456,14 @@
       }
     },
     "Shows caption availability and generation options." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zeige die Verfügbarkeit von Untertiteln und Optionen zur Generierung an."
+          }
+        }
+      }
     },
     "Shows episodes from a selected playlist." : {
       "localizations" : {
@@ -20893,7 +23482,14 @@
       }
     },
     "Shows highlighted captions in preview and export." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zeige hervorgehobene Untertitel in Vorschau und Export an."
+          }
+        }
+      }
     },
     "Shows how many items remain in the selected playlist." : {
       "localizations" : {
@@ -21182,6 +23778,12 @@
           }
         }
       }
+    },
+    "Sign In" : {
+
+    },
+    "Sign-In Needed" : {
+
     },
     "Simplified Rows" : {
       "localizations" : {
@@ -21839,6 +24441,16 @@
         }
       }
     },
+    "Smart playlist order is automatic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Reihenfolge der intelligenten Wiedergabeliste wird automatisch festgelegt"
+          }
+        }
+      }
+    },
     "Smart playlists contain matching library episodes automatically. Membership is derived and does not change your manual playlists or queue." : {
       "localizations" : {
         "de" : {
@@ -21904,10 +24516,37 @@
       }
     },
     "Some captions are waiting to be saved. Keep Up Next open and check available storage." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Einige Untertitel warten darauf, gesichert zu werden. Lass Up Next geöffnet und prüfe den verfügbaren Speicher."
+          }
+        }
+      }
     },
     "Some captions highlight a whole passage." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Einige Untertitel heben eine ganze Passage hervor."
+          }
+        }
+      }
+    },
+    "Some Episodes Aren’t Available Yet" : {
 
+    },
+    "Some older lifetime listening is available only as an account total, so it cannot be assigned to a podcast or earlier date range." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Teil der älteren Hörzeit ist nur als Accountsumme verfügbar und kann daher keinem Podcast oder früheren Zeitraum zugeordnet werden."
+          }
+        }
+      }
     },
     "Sort" : {
       "localizations" : {
@@ -22006,7 +24645,14 @@
       }
     },
     "Sources" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quellen"
+          }
+        }
+      }
     },
     "Speed" : {
       "localizations" : {
@@ -22020,22 +24666,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "vitesse"
-          }
-        }
-      }
-    },
-    "Speed through sustained quiet sections during audio playback." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beschleunige längere leise Abschnitte während der Audiowiedergabe."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accélération dans les sections calmes prolongées pendant la lecture audio."
           }
         }
       }
@@ -22137,7 +24767,15 @@
       }
     },
     "Start live transcription to verify timing for this audio" : {
-
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Live-Transkription starten, um das Timing für dieses Audio zu überprüfen"
+          }
+        }
+      }
     },
     "Start new episodes after this many seconds to bypass recurring intros." : {
       "localizations" : {
@@ -22284,7 +24922,14 @@
       }
     },
     "Starts at %@" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beginnt bei %@"
+          }
+        }
+      }
     },
     "Starts playback at %@" : {
       "localizations" : {
@@ -22303,6 +24948,7 @@
       }
     },
     "Starts playback from this caption line" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22317,6 +24963,9 @@
           }
         }
       }
+    },
+    "Starts playback from this passage" : {
+
     },
     "Starts playback of the current episode" : {
       "localizations" : {
@@ -22431,10 +25080,24 @@
       }
     },
     "Stop after a duration, at the end of the current chapter, or after the current episode." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stoppe nach einer Dauer, am Ende des aktuellen Kapitels oder nach der aktuellen Episode."
+          }
+        }
+      }
     },
     "Stop after chapter" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nach Kapitelende stoppen"
+          }
+        }
+      }
     },
     "Stop after this episode" : {
       "localizations" : {
@@ -22453,7 +25116,14 @@
       }
     },
     "Stop at end of %@" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bei Ende von %@ stoppen"
+          }
+        }
+      }
     },
     "Stop following playback" : {
       "localizations" : {
@@ -22504,10 +25174,25 @@
       }
     },
     "Stop live transcription" : {
-
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Live-Transkription stoppen"
+          }
+        }
+      }
     },
     "Stop playback after a number of minutes, at the end of the current chapter, or after the current episode." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wiedergabe nach einer bestimmten Anzahl von Minuten, am Ende des aktuellen Kapitels oder nach der aktuellen Episode stoppen."
+          }
+        }
+      }
     },
     "Stop playback after a set time or at the end of the episode" : {
       "localizations" : {
@@ -22525,7 +25210,11 @@
         }
       }
     },
+    "Stop transcription" : {
+
+    },
     "Stops and removes this download" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22574,7 +25263,14 @@
       }
     },
     "Stops playback at the end of this chapter" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stoppt die Wiedergabe am Ende dieses Kapitels"
+          }
+        }
+      }
     },
     "Stops transcript and chapter generation" : {
       "localizations" : {
@@ -22913,10 +25609,24 @@
       }
     },
     "Suggest from show notes and transcript" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aus Shownotes und Transkript vorschlagen"
+          }
+        }
+      }
     },
     "Suggest people from episode text" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Personen aus dem Episodentext vorschlagen"
+          }
+        }
+      }
     },
     "Suggested for %@" : {
       "localizations" : {
@@ -22951,7 +25661,14 @@
       }
     },
     "Suggestions use episode text on this device. They are unverified, do not identify speakers from audio, and never change publisher credits." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vorschläge verwenden den Episodentext auf diesem Gerät. Sie sind nicht verifiziert, identifizieren keine Sprecher:innen anhand des Audios und ändern niemals die Verlagsangaben."
+          }
+        }
+      }
     },
     "Summary" : {
       "localizations" : {
@@ -23194,7 +25911,14 @@
       }
     },
     "Tap Captions to turn the overlay on or off." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tippe auf „Untertitel“, um das Overlay ein- oder auszuschalten."
+          }
+        }
+      }
     },
     "Tap to jump ahead to the furthest point you've listened to in this episode." : {
       "localizations" : {
@@ -23436,6 +26160,9 @@
         }
       }
     },
+    "The chosen playlist is hidden, deleted or a smart playlist. New episodes go to Up Next until you choose another playlist." : {
+
+    },
     "The current episode has no chapters." : {
       "localizations" : {
         "de" : {
@@ -23501,13 +26228,34 @@
       }
     },
     "The filters couldn't be checked. Try again, or open Settings to review them." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Filter konnten nicht überprüft werden. Versuche es erneut oder öffne „Einstellungen“, um sie zu überprüfen."
+          }
+        }
+      }
     },
     "The local library is clear. No iCloud account was available to scope the reset; sign into the original account and run Delete All Up Next Data again." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die lokale Mediathek ist leer. Für die Eingrenzung des Zurücksetzens war kein iCloud-Account verfügbar. Melde dich beim ursprünglichen Account an und führe „Alle Up Next-Daten löschen“ erneut aus."
+          }
+        }
+      }
     },
     "The local library is clear. The iCloud reset is still pending and will retry when the original account is available." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die lokale Mediathek ist leer. Das iCloud-Zurücksetzen steht noch aus und wird erneut versucht, sobald der ursprüngliche Account verfügbar ist."
+          }
+        }
+      }
     },
     "The menu bar player includes play and pause, skipping, chapter navigation, bookmarks, playback speed, and shortcuts to the player and app windows." : {
       "localizations" : {
@@ -23537,6 +26285,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le lecteur de barre de menu est temporairement désactivé sur cette version de macOS afin d’éviter un bouclier de lancement."
+          }
+        }
+      }
+    },
+    "The next episodes in the playback sequence" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die nächsten Episoden in der Wiedergabesequenz"
+          }
+        }
+      }
+    },
+    "The playback queue could not be read. Try again when your library is available." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Wiedergabewarteschlange konnte nicht gelesen werden. Versuche es erneut, sobald deine Mediathek verfügbar ist."
           }
         }
       }
@@ -23654,6 +26422,7 @@
       }
     },
     "The saved credentials were rejected. Choose Fix Authentication to sign in again." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23668,6 +26437,9 @@
           }
         }
       }
+    },
+    "The saved credentials were rejected. Choose Sign in again to update access." : {
+
     },
     "The selected ratio is applied to every share picture preview and export." : {
       "localizations" : {
@@ -23686,7 +26458,14 @@
       }
     },
     "The side-loaded file is unavailable." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die per Sideload geladene Datei ist nicht verfügbar."
+          }
+        }
+      }
     },
     "The total duration of the generated clip in seconds." : {
       "localizations" : {
@@ -23719,6 +26498,9 @@
           }
         }
       }
+    },
+    "The transcript could not be loaded. Playback remains available." : {
+
     },
     "There are %lld live podcasts." : {
       "localizations" : {
@@ -23913,7 +26695,14 @@
       }
     },
     "This clears Up Next on this device and requests deletion of its synced data from iCloud. Other devices on this iCloud account will apply the reset when they reconnect. It removes subscriptions, playlists and queue order, playback progress, listening history, bookmarks, downloads, transcripts, chapter edits and app preferences. An exported backup stays at the location you choose. Downloaded media and private-feed credentials are not included in backups." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dadurch werden die Up Next-Daten auf diesem Gerät gelöscht und die Löschung der synchronisierten Daten aus iCloud angefordert. Andere Geräte mit diesem iCloud-Account führen die Zurücksetzung durch, sobald sie sich wieder verbinden. Dabei werden Abonnements, Wiedergabelisten und die Reihenfolge der Warteschlange, der Wiedergabefortschritt, der Hörverlauf, Lesezeichen, Downloads, Transkripte, Kapiteländerungen und App-Einstellungen entfernt. Ein exportiertes Backup bleibt am von dir gewählten Speicherort erhalten. Heruntergeladene Medien und Zugangsdaten für private Feeds sind in Backups nicht enthalten."
+          }
+        }
+      }
     },
     "This episode cannot be downloaded by Up Next." : {
       "localizations" : {
@@ -23959,6 +26748,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cet épisode n'a pas encore de transcription."
+          }
+        }
+      }
+    },
+    "This episode is playing independently. Add episodes to Up Next to continue listening." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese Episode wird unabhängig wiedergegeben. Füge Episoden zu Up Next hinzu, um weiterzuhören."
           }
         }
       }
@@ -24023,6 +26822,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette opération n’a lieu qu’une fois et enregistre sa progression au fur et à mesure. Vous pouvez quitter Up Next et reprendre à votre retour."
+          }
+        }
+      }
+    },
+    "This is reversible with Undo as long as those episodes have not changed elsewhere." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dies lässt sich mit „Rückgängig“ rückgängig machen, solange diese Episoden nicht an anderer Stelle geändert wurden."
           }
         }
       }
@@ -24107,6 +26916,9 @@
         }
       }
     },
+    "This playlist was chosen on another device and hasn’t synced here yet. New episodes go to Up Next until it arrives." : {
+
+    },
     "This podcast could not be loaded." : {
       "localizations" : {
         "de" : {
@@ -24171,7 +26983,18 @@
         }
       }
     },
+    "This podcast follows App Defaults. Enable podcast-specific settings to change this profile for the show." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieser Podcast verwendet die App-Standardeinstellungen. Aktiviere podcastspezifische Einstellungen, um dieses Profil für die Sendung zu ändern."
+          }
+        }
+      }
+    },
     "This podcast needs credentials to download new episodes." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24188,6 +27011,7 @@
       }
     },
     "This podcast requires an updated access token. Choose Fix Authentication to update access." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24203,7 +27027,14 @@
         }
       }
     },
+    "This podcast requires an updated access token. Choose Sign in again to update access." : {
+
+    },
+    "This podcast requires authentication. Choose Enter credentials or Sign in again to update access." : {
+
+    },
     "This podcast requires authentication. Choose Fix Authentication to update access." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24298,6 +27129,9 @@
           }
         }
       }
+    },
+    "This removes the local show-note link history from this device." : {
+
     },
     "This rule has no keyword yet." : {
       "localizations" : {
@@ -24396,10 +27230,24 @@
       }
     },
     "Time remaining" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verbleibende Zeit"
+          }
+        }
+      }
     },
     "Timed sleep" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sleep-Timer"
+          }
+        }
+      }
     },
     "Timer" : {
       "localizations" : {
@@ -24434,7 +27282,15 @@
       }
     },
     "Timing is not verified for this passage" : {
-
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zeitangabe für diese Passage nicht verifiziert"
+          }
+        }
+      }
     },
     "Title" : {
       "localizations" : {
@@ -24467,6 +27323,9 @@
           }
         }
       }
+    },
+    "Title, domain, or episode" : {
+
     },
     "Title: %@ • Background: %@" : {
       "localizations" : {
@@ -24715,10 +27574,24 @@
       }
     },
     "Transcribe as you listen" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Während des Hörens transkribieren"
+          }
+        }
+      }
     },
     "Transcribe full episode" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gesamte Episode transkribieren"
+          }
+        }
+      }
     },
     "Transcribing" : {
       "localizations" : {
@@ -24737,7 +27610,14 @@
       }
     },
     "Transcribing as you listen" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Während des Hörens wird transkribiert"
+          }
+        }
+      }
     },
     "Transcribing audio… %@" : {
       "localizations" : {
@@ -24948,6 +27828,7 @@
       }
     },
     "Transcript Synchronization" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24963,8 +27844,19 @@
         }
       }
     },
-    "Transcript timing could not be verified for this audio." : {
+    "Transcript Timing" : {
 
+    },
+    "Transcript timing could not be verified for this audio." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Zeitangaben im Transkript konnten für dieses Audio nicht verifiziert werden."
+          }
+        }
+      }
     },
     "Transcript Unavailable" : {
       "localizations" : {
@@ -24999,7 +27891,14 @@
       }
     },
     "Transcription is catching up…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkription holt auf …"
+          }
+        }
+      }
     },
     "Transcription Records" : {
       "localizations" : {
@@ -25018,7 +27917,14 @@
       }
     },
     "Transcription unavailable" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkription nicht verfügbar"
+          }
+        }
+      }
     },
     "Transcriptions" : {
       "localizations" : {
@@ -25116,8 +28022,21 @@
         }
       }
     },
-    "Turns off timed, chapter, and episode-end sleep modes" : {
+    "Turn on enhancements to let Up Next check short portions of downloaded audio against the publisher’s transcript. This can improve timing when ads are inserted and may use extra battery. Turning it off uses the original timing. You can read, search, and copy the same text either way." : {
 
+    },
+    "Turn on Save Recent Links to keep a local history." : {
+
+    },
+    "Turns off timed, chapter, and episode-end sleep modes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deaktiviert zeitgesteuerte Sleep-Timer sowie Kapitel- und Episodenende-Modi"
+          }
+        }
+      }
     },
     "Type" : {
       "localizations" : {
@@ -25248,7 +28167,14 @@
       }
     },
     "Unavailable" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht verfügbar"
+          }
+        }
+      }
     },
     "Unavailable Feeds (%lld)" : {
       "localizations" : {
@@ -25265,6 +28191,9 @@
           }
         }
       }
+    },
+    "Unavailable playlist" : {
+
     },
     "Undo" : {
       "localizations" : {
@@ -25353,7 +28282,14 @@
       }
     },
     "Unfavorite" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aus Favoriten entfernen"
+          }
+        }
+      }
     },
     "Uniform color" : {
       "localizations" : {
@@ -25436,7 +28372,14 @@
       }
     },
     "Unverified" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht verifiziert"
+          }
+        }
+      }
     },
     "Up Next" : {
       "localizations" : {
@@ -25663,6 +28606,16 @@
         }
       }
     },
+    "Up Next Unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Als Nächstes“ nicht verfügbar"
+          }
+        }
+      }
+    },
     "Up Next Watch" : {
       "localizations" : {
         "de" : {
@@ -25675,6 +28628,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Regarder la suite"
+          }
+        }
+      }
+    },
+    "Up to four hours. Overnight mode is not available because background timers cannot guarantee an exact stop time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bis zu vier Stunden. Der Übernachtmodus ist nicht verfügbar, da Timer im Hintergrund keine genaue Endzeit garantieren können."
+          }
+        }
+      }
+    },
+    "Upcoming queue" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warteschlange: Als Nächstes"
           }
         }
       }
@@ -25983,6 +28956,16 @@
         }
       }
     },
+    "Use This Podcast's Settings" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Einstellungen dieses Podcasts verwenden"
+          }
+        }
+      }
+    },
     "Use transcript text as a Shortcuts file or request the existing transcription pipeline." : {
       "localizations" : {
         "de" : {
@@ -26011,22 +28994,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utilisez l'importation de transcriptions existantes ou le pipeline de transcription sur appareil de Next."
-          }
-        }
-      }
-    },
-    "Used when playback starts; the player speed control updates this value." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird beim Start der Wiedergabe verwendet; die Geschwindigkeitssteuerung des Players aktualisiert diesen Wert."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilisé lorsque le lecture commence ; le contrôleur de vitesse du lecteur met à jour cette valeur."
           }
         }
       }
@@ -26277,22 +29244,6 @@
         }
       }
     },
-    "Voice enhancement" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stimmverbesserung"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amélioration de la voix"
-          }
-        }
-      }
-    },
     "Volume" : {
       "localizations" : {
         "de" : {
@@ -26310,7 +29261,14 @@
       }
     },
     "Volume unavailable" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lautstärke nicht verfügbar"
+          }
+        }
+      }
     },
     "Wait for episode to sync" : {
       "localizations" : {
@@ -26327,6 +29285,12 @@
           }
         }
       }
+    },
+    "Waiting for a network connection." : {
+
+    },
+    "Waiting for iCloud" : {
+
     },
     "Waiting for Store Import" : {
       "localizations" : {
@@ -26359,6 +29323,9 @@
           }
         }
       }
+    },
+    "Waiting to Load Episodes" : {
+
     },
     "Waiting to Sync" : {
       "localizations" : {
@@ -26537,6 +29504,7 @@
       }
     },
     "When enabled, the app can start on-device transcription automatically after downloads finish. Podcasts that publish their own transcripts are never transcribed on device — their transcript is imported instead." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26567,6 +29535,9 @@
           }
         }
       }
+    },
+    "When enabled, Up Next uses bounded checks of downloaded episodes for positively classified sponsor ranges. The choice is stored only for this podcast on this device." : {
+
     },
     "When the limit is full, Up Next still shows the episode but asks before downloading it." : {
       "localizations" : {
@@ -26711,6 +29682,9 @@
           }
         }
       }
+    },
+    "While a publisher transcript is on screen and a downloaded episode plays, Up Next refines its word timing automatically. Turn this on to also do it in the background and whenever such an episode plays." : {
+
     },
     "White" : {
       "localizations" : {
@@ -26990,6 +29964,9 @@
         }
       }
     },
+    "Your saved episodes appear here when iCloud delivers them to this device." : {
+
+    },
     "Your saved library has not been reset, but opening is still in progress. Close and reopen Up Next to retry. If it keeps happening, copy or share diagnostics." : {
       "localizations" : {
         "de" : {
@@ -27039,5 +30016,5 @@
       }
     }
   },
-  "version" : "1.1"
+  "version" : "1.3"
 }

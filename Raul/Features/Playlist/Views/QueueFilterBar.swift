@@ -1,5 +1,33 @@
 import SwiftUI
 
+/// Shared queue page geometry. The filter header stays in the top safe-area
+/// bar while each page state owns the full-height region below it.
+struct QueuePageLayout<Content: View>: View {
+    let projection: QueueProjection
+    @Binding var filterState: QueueFilterState
+    let content: Content
+
+    init(
+        projection: QueueProjection,
+        filterState: Binding<QueueFilterState>,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.projection = projection
+        _filterState = filterState
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .safeAreaBar(edge: .top, alignment: .leading, spacing: 0) {
+                QueueFilterBar(projection: projection, filterState: $filterState)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
 /// Temporary, scene-local filters for an ordered playlist projection.
 /// Filtering never changes playlist membership, order, or playback context.
 struct QueueFilterBar: View {
@@ -81,7 +109,6 @@ struct QueueFilterBar: View {
             .accessibilityLabel(summaryAccessibilityLabel)
         }
         .padding(.vertical, 8)
-        .background(.thinMaterial)
         .sheet(isPresented: $showingCustomDuration) {
             customDurationSheet
         }

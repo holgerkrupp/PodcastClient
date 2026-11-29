@@ -649,7 +649,7 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
     @State private var isStartingPlayback = false
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 210
     @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = 120
-    @ScaledMetric(relativeTo: .body) private var controlsHeight: CGFloat = 50
+    @ScaledMetric(relativeTo: .body) private var controlsHeight: CGFloat = EpisodeCompactActionMetrics.diameter
 
     static func == (lhs: PodcastBrowseEpisodeRowView, rhs: PodcastBrowseEpisodeRowView) -> Bool {
         lhs.episode.id == rhs.episode.id
@@ -976,24 +976,32 @@ private struct PodcastBrowseEpisodeDetailView: View {
 
                 HStack {
                     if let materializedEpisode {
-                        DownloadControllView(episode: materializedEpisode, showDelete: false)
-                            .frame(width: 50, height: 50)
+                        DownloadControllView(
+                            episode: materializedEpisode,
+                            showDelete: false,
+                            showsCompletedState: true
+                        )
                     } else {
                         Button {
                             prepareDownload()
                         } label: {
                             if isPreparingDownload {
                                 ProgressView()
-                                    .frame(width: 50, height: 50)
+                                    .controlSize(.small)
+                                    .frame(width: EpisodeCompactActionMetrics.diameter,
+                                           height: EpisodeCompactActionMetrics.diameter)
                             } else {
-                                Label("Download", systemImage: "arrow.down.circle")
+                                Label("Download", systemImage: "arrow.down")
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
-                                    .frame(width: 50, height: 50)
+                                    .frame(width: EpisodeCompactActionMetrics.diameter,
+                                           height: EpisodeCompactActionMetrics.diameter)
                             }
                         }
                         .buttonStyle(.glass(.clear))
+                        .buttonBorderShape(.circle)
+                        .contentShape(Circle())
                         .accessibilityLabel("Download episode")
                         .accessibilityHint("Downloads this episode for offline playback")
                         .disabled(isPreparingDownload)
@@ -1006,7 +1014,9 @@ private struct PodcastBrowseEpisodeDetailView: View {
                     } label: {
                         if isPlaying {
                             ProgressView()
-                                .frame(width: 50, height: 50)
+                                .controlSize(.small)
+                                .frame(width: EpisodeCompactActionMetrics.diameter,
+                                       height: EpisodeCompactActionMetrics.diameter)
                         } else {
                             Label("Play", systemImage: "play.fill")
                                 .symbolRenderingMode(.hierarchical)
@@ -1015,11 +1025,13 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                 .padding(5)
                                 .minimumScaleFactor(0.5)
                                 .labelStyle(.iconOnly)
-                                .clipShape(Circle())
-                                .frame(width: 50)
+                                .frame(width: EpisodeCompactActionMetrics.diameter,
+                                       height: EpisodeCompactActionMetrics.diameter)
                         }
                     }
                     .buttonStyle(.glass(.clear))
+                    .buttonBorderShape(.circle)
+                    .contentShape(Circle())
                     .accessibilityLabel("Play episode")
                     .accessibilityHint("Starts this episode immediately")
                     .disabled(isQueueing || isPlaying)
@@ -1038,10 +1050,12 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                     .scaledToFit()
                                     .padding(5)
                                     .minimumScaleFactor(0.5)
-                                    .frame(width: 50)
+                                    .frame(width: EpisodeCompactActionMetrics.diameter,
+                                           height: EpisodeCompactActionMetrics.diameter)
                             }
                             .buttonStyle(.glass(.clear))
-                            .clipShape(Circle())
+                            .buttonBorderShape(.circle)
+                            .contentShape(Circle())
                             .disabled(isQueueing || isPlaying)
                             .accessibilityLabel("Add to Up Next")
 
@@ -1055,10 +1069,12 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                     .scaledToFit()
                                     .padding(5)
                                     .minimumScaleFactor(0.5)
-                                    .frame(width: 50)
+                                    .frame(width: EpisodeCompactActionMetrics.diameter,
+                                           height: EpisodeCompactActionMetrics.diameter)
                             }
                             .buttonStyle(.glass(.clear))
-                            .clipShape(Circle())
+                            .buttonBorderShape(.circle)
+                            .contentShape(Circle())
                             .disabled(isQueueing || isPlaying)
                             .accessibilityLabel("Add to End")
                         }

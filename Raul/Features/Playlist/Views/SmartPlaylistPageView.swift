@@ -76,7 +76,7 @@ struct SmartPlaylistPageView: View {
     }
 
     var body: some View {
-        Group {
+        QueuePageLayout(projection: projection, filterState: $filterState) {
             if displayedEpisodes.isEmpty {
                 if isLoadingMatches {
                     List {
@@ -85,50 +85,45 @@ struct SmartPlaylistPageView: View {
                             .listRowSeparator(.hidden)
                     }
                     .listStyle(.plain)
+                    .scrollEdgeEffectStyle(.automatic, for: .top)
+                } else if evaluationFailed {
+                    ContentUnavailableView {
+                        Label("Couldn't Load Smart Playlist", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                    } description: {
+                        Text("The filters couldn't be checked. Try again, or open Settings to review them.")
+                    } actions: {
+                        Button("Try Again") { refreshGeneration &+= 1 }
+                    }
                 } else {
-                    if evaluationFailed {
-                        ContentUnavailableView {
-                            Label("Couldn't Load Smart Playlist", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
-                        } description: {
-                            Text("The filters couldn't be checked. Try again, or open Settings to review them.")
-                        } actions: {
-                            Button("Try Again") { refreshGeneration &+= 1 }
-                        }
-                    } else {
-                        ContentUnavailableView(
-                            "No Matching Episodes",
-                            systemImage: playlist.displaySymbolName,
-                            description: Text("No library episodes match these filters. Open Settings to edit the filters or wait for matching episodes to appear.")
-                        )
+                    ContentUnavailableView(
+                        "No Matching Episodes",
+                        systemImage: playlist.displaySymbolName,
+                        description: Text("No library episodes match these filters. Open Settings to edit the filters or wait for matching episodes to appear.")
+                    )
+                }
+            } else if filteredEntries.isEmpty {
+                ContentUnavailableView {
+                    Label("No Matching Episodes", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("Clear filters to see every matching episode.")
+                } actions: {
+                    Button("Clear Filters") {
+                        filterState.clear()
                     }
                 }
             } else {
-                VStack(spacing: 0) {
-                    QueueFilterBar(projection: projection, filterState: $filterState)
-
-                    if filteredEntries.isEmpty {
-                        ContentUnavailableView {
-                            Label("No Matching Episodes", systemImage: "line.3.horizontal.decrease.circle")
-                        } description: {
-                            Text("Clear filters to see every matching episode.")
-                        } actions: {
-                            Button("Clear Filters") {
-                                filterState.clear()
-                            }
+                List {
+                    if evaluationFailed {
+                        Section {
+                            Label("Couldn't refresh this smart playlist.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
+                                .foregroundStyle(.secondary)
+                            Button("Try Again") { refreshGeneration &+= 1 }
                         }
-                    } else {
-                        List {
-                            if evaluationFailed {
-                                Section {
-                                    Label("Couldn't refresh this smart playlist.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
-                                        .foregroundStyle(.secondary)
-                                    Button("Try Again") { refreshGeneration &+= 1 }
-                                }
-                                .listRowSeparator(.hidden)
-                            }
+                        .listRowSeparator(.hidden)
+                    }
 
-                            ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, value in
-                                if let episode = episodesByIdentity[value.stableIdentityKey] {
+                    ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, value in
+                        if let episode = episodesByIdentity[value.stableIdentityKey] {
                             ZStack {
                                 EpisodeRowView(
                                     episode: episode,
@@ -148,12 +143,11 @@ struct SmartPlaylistPageView: View {
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                             .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
-                                }
-                            }
                         }
-                        .listStyle(.plain)
                     }
                 }
+                .listStyle(.plain)
+                .scrollEdgeEffectStyle(.automatic, for: .top)
             }
         }
         .task(id: SmartPlaylistRefreshKey(

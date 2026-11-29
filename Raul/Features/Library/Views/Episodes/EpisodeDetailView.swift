@@ -484,18 +484,53 @@ private struct EpisodeDetailPrimaryActionsView: View {
     let episode: Episode
 
     var body: some View {
-        VStack(spacing: 10) {
-            EpisodeControlView(
-                episode: episode,
-                showsPlaylistPickerTip: true,
-                usesDetailLayout: true
-            )
-            .frame(maxWidth: .infinity)
+        ViewThatFits(in: .horizontal) {
+            actionPlane(horizontal: true)
+            actionPlane(horizontal: false)
+        }
+    }
 
-            if episode.source != .sideLoaded {
-                DownloadControllView(episode: episode, showDelete: true, showsLabels: true)
-                    .frame(minHeight: 44)
+    @ViewBuilder
+    private func actionPlane(horizontal: Bool) -> some View {
+        GlassEffectContainer(spacing: 8) {
+            if horizontal {
+                HStack(spacing: 8) {
+                    episodeControls
+                    downloadControl
+                }
+            } else {
+                VStack(spacing: 8) {
+                    episodeControls
+                    downloadControl
+                }
             }
+        }
+    }
+
+    private var episodeControls: some View {
+        EpisodeControlView(
+            episode: episode,
+            showsPlaylistPickerTip: true,
+            usesDetailLayout: true
+        )
+        // Keep the existing playback and queue semantics while bringing the
+        // detail presentation down to the compact utility-control scale.
+        .scaleEffect(0.88)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(minHeight: EpisodeCompactActionMetrics.diameter)
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var downloadControl: some View {
+        if episode.source != .sideLoaded {
+            DownloadControllView(
+                episode: episode,
+                showDelete: true,
+                showsCompletedState: true
+            )
+            .frame(width: EpisodeCompactActionMetrics.diameter,
+                   height: EpisodeCompactActionMetrics.diameter)
         }
     }
 }
@@ -546,23 +581,31 @@ private struct EpisodeDetailContentToolsView: View {
                             isShowingChapters = true
                         } label: {
                             Label("Chapters", systemImage: "list.bullet")
-                                .frame(minHeight: 44)
+                                .font(.subheadline)
+                                .frame(minHeight: EpisodeCompactActionMetrics.diameter)
+                                .padding(.horizontal, 8)
                         }
                         .buttonStyle(.glass(.clear))
+                        .controlSize(.small)
                         .accessibilityHint("Opens this episode's chapter list")
                     }
 
                     if hasTranscript {
                         Button(action: openTranscript) {
                             if isLoadingTranscript {
-                                    Label("Loading transcript", systemImage: "ellipsis")
-                                    .frame(minHeight: 44)
+                                Label("Loading transcript", systemImage: "ellipsis")
+                                    .font(.subheadline)
+                                    .frame(minHeight: EpisodeCompactActionMetrics.diameter)
+                                    .padding(.horizontal, 8)
                             } else {
                                 Label("Transcript", image: "custom.quote.bubble.rectangle.portrait")
-                                    .frame(minHeight: 44)
+                                    .font(.subheadline)
+                                    .frame(minHeight: EpisodeCompactActionMetrics.diameter)
+                                    .padding(.horizontal, 8)
                             }
                         }
                         .buttonStyle(.glass(.clear))
+                        .controlSize(.small)
                         .disabled(isLoadingTranscript)
                         .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
                         .accessibilityHint("Opens episode captions if available")
@@ -572,9 +615,12 @@ private struct EpisodeDetailContentToolsView: View {
                     if bookmarkCount > 0 {
                         NavigationLink(destination: BookmarkListView(episode: episode)) {
                             Label("Bookmarks (\(bookmarkCount))", systemImage: "bookmark.fill")
-                                .frame(minHeight: 44)
+                                .font(.subheadline)
+                                .frame(minHeight: EpisodeCompactActionMetrics.diameter)
+                                .padding(.horizontal, 8)
                         }
                         .buttonStyle(.glass(.clear))
+                        .controlSize(.small)
                     }
                 
 

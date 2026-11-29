@@ -96,6 +96,7 @@ extension EnvironmentValues {
 
 struct SettingsWindowContent: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.dismiss) private var dismiss
 
     let request: SettingsWindowRequest
     var onOpenAllSettings: (() -> Void)?
@@ -110,6 +111,17 @@ struct SettingsWindowContent: View {
             onOpenAllSettings: onOpenAllSettings
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+#if os(iOS) && !targetEnvironment(macCatalyst)
+        .toolbar {
+            if PlatformSupport.isPhone == false {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+#endif
     }
 }
 
@@ -134,8 +146,6 @@ private struct SettingsPresentationHost: ViewModifier {
 #if os(macOS) || targetEnvironment(macCatalyst)
     @Environment(\.openWindow) private var openWindow
 #else
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @State private var sheetRequest: SettingsWindowRequest?
 #endif
 
@@ -151,16 +161,10 @@ private struct SettingsPresentationHost: ViewModifier {
                     settingsRequest = request
                     openWindow(id: SettingsWindowRequest.sceneID)
 #else
-                    // Duo remains an iPhone when its inner display becomes a
-                    // regular-width scene. Keeping Settings in the current
-                    // scene lets dismissing it return to the same main view,
-                    // with its navigation state intact, instead of opening a
-                    // second app window beside it.
-                    if supportsMultipleWindows && PlatformSupport.isPhone == false {
-                        openWindow(id: SettingsWindowRequest.sceneID, value: request)
-                    } else {
-                        sheetRequest = request
-                    }
+                    // Keep iPad Settings in the originating scene so dismissing
+                    // it preserves the current navigation and playback state.
+                    // iPhone and Duo continue to use this same sheet path.
+                    sheetRequest = request
 #endif
                 }
             )

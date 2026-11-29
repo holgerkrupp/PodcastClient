@@ -81,6 +81,7 @@ struct PlaylistEmptyView: View {
                 .padding()
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .modifier(OptionalRestoreRefresh(
             model: restoreStatus,
             syncID: syncID,

@@ -71,7 +71,7 @@ struct PlaylistView: View {
     }
 
     var body: some View {
-        VStack {
+        VStack(alignment: .leading, spacing: 0) {
             if showsPlaylistPickerInContent {
                 playlistPicker
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -93,8 +93,9 @@ struct PlaylistView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(reduceMotion ? nil : .easeInOut, value: selectedPlaylistID)
         }
-        .animation(reduceMotion ? nil : .easeInOut, value: selectedPlaylistID)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .platformInlineNavigationTitle()
         .toolbar {
             if liveEntries.isEmpty == false {
@@ -381,9 +382,7 @@ private struct ManualPlaylistPageView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            QueueFilterBar(projection: projection, filterState: $filterState)
-
+        QueuePageLayout(projection: projection, filterState: $filterState) {
             if hasBuiltProjection == false {
                 Color.clear
             } else if projection.entries.isEmpty {
@@ -493,6 +492,7 @@ private struct ManualPlaylistPageView: View {
                     }
                 }
                 .listStyle(.plain)
+                .scrollEdgeEffectStyle(.automatic, for: .top)
                 .refreshesPlaylistRestoreStatus(
                     restoreStatus,
                     playlistSyncID: playlist.storeSplitSyncID,
