@@ -873,7 +873,6 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
                                 .padding(5)
                                 .minimumScaleFactor(0.5)
                                 .labelStyle(.iconOnly)
-                                .clipShape(Circle())
                                 .frame(width: 50)
                         }
                     }
@@ -905,7 +904,6 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
                                     .frame(width: 50)
                             }
                             .buttonStyle(.glass(.clear))
-                            .clipShape(Circle())
                             .disabled(isQueueing || isStartingPlayback)
                             .accessibilityLabel(queueAccessibilityLabel(for: .front))
 
@@ -928,7 +926,6 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
                                     .frame(width: 50)
                             }
                             .buttonStyle(.glass(.clear))
-                            .clipShape(Circle())
                             .disabled(isQueueing || isStartingPlayback)
                             .accessibilityLabel(queueAccessibilityLabel(for: .end))
                         }

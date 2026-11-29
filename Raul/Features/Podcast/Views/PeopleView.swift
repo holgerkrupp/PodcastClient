@@ -203,7 +203,6 @@ private struct PersonChip: View {
                     }
                 }
                 .frame(width: 20, height: 20)
-                .clipShape(Circle())
             } else {
                 Image(systemName: "person.crop.circle")
                     .resizable()

@@ -210,13 +210,11 @@ private struct WatchEpisodeArtworkView: View {
                 }
             case .accessoryCorner:
                 ComplicationArtworkImage(url: snapshot.coverArtworkURL)
-                    .clipShape(Circle())
                     .widgetLabel {
                         Text(snapshot.coverTitle ?? "Up Next")
                     }
             default:
                 ComplicationArtworkImage(url: snapshot.coverArtworkURL)
-                    .clipShape(Circle())
             }
         }
         .widgetURL(URL(string: snapshot.currentEpisodeID == nil ? "upnext://playlist" : "upnext://player"))
