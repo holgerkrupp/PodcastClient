@@ -558,6 +558,7 @@ struct SideLoadedEpisodesView: View {
                                     ZStack {
                                         EpisodeRowView(
                                             episode: episode,
+                                            actionContext: .imported,
                                             groupPosition: EpisodeRowGroupPosition(index: index, count: importedEpisodes.count)
                                         )
                                         NavigationLink(destination: EpisodeDetailView(episode: episode)) {

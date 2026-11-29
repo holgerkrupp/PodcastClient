@@ -95,7 +95,16 @@ actor PodcastEpisodeFilterActor {
         var episodes = episodesForPodcast
 
         if request.hidePlayedAndArchived {
-            episodes.removeAll { $0.maxPlayProgress >= 0.95 }
+            episodes.removeAll { episode in
+                let metadata = episode.metaData
+                let isPlayed = metadata?.completionDate != nil
+                    || metadata?.isHistory == true
+                    || metadata?.status == .history
+                    || episode.maxPlayProgress >= 0.95
+                let isArchived = metadata?.isArchived == true
+                    || metadata?.status == .archived
+                return isPlayed || isArchived
+            }
         }
 
         if request.query.isEmpty == false {

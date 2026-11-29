@@ -127,7 +127,9 @@ struct SmartPlaylistPageView: View {
                             ZStack {
                                 EpisodeRowView(
                                     episode: episode,
-                                    showsRemoveFromPlaylistAction: false,
+                                    actionContext: .smartPlaylist(
+                                        includeArchived: playlist.smartFilter?.includeArchived == true
+                                    ),
                                     usesLivePlaybackProgress: index == 0,
                                     groupPosition: EpisodeRowGroupPosition(index: index, count: filteredEntries.count)
                                 )

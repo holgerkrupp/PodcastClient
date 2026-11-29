@@ -429,7 +429,7 @@ private struct ManualPlaylistPageView: View {
                             ZStack {
                                 EpisodeRowView(
                                     episode: episode,
-                                    showsRemoveFromPlaylistAction: true,
+                                    actionContext: .manualPlaylist(playlist.id),
                                     usesLivePlaybackProgress: index == 0,
                                     groupPosition: EpisodeRowGroupPosition(index: index, count: filteredEntries.count)
                                 )
@@ -451,14 +451,6 @@ private struct ManualPlaylistPageView: View {
                                     Label("Remove from Playlist", systemImage: "minus.circle")
                                 }
 
-                                Button(role: .none) {
-                                    Task {
-                                        await archiveEpisode(episode)
-                                    }
-                                } label: {
-                                    Label("Mark Archived", systemImage: "archivebox.fill")
-                                }
-                                .tint(.orange)
                             }
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
@@ -589,11 +581,6 @@ private struct ManualPlaylistPageView: View {
                 smartShuffleMessage = "Smart Shuffle couldn’t update this playlist: \(error.localizedDescription)"
             }
         }
-    }
-
-    private func archiveEpisode(_ episode: Episode) async {
-        let episodeActor = EpisodeActor(modelContainer: modelContext.container)
-        await episodeActor.archiveEpisode(episode.url)
     }
 
     private func removeEpisodeFromPlaylist(_ episode: Episode) async {

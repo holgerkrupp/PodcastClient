@@ -693,7 +693,11 @@ actor StorageManagementService {
         let standaloneFiles = files.filter { $0.associatedEpisodeURL == nil }
 
         for episodeURL in episodeURLs {
-            await episodeActor.deleteFile(episodeURL: episodeURL)
+            let outcome = await episodeActor.deleteFile(episodeURL: episodeURL)
+            guard outcome == .removed || outcome == .alreadyMissing else {
+                AppDiagnostics.log("Storage cleanup could not remove managed episode media (\(outcome))")
+                continue
+            }
         }
 
         for file in standaloneFiles {

@@ -443,7 +443,7 @@ struct InboxListView: View {
         ZStack {
             EpisodeRowView(
                 episode: episode,
-                showsRemoveFromInboxAction: true,
+                actionContext: .inbox,
                 groupPosition: groupPosition
             )
             NavigationLink(destination: EpisodeDetailView(episode: episode)) {

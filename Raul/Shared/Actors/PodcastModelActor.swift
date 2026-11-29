@@ -2539,7 +2539,14 @@ actor PodcastModelActor {
         let episodeActor = EpisodeActor(modelContainer: modelContainer)
         for episodeURL in episodeURLs {
             try Task.checkCancellation()
-            await episodeActor.archiveEpisode(episodeURL)
+            let outcome = await episodeActor.archiveEpisode(episodeURL)
+            guard outcome != .failed else {
+                throw NSError(
+                    domain: "PodcastClient.EpisodeArchive",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "One or more episodes could not be archived."]
+                )
+            }
         }
     }
     
@@ -2549,11 +2556,17 @@ actor PodcastModelActor {
     }
     
     func unarchiveEpisode(_ episodeID: PersistentIdentifier) async throws {
-        
         guard let episode: Episode = modelContext.existingModel(for: episodeID) else { return }
-        episode.metaData?.setArchived(false)
-
-        modelContext.saveIfNeeded()
+        guard let episodeURL = episode.url else { return }
+        let outcome = await EpisodeActor(modelContainer: modelContainer)
+            .unarchiveEpisode(episodeURL)
+        guard outcome != .failed else {
+            throw NSError(
+                domain: "PodcastClient.EpisodeArchive",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "The episode could not be unarchived."]
+            )
+        }
     }
     
     func deleteEpisode(_ episodeID: PersistentIdentifier) async throws {
@@ -2567,7 +2580,14 @@ actor PodcastModelActor {
             await Player.shared.prepareForLibraryDeletion(episodeURLs: [episodeURL])
         }
         if source != .sideLoaded {
-            await EpisodeActor(modelContainer: modelContainer).deleteFile(episodeURL: episodeURL)
+            let outcome = await EpisodeActor(modelContainer: modelContainer).deleteFile(episodeURL: episodeURL)
+            guard outcome == .removed || outcome == .alreadyMissing else {
+                throw NSError(
+                    domain: "PodcastClient.EpisodeDeletion",
+                    code: 1,
+                    userInfo: [NSLocalizedDescriptionKey: "The episode media could not be removed from this device."]
+                )
+            }
         }
         let cache = await preparedCacheContainerForLocalCleanup()
         guard let currentEpisode: Episode = modelContext.existingModel(for: episodeID) else { return }

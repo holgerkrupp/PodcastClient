@@ -46,6 +46,7 @@ struct AllEpisodesListView: View {
                     ZStack{
                         EpisodeRowView(
                             episode: episode,
+                            actionContext: filterMode == .onlyPlayed ? .recentlyPlayed : .allEpisodes,
                             groupPosition: EpisodeRowGroupPosition(index: index, count: episodes.count)
                         )
 
@@ -71,6 +72,11 @@ struct AllEpisodesListView: View {
                 allEpisodesDisplayLimit = Self.allEpisodesPageSize
                 recentlyPlayedDisplayLimit = Self.recentlyPlayedPageSize
                 debounceSearch(newValue)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .episodeArchiveStateDidChange)) { notification in
+                guard let episodeURL = notification.object as? URL,
+                      episodes.contains(where: { $0.url == episodeURL }) else { return }
+                Task { await fetchEpisodes(searchText: searchText) }
             }
         }
         .toolbar {

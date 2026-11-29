@@ -24,6 +24,7 @@ struct EpisodeDetailView: View {
     private let transcriptSearchNavigation: TranscriptSearchNavigation?
 
     @State private var errorMessage: String? = nil
+    @State private var episodeActionMessage: String?
     @State private var isLoadingTranscript: Bool = false
     @State private var showTranscriptSheet: Bool = false
     @State private var resolvedArtwork: (request: ArtworkRequest, source: ESAImageSource)?
@@ -66,6 +67,13 @@ struct EpisodeDetailView: View {
 
                     EpisodeDetailMoreMenu(
                         episode: episode,
+                        onArchiveResult: { message in
+                            episodeActionMessage = message
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .seconds(1.8))
+                                episodeActionMessage = nil
+                            }
+                        },
                         onDeleteTranscript: {
 #if DEBUG
                             showDeleteTranscriptConfirmation = true
@@ -78,12 +86,8 @@ struct EpisodeDetailView: View {
 
                     if let podcast = episode.podcast {
                         EpisodeDetailPodcastLink(podcast: podcast)
-                    } else if episode.source == .sideLoaded {
-                        Label("Side loaded episode", systemImage: "square.and.arrow.down.on.square")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    } else {
+                        sideLoadedEpisodeLabel
                     }
 
                     EpisodeDetailMetadataSections(episode: episode)
@@ -97,6 +101,17 @@ struct EpisodeDetailView: View {
                 title: episode.title,
                 material: artworkBlurLevel.detailMaterial
             )
+            .overlay(alignment: .top) {
+                if let episodeActionMessage {
+                    Text(episodeActionMessage)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.top, 8)
+                        .accessibilityLabel(episodeActionMessage)
+                }
+            }
         }
         .esaResolveTheme(image: artwork)
         .background {
@@ -480,6 +495,19 @@ struct EpisodeDetailView: View {
 #endif
 }
 
+private extension EpisodeDetailView {
+    @ViewBuilder
+    var sideLoadedEpisodeLabel: some View {
+        if episode.source == .sideLoaded {
+            Label("Side loaded episode", systemImage: "square.and.arrow.down.on.square")
+                .font(.subheadline.weight(.semibold))
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+}
+
 private struct EpisodeDetailPrimaryActionsView: View {
     let episode: Episode
 
@@ -510,6 +538,7 @@ private struct EpisodeDetailPrimaryActionsView: View {
     private var episodeControls: some View {
         EpisodeControlView(
             episode: episode,
+            actionContext: .episodeDetail,
             showsPlaylistPickerTip: true,
             usesDetailLayout: true
         )
@@ -530,6 +559,7 @@ private struct EpisodeDetailPrimaryActionsView: View {
                    height: EpisodeCompactActionMetrics.diameter)
         }
     }
+
 }
 
 private struct EpisodeDetailContentToolsView: View {
@@ -688,6 +718,7 @@ private struct EpisodeDetailMoreMenu: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var episode: Episode
     @Bindable private var player = Player.shared
+    let onArchiveResult: (String) -> Void
     let onDeleteTranscript: () -> Void
 
     private var isCurrentEpisode: Bool {
@@ -787,11 +818,26 @@ private struct EpisodeDetailMoreMenu: View {
     @MainActor
     private func toggleArchivedState() async {
         let actor = EpisodeActor(modelContainer: modelContext.container)
-        if episode.metaData?.isArchived == true {
-            await actor.unarchiveEpisode(episode.url)
+        let isArchived = episode.metaData?.isArchived == true
+        let outcome: EpisodeArchiveMutationOutcome
+        if isArchived {
+            outcome = await actor.unarchiveEpisode(episode.url)
         } else {
-            await actor.archiveEpisode(episode.url)
+            outcome = await actor.archiveEpisode(episode.url)
         }
+
+        let message: String
+        switch outcome {
+        case .changed:
+            message = isArchived ? "Episode unarchived" : "Episode archived"
+        case .alreadyInRequestedState:
+            message = isArchived ? "Episode is already unarchived" : "Episode is already archived"
+        case .missingEpisode:
+            message = "Episode is no longer available"
+        case .failed:
+            message = isArchived ? "Could not unarchive episode" : "Could not archive episode"
+        }
+        onArchiveResult(message)
     }
 
     @MainActor

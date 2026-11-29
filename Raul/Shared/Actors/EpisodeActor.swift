@@ -9,13 +9,35 @@ import Foundation
 import CryptoKit
 import os
 import mp3ChapterReader
-
 import AVFoundation
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
 #endif
 import ImageIO
+
+/// The result of an archive mutation.  Callers may ignore this for legacy
+/// fire-and-forget behavior, while user-facing surfaces can distinguish a
+/// committed change from an idempotent no-op or a failed save.
+enum EpisodeArchiveMutationOutcome: Equatable, Sendable {
+    case changed
+    case alreadyInRequestedState
+    case missingEpisode
+    case failed
+}
+
+/// The result of removing a device-local managed media file.
+enum EpisodeFileDeletionOutcome: Equatable, Sendable {
+    case removed
+    case alreadyMissing
+    case protected
+    case activePlayback
+    case failed
+}
+
+extension Notification.Name {
+    static let episodeArchiveStateDidChange = Notification.Name("episodeArchiveStateDidChange")
+}
 
 
 struct EpisodePlaybackStateSnapshot: Sendable {
@@ -761,24 +783,47 @@ actor EpisodeActor {
         }
     }
     
-    func archiveEpisode(_ episodeURL: URL?) async {
-        guard let episodeURL else { return }
+    @discardableResult
+    func archiveEpisode(_ episodeURL: URL?) async -> EpisodeArchiveMutationOutcome {
+        guard let episodeURL else { return .missingEpisode }
         let episodes = await fetchEpisodes(byURL: episodeURL)
         guard episodes.isEmpty == false else {
-            print("could not find episode with URL \(episodeURL.redactedPodcastURLString) to archive")
-            return }
+            AppDiagnostics.log("Episode archive could not find the requested episode")
+            return .missingEpisode
+        }
         let podcastFeeds = Set(episodes.compactMap { $0.podcast?.feed })
         await logAutoDownload("trigger/archive episode=\(episodeURL.redactedPodcastURLString) matchedEpisodes=\(episodes.count) affectedFeeds=\(podcastFeeds.count)")
         
+        var didChange = false
+        var removedFromInbox = false
         for episode in episodes {
             ensureMetadata(for: episode)
-            episode.metaData?.setArchived(true)
-            episode.metaData?.setInboxMembership(false)
+            guard let metadata = episode.metaData else { continue }
+            if metadata.isArchived != true {
+                metadata.setArchived(true)
+                didChange = true
+            }
+            if metadata.isInbox == true {
+                metadata.setInboxMembership(false)
+                removedFromInbox = true
+                didChange = true
+            }
         }
 
-        modelContext.saveIfNeeded()
+        guard didChange else { return .alreadyInRequestedState }
+        do {
+            try modelContext.commitChangesIfNeeded()
+        } catch {
+            modelContext.rollback()
+            AppDiagnostics.log("Episode archive save failed: \(error.localizedDescription)")
+            return .failed
+        }
         await MainActor.run {
+            NotificationCenter.default.post(name: .episodeArchiveStateDidChange, object: episodeURL)
             NotificationCenter.default.post(name: .smartPlaylistEpisodeDataDidChange, object: nil)
+            if removedFromInbox {
+                InboxChangeBroadcaster.notifyInboxDidChange()
+            }
         }
         for episode in episodes {
             await publishSplitEpisodeState(episode)
@@ -789,26 +834,41 @@ actor EpisodeActor {
             await logAutoDownload("trigger/archive applying-policy feed=\(podcastFeed.redactedPodcastURLString)")
             await applyAutomaticDownloadPolicy(for: podcastFeed, force: true)
         }
+        return .changed
     }
     
-    func unarchiveEpisode(_ episodeURL: URL?) async  {
-        guard let episodeURL else { return }
+    @discardableResult
+    func unarchiveEpisode(_ episodeURL: URL?) async -> EpisodeArchiveMutationOutcome {
+        guard let episodeURL else { return .missingEpisode }
         let episodes = await fetchEpisodes(byURL: episodeURL)
-        guard episodes.isEmpty == false else { return }
+        guard episodes.isEmpty == false else { return .missingEpisode }
         await logAutoDownload("trigger/unarchive episode=\(episodeURL.redactedPodcastURLString) matchedEpisodes=\(episodes.count)")
 
+        var didChange = false
         for episode in episodes {
             ensureMetadata(for: episode)
-            episode.metaData?.setArchived(false)
+            guard let metadata = episode.metaData,
+                  metadata.isArchived == true || metadata.status == .archived else { continue }
+            metadata.setArchived(false)
+            didChange = true
         }
-        modelContext.saveIfNeeded()
+        guard didChange else { return .alreadyInRequestedState }
+        do {
+            try modelContext.commitChangesIfNeeded()
+        } catch {
+            modelContext.rollback()
+            AppDiagnostics.log("Episode unarchive save failed: \(error.localizedDescription)")
+            return .failed
+        }
         await MainActor.run {
+            NotificationCenter.default.post(name: .episodeArchiveStateDidChange, object: episodeURL)
             NotificationCenter.default.post(name: .smartPlaylistEpisodeDataDidChange, object: nil)
         }
         for episode in episodes {
             await publishSplitEpisodeState(episode)
         }
         WatchSyncCoordinator.refreshSoon(force: true)
+        return .changed
     }
 
     func removeFromInbox(_ episodeURL: URL?) async {
@@ -1499,9 +1559,14 @@ actor EpisodeActor {
             guard episode.metaData?.calculatedIsAvailableLocally == true else { continue }
             guard (episode.playlist?.isEmpty ?? true) else { continue }
 
-            await deleteFile(episodeURL: episodeURL)
-            deletedDownloads += 1
-            await logAutoDownload("policy/cleanup-delete feed=\(podcastFeed.redactedPodcastURLString) episode=\(episodeURL.redactedPodcastURLString)")
+            let deletionOutcome = await deleteFile(episodeURL: episodeURL)
+            switch deletionOutcome {
+            case .removed, .alreadyMissing:
+                deletedDownloads += 1
+                await logAutoDownload("policy/cleanup-delete feed=\(podcastFeed.redactedPodcastURLString) episode=\(episodeURL.redactedPodcastURLString)")
+            case .protected, .activePlayback, .failed:
+                await logAutoDownload("policy/cleanup-delete-skipped feed=\(podcastFeed.redactedPodcastURLString) episode=\(episodeURL.redactedPodcastURLString) result=\(deletionOutcome)")
+            }
         }
         await logAutoDownload("policy/done feed=\(podcastFeed.redactedPodcastURLString) deletedDownloads=\(deletedDownloads)")
     }
@@ -1750,27 +1815,77 @@ actor EpisodeActor {
         }
     }
     
-    func deleteFile(episodeURL: URL?) async{
-        guard let episodeURL else { return }
+    @discardableResult
+    func deleteFile(episodeURL: URL?) async -> EpisodeFileDeletionOutcome {
+        guard let episodeURL else { return .alreadyMissing }
         let episodes = await fetchEpisodes(byURL: episodeURL)
-        guard let firstEpisode = episodes.first else { return }
-        guard firstEpisode.source != .sideLoaded else { return }
+        guard episodes.isEmpty == false else { return .alreadyMissing }
+        guard episodes.allSatisfy({ $0.source != .sideLoaded }) else { return .protected }
 
-        if let file = firstEpisode.localFile{
-            try? FileManager.default.removeItem(at: file)
+        // Do not remove the media item currently owned by the player.  The
+        // download UI can retry once playback has moved elsewhere, without
+        // stopping playback or silently switching to streaming.
+        let isActivePlayback = await MainActor.run {
+            Player.shared.currentEpisodeURL == episodeURL
+        }
+        guard isActivePlayback == false else { return .activePlayback }
+
+        guard let file = episodes.first?.localFile else { return .alreadyMissing }
+        let standardizedFile = file.standardizedFileURL
+        guard let cacheDirectory = FileManager.default.urls(
+            for: .cachesDirectory,
+            in: .userDomainMask
+        ).first?.standardizedFileURL,
+        standardizedFile.path.hasPrefix(cacheDirectory.path + "/") else {
+            return .protected
+        }
+        guard isManagedDownloadPath(standardizedFile) else {
+            return .protected
         }
 
+        let fileManager = FileManager.default
+        let fileWasPresent = fileManager.fileExists(atPath: standardizedFile.path)
+        if fileWasPresent {
+            do {
+                try fileManager.removeItem(at: standardizedFile)
+            } catch {
+                AppDiagnostics.log("Episode file removal failed: \(error.localizedDescription)")
+                return .failed
+            }
+        }
+
+        var metadataChanged = false
         for episode in episodes {
             ensureMetadata(for: episode)
-            episode.metaData?.isAvailableLocally = false
-            episode.refresh.toggle()
+            if episode.metaData?.isAvailableLocally == true {
+                episode.metaData?.isAvailableLocally = false
+                metadataChanged = true
+                episode.refresh.toggle()
+            }
         }
-        
-        modelContext.saveIfNeeded()
+
+        if metadataChanged {
+            do {
+                try modelContext.commitChangesIfNeeded()
+            } catch {
+                modelContext.rollback()
+                AppDiagnostics.log("Episode file availability save failed: \(error.localizedDescription)")
+                return .failed
+            }
+        }
+
         WatchSyncCoordinator.refreshSoon(force: true)
         await MainActor.run {
-            NotificationCenter.default.post(name: .spotlightLibraryDidChange, object: nil)
+            NotificationCenter.default.post(name: .spotlightLibraryDidChange, object: episodeURL)
         }
+        return fileWasPresent ? .removed : .alreadyMissing
+    }
+
+    private func isManagedDownloadPath(_ url: URL) -> Bool {
+        let characters = Array(url.lastPathComponent)
+        guard characters.count > 65, characters[64] == "_" else { return false }
+        let hexadecimal = Set("0123456789abcdef")
+        return characters.prefix(64).allSatisfy { hexadecimal.contains($0) }
     }
 
     func markEpisodeAvailable(fileURL: URL) async {

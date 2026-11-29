@@ -62,8 +62,7 @@ struct EpisodeRowView: View {
     @AppStorage("SimplifiedRows") private var simplifiedRowsEnabled = false
 
     @Bindable var episode: Episode
-    let showsRemoveFromInboxAction: Bool
-    let showsRemoveFromPlaylistAction: Bool
+    let actionContext: EpisodeRowActionContext
     let usesLivePlaybackProgress: Bool
     let groupPosition: EpisodeRowGroupPosition
     /// Keyed badge state; never derived from relationships on the row path.
@@ -78,8 +77,7 @@ struct EpisodeRowView: View {
 
     init(
         episode: Episode,
-        showsRemoveFromInboxAction: Bool = false,
-        showsRemoveFromPlaylistAction: Bool = false,
+        actionContext: EpisodeRowActionContext = .none,
         usesLivePlaybackProgress: Bool = false,
         groupPosition: EpisodeRowGroupPosition = .single
     ) {
@@ -87,8 +85,7 @@ struct EpisodeRowView: View {
         self.referenceEntry = episode.url.map {
             EpisodeReferenceAvailabilityStore.shared.entry(for: $0)
         }
-        self.showsRemoveFromInboxAction = showsRemoveFromInboxAction
-        self.showsRemoveFromPlaylistAction = showsRemoveFromPlaylistAction
+        self.actionContext = actionContext
         self.usesLivePlaybackProgress = usesLivePlaybackProgress
         self.groupPosition = groupPosition
     }
@@ -105,7 +102,6 @@ struct EpisodeRowView: View {
         let timeDisplay = showRemaining ? timeText + " remaining" : timeText
         let completionDate = episode.metaData?.completionDate
         let isDownloaded = isDownloaded(downloadedFiles: downloadedFiles)
-            || episode.metaData?.calculatedIsAvailableLocally == true
         let referenceAvailability = referenceEntry?.availability ?? EpisodeReferenceAvailability()
         let hasChapters = referenceAvailability.hasChapters
         let hasTranscript = referenceAvailability.hasTranscript
@@ -208,7 +204,10 @@ struct EpisodeRowView: View {
 
                             Spacer()
 
-                            DownloadControllView(episode: episode, showDelete: false)
+                            DownloadControllView(
+                                episode: episode,
+                                showDelete: actionContext == .downloads
+                            )
                                 .symbolRenderingMode(.hierarchical)
                                 .esaForeground(.control)
                                 .labelStyle(.iconOnly)
@@ -219,8 +218,7 @@ struct EpisodeRowView: View {
                 }
                 EpisodeRowControlsSlot(
                     episode: episode,
-                    showsRemoveFromInboxAction: showsRemoveFromInboxAction,
-                    showsRemoveFromPlaylistAction: showsRemoveFromPlaylistAction,
+                    actionContext: actionContext,
                     controlsHeight: controlsHeight
                 )
             }
@@ -426,16 +424,14 @@ enum EpisodeRowArtworkPolicy {
 /// recompute the whole row.
 private struct EpisodeRowControlsSlot: View {
     let episode: Episode
-    let showsRemoveFromInboxAction: Bool
-    let showsRemoveFromPlaylistAction: Bool
+    let actionContext: EpisodeRowActionContext
     let controlsHeight: CGFloat
 
     var body: some View {
         if Player.shared.currentEpisodeURL != episode.url {
             EpisodeControlView(
                 episode: episode,
-                showsRemoveFromInboxAction: showsRemoveFromInboxAction,
-                showsRemoveFromPlaylistAction: showsRemoveFromPlaylistAction
+                actionContext: actionContext
             )
             .frame(minHeight: controlsHeight)
         }

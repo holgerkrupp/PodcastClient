@@ -2,9 +2,6 @@
 //  EpisodeControlView.swift
 //  Raul
 //
-//  Created by Holger Krupp on 07.04.25.
-//
-
 
 import SwiftUI
 import SwiftData
@@ -23,7 +20,6 @@ struct EpisodeControlPlaylist: Identifiable, Equatable, Sendable {
         isDefaultQueue = playlist.title == Playlist.defaultQueueTitle
     }
 }
-
 private struct EpisodeControlPlaylistsKey: EnvironmentKey {
     static let defaultValue: [EpisodeControlPlaylist] = []
 }
@@ -34,320 +30,226 @@ extension EnvironmentValues {
         set { self[EpisodeControlPlaylistsKey.self] = newValue }
     }
 }
+/// The list owner supplies the context for the row's secondary action.
+/// .none is intentional and never falls back to Archive.
+internal enum EpisodeRowActionContext: Sendable, Equatable {
+    case recentlyPlayed
+    case allEpisodes
+    case inbox
+    case manualPlaylist(UUID)
+    case smartPlaylist(includeArchived: Bool)
+    case downloads
+    case imported
+    case podcastDetail
+    case episodeDetail
+    case none
+}
+
+private enum EpisodeQueueOperation: Equatable { case add, move }
 
 private enum EpisodeQueueFeedback: Equatable {
     case idle
-    case pending(Playlist.Position)
-    case confirmed(Playlist.Position)
-    case failed(Playlist.Position)
+    case pending(Playlist.Position, EpisodeQueueOperation, String)
+    case confirmed(Playlist.Position, EpisodeQueueOperation, String)
+    case failed(Playlist.Position, EpisodeQueueOperation, String)
 }
 
 struct EpisodeControlView: View {
     let episode: Episode
-    let showsRemoveFromInboxAction: Bool
-    let showsRemoveFromPlaylistAction: Bool
-    /// Only one screen should anchor the playlist picker tip; list rows would
-    /// otherwise compete to present the same popover.
+    let actionContext: EpisodeRowActionContext
     let showsPlaylistPickerTip: Bool
-    /// The full episode detail uses a prominent playback action and a single
-    /// native queue menu. Library rows keep their existing compact controls.
     let usesDetailLayout: Bool
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.episodeControlPlaylists) private var manualPlaylists
     @Bindable private var player = Player.shared
-
-    @AppStorage(PlaylistPreferenceKeys.selectedPlaylistID) private var preferredPlaylistID: String = ""
+    @AppStorage(PlaylistPreferenceKeys.selectedPlaylistID) private var preferredPlaylistID = ""
     @State private var isSelectingFrontPlaylist = false
     @State private var isSelectingEndPlaylist = false
     @State private var queueFeedback: EpisodeQueueFeedback = .idle
+    @State private var contextActionFeedback: String?
     private let choosePlaylistTip = ChoosePlaylistTip()
 
     init(
         episode: Episode,
-        showsRemoveFromInboxAction: Bool = false,
-        showsRemoveFromPlaylistAction: Bool = false,
+        actionContext: EpisodeRowActionContext = .none,
         showsPlaylistPickerTip: Bool = false,
         usesDetailLayout: Bool = false
     ) {
         self.episode = episode
-        self.showsRemoveFromInboxAction = showsRemoveFromInboxAction
-        self.showsRemoveFromPlaylistAction = showsRemoveFromPlaylistAction
+        self.actionContext = actionContext
         self.showsPlaylistPickerTip = showsPlaylistPickerTip
         self.usesDetailLayout = usesDetailLayout
     }
 
     private var resolvedPlaylistID: UUID? {
-        if let explicitID = UUID(uuidString: preferredPlaylistID),
-           manualPlaylists.contains(where: { $0.id == explicitID }) {
-            return explicitID
-        }
-
-        if let defaultPlaylist = manualPlaylists.first(where: \.isDefaultQueue) {
-            return defaultPlaylist.id
-        }
-
-        return manualPlaylists.first?.id
+        if let id = UUID(uuidString: preferredPlaylistID),
+           manualPlaylists.contains(where: { $0.id == id }) { return id }
+        return manualPlaylists.first(where: \.isDefaultQueue)?.id ?? manualPlaylists.first?.id
     }
 
     private var resolvedPlaylistTitle: String {
-        guard let resolvedPlaylistID,
-              let playlist = manualPlaylists.first(where: { $0.id == resolvedPlaylistID }) else {
+        guard let id = resolvedPlaylistID,
+              let playlist = manualPlaylists.first(where: { $0.id == id }) else {
             return Playlist.defaultQueueDisplayName
         }
-
         return playlist.title
+    }
+
+    private var isInResolvedPlaylist: Bool {
+        isEpisodeInPlaylist(resolvedPlaylistID)
+    }
+
+    private var contextualAction: EpisodeRowActionContext? {
+        switch actionContext {
+        case .inbox, .manualPlaylist, .podcastDetail:
+            return actionContext
+        case .smartPlaylist(let includeArchived):
+            return includeArchived ? nil : actionContext
+        case .allEpisodes:
+            return nil
+        default:
+            return nil
+        }
     }
 
     @ViewBuilder
     var body: some View {
-        let isInPlaylist = (episode.playlist?.isEmpty ?? true) == false
-
         if usesDetailLayout {
-            detailLayout(isInPlaylist: isInPlaylist)
+            HStack(spacing: 10) {
+                detailPlayButton
+                queueControls
+            }
+            .frame(maxWidth: .infinity)
         } else {
-        HStack {
-            Button(action: {
-                Task {
-                    await Player.shared.playEpisode(episode.url)
+            HStack {
+                rowPlayButton
+                if Player.shared.currentEpisodeURL != episode.url {
+                    Spacer()
+                    queueControls
+                    Spacer()
+                    contextActionButton
                 }
-            }) {
-                Label("Play", systemImage: "play.fill")
-                    .symbolRenderingMode(.hierarchical)
-                    .scaledToFit()
-                    .esaForeground(.control)
-                    .padding(5)
-                    .minimumScaleFactor(0.5)
-                    .labelStyle(.iconOnly)
-                    .clipShape(Circle())
-                    .frame(width: 50)
             }
-            .buttonStyle(.glass(.clear))
-            .accessibilityLabel("Play episode")
-            .accessibilityHint("Starts this episode immediately")
-            if Player.shared.currentEpisodeURL != episode.url {
-                Spacer()
-                GlassEffectContainer(spacing: 20.0){
-                    HStack(spacing: 0.0) {
-                        Button {
-                            startQueue(to: resolvedPlaylistID, position: .front)
-                        } label: {
-                            Label(
-                                "Play Next",
-                                systemImage: queueSymbol(
-                                    for: .front,
-                                    defaultSymbol: isInPlaylist
-                                        ? "arrow.up.to.line"
-                                        : "text.line.first.and.arrowtriangle.forward"
-                                )
-                            )
-                            .symbolRenderingMode(.hierarchical)
-                            .scaledToFit()
-                            .esaForeground(.control)
-                            .padding(5)
-                            .minimumScaleFactor(0.5)
-                            .labelStyle(.iconOnly)
-                            .frame(width: 50)
-                            .clipShape(Circle())
-                        }
-                        .buttonStyle(.glass(.clear))
-                        .disabled(isQueuePending)
-                        .contentShape(Circle())
-                        .highPriorityGesture(
-                            LongPressGesture(minimumDuration: 0.4)
-                                .onEnded { _ in
-                                    isSelectingFrontPlaylist = true
-                                    choosePlaylistTip.invalidate(reason: .actionPerformed)
-                                }
-                        )
-                        .confirmationDialog("Add to front of playlist", isPresented: $isSelectingFrontPlaylist, titleVisibility: .visible) {
-                            ForEach(manualPlaylists) { playlist in
-                                Button(playlist.title, systemImage: playlist.symbolName) {
-                                    Task {
-                                        await addEpisode(to: playlist.id, position: .front)
-                                    }
-                                }
-                            }
-                            Button("Cancel", role: .cancel) {}
-                        }
-                        .accessibilityLabel("Add to playlist")
-                        .accessibilityValue(queueAccessibilityValue(for: .front))
-                        .accessibilityHint("Places this episode at the front of \(resolvedPlaylistTitle)")
-                        .help("Add to the front of \(resolvedPlaylistTitle)")
-                        .popoverTip(showsPlaylistPickerTip ? choosePlaylistTip : nil)
-                        .task(id: manualPlaylists.count) {
-                            guard showsPlaylistPickerTip else { return }
-                            ChoosePlaylistTip.manualPlaylistCount = manualPlaylists.count
-                        }
-
-                        Button {
-                            startQueue(to: resolvedPlaylistID, position: .end)
-                        } label: {
-                            Label(
-                                "Play Last",
-                                systemImage: queueSymbol(
-                                    for: .end,
-                                    defaultSymbol: isInPlaylist
-                                        ? "arrow.down.to.line"
-                                        : "text.line.last.and.arrowtriangle.forward"
-                                )
-                            )
-                            .symbolRenderingMode(.hierarchical)
-                            .scaledToFit()
-                            .esaForeground(.control)
-                            .padding(5)
-                            .minimumScaleFactor(0.5)
-                            .labelStyle(.iconOnly)
-                            .frame(width: 50)
-                        }
-                        .buttonStyle(.glass(.clear))
-                        .disabled(isQueuePending)
-                        .contentShape(Circle())
-                        .highPriorityGesture(
-                            LongPressGesture(minimumDuration: 0.4)
-                                .onEnded { _ in
-                                    isSelectingEndPlaylist = true
-                                    choosePlaylistTip.invalidate(reason: .actionPerformed)
-                                }
-                        )
-                        .confirmationDialog("Add to end of playlist", isPresented: $isSelectingEndPlaylist, titleVisibility: .visible) {
-                            ForEach(manualPlaylists) { playlist in
-                                Button(playlist.title, systemImage: playlist.symbolName) {
-                                    Task {
-                                        await addEpisode(to: playlist.id, position: .end)
-                                    }
-                                }
-                            }
-                            Button("Cancel", role: .cancel) {}
-                        }
-                        .accessibilityLabel("Add to end of playlist")
-                        .accessibilityValue(queueAccessibilityValue(for: .end))
-                        .accessibilityHint("Places this episode at the end of \(resolvedPlaylistTitle)")
-                        .help("Add to the end of \(resolvedPlaylistTitle)")
-                    }
-                }
-                
-                Spacer()
-                
-                Button {
-                    Task {
-                        let actor = EpisodeActor(modelContainer: modelContext.container)
-                        if showsRemoveFromInboxAction {
-                            await actor.removeFromInbox(episode.url)
-                        } else if showsRemoveFromPlaylistAction {
-                            if let episodeURL = episode.url {
-                                await actor.removeFromPlaylist(episodeURL)
-                            }
-                        } else if episode.metaData?.isArchived == true {
-                            await actor.unarchiveEpisode(episode.url)
-                        } else {
-                            await actor.archiveEpisode(episode.url)
-                        }
-                    }
-                } label: {
-                    Label(
-                        showsRemoveFromInboxAction
-                            ? "Remove from Inbox"
-                            : (showsRemoveFromPlaylistAction
-                                ? "Remove from Playlist"
-                                : (episode.metaData?.isArchived ?? false ? "Unarchive" : "Archive")),
-                        systemImage: showsRemoveFromInboxAction
-                            ? "tray.and.arrow.up.fill"
-                            : (showsRemoveFromPlaylistAction
-                                ? "minus.circle"
-                                : (episode.metaData?.isArchived ?? false ? "archivebox.fill" : "archivebox"))
-                    )
-                    .symbolRenderingMode(.hierarchical)
-                    .scaledToFit()
-                    .esaForeground(.control)
-                    .padding(5)
-                    .minimumScaleFactor(0.5)
-                    .labelStyle(.iconOnly)
-                    .clipShape(Circle())
-                    .frame(width: 50)
-                }
-                .buttonStyle(.glass(.clear))
-                .accessibilityLabel(
-                    showsRemoveFromInboxAction
-                        ? "Remove episode from Inbox"
-                        : (showsRemoveFromPlaylistAction
-                            ? "Remove episode from playlist"
-                            : (episode.metaData?.isArchived ?? false ? "Unarchive episode" : "Archive episode"))
-                )
-                .accessibilityHint(
-                    showsRemoveFromInboxAction
-                        ? "Removes this episode from Inbox without changing archive or playlist membership"
-                        : (showsRemoveFromPlaylistAction
-                            ? "Removes this episode from the playlist without changing archive or inbox membership"
-                            : "Changes archive state without changing inbox or playlist membership")
-                )
-            }
-        }
         }
     }
 
-    private func detailLayout(isInPlaylist: Bool) -> some View {
-        HStack(spacing: 10) {
-            Button(action: playOrToggleEpisode) {
-                Image(systemName: playbackActionSymbol)
-                    .font(.headline.weight(.semibold))
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(width: 48, height: 48)
+    private var rowPlayButton: some View {
+        Button { Task { await player.playEpisode(episode.url) } } label: {
+            Label("Play", systemImage: "play.fill")
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .labelStyle(.iconOnly)
+                .frame(width: 50, height: 50)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.glass(.clear))
+        .accessibilityLabel("Play episode")
+        .accessibilityHint("Starts this episode immediately")
+    }
+
+    private var detailPlayButton: some View {
+        Button(action: playOrToggleEpisode) {
+            Image(systemName: playbackActionSymbol)
+                .font(.headline.weight(.semibold))
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: 48, height: 48)
+        }
+        .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.circle)
+        .accessibilityLabel(playbackActionTitle)
+        .accessibilityHint(playbackActionHint)
+    }
+
+    private var queueControls: some View {
+        EpisodeQueueControls(
+            manualPlaylists: manualPlaylists,
+            resolvedPlaylistID: resolvedPlaylistID,
+            resolvedPlaylistTitle: resolvedPlaylistTitle,
+            isInResolvedPlaylist: isInResolvedPlaylist,
+            feedback: queueFeedback,
+            showsPlaylistPickerTip: showsPlaylistPickerTip,
+            choosePlaylistTip: choosePlaylistTip,
+            isSelectingFrontPlaylist: $isSelectingFrontPlaylist,
+            isSelectingEndPlaylist: $isSelectingEndPlaylist,
+            onQueue: { startQueue(to: $0, position: $1) }
+        )
+    }
+
+    @ViewBuilder
+    private var contextActionButton: some View {
+        switch contextualAction {
+        case .inbox:
+            contextButton("Remove from Inbox", "tray.and.arrow.up.fill") {
+                await EpisodeActor(modelContainer: modelContext.container).removeFromInbox(episode.url)
+                return "Removed from Inbox"
             }
-            .buttonStyle(.glass(.clear))
-            .buttonBorderShape(.circle)
-            .accessibilityLabel(playbackActionTitle)
-            .accessibilityHint(playbackActionHint)
-
-            Menu {
-                
-
-                
-                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                    startQueue(to: resolvedPlaylistID, position: .front)
+        case .manualPlaylist(let playlistID):
+            contextButton("Remove from Playlist", "minus.circle") {
+                guard let episodeURL = episode.url,
+                      let actor = try? PlaylistModelActor(
+                        modelContainer: modelContext.container,
+                        playlistID: playlistID
+                      ) else { return "Episode unavailable" }
+                do {
+                    try await actor.remove(episodeURL: episodeURL)
+                    return "Removed from playlist"
+                } catch {
+                    AppDiagnostics.log("Episode playlist removal failed (\(String(describing: type(of: error))))")
+                    return "Could not remove from playlist"
                 }
-                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                    startQueue(to: resolvedPlaylistID, position: .end)
-                }
-
-                if manualPlaylists.isEmpty == false {
-                    Divider()
-                    Menu("Add to Playlist") {
-                        ForEach(manualPlaylists) { playlist in
-                            Menu(playlist.title, systemImage: playlist.symbolName) {
-                                Button("Play Next") {
-                                    startQueue(to: playlist.id, position: .front)
-                                }
-                                Button("Play Last") {
-                                    startQueue(to: playlist.id, position: .end)
-                                }
-                            }
-                        }
-                    }
-                }
-            } label: {
-                Image(systemName: queueSymbol(
-                    for: queueFeedbackPosition,
-                    defaultSymbol: isInPlaylist ? "checkmark.circle" : "text.badge.plus"
-                ))
-                    .symbolRenderingMode(.hierarchical)
-                    .frame(width: EpisodeCompactActionMetrics.diameter,
-                           height: EpisodeCompactActionMetrics.diameter)
             }
-            .buttonStyle(.glass(.clear))
-            .buttonBorderShape(.circle)
-            .disabled(isQueuePending)
-            .accessibilityLabel("Queue episode")
-            .accessibilityValue(queueAccessibilityValue(for: queueFeedbackPosition))
-            .accessibilityHint("Choose where this episode goes in Up Next or a playlist")
-            .help("Choose where this episode plays next")
-            .popoverTip(showsPlaylistPickerTip ? choosePlaylistTip : nil)
-            .task(id: manualPlaylists.count) {
-                guard showsPlaylistPickerTip else { return }
-                ChoosePlaylistTip.manualPlaylistCount = manualPlaylists.count
+        case .podcastDetail:
+            let archived = episode.metaData?.isArchived == true
+            contextButton(archived ? "Unarchive" : "Archive", archived ? "archivebox.fill" : "archivebox") {
+                let actor = EpisodeActor(modelContainer: modelContext.container)
+                let outcome = archived
+                    ? await actor.unarchiveEpisode(episode.url)
+                    : await actor.archiveEpisode(episode.url)
+                switch outcome {
+                case .changed:
+                    return archived ? "Episode unarchived" : "Episode archived"
+                case .alreadyInRequestedState:
+                    return archived ? "Episode already unarchived" : "Episode already archived"
+                case .missingEpisode, .failed:
+                    AppDiagnostics.log("Episode archive action did not complete (\(outcome))")
+                    return "Could not update archive state"
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func contextButton(_ label: String, _ symbol: String, action: @escaping () async -> String?) -> some View {
+        Button {
+            Task { @MainActor in
+                contextActionFeedback = await action()
+                try? await Task.sleep(for: .seconds(1.8))
+                contextActionFeedback = nil
+            }
+        } label: {
+            Label(label, systemImage: symbol)
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .labelStyle(.iconOnly)
+                .frame(width: 50, height: 50)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.glass(.clear))
+        .accessibilityLabel(label + " episode")
+        .accessibilityValue(contextActionFeedback ?? "")
+        .overlay(alignment: .topTrailing) {
+            if let contextActionFeedback {
+                Text(contextActionFeedback)
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+                    .fixedSize()
+                    .offset(x: 8, y: -8)
             }
         }
-        .frame(maxWidth: .infinity)
     }
 
     private var isQueuePending: Bool {
@@ -355,146 +257,208 @@ struct EpisodeControlView: View {
         return false
     }
 
-    private var queueFeedbackPosition: Playlist.Position {
-        switch queueFeedback {
-        case .pending(let position), .confirmed(let position), .failed(let position):
-            return position
-        case .idle:
-            return .front
+    private func isEpisodeInPlaylist(_ id: UUID?) -> Bool {
+        guard let id else { return false }
+        return episode.playlist?.contains { $0.playlist?.id == id } == true
+    }
+
+    private func playlistTitle(_ id: UUID?) -> String {
+        guard let id, let playlist = manualPlaylists.first(where: { $0.id == id }) else {
+            return Playlist.defaultQueueDisplayName
         }
+        return playlist.title
     }
 
-    private func queueSymbol(for position: Playlist.Position, defaultSymbol: String) -> String {
-        switch queueFeedback {
-        case .pending(let feedbackPosition) where feedbackPosition == position:
-            return "hourglass"
-        case .confirmed(let feedbackPosition) where feedbackPosition == position:
-            return "checkmark.circle.fill"
-        case .failed(let feedbackPosition) where feedbackPosition == position:
-            return "exclamationmark.circle"
-        default:
-            return defaultSymbol
-        }
-    }
-
-    private func queueAccessibilityValue(for position: Playlist.Position) -> String {
-        switch queueFeedback {
-        case .pending(let feedbackPosition) where feedbackPosition == position:
-            return "Adding"
-        case .confirmed(let feedbackPosition) where feedbackPosition == position:
-            return position == .front ? "Added to Up Next" : "Added to the end"
-        case .failed(let feedbackPosition) where feedbackPosition == position:
-            return "Could not add"
-        default:
-            return "Ready"
-        }
-    }
-
-    private var playbackActionTitle: String {
-        guard isCurrentEpisode else {
-            return episode.hasPlaybackHistory ? "Resume" : "Play"
-        }
-        return player.isPlaying ? "Pause" : "Resume"
-    }
-
-    private var playbackActionSymbol: String {
-        playbackActionTitle == "Pause" ? "pause.fill" : "play.fill"
-    }
-
-    private var playbackActionHint: String {
-        switch playbackActionTitle {
-        case "Pause": "Pauses this episode"
-        case "Resume": "Continues this episode from its saved position"
-        default: "Starts this episode immediately"
-        }
-    }
-
-    private var isCurrentEpisode: Bool {
-        guard let episodeURL = episode.url else { return false }
-        return player.currentEpisodeURL == episodeURL
-    }
-
-    private func playOrToggleEpisode() {
-        if isCurrentEpisode {
-            if player.isPlaying {
-                player.pause()
-            } else {
-                player.play()
-            }
-        } else {
-            Task { await player.playEpisode(episode.url) }
-        }
-    }
-
-    private func startQueue(to playlistID: UUID?, position: Playlist.Position) {
-        guard isQueuePending == false else { return }
-        queueFeedback = .pending(position)
+    private func startQueue(to id: UUID?, position: Playlist.Position) {
+        guard !isQueuePending else { return }
+        let operation: EpisodeQueueOperation = isEpisodeInPlaylist(id) ? .move : .add
+        let title = playlistTitle(id)
+        queueFeedback = .pending(position, operation, title)
         Task { @MainActor in
-            let succeeded = await addEpisode(to: playlistID, position: position)
-            guard case .pending(let pendingPosition) = queueFeedback,
-                  pendingPosition == position else { return }
-            queueFeedback = succeeded ? .confirmed(position) : .failed(position)
+            let success = await addEpisode(to: id, position: position)
+            guard case .pending(let p, let op, let t) = queueFeedback, p == position, op == operation, t == title else { return }
+            queueFeedback = success ? .confirmed(position, operation, title) : .failed(position, operation, title)
             try? await Task.sleep(for: .seconds(1.8))
-            if case .confirmed(let confirmedPosition) = queueFeedback,
-               confirmedPosition == position {
+            switch queueFeedback {
+            case .confirmed(let p, _, let t) where p == position && t == title:
                 queueFeedback = .idle
-            } else if case .failed(let failedPosition) = queueFeedback,
-                      failedPosition == position {
+            case .failed(let p, _, let t) where p == position && t == title:
                 queueFeedback = .idle
+            default:
+                break
             }
         }
     }
 
-    private func addEpisode(to playlistID: UUID?, position: Playlist.Position) async -> Bool {
-        guard let episodeURL = episode.url else { return false }
-
-        let playlistActor: PlaylistModelActor?
-        if let playlistID,
-           let actor = try? PlaylistModelActor(modelContainer: modelContext.container, playlistID: playlistID) {
-            playlistActor = actor
+    private func addEpisode(to id: UUID?, position: Playlist.Position) async -> Bool {
+        guard let url = episode.url else { return false }
+        let actor: PlaylistModelActor?
+        if let id, let value = try? PlaylistModelActor(modelContainer: modelContext.container, playlistID: id) {
+            actor = value
         } else {
-            playlistActor = try? PlaylistModelActor(modelContainer: modelContext.container)
+            actor = try? PlaylistModelActor(modelContainer: modelContext.container)
         }
-
-        guard let playlistActor else { return false }
-
+        guard let actor else { return false }
         do {
-            if position == .front {
-                try await playlistActor.insert(episodeURL: episodeURL, after: Player.shared.currentEpisodeURL)
-            } else {
-                try await playlistActor.add(episodeURL: episodeURL, to: position)
-            }
-            // The actor commits the authoritative playlist mutation. Confirm
-            // against that same actor before presenting success to the user.
-            return try await playlistActor.containsEpisodeURL(episodeURL)
+            if position == .front { try await actor.insert(episodeURL: url, after: Player.shared.currentEpisodeURL) }
+            else { try await actor.add(episodeURL: url, to: position) }
+            return try await actor.containsEpisodeURL(url)
         } catch {
             AppDiagnostics.log("[Playlist] Episode queue action failed (\(String(describing: type(of: error))))")
             return false
         }
     }
+
+    private var isCurrentEpisode: Bool { player.currentEpisodeURL == episode.url }
+
+    private var playbackActionTitle: String {
+        guard !isCurrentEpisode else { return player.isPlaying ? "Pause" : "Resume" }
+        return episode.hasPlaybackHistory ? "Resume" : "Play"
+    }
+
+    private var playbackActionSymbol: String { playbackActionTitle == "Pause" ? "pause.fill" : "play.fill" }
+
+    private var playbackActionHint: String {
+        switch playbackActionTitle {
+        case "Pause": return "Pauses this episode"
+        case "Resume": return "Continues this episode from its saved position"
+        default: return "Starts this episode immediately"
+        }
+    }
+
+    private func playOrToggleEpisode() {
+        if isCurrentEpisode {
+            if player.isPlaying { player.pause() } else { player.play() }
+        } else {
+            Task { await player.playEpisode(episode.url) }
+        }
+    }
 }
 
-#Preview {
-    let podcast: Podcast = {
-        let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
-        podcast.title = "Sample Podcast"
-        podcast.author = "Sample Author"
-        return podcast
-    }()
+private struct EpisodeQueueControls: View {
+    let manualPlaylists: [EpisodeControlPlaylist]
+    let resolvedPlaylistID: UUID?
+    let resolvedPlaylistTitle: String
+    let isInResolvedPlaylist: Bool
+    let feedback: EpisodeQueueFeedback
+    let showsPlaylistPickerTip: Bool
+    let choosePlaylistTip: ChoosePlaylistTip
+    @Binding var isSelectingFrontPlaylist: Bool
+    @Binding var isSelectingEndPlaylist: Bool
+    let onQueue: (UUID?, Playlist.Position) -> Void
 
-    let episode: Episode = {
-        let episode = Episode(
-            title: "Preview Test Episode",
-            publishDate: Date(),
-            url: URL(string: "https://example.com/ep.mp3")!,
-            podcast: podcast,
-            duration: 1234,
-            author: "Preview Author"
-        )
-        episode.desc = "A previewable episode for testing controls."
-        episode.metaData?.isArchived = false
-        return episode
-    }()
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            GlassEffectContainer(spacing: 20) {
+                HStack(spacing: 0) {
+                    queueButton(.front)
+                    queueButton(.end)
+                }
+            }
+            compactMenu
+        }
+        .task(id: manualPlaylists.count) {
+            guard showsPlaylistPickerTip else { return }
+            ChoosePlaylistTip.manualPlaylistCount = manualPlaylists.count
+        }
+    }
 
-    EpisodeControlView(episode: episode)
+    private var compactMenu: some View {
+        Menu {
+            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { onQueue(resolvedPlaylistID, .front) }
+            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { onQueue(resolvedPlaylistID, .end) }
+            if !manualPlaylists.isEmpty {
+                Divider()
+                Menu("Choose Playlist") {
+                    ForEach(manualPlaylists) { playlist in
+                        Menu(playlist.title, systemImage: playlist.symbolName) {
+                            Button("Play Next") { onQueue(playlist.id, .front) }
+                            Button("Play Last") { onQueue(playlist.id, .end) }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: queueSymbol(feedbackPosition))
+                .symbolRenderingMode(.hierarchical)
+                .frame(width: EpisodeCompactActionMetrics.diameter, height: EpisodeCompactActionMetrics.diameter)
+        }
+        .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.circle)
+        .disabled(isQueuePending)
+        .accessibilityLabel("Queue episode")
+        .accessibilityValue(accessibilityValue(feedbackPosition))
+        .accessibilityHint("Choose where this episode plays next")
+        .popoverTip(showsPlaylistPickerTip ? choosePlaylistTip : nil)
+    }
+
+    @ViewBuilder
+    private func queueButton(_ position: Playlist.Position) -> some View {
+        Button { onQueue(resolvedPlaylistID, position) } label: {
+            Label(label(position), systemImage: queueSymbol(position))
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .labelStyle(.iconOnly)
+                .frame(width: 50, height: 50)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.glass(.clear))
+        .disabled(isQueuePending)
+        .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in
+            if position == .front { isSelectingFrontPlaylist = true }
+            else { isSelectingEndPlaylist = true }
+            choosePlaylistTip.invalidate(reason: .actionPerformed)
+        })
+        .confirmationDialog(
+            position == .front ? "Add to front of playlist" : "Add to end of playlist",
+            isPresented: position == .front ? $isSelectingFrontPlaylist : $isSelectingEndPlaylist,
+            titleVisibility: .visible
+        ) {
+            ForEach(manualPlaylists) { playlist in
+                Button(playlist.title, systemImage: playlist.symbolName) { onQueue(playlist.id, position) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .accessibilityLabel(label(position))
+        .accessibilityValue(accessibilityValue(position))
+        .accessibilityHint("Places this episode in " + resolvedPlaylistTitle)
+        .popoverTip(position == .front && showsPlaylistPickerTip ? choosePlaylistTip : nil)
+    }
+
+    private var isQueuePending: Bool {
+        if case .pending = feedback { return true }
+        return false
+    }
+
+    private var feedbackPosition: Playlist.Position {
+        switch feedback {
+        case .pending(let p, _, _), .confirmed(let p, _, _), .failed(let p, _, _): return p
+        case .idle: return .front
+        }
+    }
+
+    private func label(_ position: Playlist.Position) -> String {
+        switch position {
+        case .front:
+            return isInResolvedPlaylist ? "Move episode to top of " + resolvedPlaylistTitle : "Play episode next in " + resolvedPlaylistTitle
+        case .end, .none:
+            return isInResolvedPlaylist ? "Move episode to bottom of " + resolvedPlaylistTitle : "Play episode last in " + resolvedPlaylistTitle
+        }
+    }
+
+    private func queueSymbol(_ position: Playlist.Position) -> String {
+        switch position {
+        case .front: return isInResolvedPlaylist ? "arrow.up.to.line" : "text.line.first.and.arrowtriangle.forward"
+        case .end, .none: return isInResolvedPlaylist ? "arrow.down.to.line" : "text.line.last.and.arrowtriangle.forward"
+        }
+    }
+
+    private func accessibilityValue(_ position: Playlist.Position) -> String {
+        switch feedback {
+        case .pending(let p, let op, let title) where p == position: return (op == .add ? "Adding to " : "Moving in ") + title
+        case .confirmed(let p, let op, let title) where p == position: return (op == .add ? "Added to " : "Moved in ") + title
+        case .failed(let p, let op, let title) where p == position: return (op == .add ? "Could not add to " : "Could not move in ") + title
+        default: return "Ready"
+        }
+    }
 }

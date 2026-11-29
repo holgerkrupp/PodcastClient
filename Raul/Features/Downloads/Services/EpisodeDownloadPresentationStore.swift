@@ -14,10 +14,24 @@ final class EpisodeDownloadPresentationEntry {
     let episodeURL: URL
     fileprivate(set) var item: DownloadItem?
     fileprivate(set) var isStarting = false
+    fileprivate(set) var isRemoving = false
+    fileprivate(set) var removalOutcome: EpisodeDownloadRemovalOutcome?
+    fileprivate var operationID: UUID?
 
     init(episodeURL: URL) {
         self.episodeURL = episodeURL
     }
+}
+
+/// The quiet, keyed result shown by a download control after a removal
+/// attempt. The authoritative deletion decision is made by EpisodeActor; the
+/// presentation store keeps this state local to the affected episode.
+enum EpisodeDownloadRemovalOutcome: Sendable, Equatable {
+    case removed
+    case alreadyMissing
+    case protectedImported
+    case activePlayback
+    case failed
 }
 
 /// One shared coordinator for list download controls (#498).
@@ -61,7 +75,7 @@ final class EpisodeDownloadPresentationStore {
             queue: .main
         ) { [weak self] notification in
             guard let url = Self.notificationURL(notification) else { return }
-            MainActor.assumeIsolated { self?.apply(nil, for: url) }
+            MainActor.assumeIsolated { self?.downloadDidFinish(url) }
         })
 
         Task { [weak self] in
@@ -91,13 +105,27 @@ final class EpisodeDownloadPresentationStore {
     // MARK: - Updates
 
     func downloadDidStart(_ episodeURL: URL) {
+        guard entries[episodeURL]?.isRemoving != true else { return }
         Task { [weak self, itemLookup] in
             let item = await itemLookup(episodeURL)
-            self?.apply(item, for: episodeURL)
+            guard let self, self.entries[episodeURL]?.isRemoving != true else { return }
+            self.apply(item, for: episodeURL)
+        }
+    }
+
+    /// Resolve the current keyed item before applying a finish notification.
+    /// A late callback from a cancelled transfer must not clear a newer retry.
+    private func downloadDidFinish(_ episodeURL: URL) {
+        guard entries[episodeURL]?.isRemoving != true else { return }
+        Task { [weak self, itemLookup] in
+            let item = await itemLookup(episodeURL)
+            guard let self, self.entries[episodeURL]?.isRemoving != true else { return }
+            self.apply(item, for: episodeURL)
         }
     }
 
     func apply(_ item: DownloadItem?, for episodeURL: URL) {
+        guard entries[episodeURL]?.isRemoving != true else { return }
         finishObservations[episodeURL] = nil
         guard let item, item.isFinished == false else {
             items[episodeURL] = nil
@@ -123,7 +151,10 @@ final class EpisodeDownloadPresentationStore {
     func startDownload(for episode: Episode) {
         guard episode.source != .sideLoaded, let url = episode.url else { return }
         let entry = entry(for: url)
-        guard entry.isStarting == false else { return }
+        guard entry.isStarting == false, entry.isRemoving == false else { return }
+        let operationID = UUID()
+        entry.operationID = operationID
+        entry.removalOutcome = nil
         entry.isStarting = true
         let destination = episode.localFile
         let protectionEnabled = PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)
@@ -133,15 +164,20 @@ final class EpisodeDownloadPresentationStore {
                 saveTo: destination,
                 networkTrackingProtectionEnabled: protectionEnabled
             )
+            guard entry.operationID == operationID, entry.isRemoving == false else { return }
             apply(result, for: url)
             entry.isStarting = false
+            entry.operationID = nil
         }
     }
 
     func retryDownload(for episode: Episode) {
         guard episode.source != .sideLoaded, let url = episode.url else { return }
         let entry = entry(for: url)
-        guard entry.isStarting == false else { return }
+        guard entry.isStarting == false, entry.isRemoving == false else { return }
+        let operationID = UUID()
+        entry.operationID = operationID
+        entry.removalOutcome = nil
         entry.isStarting = true
         let destination = episode.localFile
         let protectionEnabled = PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)
@@ -153,18 +189,72 @@ final class EpisodeDownloadPresentationStore {
                 saveTo: destination,
                 networkTrackingProtectionEnabled: protectionEnabled
             )
+            guard entry.operationID == operationID, entry.isRemoving == false else { return }
             apply(result, for: url)
             entry.isStarting = false
+            entry.operationID = nil
         }
     }
 
+    func removeDownload(for episode: Episode) {
+        guard episode.source != .sideLoaded, let url = episode.url else { return }
+        let entry = entry(for: url)
+        guard entry.isStarting == false,
+              entry.isRemoving == false,
+              items[url] == nil else { return }
+
+        let operationID = UUID()
+        entry.operationID = operationID
+        entry.removalOutcome = nil
+        entry.isRemoving = true
+
+        let container = episode.modelContext?.container
+        Task { [weak self] in
+            guard let self else { return }
+            guard let container else {
+                finishRemoval(.failed, for: url, operationID: operationID)
+                return
+            }
+
+            let deletionOutcome = await EpisodeActor(modelContainer: container)
+                .deleteFile(episodeURL: url)
+            let outcome: EpisodeDownloadRemovalOutcome = switch deletionOutcome {
+            case .removed: .removed
+            case .alreadyMissing: .alreadyMissing
+            case .protected: .protectedImported
+            case .activePlayback: .activePlayback
+            case .failed: .failed
+            }
+            finishRemoval(outcome, for: url, operationID: operationID)
+        }
+    }
+
+    private func finishRemoval(
+        _ outcome: EpisodeDownloadRemovalOutcome,
+        for url: URL,
+        operationID: UUID
+    ) {
+        guard let entry = entries[url], entry.operationID == operationID else { return }
+        entry.isRemoving = false
+        entry.operationID = nil
+        entry.removalOutcome = outcome
+
+        if outcome == .removed || outcome == .alreadyMissing {
+            items[url] = nil
+            entry.item = nil
+        }
+        DownloadedFilesManager.shared.rescanDownloadedFiles()
+    }
+
     func pauseDownload(for episodeURL: URL) {
+        guard entries[episodeURL]?.isRemoving != true else { return }
         guard let item = items[episodeURL] else { return }
         item.isPaused = true
         Task { await DownloadManager.shared.pauseDownload(for: item.url) }
     }
 
     func cancelDownload(for episodeURL: URL) {
+        guard entries[episodeURL]?.isRemoving != true else { return }
         guard let item = items[episodeURL] else { return }
         item.isPaused = false
         item.isDownloading = false
@@ -174,6 +264,7 @@ final class EpisodeDownloadPresentationStore {
     }
 
     func resumeDownload(for episode: Episode) {
+        guard episode.url.map({ entries[$0]?.isRemoving != true }) == true else { return }
         guard let url = episode.url, let item = items[url] else { return }
         item.isPaused = false
         let protectionEnabled = PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)

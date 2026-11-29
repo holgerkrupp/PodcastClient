@@ -48,6 +48,7 @@ struct PodcastDetailView: View {
     @State private var errorMessage: String?
     @State private var isFilteringEpisodes = false
     @State private var subscriptionErrorMessage: String?
+    @State private var archiveActionMessage: String?
     @State private var subscriptionOperation: SubscriptionOperationState = .idle
     @State private var confirmedSubscriptionState: Bool?
     @Environment(\.modelContext) private var modelContext
@@ -363,6 +364,13 @@ struct PodcastDetailView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
+                    if let archiveActionMessage {
+                        Label(archiveActionMessage, systemImage: "archivebox")
+                            .font(.footnote)
+                            .foregroundStyle(archiveActionMessage.hasPrefix("Could not") ? .red : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
                     if displayedIsSubscribed == false {
                         Text("This podcast stays in your library but is skipped by bulk refresh until you subscribe.")
                             .font(.caption)
@@ -436,6 +444,7 @@ struct PodcastDetailView: View {
                         ZStack {
                             EpisodeRowView(
                                 episode: episode,
+                                actionContext: .podcastDetail,
                                 groupPosition: EpisodeRowGroupPosition(index: index, count: visibleFilteredEpisodes.count)
                             )
                             NavigationLink(destination: EpisodeDetailView(episode: episode)) {
@@ -602,6 +611,14 @@ struct PodcastDetailView: View {
                 confirmedSubscriptionState = podcast.isSubscribed
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .episodeArchiveStateDidChange)) { notification in
+            guard let episodeURL = notification.object as? URL,
+                  podcast.episodes?.contains(where: { $0.url == episodeURL }) == true else {
+                return
+            }
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            applyEpisodeFilters()
+        }
         .task(id: podcast.stablePodcastIdentityKey) {
             let service = TranscriptSearchActor(modelContainer: modelContext.container)
             do {
@@ -704,7 +721,7 @@ struct PodcastDetailView: View {
                 .accessibilityHint("Sort the episodes in this podcast")
 
                 Toggle(isOn: $hidePlayedAndArchived) {
-                    Label("Hide played Episodes", systemImage: "eye.slash")
+                    Label("Hide Played & Archived", systemImage: "eye.slash")
                 }
 
                 Menu {
@@ -760,10 +777,7 @@ struct PodcastDetailView: View {
                     .disabled(isLoading)
 
                     Button {
-                        Task {
-                            try? await PodcastModelActor(modelContainer: modelContext.container)
-                                .archiveEpisodes(of: podcast.persistentModelID)
-                        }
+                        Task { await archiveAllEpisodes() }
                     } label: {
                         Label("Archive all episodes", systemImage: "archivebox")
                     }
@@ -814,6 +828,18 @@ struct PodcastDetailView: View {
             Button("OK", role: .cancel) { }
         } message: {
             Text(liveNotificationMessage ?? "")
+        }
+    }
+
+    @MainActor
+    private func archiveAllEpisodes() async {
+        do {
+            try await PodcastModelActor(modelContainer: modelContext.container)
+                .archiveEpisodes(of: podcast.persistentModelID)
+            archiveActionMessage = "Episodes archived"
+        } catch {
+            AppDiagnostics.log("Podcast archive action failed (\(String(describing: type(of: error))))")
+            archiveActionMessage = "Could not archive all episodes"
         }
     }
 

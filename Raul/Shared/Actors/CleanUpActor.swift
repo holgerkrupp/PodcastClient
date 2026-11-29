@@ -78,12 +78,19 @@ actor CleanUpActor {
                 let earliestDeletionDate = Calendar.current.date(byAdding: .day, value: retentionDays, to: archivedAt) ?? archivedAt
 
                 guard earliestDeletionDate <= now else { continue }
-                await episodeActor.deleteFile(episodeURL: episodeURL)
+                let outcome = await episodeActor.deleteFile(episodeURL: episodeURL)
+                logDeletionOutcome(outcome, episodeURL: episodeURL)
                 continue
             }
 
             guard queuedEpisodeURLSet().contains(episodeURL) == false else { continue }
-            await episodeActor.deleteFile(episodeURL: episodeURL)
+            let outcome = await episodeActor.deleteFile(episodeURL: episodeURL)
+            logDeletionOutcome(outcome, episodeURL: episodeURL)
         }
+    }
+
+    private func logDeletionOutcome(_ outcome: EpisodeFileDeletionOutcome, episodeURL: URL) {
+        guard outcome != .removed, outcome != .alreadyMissing else { return }
+        AppDiagnostics.log("Automatic download cleanup skipped (\(outcome)) for \(episodeURL.redactedPodcastURLString)")
     }
 }

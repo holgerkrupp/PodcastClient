@@ -22,6 +22,7 @@ struct DownloadedEpisodesView: View {
                         ZStack{
                             EpisodeRowView(
                                 episode: episode,
+                                actionContext: .downloads,
                                 groupPosition: EpisodeRowGroupPosition(index: index, count: downloadedEpisodes.count)
                             )
 
@@ -33,15 +34,6 @@ struct DownloadedEpisodesView: View {
                         .episodeRowSwipeActions(for: episode)
                         .accessibilityLabel("Open episode \(episode.title)")
                         .accessibilityHint("Opens this episode details screen")
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                Task{
-                                    await deleteEpisode(episode.url)
-                                }
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
                        // .onDelete(perform: delete)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -126,7 +118,10 @@ struct DownloadedEpisodesView: View {
 
     private func deleteEpisode(_ episodeURL: URL?, refreshSnapshot: Bool = true) async {
         let actor = EpisodeActor(modelContainer: modelContext.container)
-        await actor.deleteFile(episodeURL: episodeURL)
+        let outcome = await actor.deleteFile(episodeURL: episodeURL)
+        if outcome != .removed && outcome != .alreadyMissing {
+            AppDiagnostics.log("Downloads removal did not complete (\(outcome))")
+        }
 
         if refreshSnapshot {
             filesManager.rescanDownloadedFiles()
@@ -145,8 +140,11 @@ struct DownloadedEpisodesView: View {
         await withTaskGroup(of: Void.self) { group in
             for url in playedURLs {
                 group.addTask(priority: .background) {
-                    await EpisodeActor(modelContainer: modelContainer)
+                    let outcome = await EpisodeActor(modelContainer: modelContainer)
                         .deleteFile(episodeURL: url)
+                    if outcome != .removed && outcome != .alreadyMissing {
+                        AppDiagnostics.log("Bulk download removal did not complete (\(outcome))")
+                    }
                 }
             }
             await group.waitForAll()
