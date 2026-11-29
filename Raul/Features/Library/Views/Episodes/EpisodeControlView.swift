@@ -128,7 +128,7 @@ struct EpisodeControlView: View {
                     Spacer()
                     queueControls
                     Spacer()
-                    contextActionButton
+                    contextActionSlot
                 }
             }
         }
@@ -175,6 +175,20 @@ struct EpisodeControlView: View {
             isSelectingEndPlaylist: $isSelectingEndPlaylist,
             onQueue: { startQueue(to: $0, position: $1) }
         )
+    }
+
+    @ViewBuilder
+    private var contextActionSlot: some View {
+        if contextualAction == nil {
+            Rectangle()
+                .fill(.clear)
+                .frame(width: 50, height: 50)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+        } else {
+            contextActionButton
+                .frame(width: 50, height: 50)
+        }
     }
 
     @ViewBuilder
