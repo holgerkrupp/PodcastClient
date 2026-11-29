@@ -614,7 +614,6 @@ private struct EpisodeDetailContentToolsView: View {
                                        height: EpisodeCompactActionMetrics.diameter)
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.roundedRectangle(radius: 12))
                         .controlSize(.small)
                         .accessibilityLabel("Chapters")
                         .accessibilityHint("Opens this episode's chapter list")
@@ -637,7 +636,6 @@ private struct EpisodeDetailContentToolsView: View {
                             }
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.roundedRectangle(radius: 12))
                         .controlSize(.small)
                         .disabled(isLoadingTranscript)
                         .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
@@ -654,12 +652,11 @@ private struct EpisodeDetailContentToolsView: View {
                                        height: EpisodeCompactActionMetrics.diameter)
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.roundedRectangle(radius: 12))
                         .controlSize(.small)
                         .accessibilityLabel("Bookmarks")
                         .accessibilityValue("\(bookmarkCount) saved")
                     }
-                
+
 
                 if let generationAction, let episodeURL = episode.url {
                     EpisodeAIGenerationControl(
@@ -1000,7 +997,7 @@ private struct TranscriptionProgressView: View {
     let activeEpisodeTitle: String?
     let moveToNext: () -> Void
     let cancel: () -> Void
-    
+
     var body: some View {
         HStack(spacing: 10) {
             Group {
@@ -1074,7 +1071,7 @@ private struct TranscriptionProgressView: View {
         .accessibilityLabel("Captions processing")
         .accessibilityValue(statusTitle)
     }
-    
+
     private var progressValue: Double {
         switch item.state {
         case .downloadingModel(let p):
@@ -1085,7 +1082,7 @@ private struct TranscriptionProgressView: View {
             return item.progress
         }
     }
-    
+
     private var showsPercent: Bool {
         switch item.state {
         case .downloadingModel(let p):
@@ -1096,7 +1093,7 @@ private struct TranscriptionProgressView: View {
             return false
         }
     }
-    
+
     private var statusTitle: String {
         if item.statusText.isEmpty == false {
             return item.statusText

@@ -140,11 +140,12 @@ struct EpisodeControlView: View {
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
                 .labelStyle(.iconOnly)
-                .frame(width: 50, height: 50)
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .scaledToFit()
+                .padding(5)
+                .minimumScaleFactor(0.5)
+                .frame(width: 50)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.roundedRectangle(radius: 12))
         .accessibilityLabel("Play episode")
         .accessibilityHint("Starts this episode immediately")
     }
@@ -157,7 +158,6 @@ struct EpisodeControlView: View {
                 .frame(width: 48, height: 48)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.roundedRectangle(radius: 12))
         .accessibilityLabel(playbackActionTitle)
         .accessibilityHint(playbackActionHint)
     }
@@ -234,11 +234,12 @@ struct EpisodeControlView: View {
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
                 .labelStyle(.iconOnly)
-                .frame(width: 50, height: 50)
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .scaledToFit()
+                .padding(5)
+                .minimumScaleFactor(0.5)
+                .frame(width: 50)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.roundedRectangle(radius: 12))
         .accessibilityLabel(label + " episode")
         .accessibilityValue(contextActionFeedback ?? "")
         .overlay(alignment: .topTrailing) {
@@ -386,7 +387,6 @@ private struct EpisodeQueueControls: View {
                 .frame(width: EpisodeCompactActionMetrics.diameter, height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.roundedRectangle(radius: 12))
         .disabled(isQueuePending)
         .accessibilityLabel("Queue episode")
         .accessibilityValue(accessibilityValue(feedbackPosition))
@@ -401,11 +401,12 @@ private struct EpisodeQueueControls: View {
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
                 .labelStyle(.iconOnly)
-                .frame(width: 50, height: 50)
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .scaledToFit()
+                .padding(5)
+                .minimumScaleFactor(0.5)
+                .frame(width: 50)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.roundedRectangle(radius: 12))
         .disabled(isQueuePending)
         .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in
             if position == .front { isSelectingFrontPlaylist = true }
