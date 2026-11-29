@@ -141,9 +141,10 @@ struct EpisodeControlView: View {
                 .esaForeground(.control)
                 .labelStyle(.iconOnly)
                 .frame(width: 50, height: 50)
-                .contentShape(Circle())
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .accessibilityLabel("Play episode")
         .accessibilityHint("Starts this episode immediately")
     }
@@ -156,7 +157,7 @@ struct EpisodeControlView: View {
                 .frame(width: 48, height: 48)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .accessibilityLabel(playbackActionTitle)
         .accessibilityHint(playbackActionHint)
     }
@@ -234,9 +235,10 @@ struct EpisodeControlView: View {
                 .esaForeground(.control)
                 .labelStyle(.iconOnly)
                 .frame(width: 50, height: 50)
-                .contentShape(Circle())
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .accessibilityLabel(label + " episode")
         .accessibilityValue(contextActionFeedback ?? "")
         .overlay(alignment: .topTrailing) {
@@ -384,7 +386,7 @@ private struct EpisodeQueueControls: View {
                 .frame(width: EpisodeCompactActionMetrics.diameter, height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .disabled(isQueuePending)
         .accessibilityLabel("Queue episode")
         .accessibilityValue(accessibilityValue(feedbackPosition))
@@ -400,9 +402,10 @@ private struct EpisodeQueueControls: View {
                 .esaForeground(.control)
                 .labelStyle(.iconOnly)
                 .frame(width: 50, height: 50)
-                .contentShape(Circle())
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .disabled(isQueuePending)
         .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in
             if position == .front { isSelectingFrontPlaylist = true }

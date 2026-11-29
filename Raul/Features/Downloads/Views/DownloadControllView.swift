@@ -67,8 +67,8 @@ struct DownloadControllView: View {
                        height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
-        .contentShape(Circle())
+        .buttonBorderShape(.roundedRectangle(radius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityLabel("Download episode")
         .accessibilityHint("Downloads this episode for offline playback")
     }
@@ -81,7 +81,7 @@ struct DownloadControllView: View {
                        height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .disabled(true)
         .accessibilityLabel("Starting download")
     }
@@ -104,7 +104,7 @@ struct DownloadControllView: View {
                        height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
+        .buttonBorderShape(.roundedRectangle(radius: 12))
         .disabled(true)
         .accessibilityLabel("Downloaded")
         .accessibilityValue("Available offline")
@@ -122,8 +122,8 @@ struct DownloadControllView: View {
                        height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
-        .contentShape(Circle())
+        .buttonBorderShape(.roundedRectangle(radius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityLabel("Remove download")
         .accessibilityHint(removalHint)
     }
@@ -139,8 +139,8 @@ struct DownloadControllView: View {
                        height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
-        .contentShape(Circle())
+        .buttonBorderShape(.roundedRectangle(radius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityLabel("Remove download failed")
         .accessibilityHint("Tries removing the downloaded media again")
     }
@@ -213,8 +213,8 @@ struct DownloadProgressView: View {
                 progressIndicator
             }
             .buttonStyle(.glass(.clear))
-            .buttonBorderShape(.circle)
-            .contentShape(Circle())
+            .buttonBorderShape(.roundedRectangle(radius: 12))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .accessibilityLabel(item.isPaused ? "Download paused" : "Downloading episode")
             .accessibilityValue(progressValue)
             .accessibilityHint(item.isPaused
@@ -276,8 +276,8 @@ struct DownloadProgressView: View {
                        height: EpisodeCompactActionMetrics.diameter)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.circle)
-        .contentShape(Circle())
+        .buttonBorderShape(.roundedRectangle(radius: 12))
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
         .accessibilityHint("Retries this download")

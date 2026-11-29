@@ -1068,8 +1068,8 @@ private struct PodcastBrowseEpisodeDetailView: View {
                             }
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.circle)
-                        .contentShape(Circle())
+                        .buttonBorderShape(.roundedRectangle(radius: 12))
+                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .accessibilityLabel("Download episode")
                         .accessibilityHint("Downloads this episode for offline playback")
                         .disabled(isPreparingDownload)
@@ -1098,8 +1098,8 @@ private struct PodcastBrowseEpisodeDetailView: View {
                         }
                     }
                     .buttonStyle(.glass(.clear))
-                    .buttonBorderShape(.circle)
-                    .contentShape(Circle())
+                    .buttonBorderShape(.roundedRectangle(radius: 12))
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityLabel("Play episode")
                     .accessibilityHint("Starts this episode immediately")
                     .disabled(isQueueing || isPlaying)
@@ -1128,8 +1128,8 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                            height: EpisodeCompactActionMetrics.diameter)
                             }
                             .buttonStyle(.glass(.clear))
-                            .buttonBorderShape(.circle)
-                            .contentShape(Circle())
+                            .buttonBorderShape(.roundedRectangle(radius: 12))
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .disabled(isQueueing || isPlaying)
                             .accessibilityLabel(queueAccessibilityLabel(for: .front))
 
@@ -1153,8 +1153,8 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                            height: EpisodeCompactActionMetrics.diameter)
                             }
                             .buttonStyle(.glass(.clear))
-                            .buttonBorderShape(.circle)
-                            .contentShape(Circle())
+                            .buttonBorderShape(.roundedRectangle(radius: 12))
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                             .disabled(isQueueing || isPlaying)
                             .accessibilityLabel(queueAccessibilityLabel(for: .end))
                         }

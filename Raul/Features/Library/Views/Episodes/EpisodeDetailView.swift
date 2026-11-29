@@ -614,7 +614,7 @@ private struct EpisodeDetailContentToolsView: View {
                                        height: EpisodeCompactActionMetrics.diameter)
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.circle)
+                        .buttonBorderShape(.roundedRectangle(radius: 12))
                         .controlSize(.small)
                         .accessibilityLabel("Chapters")
                         .accessibilityHint("Opens this episode's chapter list")
@@ -637,7 +637,7 @@ private struct EpisodeDetailContentToolsView: View {
                             }
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.circle)
+                        .buttonBorderShape(.roundedRectangle(radius: 12))
                         .controlSize(.small)
                         .disabled(isLoadingTranscript)
                         .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
@@ -654,7 +654,7 @@ private struct EpisodeDetailContentToolsView: View {
                                        height: EpisodeCompactActionMetrics.diameter)
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.circle)
+                        .buttonBorderShape(.roundedRectangle(radius: 12))
                         .controlSize(.small)
                         .accessibilityLabel("Bookmarks")
                         .accessibilityValue("\(bookmarkCount) saved")
