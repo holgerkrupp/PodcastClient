@@ -89,6 +89,13 @@ final class PodcastBrowseViewModel: ObservableObject {
                 from: podcastFeed,
                 to: position
             )
+            // SubscriptionManager performs the materialization and mutation;
+            // confirm the committed local queue before reporting success.
+            let queue = try PlaylistModelActor(modelContainer: modelContainer)
+            guard try await queue.containsEpisodeURL(episode.episodeURL) else {
+                errorMessage = "Could not confirm this episode in Up Next."
+                return false
+            }
             errorMessage = nil
             return true
         } catch {
@@ -295,6 +302,13 @@ final class PodcastBrowseViewModel: ObservableObject {
         }()
         return PodcastAccessProfile.make(for: feedURL, kind: kind)
     }
+}
+
+private enum PodcastBrowseQueueFeedback: Equatable {
+    case idle
+    case pending(Playlist.Position)
+    case confirmed(Playlist.Position)
+    case failed(Playlist.Position)
 }
 
 struct PodcastBrowseView: View {
@@ -647,6 +661,7 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
 
     @State private var isQueueing = false
     @State private var isStartingPlayback = false
+    @State private var queueFeedback: PodcastBrowseQueueFeedback = .idle
     @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 210
     @ScaledMetric(relativeTo: .body) private var artworkSize: CGFloat = 120
     @ScaledMetric(relativeTo: .body) private var controlsHeight: CGFloat = EpisodeCompactActionMetrics.diameter
@@ -691,11 +706,54 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
     private func startQueue(_ position: Playlist.Position) {
         guard isQueueing == false, isStartingPlayback == false else { return }
         isQueueing = true
+        queueFeedback = .pending(position)
         Task {
-            _ = await queueAction(position)
+            let succeeded = await queueAction(position)
             await MainActor.run {
                 isQueueing = false
+                queueFeedback = succeeded ? .confirmed(position) : .failed(position)
             }
+            try? await Task.sleep(for: .seconds(1.8))
+            await MainActor.run {
+                clearQueueFeedback(for: position)
+            }
+        }
+    }
+
+    @MainActor
+    private func clearQueueFeedback(for position: Playlist.Position) {
+        if case .confirmed(let feedbackPosition) = queueFeedback,
+           feedbackPosition == position {
+            queueFeedback = .idle
+        } else if case .failed(let feedbackPosition) = queueFeedback,
+                  feedbackPosition == position {
+            queueFeedback = .idle
+        }
+    }
+
+    private func queueSymbol(for position: Playlist.Position, defaultSymbol: String) -> String {
+        switch queueFeedback {
+        case .pending(let feedbackPosition) where feedbackPosition == position:
+            return "hourglass"
+        case .confirmed(let feedbackPosition) where feedbackPosition == position:
+            return "checkmark.circle.fill"
+        case .failed(let feedbackPosition) where feedbackPosition == position:
+            return "exclamationmark.circle"
+        default:
+            return defaultSymbol
+        }
+    }
+
+    private func queueAccessibilityLabel(for position: Playlist.Position) -> String {
+        switch queueFeedback {
+        case .pending(let feedbackPosition) where feedbackPosition == position:
+            return "Adding episode to \(position == .front ? "Up Next" : "the end")"
+        case .confirmed(let feedbackPosition) where feedbackPosition == position:
+            return position == .front ? "Added to Up Next" : "Added to the end"
+        case .failed(let feedbackPosition) where feedbackPosition == position:
+            return "Could not add episode"
+        default:
+            return position == .front ? "Add to Up Next" : "Add to End"
         }
     }
 
@@ -831,7 +889,13 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
                             Button {
                                 startQueue(.front)
                             } label: {
-                                Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
+                                Label(
+                                    "Play Next",
+                                    systemImage: queueSymbol(
+                                        for: .front,
+                                        defaultSymbol: "text.line.first.and.arrowtriangle.forward"
+                                    )
+                                )
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
@@ -843,12 +907,18 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
                             .buttonStyle(.glass(.clear))
                             .clipShape(Circle())
                             .disabled(isQueueing || isStartingPlayback)
-                            .accessibilityLabel("Add to Up Next")
+                            .accessibilityLabel(queueAccessibilityLabel(for: .front))
 
                             Button {
                                 startQueue(.end)
                             } label: {
-                                Label("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward")
+                                Label(
+                                    "Play Last",
+                                    systemImage: queueSymbol(
+                                        for: .end,
+                                        defaultSymbol: "text.line.last.and.arrowtriangle.forward"
+                                    )
+                                )
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
@@ -860,7 +930,7 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
                             .buttonStyle(.glass(.clear))
                             .clipShape(Circle())
                             .disabled(isQueueing || isStartingPlayback)
-                            .accessibilityLabel("Add to End")
+                            .accessibilityLabel(queueAccessibilityLabel(for: .end))
                         }
                     }
 
@@ -899,6 +969,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
     @State private var isSubscribed: Bool
     @State private var actionError: String?
     @State private var materializedEpisode: Episode?
+    @State private var queueFeedback: PodcastBrowseQueueFeedback = .idle
 
     init(
         episode: PodcastEpisodeDraft,
@@ -1043,7 +1114,13 @@ private struct PodcastBrowseEpisodeDetailView: View {
                             Button {
                                 queue(.front)
                             } label: {
-                                Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
+                                Label(
+                                    "Play Next",
+                                    systemImage: queueSymbol(
+                                        for: .front,
+                                        defaultSymbol: "text.line.first.and.arrowtriangle.forward"
+                                    )
+                                )
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
@@ -1057,12 +1134,18 @@ private struct PodcastBrowseEpisodeDetailView: View {
                             .buttonBorderShape(.circle)
                             .contentShape(Circle())
                             .disabled(isQueueing || isPlaying)
-                            .accessibilityLabel("Add to Up Next")
+                            .accessibilityLabel(queueAccessibilityLabel(for: .front))
 
                             Button {
                                 queue(.end)
                             } label: {
-                                Label("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward")
+                                Label(
+                                    "Play Last",
+                                    systemImage: queueSymbol(
+                                        for: .end,
+                                        defaultSymbol: "text.line.last.and.arrowtriangle.forward"
+                                    )
+                                )
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
@@ -1076,7 +1159,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                             .buttonBorderShape(.circle)
                             .contentShape(Circle())
                             .disabled(isQueueing || isPlaying)
-                            .accessibilityLabel("Add to End")
+                            .accessibilityLabel(queueAccessibilityLabel(for: .end))
                         }
                     }
 
@@ -1213,6 +1296,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
     private func queue(_ position: Playlist.Position) {
         guard isQueueing == false else { return }
         isQueueing = true
+        queueFeedback = .pending(position)
         Task {
             let succeeded = await queueAction(position)
             if succeeded == false {
@@ -1222,7 +1306,47 @@ private struct PodcastBrowseEpisodeDetailView: View {
             } else {
                 await refreshMaterializedEpisode()
             }
+            queueFeedback = succeeded ? .confirmed(position) : .failed(position)
             isQueueing = false
+            try? await Task.sleep(for: .seconds(1.8))
+            clearQueueFeedback(for: position)
+        }
+    }
+
+    @MainActor
+    private func clearQueueFeedback(for position: Playlist.Position) {
+        if case .confirmed(let feedbackPosition) = queueFeedback,
+           feedbackPosition == position {
+            queueFeedback = .idle
+        } else if case .failed(let feedbackPosition) = queueFeedback,
+                  feedbackPosition == position {
+            queueFeedback = .idle
+        }
+    }
+
+    private func queueSymbol(for position: Playlist.Position, defaultSymbol: String) -> String {
+        switch queueFeedback {
+        case .pending(let feedbackPosition) where feedbackPosition == position:
+            return "hourglass"
+        case .confirmed(let feedbackPosition) where feedbackPosition == position:
+            return "checkmark.circle.fill"
+        case .failed(let feedbackPosition) where feedbackPosition == position:
+            return "exclamationmark.circle"
+        default:
+            return defaultSymbol
+        }
+    }
+
+    private func queueAccessibilityLabel(for position: Playlist.Position) -> String {
+        switch queueFeedback {
+        case .pending(let feedbackPosition) where feedbackPosition == position:
+            return "Adding episode to \(position == .front ? "Up Next" : "the end")"
+        case .confirmed(let feedbackPosition) where feedbackPosition == position:
+            return position == .front ? "Added to Up Next" : "Added to the end"
+        case .failed(let feedbackPosition) where feedbackPosition == position:
+            return "Could not add episode"
+        default:
+            return position == .front ? "Add to Up Next" : "Add to End"
         }
     }
 

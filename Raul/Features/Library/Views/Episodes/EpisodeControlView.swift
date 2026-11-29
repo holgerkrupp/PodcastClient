@@ -35,6 +35,13 @@ extension EnvironmentValues {
     }
 }
 
+private enum EpisodeQueueFeedback: Equatable {
+    case idle
+    case pending(Playlist.Position)
+    case confirmed(Playlist.Position)
+    case failed(Playlist.Position)
+}
+
 struct EpisodeControlView: View {
     let episode: Episode
     let showsRemoveFromInboxAction: Bool
@@ -53,6 +60,7 @@ struct EpisodeControlView: View {
     @AppStorage(PlaylistPreferenceKeys.selectedPlaylistID) private var preferredPlaylistID: String = ""
     @State private var isSelectingFrontPlaylist = false
     @State private var isSelectingEndPlaylist = false
+    @State private var queueFeedback: EpisodeQueueFeedback = .idle
     private let choosePlaylistTip = ChoosePlaylistTip()
 
     init(
@@ -122,13 +130,16 @@ struct EpisodeControlView: View {
                 GlassEffectContainer(spacing: 20.0){
                     HStack(spacing: 0.0) {
                         Button {
-                            Task {
-                                await addEpisode(to: resolvedPlaylistID, position: .front)
-                            }
+                            startQueue(to: resolvedPlaylistID, position: .front)
                         } label: {
                             Label(
                                 "Play Next",
-                                systemImage: isInPlaylist ? "arrow.up.to.line" : "text.line.first.and.arrowtriangle.forward"
+                                systemImage: queueSymbol(
+                                    for: .front,
+                                    defaultSymbol: isInPlaylist
+                                        ? "arrow.up.to.line"
+                                        : "text.line.first.and.arrowtriangle.forward"
+                                )
                             )
                             .symbolRenderingMode(.hierarchical)
                             .scaledToFit()
@@ -140,6 +151,7 @@ struct EpisodeControlView: View {
                             .clipShape(Circle())
                         }
                         .buttonStyle(.glass(.clear))
+                        .disabled(isQueuePending)
                         .contentShape(Circle())
                         .highPriorityGesture(
                             LongPressGesture(minimumDuration: 0.4)
@@ -159,6 +171,7 @@ struct EpisodeControlView: View {
                             Button("Cancel", role: .cancel) {}
                         }
                         .accessibilityLabel("Add to playlist")
+                        .accessibilityValue(queueAccessibilityValue(for: .front))
                         .accessibilityHint("Places this episode at the front of \(resolvedPlaylistTitle)")
                         .help("Add to the front of \(resolvedPlaylistTitle)")
                         .popoverTip(showsPlaylistPickerTip ? choosePlaylistTip : nil)
@@ -168,13 +181,16 @@ struct EpisodeControlView: View {
                         }
 
                         Button {
-                            Task {
-                                await addEpisode(to: resolvedPlaylistID, position: .end)
-                            }
+                            startQueue(to: resolvedPlaylistID, position: .end)
                         } label: {
                             Label(
                                 "Play Last",
-                                systemImage: isInPlaylist ? "arrow.down.to.line" : "text.line.last.and.arrowtriangle.forward"
+                                systemImage: queueSymbol(
+                                    for: .end,
+                                    defaultSymbol: isInPlaylist
+                                        ? "arrow.down.to.line"
+                                        : "text.line.last.and.arrowtriangle.forward"
+                                )
                             )
                             .symbolRenderingMode(.hierarchical)
                             .scaledToFit()
@@ -185,6 +201,7 @@ struct EpisodeControlView: View {
                             .frame(width: 50)
                         }
                         .buttonStyle(.glass(.clear))
+                        .disabled(isQueuePending)
                         .contentShape(Circle())
                         .highPriorityGesture(
                             LongPressGesture(minimumDuration: 0.4)
@@ -204,6 +221,7 @@ struct EpisodeControlView: View {
                             Button("Cancel", role: .cancel) {}
                         }
                         .accessibilityLabel("Add to end of playlist")
+                        .accessibilityValue(queueAccessibilityValue(for: .end))
                         .accessibilityHint("Places this episode at the end of \(resolvedPlaylistTitle)")
                         .help("Add to the end of \(resolvedPlaylistTitle)")
                     }
@@ -287,10 +305,10 @@ struct EpisodeControlView: View {
 
                 
                 Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                    Task { await addEpisode(to: resolvedPlaylistID, position: .front) }
+                    startQueue(to: resolvedPlaylistID, position: .front)
                 }
                 Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
-                    Task { await addEpisode(to: resolvedPlaylistID, position: .end) }
+                    startQueue(to: resolvedPlaylistID, position: .end)
                 }
 
                 if manualPlaylists.isEmpty == false {
@@ -299,22 +317,30 @@ struct EpisodeControlView: View {
                         ForEach(manualPlaylists) { playlist in
                             Menu(playlist.title, systemImage: playlist.symbolName) {
                                 Button("Play Next") {
-                                    Task { await addEpisode(to: playlist.id, position: .front) }
+                                    startQueue(to: playlist.id, position: .front)
                                 }
                                 Button("Play Last") {
-                                    Task { await addEpisode(to: playlist.id, position: .end) }
+                                    startQueue(to: playlist.id, position: .end)
                                 }
                             }
                         }
                     }
                 }
             } label: {
-                Label("Queue", systemImage: isInPlaylist ? "checkmark.circle" : "text.badge.plus")
+                Label(
+                    queueTitle,
+                    systemImage: queueSymbol(
+                        for: queueFeedbackPosition,
+                        defaultSymbol: isInPlaylist ? "checkmark.circle" : "text.badge.plus"
+                    )
+                )
                     .labelStyle(.titleAndIcon)
                     .frame(minHeight: 44)
                     .padding(.horizontal, 8)
             }
             .buttonStyle(.glass(.clear))
+            .disabled(isQueuePending)
+            .accessibilityValue(queueAccessibilityValue(for: queueFeedbackPosition))
             .accessibilityHint("Choose where this episode goes in Up Next or a playlist")
             .popoverTip(showsPlaylistPickerTip ? choosePlaylistTip : nil)
             .task(id: manualPlaylists.count) {
@@ -325,8 +351,53 @@ struct EpisodeControlView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var defaultQueueID: UUID? {
-        manualPlaylists.first(where: \.isDefaultQueue)?.id
+    private var isQueuePending: Bool {
+        if case .pending = queueFeedback { return true }
+        return false
+    }
+
+    private var queueFeedbackPosition: Playlist.Position {
+        switch queueFeedback {
+        case .pending(let position), .confirmed(let position), .failed(let position):
+            return position
+        case .idle:
+            return .front
+        }
+    }
+
+    private var queueTitle: String {
+        switch queueFeedback {
+        case .pending: return "Adding…"
+        case .confirmed: return "Queued"
+        case .failed: return "Queue failed"
+        case .idle: return "Queue"
+        }
+    }
+
+    private func queueSymbol(for position: Playlist.Position, defaultSymbol: String) -> String {
+        switch queueFeedback {
+        case .pending(let feedbackPosition) where feedbackPosition == position:
+            return "hourglass"
+        case .confirmed(let feedbackPosition) where feedbackPosition == position:
+            return "checkmark.circle.fill"
+        case .failed(let feedbackPosition) where feedbackPosition == position:
+            return "exclamationmark.circle"
+        default:
+            return defaultSymbol
+        }
+    }
+
+    private func queueAccessibilityValue(for position: Playlist.Position) -> String {
+        switch queueFeedback {
+        case .pending(let feedbackPosition) where feedbackPosition == position:
+            return "Adding"
+        case .confirmed(let feedbackPosition) where feedbackPosition == position:
+            return position == .front ? "Added to Up Next" : "Added to the end"
+        case .failed(let feedbackPosition) where feedbackPosition == position:
+            return "Could not add"
+        default:
+            return "Ready"
+        }
     }
 
     private var playbackActionTitle: String {
@@ -365,8 +436,27 @@ struct EpisodeControlView: View {
         }
     }
 
-    private func addEpisode(to playlistID: UUID?, position: Playlist.Position) async {
-        guard let episodeURL = episode.url else { return }
+    private func startQueue(to playlistID: UUID?, position: Playlist.Position) {
+        guard isQueuePending == false else { return }
+        queueFeedback = .pending(position)
+        Task { @MainActor in
+            let succeeded = await addEpisode(to: playlistID, position: position)
+            guard case .pending(let pendingPosition) = queueFeedback,
+                  pendingPosition == position else { return }
+            queueFeedback = succeeded ? .confirmed(position) : .failed(position)
+            try? await Task.sleep(for: .seconds(1.8))
+            if case .confirmed(let confirmedPosition) = queueFeedback,
+               confirmedPosition == position {
+                queueFeedback = .idle
+            } else if case .failed(let failedPosition) = queueFeedback,
+                      failedPosition == position {
+                queueFeedback = .idle
+            }
+        }
+    }
+
+    private func addEpisode(to playlistID: UUID?, position: Playlist.Position) async -> Bool {
+        guard let episodeURL = episode.url else { return false }
 
         let playlistActor: PlaylistModelActor?
         if let playlistID,
@@ -376,12 +466,20 @@ struct EpisodeControlView: View {
             playlistActor = try? PlaylistModelActor(modelContainer: modelContext.container)
         }
 
-        guard let playlistActor else { return }
+        guard let playlistActor else { return false }
 
-        if position == .front {
-            try? await playlistActor.insert(episodeURL: episodeURL, after: Player.shared.currentEpisodeURL)
-        } else {
-            try? await playlistActor.add(episodeURL: episodeURL, to: position)
+        do {
+            if position == .front {
+                try await playlistActor.insert(episodeURL: episodeURL, after: Player.shared.currentEpisodeURL)
+            } else {
+                try await playlistActor.add(episodeURL: episodeURL, to: position)
+            }
+            // The actor commits the authoritative playlist mutation. Confirm
+            // against that same actor before presenting success to the user.
+            return try await playlistActor.containsEpisodeURL(episodeURL)
+        } catch {
+            AppDiagnostics.log("[Playlist] Episode queue action failed (\(String(describing: type(of: error))))")
+            return false
         }
     }
 }

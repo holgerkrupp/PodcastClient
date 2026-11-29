@@ -11,10 +11,15 @@ import MediaPlayer
 @MainActor
 class RemoteCommandCenter {
     static let shared = RemoteCommandCenter()
+    private(set) static var didInitialize = false
     let player: Player = Player.shared
     var settingLockScreenScrubbing: Bool = false
     let RCC = MPRemoteCommandCenter.shared()
     private let supportedPlaybackRates: [NSNumber] = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0].map(NSNumber.init(value:))
+
+    private var hasPlayableEpisode: Bool {
+        player.currentEpisode != nil && player.currentEpisodeURL != nil
+    }
     
     private init() {
         Task { @MainActor in
@@ -22,52 +27,54 @@ class RemoteCommandCenter {
                 .prepareContainerForExternalEntryPoint() else { return }
             settingLockScreenScrubbing = await PodcastSettingsModelActor(modelContainer: container)
                 .getLockScreenSliderEnable()
+            updateCommandAvailability()
         }
         
         
-        RCC.bookmarkCommand.isEnabled = true
+        RCC.bookmarkCommand.isEnabled = false
         RCC.bookmarkCommand.addTarget { _ in
-           // self.bookmark()
+            guard self.hasPlayableEpisode else { return .commandFailed }
+            Task { @MainActor in
+                try? await self.player.createBookmark()
+            }
             return .success
         }
-        
-        RCC.playCommand.isEnabled = true
+
         RCC.playCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("play")
-            if !self.player.isPlaying {
-                self.player.play()
-                return .success
+            guard self.hasPlayableEpisode, self.player.isPlaying == false else {
+                return .commandFailed
             }
-            return .commandFailed
+            self.player.play()
+            return .success
         }
         
         
         
         // Add handler for Pause Command
-        RCC.pauseCommand.isEnabled = true
         RCC.pauseCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("pause")
-            if self.player.isPlaying{
-                self.player.pause()
-                return .success
+            guard self.hasPlayableEpisode, self.player.isPlaying else {
+                return .commandFailed
             }
-            return .commandFailed
+            self.player.pause()
+            return .success
         }
 
-        RCC.changePlaybackRateCommand.isEnabled = true
         RCC.changePlaybackRateCommand.supportedPlaybackRates = supportedPlaybackRates
         RCC.changePlaybackRateCommand.addTarget { event in
             guard let event = event as? MPChangePlaybackRateCommandEvent else {
                 return .commandFailed
             }
+            guard self.hasPlayableEpisode else { return .commandFailed }
             CarPlayDiagnostics.noteCommand("rate")
             self.player.setRate(event.playbackRate)
             return .success
         }
         
-        RCC.skipForwardCommand.isEnabled = true
         RCC.skipForwardCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("skipForward")
+            guard self.hasPlayableEpisode else { return .commandFailed }
             self.player.remoteSkipForward()
             return.success
         }
@@ -75,9 +82,9 @@ class RemoteCommandCenter {
         
         
         // <<
-        RCC.skipBackwardCommand.isEnabled = true
         RCC.skipBackwardCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("skipBack")
+            guard self.hasPlayableEpisode else { return .commandFailed }
             self.player.remoteSkipBack()
             return.success
         }
@@ -85,15 +92,9 @@ class RemoteCommandCenter {
         RCC.skipBackwardCommand.preferredIntervals = [NSNumber(value: player.skipBackStep.rawValue)]
         
         
-        RCC.bookmarkCommand.isEnabled = true
-        RCC.bookmarkCommand.addTarget { event in
-         //   self.bookmark()
-            return.success
-        }
-        
-        RCC.changePlaybackPositionCommand.isEnabled = settingLockScreenScrubbing
         RCC.changePlaybackPositionCommand.addTarget { event in
             CarPlayDiagnostics.noteCommand("seek")
+                guard self.hasPlayableEpisode else { return .commandFailed }
                 if let event = event as? MPChangePlaybackPositionCommandEvent {
                     Task{
                         let time = CMTime(seconds: event.positionTime, preferredTimescale: 1000000).seconds
@@ -106,27 +107,29 @@ class RemoteCommandCenter {
             return .commandFailed
         }
         
-        RCC.nextTrackCommand.isEnabled = true
         RCC.nextTrackCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("nextTrack")
+            guard self.hasPlayableEpisode else { return .commandFailed }
             self.player.remoteSkipForward()
             return .success
         }
         
-        RCC.previousTrackCommand.isEnabled = true
         RCC.previousTrackCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("previousTrack")
+            guard self.hasPlayableEpisode else { return .commandFailed }
             self.player.remoteSkipBack()
             return .success
         }
 
         updateSkipIntervals()
-        
-        
+        Self.didInitialize = true
+        updateCommandAvailability()
+
     }
     
     func updateLockScreenScrubbableState(_ isEnabled: Bool) {
-        RCC.changePlaybackPositionCommand.isEnabled = isEnabled
+        settingLockScreenScrubbing = isEnabled
+        updateCommandAvailability()
     }
 
     func updateSkipIntervals() {
@@ -140,5 +143,26 @@ class RemoteCommandCenter {
         RCC.skipBackwardCommand.isEnabled = backwardUsesChapter == false
         RCC.previousTrackCommand.isEnabled = backwardUsesChapter
         RCC.skipBackwardCommand.preferredIntervals = [NSNumber(value: player.skipBackStep.rawValue)]
+
+        updateCommandAvailability()
+    }
+
+    /// Keep system controls honest while the app is cold, paused, or between
+    /// episode loads. Disabled commands prevent macOS/CarPlay from reporting a
+    /// successful action when Player has no installed media item to act on.
+    func updateCommandAvailability() {
+        let hasEpisode = hasPlayableEpisode
+        RCC.bookmarkCommand.isEnabled = hasEpisode
+        RCC.playCommand.isEnabled = hasEpisode && player.isPlaying == false
+        RCC.pauseCommand.isEnabled = hasEpisode && player.isPlaying
+        RCC.changePlaybackRateCommand.isEnabled = hasEpisode
+        RCC.changePlaybackPositionCommand.isEnabled = hasEpisode && settingLockScreenScrubbing
+
+        let usesForwardChapter = player.remoteSkipForwardUsesChapter
+        let usesBackwardChapter = player.remoteSkipBackUsesChapter
+        RCC.skipForwardCommand.isEnabled = hasEpisode && usesForwardChapter == false
+        RCC.nextTrackCommand.isEnabled = hasEpisode && usesForwardChapter
+        RCC.skipBackwardCommand.isEnabled = hasEpisode && usesBackwardChapter == false
+        RCC.previousTrackCommand.isEnabled = hasEpisode && usesBackwardChapter
     }
 }

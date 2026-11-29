@@ -114,7 +114,7 @@ struct ContentView: View {
                 .accessibilityAddTraits(.updatesFrequently)
             }
         }
-#if os(macOS) || targetEnvironment(macCatalyst)
+#if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
         .focusedSceneValue(\.appNavigationModel, navigation)
 #endif
         .task {

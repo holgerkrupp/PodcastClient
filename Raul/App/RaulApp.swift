@@ -744,12 +744,16 @@ struct RaulApp: App {
 #if os(macOS)
         .defaultLaunchBehavior(.presented)
 #endif
-#if os(macOS) || targetEnvironment(macCatalyst)
+#if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
         .commands {
+#if os(iOS) && !targetEnvironment(macCatalyst)
+            IOSAppCommands()
+#else
             AppCommands(
                 settingsRequest: $settingsRequest,
                 isPlayerReady: modelContainerManager.preparedContainer != nil
             )
+#endif
         }
 #endif
         .onChange(of: phase, {

@@ -76,6 +76,11 @@ struct SidebarAppShell: View {
                 PersistentMiniPlayer()
             }
             .navigationTitle("Up Next")
+            .navigationSplitViewColumnWidth(
+                min: 180,
+                ideal: 230,
+                max: 320
+            )
         } detail: {
             AppSectionHost(
                 section: navigation.selectedSection,

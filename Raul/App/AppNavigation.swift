@@ -81,6 +81,7 @@ struct AdaptiveAppLayout: Equatable {
 
     static let contextPanelMinimumWidth: CGFloat = 600
     static let wideContextPanelBreakpoint: CGFloat = 800
+    static let sidebarMinimumWidth: CGFloat = 520
 
     let navigationStyle: NavigationStyle
     let playerPresentation: PlayerPresentation
@@ -97,7 +98,10 @@ struct AdaptiveAppLayout: Equatable {
     ) -> AdaptiveAppLayout {
         let hasRegularGeometry = horizontalSizeClass == .regular
             || (horizontalSizeClass == nil && width >= contextPanelMinimumWidth)
-        let usesSidebar = isDesktop || hasRegularGeometry
+        // A regular size class can still describe a narrow Stage Manager or
+        // external-display scene. Let the compact shell own genuinely narrow
+        // windows while retaining the split view at ordinary iPad widths.
+        let usesSidebar = isDesktop || (hasRegularGeometry && width >= sidebarMinimumWidth)
         let canShowContextPanel = usesSidebar
             && isDesktop == false
             && width >= contextPanelMinimumWidth
@@ -203,8 +207,13 @@ enum AppLink: Equatable {
                 .map(AppLink.showPodcast)
         case "shareepisode":
             return episodeURL.map(AppLink.importSharedEpisode)
-        default:
+        case "queue", "playlist":
             return .selectQueue(playlistID: playlistID)
+        default:
+            // Do not turn unsupported or malformed custom routes into a
+            // surprising queue navigation. Only routes emitted by the app
+            // should be accepted here.
+            return nil
         }
     }
 }
@@ -365,7 +374,7 @@ private struct IOSPlayerPresentationHost: ViewModifier {
 }
 #endif
 
-#if os(macOS) || targetEnvironment(macCatalyst)
+#if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
 struct AppNavigationFocusedValueKey: FocusedValueKey {
     typealias Value = AppNavigationModel
 }
@@ -374,6 +383,71 @@ extension FocusedValues {
     var appNavigationModel: AppNavigationModel? {
         get { self[AppNavigationFocusedValueKey.self] }
         set { self[AppNavigationFocusedValueKey.self] = newValue }
+    }
+}
+#endif
+
+#if os(iOS) && !targetEnvironment(macCatalyst)
+/// Hardware-keyboard commands for iPad stay scene-scoped through focused
+/// values. Settings routes back to the presenting scene instead of opening
+/// the legacy Settings window group.
+struct IOSAppCommands: Commands {
+    @FocusedValue(\.appNavigationModel) private var navigation
+    @FocusedValue(\.openPodcastSettingsAction) private var openSettings
+
+    var body: some Commands {
+        if PlatformSupport.isPhone == false {
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") {
+                    openSettings?(.global)
+                }
+                .keyboardShortcut(",", modifiers: .command)
+            }
+
+            CommandMenu("Navigate") {
+                sectionButton(.queue, key: "1")
+                sectionButton(.inbox, key: "2")
+                sectionButton(.library, key: "3")
+                sectionButton(.search, key: "4")
+            }
+
+            CommandMenu("Playback") {
+                Button("Open Player") {
+                    Player.shared.isPlayerSheetPresented = true
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
+                Button("Play/Pause") {
+                    if Player.shared.isPlaying {
+                        Player.shared.pause()
+                    } else {
+                        Player.shared.play()
+                    }
+                }
+                .keyboardShortcut("p", modifiers: .command)
+                .disabled(Player.shared.currentEpisode == nil)
+
+                Button("Skip Back") {
+                    Player.shared.skipback()
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command])
+                .disabled(Player.shared.currentEpisode == nil)
+
+                Button("Skip Forward") {
+                    Player.shared.skipforward()
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command])
+                .disabled(Player.shared.currentEpisode == nil)
+            }
+        }
+    }
+
+    private func sectionButton(_ section: AppSection, key: KeyEquivalent) -> some View {
+        Button(section.sidebarTitle) {
+            navigation?.select(section)
+        }
+        .keyboardShortcut(key, modifiers: .command)
+        .disabled(navigation == nil)
     }
 }
 #endif

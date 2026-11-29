@@ -67,6 +67,8 @@ Manual chapter-skip recognition is local to the device. After five different epi
 
 Podcast settings include the device-local **Detect advertisements** toggle near Chapter Skip Rules. It is off by default and only opts that podcast into bounded checks of eligible downloaded media; confirmed Advertisement markers preserve publisher chapters and reuse the existing keyword rules. It does not analyze streaming media or make uncertain transcript gaps actionable.
 
+On iPad, Settings is presented in the originating scene as a dismissible sheet with a **Done** action, preserving the current navigation and playback state. Native Mac Settings remains a separate Settings window. On Mac and iPad, navigation and playback commands are scene-scoped; bare Space remains available for text entry and **Cmd-P** controls playback.
+
 ## Action locations
 
 On Apple Watch, Now Playing first shows separate Apple Watch and iPhone source cards. The selected source's player uses a compact artwork-first layout: source selection stays in the navigation bar and the small **Audio Output** button sits at its trailing edge, followed by episode identity, progress, and one circular back/play-forward transport row. Playback speed and the native **Volume** control form the slim secondary row below transport. Chapters remain below the initial player content and scroll independently. The WatchKit volume control and Digital Crown target only the selected source: local playback targets Apple Watch audio, while the iPhone card targets the paired iPhone when its state is reachable and recent. Show an unavailable or last-known state rather than redirecting volume to the other source. The native control owns Crown focus and feedback.

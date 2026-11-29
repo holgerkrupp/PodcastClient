@@ -83,6 +83,17 @@ struct OpenPodcastSettingsAction {
     }
 }
 
+struct OpenPodcastSettingsFocusedValueKey: FocusedValueKey {
+    typealias Value = OpenPodcastSettingsAction
+}
+
+extension FocusedValues {
+    var openPodcastSettingsAction: OpenPodcastSettingsAction? {
+        get { self[OpenPodcastSettingsFocusedValueKey.self] }
+        set { self[OpenPodcastSettingsFocusedValueKey.self] = newValue }
+    }
+}
+
 private struct OpenPodcastSettingsKey: EnvironmentKey {
     static let defaultValue = OpenPodcastSettingsAction { _ in }
 }
@@ -118,6 +129,7 @@ struct SettingsWindowContent: View {
                     Button("Done") {
                         dismiss()
                     }
+                    .keyboardShortcut(.cancelAction)
                 }
             }
         }
@@ -153,24 +165,27 @@ private struct SettingsPresentationHost: ViewModifier {
     @Binding var settingsRequest: SettingsWindowRequest
 
     func body(content: Content) -> some View {
-        content
-            .environment(
-                \.openPodcastSettings,
-                OpenPodcastSettingsAction { request in
+        let settingsAction = OpenPodcastSettingsAction { request in
 #if os(macOS) || targetEnvironment(macCatalyst)
-                    settingsRequest = request
-                    openWindow(id: SettingsWindowRequest.sceneID)
+            settingsRequest = request
+            openWindow(id: SettingsWindowRequest.sceneID)
 #else
-                    // Keep iPad Settings in the originating scene so dismissing
-                    // it preserves the current navigation and playback state.
-                    // iPhone and Duo continue to use this same sheet path.
-                    sheetRequest = request
+            // Keep iPad Settings in the originating scene so dismissing it
+            // preserves the current navigation and playback state. iPhone and
+            // Duo continue to use this same sheet path.
+            sheetRequest = request
 #endif
-                }
-            )
+        }
+
+        return content
+            .environment(\.openPodcastSettings, settingsAction)
+            .focusedSceneValue(\.openPodcastSettingsAction, settingsAction)
 #if !(os(macOS) || targetEnvironment(macCatalyst))
             .sheet(item: $sheetRequest) { request in
-                SettingsWindowContent(request: request)
+                SettingsWindowContent(
+                    request: request,
+                    onOpenAllSettings: { sheetRequest = .global }
+                )
                     .modelContainer(modelContainer)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .presentationDetents([.large])

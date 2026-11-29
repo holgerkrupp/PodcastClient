@@ -27,6 +27,7 @@ class DownloadedFilesManager: @unchecked Sendable {
 
     init(folder: URL) {
         self.monitoredFolder = folder
+        ensureMonitoredFolderExists()
         scheduleRefresh(force: true)
         startMonitoring()
     }
@@ -48,7 +49,16 @@ class DownloadedFilesManager: @unchecked Sendable {
     }
      
      func deleteAllFiles() throws {
-         try? FileManager.default.removeItem(at: monitoredFolder)
+         if FileManager.default.fileExists(atPath: monitoredFolder.path) {
+             try FileManager.default.removeItem(at: monitoredFolder)
+         }
+         try FileManager.default.createDirectory(
+             at: monitoredFolder,
+             withIntermediateDirectories: true
+         )
+         stopMonitoring()
+         startMonitoring()
+         scheduleRefresh(force: true)
      }
       
      func refreshDownloadedFiles() {
@@ -91,6 +101,7 @@ class DownloadedFilesManager: @unchecked Sendable {
         }
 
         let monitoredFolder = monitoredFolder
+        ensureMonitoredFolderExists()
         let managerBox = WeakObjectBox(object: self)
         let resourceKeys: Set<URLResourceKey> = [.isRegularFileKey]
         let fileManager = FileManager.default
@@ -133,6 +144,7 @@ class DownloadedFilesManager: @unchecked Sendable {
     }
 
     private func startMonitoring() {
+        ensureMonitoredFolderExists()
         let fd = open(monitoredFolder.path, O_EVTONLY)
         guard fd >= 0 else { return }
 
@@ -152,6 +164,13 @@ class DownloadedFilesManager: @unchecked Sendable {
 
         self.source = source
         source.resume()
+    }
+
+    private func ensureMonitoredFolderExists() {
+        try? FileManager.default.createDirectory(
+            at: monitoredFolder,
+            withIntermediateDirectories: true
+        )
     }
 
     private func stopMonitoring() {

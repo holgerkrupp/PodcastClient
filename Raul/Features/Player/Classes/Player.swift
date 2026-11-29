@@ -950,6 +950,7 @@ class Player {
                 lastTranscriptSynchronizationPosition = nil
                 Task { await TranscriptSynchronizationService.shared.cancelAll() }
             }
+            updateRemoteCommandAvailabilityIfInitialized()
         }
     }
     var currentEpisodeURL: URL?
@@ -1067,6 +1068,7 @@ class Player {
                     await ModelContainerManager.shared.playbackDidStop()
                 }
             }
+            updateRemoteCommandAvailabilityIfInitialized()
         }
     }
     var isPlayerSheetPresented: Bool = false
@@ -5080,6 +5082,12 @@ class Player {
     
     func initRemoteCommandCenter(){
         _ = RemoteCommandCenter.shared
+        RemoteCommandCenter.shared.updateCommandAvailability()
+    }
+
+    private func updateRemoteCommandAvailabilityIfInitialized() {
+        guard RemoteCommandCenter.didInitialize else { return }
+        RemoteCommandCenter.shared.updateCommandAvailability()
     }
     
     func createBookmark() async throws {

@@ -44,6 +44,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
         pruneMissingDownloads()
         recalculateStorageUsage()
         enforceStorageLimit()
+        maintainPlaylistDownloads()
         activateSession()
         updateComplicationSnapshot()
         if session?.activationState == .activated {
@@ -336,12 +337,10 @@ final class WatchSyncStore: NSObject, ObservableObject {
         guard storageSettings.playbackMode != playbackMode else { return }
         storageSettings.playbackMode = playbackMode
         persistStorageSettings()
-        if playbackMode == .remotePhone {
-            requestSnapshot(silently: true)
-        } else {
-            startDirectDownloadsForPlaylist()
-            requestPhoneTransfersForUndownloadablePlaylist()
-        }
+        // Source selection only routes playback commands. It must not change
+        // the independent Watch download/transfer pipeline that used to be
+        // coupled to the retired global remote-control switch.
+        requestSnapshot(silently: true)
     }
 
     func remotePlay(_ episode: WatchSyncEpisode, startingAt startTime: Double? = nil) {
@@ -579,11 +578,13 @@ final class WatchSyncStore: NSObject, ObservableObject {
         persistSnapshot()
         enforceStorageLimit()
         sendStorageReport()
-        if isRemoteControlEnabled == false {
-            startDirectDownloadsForPlaylist()
-            requestPhoneTransfersForUndownloadablePlaylist()
-        }
+        maintainPlaylistDownloads()
         updateComplicationSnapshot()
+    }
+
+    private func maintainPlaylistDownloads() {
+        startDirectDownloadsForPlaylist()
+        requestPhoneTransfersForUndownloadablePlaylist()
     }
 
     private func startDirectDownloadsForPlaylist() {

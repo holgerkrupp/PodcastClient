@@ -57,7 +57,10 @@ struct InboxListView: View {
     @State private var isClearingInbox = false
     @State private var showClearInboxConfirmation = false
     @State private var grouping: InboxGrouping = .none
+    @State private var isSelecting = false
+#if !os(macOS)
     @State private var editMode: EditMode = .inactive
+#endif
     @State private var selectedEpisodeKeys: Set<String> = []
     @State private var isPerformingTriage = false
     @State private var showCleanupSettings = false
@@ -188,7 +191,9 @@ struct InboxListView: View {
                     }
                 }
                 .listStyle(.plain)
+#if !os(macOS)
                 .environment(\.editMode, $editMode)
+#endif
                 .animation(.default, value: grouping)
                 .animation(.default, value: selectedEpisodeKeys)
                 .refreshable {
@@ -204,6 +209,11 @@ struct InboxListView: View {
                 await loadEpisodes()
             }
         }
+#if !os(macOS)
+        .onChange(of: editMode) { _, mode in
+            isSelecting = mode == .active
+        }
+#endif
         .onReceive(NotificationCenter.default.publisher(for: .inboxDidChange)) { _ in
             Task { await loadEpisodes() }
         }
@@ -264,7 +274,7 @@ struct InboxListView: View {
 
             if !episodes.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
-                    if editMode == .active {
+                    if isSelecting {
                         Menu {
                             Button {
                                 Task { await performTriage(.save, on: selectedEpisodes) }
@@ -318,11 +328,21 @@ struct InboxListView: View {
                         .disabled(selectedCount == 0 || isPerformingTriage)
                         Button("Select All", systemImage: "checkmark.circle") {
                             selectedEpisodeKeys = Set(episodeByStableIdentity.keys)
+#if !os(macOS)
                             editMode = .active
+#endif
+                            isSelecting = true
                         }
                     } else {
+#if os(macOS)
+                        Button("Select", systemImage: "checkmark.circle") {
+                            isSelecting = true
+                        }
+                        .disabled(isPerformingTriage)
+#else
                         EditButton()
                             .disabled(isPerformingTriage)
+#endif
                     }
                 }
 
@@ -435,7 +455,7 @@ struct InboxListView: View {
         .tag(projection.id)
         .episodeRowSwipeActions(for: episode)
         .accessibilityLabel("Open episode \(episode.title)")
-        .accessibilityHint(editMode == .active ? "Selects this episode for batch actions" : "Opens this episode details screen")
+        .accessibilityHint(isSelecting ? "Selects this episode for batch actions" : "Opens this episode details screen")
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 Task { await performTriage(.dismiss, on: [episode]) }
@@ -668,7 +688,10 @@ struct InboxListView: View {
         }
 
         selectedEpisodeKeys.removeAll()
+        isSelecting = false
+#if !os(macOS)
         editMode = .inactive
+#endif
         await loadEpisodes()
     }
 
@@ -880,7 +903,9 @@ private struct InboxCleanupEditor: View {
                 }
             }
             .navigationTitle("Inbox cleanup")
+#if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
+#endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }

@@ -44,9 +44,11 @@ struct OnboardingView: View {
                 systemImage: "plus.circle.fill",
                 tint: .green,
                 bullets: [
-                    layout.usesSidebar ? "Select Search in the sidebar." : "Select the Search tab.",
+                    layout.usesSidebar
+                        ? "Select Search in the sidebar."
+                        : "Select the Search tab (magnifying glass).",
                     "Search for a podcast or paste its RSS feed URL.",
-                    "Tap Subscribe to add the show to your library and start receiving episodes."
+                    "Select Subscribe to add the show to your library and start receiving episodes."
                 ]
             ),
             OnboardingPage(
@@ -163,11 +165,11 @@ struct OnboardingView: View {
 }
 
 private struct OnboardingPage {
-    let title: String
-    let summary: String
+    let title: LocalizedStringKey
+    let summary: LocalizedStringKey
     let systemImage: String
     let tint: Color
-    let bullets: [String]
+    let bullets: [LocalizedStringKey]
 }
 
 private struct OnboardingPageView: View {
@@ -207,7 +209,7 @@ private struct OnboardingPageView: View {
                 .padding(.bottom)
 
             VStack(alignment: .leading) {
-                ForEach(page.bullets, id: \.self) { bullet in
+                ForEach(Array(page.bullets.enumerated()), id: \.offset) { _, bullet in
                     Label {
                         Text(bullet)
                             .font(.body)

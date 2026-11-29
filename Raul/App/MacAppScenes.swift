@@ -26,6 +26,13 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
+    /// Closing the primary window must not tear down the process while the
+    /// player or status item is still useful. Explicit Quit remains the normal
+    /// termination path through NSApplication.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
     @objc
     private func applicationDidFinishRestoringWindows(_ notification: Notification) {
         NotificationCenter.default.removeObserver(
@@ -76,105 +83,43 @@ struct MacMenuBarLabel: View {
     let isPlayerReady: Bool
 
     var body: some View {
-        if isPlayerReady {
-            MacReadyMenuBarLabel()
-        } else {
-            Image(systemName: "waveform")
-                .accessibilityLabel("Up Next is starting")
-        }
-    }
-}
-
-private struct MacReadyMenuBarLabel: View {
-    @Bindable private var player = Player.shared
-
-    var body: some View {
-        Group {
-            if let episode = player.currentEpisode {
-                MacMenuBarArtworkView(episode: episode)
-            } else {
-                Image(systemName: "waveform")
-            }
-        }
-        .frame(width: 14, height: 14)
-        .fixedSize()
-        .accessibilityLabel(accessibilityLabel)
-    }
-
-    private var accessibilityLabel: String {
-        guard let episode = player.currentEpisode else {
-            return "Up Next, nothing playing"
-        }
-        return "Up Next, \(player.isPlaying ? "playing" : "paused"), \(episode.title)"
-    }
-}
-
-private struct MacMenuBarArtworkView: View {
-    let episode: Episode
-
-    @State private var artwork: Image?
-
-    var body: some View {
-        Group {
-            if let artwork {
-                artwork
-            } else {
-                Image(systemName: "waveform")
-            }
-        }
-        .frame(width: 14, height: 14)
-        .clipShape(.rect(cornerRadius: 2))
-        .task(id: artworkURL) {
-            guard let artworkURL,
-                  let image = await ImageLoaderAndCache.loadUIImage(from: artworkURL),
-                  let cgImage = image.cgImage,
-                  let thumbnail = cgImage.squareThumbnail(side: 14) else {
-                artwork = nil
-                return
-            }
-
-            artwork = Image(decorative: thumbnail, scale: 1)
-        }
-    }
-
-    private var artworkURL: URL? {
-        episode.imageURL ?? episode.podcast?.imageURL
-    }
-}
-
-private extension CGImage {
-    func squareThumbnail(side: Int) -> CGImage? {
-        let cropSide = min(width, height)
-        let cropRect = CGRect(
-            x: (width - cropSide) / 2,
-            y: (height - cropSide) / 2,
-            width: cropSide,
-            height: cropSide
-        )
-
-        guard let cropped = cropping(to: cropRect),
-              let context = CGContext(
-                data: nil,
-                width: side,
-                height: side,
-                bitsPerComponent: 8,
-                bytesPerRow: side * 4,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else {
-            return nil
-        }
-
-        context.interpolationQuality = .high
-        context.draw(cropped, in: CGRect(x: 0, y: 0, width: side, height: side))
-        return context.makeImage()
+        Image(systemName: "waveform")
+            .accessibilityLabel(isPlayerReady ? "Up Next player" : "Up Next is starting")
     }
 }
 
 struct MacMenuBarPlayerView: View {
-    @Environment(\.openWindow) private var openWindow
     @AppStorage(MacMenuBarPlayerPreferenceKeys.isEnabled)
     private var isMenuBarPlayerEnabled = true
+    @State private var hasLoadedPlayerContent = false
+
+    var body: some View {
+        Group {
+            if hasLoadedPlayerContent {
+                MacMenuBarPlayerContent(
+                    hideMenuBarPlayer: {
+                        isMenuBarPlayerEnabled = false
+                    }
+                )
+            } else {
+                ProgressView()
+                    .frame(width: 320, height: 180)
+                    .accessibilityLabel("Loading player")
+            }
+        }
+        .onAppear {
+            // MenuBarExtra may construct its scene before the popover is
+            // opened. Keep SwiftData queries, artwork and playback controls
+            // out of that initial status-item update.
+            hasLoadedPlayerContent = true
+        }
+    }
+}
+
+private struct MacMenuBarPlayerContent: View {
+    @Environment(\.openWindow) private var openWindow
+
+    let hideMenuBarPlayer: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -193,9 +138,7 @@ struct MacMenuBarPlayerView: View {
                 Spacer()
 
                 MacMenuBarActionsMenu(
-                    hideMenuBarPlayer: {
-                        isMenuBarPlayerEnabled = false
-                    }
+                    hideMenuBarPlayer: hideMenuBarPlayer
                 )
 
                 Spacer()
@@ -222,6 +165,7 @@ struct MacMenuBarPlayerView: View {
 
 private struct MacMenuBarActionsMenu: View {
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
     @Bindable private var player = Player.shared
     @State private var bookmarkError: String?
 
@@ -286,7 +230,15 @@ private struct MacMenuBarActionsMenu: View {
             }
 
             Button("Hide Menu Bar Player", systemImage: "menubar.dock.rectangle") {
-                hideMenuBarPlayer()
+                // Close the popover before changing MenuBarExtra insertion.
+                // Mutating the scene binding while its content is being torn
+                // down is one of the paths that can feed macOS 27's update
+                // loop.
+                dismiss()
+                Task { @MainActor in
+                    await Task.yield()
+                    hideMenuBarPlayer()
+                }
             }
         } label: {
             Label("Actions", systemImage: "ellipsis.circle")
@@ -375,7 +327,6 @@ private struct MacCompactPlayerView: View {
                                 .font(.title2)
                                 .contentTransition(.symbolEffect(.replace))
                         }
-                        .keyboardShortcut(.space, modifiers: [])
                         .help(player.isPlaying ? "Pause" : "Play")
 
                         Button {
@@ -642,7 +593,10 @@ struct AppCommands: Commands {
                     Player.shared.play()
                 }
             }
-            .keyboardShortcut(.space, modifiers: [])
+            // Keep bare Space available to text fields and search. Cmd-P is
+            // explicit, discoverable in the Playback menu, and does not steal
+            // ordinary text input from the focused control.
+            .keyboardShortcut("p", modifiers: .command)
             .disabled(isPlayerReady == false)
 
             Button("Skip Back") {

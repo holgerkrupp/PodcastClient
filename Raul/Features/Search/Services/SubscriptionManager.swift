@@ -168,11 +168,14 @@ actor SubscriptionManager:NSObject{
         var newPodcasts: [PodcastFeed] = []
         
         // print("subscriptionmanager: read \(url.absoluteString)")
-        guard url.startAccessingSecurityScopedResource() else {
-            return nil
-        }
+        // A fileImporter URL may be security-scoped, but URLs already inside
+        // the app container (or a locally accessible Files provider) can be
+        // readable without a security scope. Do not reject those valid files.
+        let accessedSecurityScope = url.startAccessingSecurityScopedResource()
         defer {
-            url.stopAccessingSecurityScopedResource()
+            if accessedSecurityScope {
+                url.stopAccessingSecurityScopedResource()
+            }
         }
 
         if let progress {
@@ -215,7 +218,9 @@ actor SubscriptionManager:NSObject{
     private func parseOPMLData(_ data: Data) -> Bool {
         let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true
-        parser.shouldResolveExternalEntities = true
+        // OPML is subscription metadata only. Never resolve external entities
+        // from a user-selected document or follow its external references.
+        parser.shouldResolveExternalEntities = false
         parser.delegate = opmlParser
         return parser.parse()
     }

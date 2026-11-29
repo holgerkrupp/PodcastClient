@@ -553,9 +553,16 @@ struct PodcastRefreshProgress: Sendable, Equatable {
 final class PodcastRefreshCoordinator: @unchecked Sendable {
     static let shared = PodcastRefreshCoordinator()
 
+    private struct RefreshHandle: Sendable {
+        let id: UUID
+        let task: Task<Void, Never>
+    }
+
     private let lock = NSLock()
     private let subject = CurrentValueSubject<PodcastRefreshProgress, Never>(.idle)
     private var activeRefresh: Task<Void, Never>?
+    private var activeRefreshID: UUID?
+    private var refreshWaiters: [UUID: Set<UUID>] = [:]
 
     /// Announces every change to the snapshot, on the main queue.
     ///
@@ -583,28 +590,42 @@ final class PodcastRefreshCoordinator: @unchecked Sendable {
         modelContainer: ModelContainer,
         trigger: RefreshHistoryTrigger = .userInitiatedBulk
     ) async {
-        await startOrJoinRefresh(
+        let handle = startOrJoinRefresh(
             modelContainer: modelContainer,
             historyTrigger: trigger.rawValue
-        ).value
+        )
+        await waitForRefresh(handle)
     }
     #else
     func refreshAllPodcasts(modelContainer: ModelContainer) async {
-        await startOrJoinRefresh(modelContainer: modelContainer, historyTrigger: nil).value
+        let handle = startOrJoinRefresh(modelContainer: modelContainer, historyTrigger: nil)
+        await waitForRefresh(handle)
     }
     #endif
+
+    private func waitForRefresh(_ handle: RefreshHandle) async {
+        let waiterID = UUID()
+        addWaiter(waiterID, to: handle.id)
+        defer { removeWaiter(waiterID, from: handle.id, cancelIfLast: false) }
+
+        await withTaskCancellationHandler {
+            await handle.task.value
+        } onCancel: {
+            self.removeWaiter(waiterID, from: handle.id, cancelIfLast: true)
+        }
+    }
 
     /// Synchronous so the whole decision — join or start, and announce the start —
     /// happens in one critical section. `NSLock` is off limits in an async context.
     private func startOrJoinRefresh(
         modelContainer: ModelContainer,
         historyTrigger: String?
-    ) -> Task<Void, Never> {
+    ) -> RefreshHandle {
         lock.lock()
         defer { lock.unlock() }
 
-        if let activeRefresh {
-            return activeRefresh
+        if let activeRefresh, let activeRefreshID {
+            return RefreshHandle(id: activeRefreshID, task: activeRefresh)
         }
 
         var started = subject.value
@@ -620,6 +641,7 @@ final class PodcastRefreshCoordinator: @unchecked Sendable {
         let historyID: UUID? = nil
         #endif
 
+        let refreshID = UUID()
         let task = Task {
             #if DEBUG
             if let historyID {
@@ -627,16 +649,52 @@ final class PodcastRefreshCoordinator: @unchecked Sendable {
                 AppDiagnostics.log("[RefreshHistory] started trigger=\(trigger.rawValue)")
             }
             #endif
-            await self.performRefresh(modelContainer: modelContainer, historyID: historyID)
+            await self.performRefresh(
+                modelContainer: modelContainer,
+                historyID: historyID,
+                refreshID: refreshID
+            )
         }
         activeRefresh = task
+        activeRefreshID = refreshID
+        refreshWaiters[refreshID] = []
         // Announced inside the lock so the "started" snapshot can never land after
         // a progress update from the task it started.
         subject.send(started)
-        return task
+        return RefreshHandle(id: refreshID, task: task)
     }
 
-    private func performRefresh(modelContainer: ModelContainer, historyID: UUID?) async {
+    private func addWaiter(_ waiterID: UUID, to refreshID: UUID) {
+        lock.lock()
+        refreshWaiters[refreshID, default: []].insert(waiterID)
+        lock.unlock()
+    }
+
+    private func removeWaiter(
+        _ waiterID: UUID,
+        from refreshID: UUID,
+        cancelIfLast: Bool
+    ) {
+        lock.lock()
+        guard var waiters = refreshWaiters[refreshID],
+              waiters.remove(waiterID) != nil else {
+            lock.unlock()
+            return
+        }
+        let isLast = waiters.isEmpty
+        refreshWaiters[refreshID] = isLast ? nil : waiters
+        let taskToCancel = cancelIfLast && isLast && activeRefreshID == refreshID
+            ? activeRefresh
+            : nil
+        lock.unlock()
+        taskToCancel?.cancel()
+    }
+
+    private func performRefresh(
+        modelContainer: ModelContainer,
+        historyID: UUID?,
+        refreshID: UUID
+    ) async {
         var errorMessage: String?
         var wasCancelled = false
 
@@ -681,7 +739,12 @@ final class PodcastRefreshCoordinator: @unchecked Sendable {
             errorMessage = error.localizedDescription
         }
 
-        finish(errorMessage: errorMessage, historyID: historyID, wasCancelled: wasCancelled)
+        finish(
+            errorMessage: errorMessage,
+            historyID: historyID,
+            refreshID: refreshID,
+            wasCancelled: wasCancelled
+        )
     }
 
     private func report(completed: Int, total: Int, historyID: UUID?) {
@@ -707,11 +770,18 @@ final class PodcastRefreshCoordinator: @unchecked Sendable {
         #endif
     }
 
-    private func finish(errorMessage: String?, historyID: UUID?, wasCancelled: Bool) {
+    private func finish(
+        errorMessage: String?,
+        historyID: UUID?,
+        refreshID: UUID,
+        wasCancelled: Bool
+    ) {
         lock.lock()
         defer { lock.unlock() }
 
+        guard activeRefreshID == refreshID else { return }
         activeRefresh = nil
+        activeRefreshID = nil
 
         var snapshot = subject.value
         snapshot.isRefreshing = false

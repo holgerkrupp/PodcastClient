@@ -9,21 +9,37 @@ struct DownloadedFilesManagerReference: @unchecked Sendable {
     weak var manager: DownloadedFilesManager?
 }
 
+enum DownloadSessionIdentifiers {
+    /// This identifier is part of the app's on-device transfer contract. Keep
+    /// it stable across launches and targets; changing it strands transfers in
+    /// URLSession's background daemon.
+    static let current = "de.holgerkrupp.PodcastClient.downloads"
+    static let legacy = "com.yourapp.downloads"
+    static let all = [current, legacy]
+}
+
 /// The episode's identity must not change when its outgoing audio URL is
 /// rewritten (UTM removal, OP3/Podtrac bypass, signed-CDN redirects).
 struct DownloadTaskIdentity: Sendable {
-    private var episodeURLs: [Int: URL] = [:]
+    private var episodeURLs: [String: [Int: URL]] = [:]
 
-    mutating func register(episodeURL: URL, taskIdentifier: Int) {
-        episodeURLs[taskIdentifier] = episodeURL
+    mutating func register(
+        episodeURL: URL,
+        taskIdentifier: Int,
+        sessionIdentifier: String = "default"
+    ) {
+        episodeURLs[sessionIdentifier, default: [:]][taskIdentifier] = episodeURL
     }
 
-    func episodeURL(for taskIdentifier: Int) -> URL? {
-        episodeURLs[taskIdentifier]
+    func episodeURL(for taskIdentifier: Int, sessionIdentifier: String = "default") -> URL? {
+        episodeURLs[sessionIdentifier]?[taskIdentifier]
     }
 
-    mutating func remove(taskIdentifier: Int) {
-        episodeURLs[taskIdentifier] = nil
+    mutating func remove(taskIdentifier: Int, sessionIdentifier: String = "default") {
+        episodeURLs[sessionIdentifier]?[taskIdentifier] = nil
+        if episodeURLs[sessionIdentifier]?.isEmpty == true {
+            episodeURLs[sessionIdentifier] = nil
+        }
     }
 }
 
@@ -64,14 +80,15 @@ enum PodcastDownloadCompletionPolicy {
 
 actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     static let shared = DownloadManager()
-    static let backgroundSessionIdentifier = "com.yourapp.downloads"
+    static let backgroundSessionIdentifier = DownloadSessionIdentifiers.current
+    static let legacyBackgroundSessionIdentifier = DownloadSessionIdentifiers.legacy
 
     struct BackgroundSessionReconnection: Sendable {
         let taskCount: Int
     }
 
     static func backgroundSessionCategory(for identifier: String) -> String {
-        identifier == backgroundSessionIdentifier ? "downloads" : "other"
+        DownloadSessionIdentifiers.all.contains(identifier) ? "downloads" : "other"
     }
 
     private struct PersistedAuthorization: Codable, Sendable {
@@ -88,6 +105,29 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     private struct PersistedTaskAssociation: Codable, Sendable {
         let episodeURL: URL
         let destination: URL
+        let sessionIdentifier: String
+
+        init(episodeURL: URL, destination: URL, sessionIdentifier: String) {
+            self.episodeURL = episodeURL
+            self.destination = destination
+            self.sessionIdentifier = sessionIdentifier
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case episodeURL
+            case destination
+            case sessionIdentifier
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            episodeURL = try container.decode(URL.self, forKey: .episodeURL)
+            destination = try container.decode(URL.self, forKey: .destination)
+            // Associations written before the stable app-owned identifier was
+            // introduced belonged to the placeholder session.
+            sessionIdentifier = try container.decodeIfPresent(String.self, forKey: .sessionIdentifier)
+                ?? DownloadSessionIdentifiers.legacy
+        }
     }
 
     /// Resolve the current production store at request time. The active
@@ -108,9 +148,10 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     private var persistedTaskAssociations: [String: PersistedTaskAssociation] = [:]
     private var hasReconnectedTasks = false
     private var isResettingAllData = false
-    private var stallMonitors: [Int: Task<Void, Never>] = [:]
-    private var lastProgressAt: [Int: Date] = [:]
-    private var pausingTaskIdentifiers: Set<Int> = []
+    private var stallMonitors: [String: Task<Void, Never>] = [:]
+    private var lastProgressAt: [String: Date] = [:]
+    private var pausingTaskIdentifiers: Set<String> = []
+    private var taskSessionIdentifiers: [URL: String] = [:]
     private var destinations: [URL: URL] = [:]
     private var resumeData: [URL: Data] = [:]
     private var profiles: [URL: PodcastAccessProfile] = [:]
@@ -133,25 +174,57 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }()
 
+    /// Keep the pre-Phase-4 session reachable so interrupted transfers can
+    /// finish or deliver their normal delegate callbacks after an upgrade.
+    /// New transfers always use `session` above.
+    private lazy var legacySession: URLSession = {
+        let config = URLSessionConfiguration.background(withIdentifier: Self.legacyBackgroundSessionIdentifier)
+        config.sessionSendsLaunchEvents = true
+        config.isDiscretionary = false
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.httpCookieAcceptPolicy = .never
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
     /// Reconnect the exact background session as early as possible. This only
     /// asks URLSession for its task list; local model work is intentionally
     /// kept out of the system completion-assertion release path.
     func reconnectBackgroundSession(for identifier: String) async -> BackgroundSessionReconnection {
-        guard identifier == Self.backgroundSessionIdentifier else {
+        guard DownloadSessionIdentifiers.all.contains(identifier) else {
             return BackgroundSessionReconnection(taskCount: 0)
         }
-        return BackgroundSessionReconnection(taskCount: await session.allTasks.count)
+        let taskCount: Int
+        if identifier == Self.backgroundSessionIdentifier {
+            taskCount = await session.allTasks.count
+        } else {
+            taskCount = await legacySession.allTasks.count
+        }
+        return BackgroundSessionReconnection(taskCount: taskCount)
     }
     
     private override init() {
         if let data = UserDefaults.standard.data(forKey: Self.taskAssociationKey),
            let stored = try? JSONDecoder().decode([String: PersistedTaskAssociation].self, from: data) {
-            persistedTaskAssociations = stored
             for (key, association) in stored {
-                guard let taskIdentifier = Int(key) else { continue }
-                taskIdentity.register(episodeURL: association.episodeURL, taskIdentifier: taskIdentifier)
+                guard let taskIdentifier = Self.taskIdentifier(from: key) else { continue }
+                let sessionIdentifier = association.sessionIdentifier
+                let canonicalKey = Self.taskKey(
+                    sessionIdentifier: sessionIdentifier,
+                    taskIdentifier: taskIdentifier
+                )
+                persistedTaskAssociations[canonicalKey] = association
+                taskIdentity.register(
+                    episodeURL: association.episodeURL,
+                    taskIdentifier: taskIdentifier,
+                    sessionIdentifier: sessionIdentifier
+                )
                 activeTaskIdentifiers[association.episodeURL] = taskIdentifier
+                taskSessionIdentifiers[association.episodeURL] = sessionIdentifier
                 destinations[association.episodeURL] = association.destination
+            }
+            if let canonicalData = try? JSONEncoder().encode(persistedTaskAssociations) {
+                UserDefaults.standard.set(canonicalData, forKey: Self.taskAssociationKey)
             }
         }
         if let data = UserDefaults.standard.data(forKey: Self.authorizationKey),
@@ -250,7 +323,12 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
             protectedRequest.url = protectedURL
         }
         let task = session.downloadTask(with: protectedRequest)
-        register(task, for: url, destination: finalDestination)
+        register(
+            task,
+            for: url,
+            destination: finalDestination,
+            sessionIdentifier: Self.backgroundSessionIdentifier
+        )
         await MainActor.run { item.isDownloading = true }
         task.resume()
         
@@ -276,9 +354,12 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     
     func cancelDownload(for url: URL) {
         urlToTask[url]?.cancel()
-        if let identifier = activeTaskIdentifiers[url] { removeTaskAssociation(identifier) }
+        if let identifier = activeTaskIdentifiers[url] {
+            removeTaskAssociation(identifier, sessionIdentifier: taskSessionIdentifiers[url])
+        }
         urlToTask[url] = nil
         activeTaskIdentifiers[url] = nil
+        taskSessionIdentifiers[url] = nil
         downloads[url] = nil
         destinations[url] = nil
         resumeData[url] = nil
@@ -293,7 +374,9 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     /// its destination files and download metadata.
     func cancelAllAndClear() async {
         isResettingAllData = true
-        let tasks = await session.allTasks
+        let currentTasks = await session.allTasks
+        let legacyTasks = await legacySession.allTasks
+        let tasks = currentTasks + legacyTasks
         tasks.forEach { $0.cancel() }
         let currentItems = Array(downloads.values)
         await MainActor.run {
@@ -318,11 +401,19 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     
     func pauseDownload(for url: URL) async {
         guard let task = urlToTask[url] else { return }
-        pausingTaskIdentifiers.insert(task.taskIdentifier)
+        let sessionIdentifier = taskSessionIdentifiers[url] ?? Self.backgroundSessionIdentifier
+        pausingTaskIdentifiers.insert(
+            Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: task.taskIdentifier)
+        )
         await withCheckedContinuation { continuation in
             task.cancel { data in
                 Task {
-                    await self.storeResumeData(data, for: url, taskIdentifier: task.taskIdentifier)
+                    await self.storeResumeData(
+                        data,
+                        for: url,
+                        taskIdentifier: task.taskIdentifier,
+                        sessionIdentifier: sessionIdentifier
+                    )
                     continuation.resume()
                 }
             }
@@ -379,7 +470,12 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
             return
         }
 
-        register(task, for: url, destination: destinations[url] ?? defaultDestination(for: url))
+        register(
+            task,
+            for: url,
+            destination: destinations[url] ?? defaultDestination(for: url),
+            sessionIdentifier: Self.backgroundSessionIdentifier
+        )
         await MainActor.run {
             item.isPaused = false
             item.isDownloading = true
@@ -389,14 +485,29 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         task.resume()
     }
 
-    private func register(_ task: URLSessionDownloadTask, for episodeURL: URL, destination: URL) {
+    private func register(
+        _ task: URLSessionDownloadTask,
+        for episodeURL: URL,
+        destination: URL,
+        sessionIdentifier: String
+    ) {
         urlToTask[episodeURL] = task
         activeTaskIdentifiers[episodeURL] = task.taskIdentifier
-        taskIdentity.register(episodeURL: episodeURL, taskIdentifier: task.taskIdentifier)
-        persistedTaskAssociations[String(task.taskIdentifier)] = .init(episodeURL: episodeURL, destination: destination)
+        taskSessionIdentifiers[episodeURL] = sessionIdentifier
+        taskIdentity.register(
+            episodeURL: episodeURL,
+            taskIdentifier: task.taskIdentifier,
+            sessionIdentifier: sessionIdentifier
+        )
+        persistedTaskAssociations[Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: task.taskIdentifier)] = .init(
+            episodeURL: episodeURL,
+            destination: destination,
+            sessionIdentifier: sessionIdentifier
+        )
         persistTaskAssociations()
-        lastProgressAt[task.taskIdentifier] = .now
-        startStallMonitor(for: task.taskIdentifier)
+        let key = Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: task.taskIdentifier)
+        lastProgressAt[key] = .now
+        startStallMonitor(for: task.taskIdentifier, sessionIdentifier: sessionIdentifier)
     }
 
     private func persistTaskAssociations() {
@@ -404,11 +515,15 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         UserDefaults.standard.set(data, forKey: Self.taskAssociationKey)
     }
 
-    private func removeTaskAssociation(_ identifier: Int) {
-        taskIdentity.remove(taskIdentifier: identifier)
+    private func removeTaskAssociation(_ identifier: Int, sessionIdentifier: String? = nil) {
+        let sessionIdentifier = sessionIdentifier ?? Self.backgroundSessionIdentifier
+        taskIdentity.remove(taskIdentifier: identifier, sessionIdentifier: sessionIdentifier)
+        persistedTaskAssociations[Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: identifier)] = nil
+        // Older versions persisted the task ID without a session prefix.
         persistedTaskAssociations[String(identifier)] = nil
-        lastProgressAt[identifier] = nil
-        stallMonitors.removeValue(forKey: identifier)?.cancel()
+        let key = Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: identifier)
+        lastProgressAt[key] = nil
+        stallMonitors.removeValue(forKey: key)?.cancel()
         persistTaskAssociations()
     }
 
@@ -419,13 +534,27 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         guard isResettingAllData == false,
               DeleteAllDataService.hasPendingLocalReset == false else { return }
         guard !hasReconnectedTasks else { return }
-        let tasks = await session.allTasks
-        for task in tasks {
-            guard let association = persistedTaskAssociations[String(task.taskIdentifier)],
-                  let downloadTask = task as? URLSessionDownloadTask else { continue }
+        let sessions: [(String, URLSession)] = [
+            (Self.backgroundSessionIdentifier, session),
+            (Self.legacyBackgroundSessionIdentifier, legacySession)
+        ]
+        for (sessionIdentifier, backgroundSession) in sessions {
+            let tasks = await backgroundSession.allTasks
+            for task in tasks {
+                guard let association = persistedTaskAssociations[
+                    Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: task.taskIdentifier)
+                ] ?? persistedTaskAssociations[String(task.taskIdentifier)],
+                      let downloadTask = task as? URLSessionDownloadTask else { continue }
             let url = association.episodeURL
             urlToTask[url] = downloadTask
             activeTaskIdentifiers[url] = task.taskIdentifier
+            taskSessionIdentifiers[url] = sessionIdentifier
+            taskIdentity.register(
+                episodeURL: url,
+                taskIdentifier: task.taskIdentifier,
+                sessionIdentifier: sessionIdentifier
+            )
+            let key = Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: task.taskIdentifier)
             destinations[url] = association.destination
             if downloads[url] == nil {
                 let item = await MainActor.run { DownloadItem(url: url) }
@@ -437,11 +566,12 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                 }
                 downloads[url] = item
             }
-            lastProgressAt[task.taskIdentifier] = .now
-            startStallMonitor(for: task.taskIdentifier)
+            lastProgressAt[key] = .now
+            startStallMonitor(for: task.taskIdentifier, sessionIdentifier: sessionIdentifier)
             await MainActor.run {
                 NotificationCenter.default.post(name: .episodeDownloadStarted, object: nil,
                     userInfo: [EpisodeDownloadNotificationKey.episodeURL: url])
+            }
             }
         }
         // Do not prune missing tasks here. A background task can complete
@@ -450,31 +580,48 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         hasReconnectedTasks = true
     }
 
-    private func startStallMonitor(for identifier: Int) {
-        stallMonitors[identifier]?.cancel()
-        stallMonitors[identifier] = Task { [weak self] in
+    private func startStallMonitor(for identifier: Int, sessionIdentifier: String) {
+        let key = Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: identifier)
+        stallMonitors[key]?.cancel()
+        stallMonitors[key] = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled, let self else { return }
-                guard await self.checkForStalledDownload(identifier) else { return }
+                guard await self.checkForStalledDownload(
+                    identifier,
+                    sessionIdentifier: sessionIdentifier
+                ) else { return }
             }
         }
     }
 
-    private func checkForStalledDownload(_ identifier: Int) async -> Bool {
-        guard let last = lastProgressAt[identifier],
-              let url = taskIdentity.episodeURL(for: identifier),
-              activeTaskIdentifiers[url] == identifier else { return false }
+    private func checkForStalledDownload(
+        _ identifier: Int,
+        sessionIdentifier: String
+    ) async -> Bool {
+        let key = Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: identifier)
+        guard let last = lastProgressAt[key],
+              let url = taskIdentity.episodeURL(
+                for: identifier,
+                sessionIdentifier: sessionIdentifier
+              ),
+              isActiveTask(identifier, sessionIdentifier: sessionIdentifier, for: url) else { return false }
         if Date.now.timeIntervalSince(last) >= 90, let item = downloads[url] {
             await MainActor.run { item.isStalled = true }
         }
         return true
     }
 
-    private func recordProgress(for identifier: Int) async -> DownloadItem? {
-        guard let url = taskIdentity.episodeURL(for: identifier),
-              activeTaskIdentifiers[url] == identifier else { return nil }
-        lastProgressAt[identifier] = .now
+    private func recordProgress(
+        for identifier: Int,
+        sessionIdentifier: String
+    ) async -> DownloadItem? {
+        guard let url = taskIdentity.episodeURL(
+            for: identifier,
+            sessionIdentifier: sessionIdentifier
+        ),
+              isActiveTask(identifier, sessionIdentifier: sessionIdentifier, for: url) else { return nil }
+        lastProgressAt[Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: identifier)] = .now
         if let item = downloads[url] {
             await MainActor.run { item.isStalled = false }
             return item
@@ -532,7 +679,11 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                                 totalBytesWritten: Int64,
                                 totalBytesExpectedToWrite: Int64) {
         Task {
-            if let item = await DownloadManager.shared.recordProgress(for: downloadTask.taskIdentifier) {
+            let sessionIdentifier = session.configuration.identifier ?? Self.backgroundSessionIdentifier
+            if let item = await DownloadManager.shared.recordProgress(
+                for: downloadTask.taskIdentifier,
+                sessionIdentifier: sessionIdentifier
+            ) {
                 await MainActor.run {
                     item.update(bytesWritten: totalBytesWritten, totalBytes: totalBytesExpectedToWrite)
                 }
@@ -544,12 +695,17 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                                 downloadTask: URLSessionDownloadTask,
                                 didFinishDownloadingTo location: URL) {
         let statusCode = (downloadTask.response as? HTTPURLResponse)?.statusCode
+        let sessionIdentifier = session.configuration.identifier ?? Self.backgroundSessionIdentifier
         if let statusCode, !(200..<300).contains(statusCode) {
             Task {
-                guard let url = await DownloadManager.shared.episodeURL(for: downloadTask.taskIdentifier) else { return }
+                guard let url = await DownloadManager.shared.episodeURL(
+                    for: downloadTask.taskIdentifier,
+                    sessionIdentifier: sessionIdentifier
+                ) else { return }
                 await DownloadManager.shared.handleCompletion(
                     for: url,
                     taskIdentifier: downloadTask.taskIdentifier,
+                    sessionIdentifier: sessionIdentifier,
                     statusCode: statusCode,
                     error: URLError(.badServerResponse)
                 )
@@ -565,10 +721,14 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
             try FileManager.default.copyItem(at: location, to: tempCopy)
         } catch {
             Task {
-                guard let url = await DownloadManager.shared.episodeURL(for: downloadTask.taskIdentifier) else { return }
+                guard let url = await DownloadManager.shared.episodeURL(
+                    for: downloadTask.taskIdentifier,
+                    sessionIdentifier: sessionIdentifier
+                ) else { return }
                 await DownloadManager.shared.failFinalization(
                     for: url,
                     taskIdentifier: downloadTask.taskIdentifier,
+                    sessionIdentifier: sessionIdentifier,
                     error: error,
                     stage: "temporaryCopy"
                 )
@@ -579,11 +739,18 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         
         
         Task {
-            guard let url = await DownloadManager.shared.episodeURL(for: downloadTask.taskIdentifier) else {
+            guard let url = await DownloadManager.shared.episodeURL(
+                for: downloadTask.taskIdentifier,
+                sessionIdentifier: sessionIdentifier
+            ) else {
                 try? FileManager.default.removeItem(at: tempCopy)
                 return
             }
-            guard await DownloadManager.shared.isActiveTask(downloadTask.taskIdentifier, for: url),
+            guard await DownloadManager.shared.isActiveTask(
+                downloadTask.taskIdentifier,
+                sessionIdentifier: sessionIdentifier,
+                for: url
+            ),
                   let destination = await DownloadManager.shared.getDestination(for: url) else {
                 try? FileManager.default.removeItem(at: tempCopy)
                 return
@@ -595,7 +762,8 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                     from: tempCopy,
                     to: destination,
                     for: url,
-                    taskIdentifier: downloadTask.taskIdentifier
+                    taskIdentifier: downloadTask.taskIdentifier,
+                    sessionIdentifier: sessionIdentifier
                 )
             } catch {
                 storageError = error
@@ -611,6 +779,7 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                 await DownloadManager.shared.failFinalization(
                     for: url,
                     taskIdentifier: downloadTask.taskIdentifier,
+                    sessionIdentifier: sessionIdentifier,
                     error: storageError,
                     stage: "destinationInstall"
                 )
@@ -637,7 +806,11 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                     userInfo: [EpisodeDownloadNotificationKey.episodeURL: url]
                 )
             }
-            await DownloadManager.shared.cleanUp(url: url, taskIdentifier: downloadTask.taskIdentifier)
+            await DownloadManager.shared.cleanUp(
+                url: url,
+                taskIdentifier: downloadTask.taskIdentifier,
+                sessionIdentifier: sessionIdentifier
+            )
 
             if let episodeActor = await DownloadManager.shared.makeEpisodeActor() {
                 await episodeActor.markEpisodeAvailable(fileURL: url)
@@ -650,12 +823,17 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
 
     nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         let statusCode = (task.response as? HTTPURLResponse)?.statusCode
+        let sessionIdentifier = session.configuration.identifier ?? Self.backgroundSessionIdentifier
 
         Task {
-            guard let url = await DownloadManager.shared.episodeURL(for: task.taskIdentifier) else { return }
+            guard let url = await DownloadManager.shared.episodeURL(
+                for: task.taskIdentifier,
+                sessionIdentifier: sessionIdentifier
+            ) else { return }
             await DownloadManager.shared.handleCompletion(
                 for: url,
                 taskIdentifier: task.taskIdentifier,
+                sessionIdentifier: sessionIdentifier,
                 statusCode: statusCode,
                 error: error
             )
@@ -665,22 +843,26 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     private func handleCompletion(
         for url: URL,
         taskIdentifier: Int,
+        sessionIdentifier: String,
         statusCode: Int?,
         error: (any Error)?
     ) async {
-        guard activeTaskIdentifiers[url] == taskIdentifier else { return }
+        guard activeTaskIdentifiers[url] == taskIdentifier,
+              taskSessionIdentifiers[url] == sessionIdentifier else { return }
         // A successful download's file callback owns finalization and cleanup.
         // URLSession may report completion before the actor task that moves the
         // temporary file has run, so cleaning up here loses its destination.
         if error == nil { return }
-        if pausingTaskIdentifiers.contains(taskIdentifier) {
-            pausingTaskIdentifiers.remove(taskIdentifier)
+        let taskKey = Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: taskIdentifier)
+        if pausingTaskIdentifiers.contains(taskKey) {
+            pausingTaskIdentifiers.remove(taskKey)
             return
         }
         if PodcastDownloadCompletionPolicy.preservesAuthorization(for: statusCode) {
-            removeTaskAssociation(taskIdentifier)
+            removeTaskAssociation(taskIdentifier, sessionIdentifier: sessionIdentifier)
             urlToTask[url] = nil
             activeTaskIdentifiers[url] = nil
+            taskSessionIdentifiers[url] = nil
             if let item = downloads[url] {
                 await MainActor.run {
                     item.isDownloading = false
@@ -705,7 +887,11 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                     ?? error?.localizedDescription ?? "The download stopped unexpectedly."
             }
         }
-        await cleanUp(url: url, taskIdentifier: taskIdentifier)
+        await cleanUp(
+            url: url,
+            taskIdentifier: taskIdentifier,
+            sessionIdentifier: sessionIdentifier
+        )
         if let error {
             print("Download failed for \(url.redactedPodcastURLString): \(error.localizedDescription)")
         }
@@ -728,8 +914,8 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     }
 
     // MARK: - Internal lookups
-    private func episodeURL(for taskIdentifier: Int) -> URL? {
-        taskIdentity.episodeURL(for: taskIdentifier)
+    private func episodeURL(for taskIdentifier: Int, sessionIdentifier: String) -> URL? {
+        taskIdentity.episodeURL(for: taskIdentifier, sessionIdentifier: sessionIdentifier)
     }
     func getItem(for url: URL) -> DownloadItem? { downloads[url] }
     /// One snapshot for the shared row presentation store (#498).
@@ -738,8 +924,13 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         guard activeTaskIdentifiers[url] == taskIdentifier else { return nil }
         return downloads[url]
     }
-    private func isActiveTask(_ taskIdentifier: Int, for url: URL) -> Bool {
+    private func isActiveTask(
+        _ taskIdentifier: Int,
+        sessionIdentifier: String,
+        for url: URL
+    ) -> Bool {
         activeTaskIdentifiers[url] == taskIdentifier
+            && taskSessionIdentifiers[url] == sessionIdentifier
     }
     private func getDestination(for url: URL) -> URL? {
         destinations[url] ?? destinations[authorizationKeyURL(for: url)]
@@ -749,10 +940,11 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         from temporaryURL: URL,
         to destination: URL,
         for url: URL,
-        taskIdentifier: Int
+        taskIdentifier: Int,
+        sessionIdentifier: String
     ) throws -> Bool {
         guard isResettingAllData == false,
-              activeTaskIdentifiers[url] == taskIdentifier else { return false }
+              isActiveTask(taskIdentifier, sessionIdentifier: sessionIdentifier, for: url) else { return false }
         let directory = destination.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: destination.path) {
@@ -771,10 +963,11 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     private func failFinalization(
         for url: URL,
         taskIdentifier: Int,
+        sessionIdentifier: String,
         error: Error,
         stage: String
     ) async {
-        guard activeTaskIdentifiers[url] == taskIdentifier else { return }
+        guard isActiveTask(taskIdentifier, sessionIdentifier: sessionIdentifier, for: url) else { return }
         let fileError = error as NSError
         let underlying = fileError.userInfo[NSUnderlyingErrorKey] as? NSError
         let isOutOfSpace = (fileError.domain == NSCocoaErrorDomain
@@ -792,17 +985,36 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         }
         // Avoid file paths and private podcast URLs in diagnostics.
         print("Download finalization failed for \(url.redactedPodcastURLString): stage=\(stage) domain=\(fileError.domain) code=\(fileError.code) underlyingDomain=\(underlying?.domain ?? "none") underlyingCode=\(underlying?.code ?? 0)")
-        await cleanUp(url: url, taskIdentifier: taskIdentifier)
+        await cleanUp(
+            url: url,
+            taskIdentifier: taskIdentifier,
+            sessionIdentifier: sessionIdentifier
+        )
     }
 
-    private func cleanUp(url: URL, taskIdentifier: Int? = nil) async {
-        if let taskIdentifier, activeTaskIdentifiers[url] != taskIdentifier { return }
-        if let identifier = activeTaskIdentifiers[url] { removeTaskAssociation(identifier) }
+    private func cleanUp(
+        url: URL,
+        taskIdentifier: Int? = nil,
+        sessionIdentifier: String? = nil
+    ) async {
+        if let taskIdentifier,
+           isActiveTask(
+               taskIdentifier,
+               sessionIdentifier: sessionIdentifier ?? taskSessionIdentifiers[url] ?? Self.backgroundSessionIdentifier,
+               for: url
+           ) == false { return }
+        if let identifier = activeTaskIdentifiers[url] {
+            removeTaskAssociation(
+                identifier,
+                sessionIdentifier: sessionIdentifier ?? taskSessionIdentifiers[url]
+            )
+        }
         downloads.removeValue(forKey: url)
         urlToTask.removeValue(forKey: url)
         if let active = activeTaskIdentifiers[url], taskIdentifier == nil || active == taskIdentifier {
             activeTaskIdentifiers[url] = nil
         }
+        taskSessionIdentifiers[url] = nil
         destinations.removeValue(forKey: url)
         resumeData.removeValue(forKey: url)
         profiles.removeValue(forKey: url)
@@ -810,18 +1022,37 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         persistProfiles()
     }
 
-    private func storeResumeData(_ data: Data?, for url: URL, taskIdentifier: Int) async {
-        guard activeTaskIdentifiers[url] == taskIdentifier else { return }
-        removeTaskAssociation(taskIdentifier)
+    private func storeResumeData(
+        _ data: Data?,
+        for url: URL,
+        taskIdentifier: Int,
+        sessionIdentifier: String
+    ) async {
+        guard isActiveTask(taskIdentifier, sessionIdentifier: sessionIdentifier, for: url) else { return }
+        removeTaskAssociation(taskIdentifier, sessionIdentifier: sessionIdentifier)
         if let data { resumeData[url] = data }
         urlToTask[url] = nil
         activeTaskIdentifiers[url] = nil
-        pausingTaskIdentifiers.remove(taskIdentifier)
+        taskSessionIdentifiers[url] = nil
+        pausingTaskIdentifiers.remove(
+            Self.taskKey(sessionIdentifier: sessionIdentifier, taskIdentifier: taskIdentifier)
+        )
         if let item = downloads[url] {
             await MainActor.run {
                 item.isDownloading = false
                 item.isPaused = true
             }
         }
+    }
+
+    private static func taskKey(sessionIdentifier: String, taskIdentifier: Int) -> String {
+        sessionIdentifier + "|" + String(taskIdentifier)
+    }
+
+    private static func taskIdentifier(from key: String) -> Int? {
+        if let separator = key.lastIndex(of: "|") {
+            return Int(key[key.index(after: separator)...])
+        }
+        return Int(key)
     }
 }
