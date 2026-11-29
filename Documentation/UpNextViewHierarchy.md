@@ -119,7 +119,7 @@ The player, macOS menu, CarPlay and bookmark App Intent wait for a local save an
 
 ### Startup and library restoration
 
-- Mount the main app shell directly when its runtime container is available, without a decorative launch curtain. During local hydration, show **Restoring your saved library…** without obscuring navigation. Saved playlist references awaiting episode data use the contextual playlist recovery state.
+- Mount the main app shell directly when the established local runtime container is available, without a decorative launch curtain or waiting for the CloudKit-backed UserState store. UserState sync, cache migration and local hydration continue after navigation is usable. A first split-library build still shows its progress until the durable library is complete. Saved playlist references awaiting episode data use the contextual playlist recovery state.
 - Initial local hydration belongs to the container manager and survives removal of the launch view. Background interruption resumes on foreground activation; it is not an initialization error.
 - If the initial launch screen remains visible for ten seconds, it says the library is still opening; after five minutes more it offers **Copy Diagnostics** and **Share Diagnostics**. These actions read local status and never upload automatically or reset stores.
 - A genuine initialization failure offers **Try Again**. Rendering the error screen does not automatically restart initialization or repeatedly replay the launch animation.

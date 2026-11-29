@@ -1591,7 +1591,40 @@ class ModelContainerManager: ObservableObject {
             if fenceOutcome == .deferred {
                 CrashBreadcrumbs.shared.record("delete_all_data_launch_fence_deferred")
             }
-            let userState = try Self.makeUserStateContainerWithRetry()
+            // An established local library is already usable once the reset
+            // fence has been checked. Publish it before the CloudKit-backed
+            // UserState store opens so a slow iCloud setup cannot put the app
+            // back behind the launch curtain. A pending local reset is the
+            // exception: it must finish with UserState before local data is
+            // shown again.
+            if let establishedLibrary = establishedLibrary,
+               DeleteAllDataService.hasPendingLocalReset == false {
+                await MainActor.run {
+                    ModelContainerManager.shared.publishEstablishedLibraryForLaunch(
+                        establishedLibrary,
+                        bootstrapMode: bootstrapMode
+                    )
+                }
+            }
+
+            let userState: ModelContainer?
+            do {
+                userState = try Self.makeUserStateContainerWithRetry()
+            } catch {
+                guard establishedLibrary != nil,
+                      DeleteAllDataService.hasPendingLocalReset == false else {
+                    throw error
+                }
+                // UserState is portable sync, not the authority for an
+                // established local library. Retry it after the local shell
+                // is visible instead of turning a temporary iCloud/store
+                // opening problem into a startup blocker.
+                CrashBreadcrumbs.shared.record(
+                    "user_state_open_deferred",
+                    details: "local_library_available"
+                )
+                userState = nil
+            }
             timer.mark("user_state")
             let mayRetireCache = StoreCacheOpenDecision.cacheWorkIsComplete(
                 bootstrapMode: bootstrapMode,
@@ -1686,6 +1719,9 @@ class ModelContainerManager: ObservableObject {
                                 .diagnostics(for: .userState)?.lastExportEventID
                         }
                         DeleteAllDataService.setExportBaselineEventID(baselineEventID)
+                        guard let userState else {
+                            throw StoreBootstrapError.persistentStoreUnavailable
+                        }
                         try await DeleteAllDataService.clearLocalData(
                             library: library,
                             userState: userState,
@@ -1773,6 +1809,9 @@ class ModelContainerManager: ObservableObject {
                             .diagnostics(for: .userState)?.lastExportEventID
                     }
                     DeleteAllDataService.setExportBaselineEventID(baselineEventID)
+                    guard let userState else {
+                        throw StoreBootstrapError.persistentStoreUnavailable
+                    }
                     try await DeleteAllDataService.clearLocalData(
                         library: runtimeContainer,
                         userState: userState,
@@ -2010,7 +2049,6 @@ class ModelContainerManager: ObservableObject {
                     openedExistingProjection = true
                     self.preparedContainer = preparedContainer
                     recordFirstUsableShellIfNeeded()
-                    startDeferredCacheMigrationsIfNeeded()
                 } else {
                     // Never show a library that is still being built. This is
                     // the one-time step, on the same screen as the migration.
@@ -2022,9 +2060,25 @@ class ModelContainerManager: ObservableObject {
                 SupportDiagnosticsRecorder.shared.record("Runtime library store opened")
                 CrashBreadcrumbs.shared.record("model_container_initialization_completed")
             }
+            if preparation.projectionReady {
+                // This is also needed when the established library was
+                // published before UserState finished opening.
+                startDeferredCacheMigrationsIfNeeded()
+            }
             // The in-memory graph is empty until it has been rebuilt.
             await prepareSplitStores()
         } catch {
+            if preparedContainer != nil {
+                // The local library was already mounted. Keep it usable while
+                // split-store preparation retries UserState in the background.
+                initializationError = nil
+                userStateInitializationError = error.localizedDescription
+                runtimeStoreReadiness = .settling
+                await prepareSplitStores()
+                preparationTask = nil
+                isInitializing = false
+                return
+            }
             if initializationError == nil {
                 initializationError = error.localizedDescription
                 CrashBreadcrumbs.shared.record(
@@ -2037,6 +2091,25 @@ class ModelContainerManager: ObservableObject {
 
         preparationTask = nil
         isInitializing = false
+    }
+
+    /// Mounts an established local library as soon as it is safe to expose,
+    /// before optional CloudKit-backed startup work finishes.
+    private func publishEstablishedLibraryForLaunch(
+        _ container: ModelContainer,
+        bootstrapMode: StoreBootstrapMode
+    ) {
+        guard preparedContainer == nil,
+              pendingRuntimeContainer == nil,
+              DeleteAllDataService.hasPendingLocalReset == false else { return }
+        self.bootstrapMode = bootstrapMode
+        preparedContainer = container
+        didBuildCompatibilityProjection = true
+        openedExistingProjection = true
+        runtimeStoreReadiness = .settling
+        recordFirstUsableShellIfNeeded()
+        SupportDiagnosticsRecorder.shared.record("Runtime library store opened")
+        CrashBreadcrumbs.shared.record("runtime_library_published_before_user_state")
     }
 
     /// Recalculates every listening figure the stored data allows, owned here so it

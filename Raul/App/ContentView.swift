@@ -234,8 +234,8 @@ struct ContentView: View {
                 incomingPodcastSubscription.handleIncomingURL(url)
             }
         }
-        .task {
-            if let userStateContainer = ModelContainerManager.shared.preparedUserStateContainer {
+        .task(id: modelContainerManager.preparedUserStateContainer != nil) {
+            if let userStateContainer = modelContainerManager.preparedUserStateContainer {
                 await PodcastCollectionWorkspace.shared.configure(userStateContainer: userStateContainer)
             }
 #if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
