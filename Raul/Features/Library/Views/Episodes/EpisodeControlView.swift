@@ -289,14 +289,13 @@ struct EpisodeControlView: View {
     private func detailLayout(isInPlaylist: Bool) -> some View {
         HStack(spacing: 10) {
             Button(action: playOrToggleEpisode) {
-                Label(playbackActionTitle, systemImage: playbackActionSymbol)
+                Image(systemName: playbackActionSymbol)
                     .font(.headline.weight(.semibold))
-                    // Keep the native glass control content-sized rather than
-                    // stretching a filled button across the episode detail.
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 12)
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(width: 48, height: 48)
             }
             .buttonStyle(.glass(.clear))
+            .buttonBorderShape(.circle)
             .accessibilityLabel(playbackActionTitle)
             .accessibilityHint(playbackActionHint)
 
@@ -327,21 +326,21 @@ struct EpisodeControlView: View {
                     }
                 }
             } label: {
-                Label(
-                    queueTitle,
-                    systemImage: queueSymbol(
-                        for: queueFeedbackPosition,
-                        defaultSymbol: isInPlaylist ? "checkmark.circle" : "text.badge.plus"
-                    )
-                )
-                    .labelStyle(.titleAndIcon)
-                    .frame(minHeight: 44)
-                    .padding(.horizontal, 8)
+                Image(systemName: queueSymbol(
+                    for: queueFeedbackPosition,
+                    defaultSymbol: isInPlaylist ? "checkmark.circle" : "text.badge.plus"
+                ))
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(width: EpisodeCompactActionMetrics.diameter,
+                           height: EpisodeCompactActionMetrics.diameter)
             }
             .buttonStyle(.glass(.clear))
+            .buttonBorderShape(.circle)
             .disabled(isQueuePending)
+            .accessibilityLabel("Queue episode")
             .accessibilityValue(queueAccessibilityValue(for: queueFeedbackPosition))
             .accessibilityHint("Choose where this episode goes in Up Next or a playlist")
+            .help("Choose where this episode plays next")
             .popoverTip(showsPlaylistPickerTip ? choosePlaylistTip : nil)
             .task(id: manualPlaylists.count) {
                 guard showsPlaylistPickerTip else { return }
@@ -362,15 +361,6 @@ struct EpisodeControlView: View {
             return position
         case .idle:
             return .front
-        }
-    }
-
-    private var queueTitle: String {
-        switch queueFeedback {
-        case .pending: return "Adding…"
-        case .confirmed: return "Queued"
-        case .failed: return "Queue failed"
-        case .idle: return "Queue"
         }
     }
 

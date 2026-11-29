@@ -3804,31 +3804,36 @@ private struct ChapterRuleSettingsLoadedView: View {
     let onChange: () -> Void
 
     var body: some View {
-        List {
-            if let readOnlyMessage, isEditable == false {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let readOnlyMessage, isEditable == false {
                     SettingsReadOnlyNotice(message: readOnlyMessage, source: source)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 16)
                 }
-            }
 
-            Section("How It Works") {
+                Text("How It Works")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 24)
+                    .padding(.bottom, 8)
+
                 ChapterRuleOverview(source: source)
-            }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
 
-            Section {
-                if settings.autoSkipKeywords.isEmpty {
-                    ChapterRuleEmptyState(isEditable: isEditable)
-                        .listRowInsets(.init(top: 8, leading: 16, bottom: 8, trailing: 16))
-                        .listRowBackground(Color.clear)
-                } else if isEditable {
-                    editableRuleCards
-                } else {
-                    readOnlyRuleCards
-                }
-            } header: {
+                Divider()
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 16)
+
                 HStack {
                     Text("Rules")
+                        .font(.headline)
+                        .foregroundStyle(.secondary)
+
                     Spacer()
+
                     Text(settings.autoSkipKeywords.settingsSummary)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -3837,12 +3842,26 @@ private struct ChapterRuleSettingsLoadedView: View {
                         .background(.thinMaterial)
                         .clipShape(Capsule())
                 }
-            } footer: {
-                Text("Rules compare against chapter titles and mark matching chapters to be skipped.")
-            }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
 
-            if isEditable {
-                Section {
+                if settings.autoSkipKeywords.isEmpty {
+                    ChapterRuleEmptyState(isEditable: isEditable)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                } else if isEditable {
+                    editableRuleCards
+                } else {
+                    readOnlyRuleCards
+                }
+
+                Text("Rules compare against chapter titles and mark matching chapters to be skipped.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+
+                if isEditable {
                     Button {
                         settings.autoSkipKeywords.append(skipKey())
                         onChange()
@@ -3850,10 +3869,13 @@ private struct ChapterRuleSettingsLoadedView: View {
                         Label("Add Rule", systemImage: "plus.circle.fill")
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 16)
                 }
             }
+            .padding(.bottom, 24)
         }
-        .listStyle(.inset)
+        .scrollIndicators(.visible)
         .navigationTitle("Chapter Rules")
         .platformInlineNavigationTitle()
     }
@@ -4005,7 +4027,7 @@ private struct ChapterRuleEditorCard: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
 
-                TextField("e.g. ad break, intro, credits", text: keyword, axis: .vertical)
+                TextField("e.g. ad break, intro, credits", text: keyword)
                     .textFieldStyle(.roundedBorder)
             }
 

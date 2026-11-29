@@ -2038,6 +2038,9 @@
     "%lld private podcasts need you to sign in on this device." : {
 
     },
+    "%lld saved" : {
+
+    },
     "%lld. %@: %@" : {
       "localizations" : {
         "de" : {
@@ -2616,6 +2619,9 @@
         }
       }
     },
+    "Add episodes from Inbox, Library, or podcast detail screens." : {
+
+    },
     "Add episodes in the app to see them here." : {
       "localizations" : {
         "de" : {
@@ -3145,6 +3151,9 @@
           }
         }
       }
+    },
+    "Adding an episode to a playlist removes it from Inbox. You can also remove it directly when you are done triaging." : {
+
     },
     "Additional nested errors were omitted from this bounded report." : {
       "localizations" : {
@@ -4792,6 +4801,7 @@
       }
     },
     "Bookmarks (%lld)" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5785,6 +5795,9 @@
           }
         }
       }
+    },
+    "Choose where this episode plays next" : {
+
     },
     "Choose which playlist appears on the watch" : {
       "localizations" : {
@@ -9886,6 +9899,9 @@
         }
       }
     },
+    "Fresh episodes arrive in Inbox first unless your settings send them directly to a playlist." : {
+
+    },
     "From %@ to %@" : {
       "localizations" : {
         "de" : {
@@ -11145,6 +11161,9 @@
           }
         }
       }
+    },
+    "Inbox is the calm sorting place for new episodes before they join your listening queue." : {
+
     },
     "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist." : {
       "localizations" : {
@@ -13602,6 +13621,9 @@
           }
         }
       }
+    },
+    "Move episodes you want to hear into a playlist." : {
+
     },
     "Move later" : {
       "localizations" : {
@@ -18301,6 +18323,9 @@
         }
       }
     },
+    "Playlists decide what plays next. Keep one main Up Next queue or create separate lists for different moods." : {
+
+    },
     "Plays this episode now" : {
       "localizations" : {
         "de" : {
@@ -19658,6 +19683,9 @@
         }
       }
     },
+    "Queue episode" : {
+
+    },
     "Queue is empty" : {
       "localizations" : {
         "de" : {
@@ -20978,6 +21006,9 @@
         }
       }
     },
+    "Reorder episodes manually when your listening priorities change." : {
+
+    },
     "Repair Feed URL" : {
       "localizations" : {
         "de" : {
@@ -21765,6 +21796,9 @@
         }
       }
     },
+    "Review newly found episodes without cluttering your playlist." : {
+
+    },
     "Review per-store sync status and capture a local support report." : {
       "localizations" : {
         "de" : {
@@ -22302,6 +22336,9 @@
         }
       }
     },
+    "Search for a podcast or paste its RSS feed URL." : {
+
+    },
     "Search library" : {
       "localizations" : {
         "de" : {
@@ -22612,6 +22649,15 @@
           }
         }
       }
+    },
+    "Select Search in the sidebar." : {
+
+    },
+    "Select Subscribe to add the show to your library and start receiving episodes." : {
+
+    },
+    "Select the Search tab (magnifying glass)." : {
+
     },
     "Selected" : {
       "localizations" : {
@@ -25496,6 +25542,9 @@
         }
       }
     },
+    "Subscribe to podcasts from search, categories, hot podcasts, or an OPML import." : {
+
+    },
     "Subscribed" : {
       "localizations" : {
         "de" : {
@@ -26308,6 +26357,9 @@
           }
         }
       }
+    },
+    "The player follows your playlist order and keeps playback ready across the app." : {
+
     },
     "The podcast and its listening history remain in your library. Only the secure credential is removed." : {
       "localizations" : {
@@ -28493,6 +28545,9 @@
         }
       }
     },
+    "Up Next helps you collect new podcast episodes, choose what is worth hearing, and keep one clear playback list." : {
+
+    },
     "Up Next is empty." : {
       "localizations" : {
         "de" : {
@@ -28844,6 +28899,9 @@
         }
       }
     },
+    "Use Add to find shows by name, paste a feed URL, browse categories, or import your subscriptions." : {
+
+    },
     "Use Custom" : {
       "localizations" : {
         "de" : {
@@ -28907,6 +28965,9 @@
           }
         }
       }
+    },
+    "Use Settings to choose where new episodes from subscriptions should go." : {
+
     },
     "Use the chapter row to generate chapters on this device." : {
       "localizations" : {
@@ -29438,6 +29499,9 @@
           }
         }
       }
+    },
+    "Welcome to Up Next" : {
+
     },
     "What am I listening to in Up Next?" : {
       "localizations" : {

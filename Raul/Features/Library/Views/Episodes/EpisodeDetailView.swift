@@ -513,9 +513,6 @@ private struct EpisodeDetailPrimaryActionsView: View {
             showsPlaylistPickerTip: true,
             usesDetailLayout: true
         )
-        // Keep the existing playback and queue semantics while bringing the
-        // detail presentation down to the compact utility-control scale.
-        .scaleEffect(0.88)
         .fixedSize(horizontal: true, vertical: false)
         .frame(minHeight: EpisodeCompactActionMetrics.diameter)
         .contentShape(Rectangle())
@@ -580,31 +577,37 @@ private struct EpisodeDetailContentToolsView: View {
                         Button {
                             isShowingChapters = true
                         } label: {
-                            Label("Chapters", systemImage: "list.bullet")
-                                .font(.subheadline)
-                                .frame(minHeight: EpisodeCompactActionMetrics.diameter)
-                                .padding(.horizontal, 8)
+                            Image(systemName: "list.bullet")
+                                .font(.body.weight(.semibold))
+                                .symbolRenderingMode(.hierarchical)
+                                .frame(width: EpisodeCompactActionMetrics.diameter,
+                                       height: EpisodeCompactActionMetrics.diameter)
                         }
                         .buttonStyle(.glass(.clear))
+                        .buttonBorderShape(.circle)
                         .controlSize(.small)
+                        .accessibilityLabel("Chapters")
                         .accessibilityHint("Opens this episode's chapter list")
                     }
 
                     if hasTranscript {
                         Button(action: openTranscript) {
                             if isLoadingTranscript {
-                                Label("Loading transcript", systemImage: "ellipsis")
-                                    .font(.subheadline)
-                                    .frame(minHeight: EpisodeCompactActionMetrics.diameter)
-                                    .padding(.horizontal, 8)
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .frame(width: EpisodeCompactActionMetrics.diameter,
+                                           height: EpisodeCompactActionMetrics.diameter)
                             } else {
-                                Label("Transcript", image: "custom.quote.bubble.rectangle.portrait")
-                                    .font(.subheadline)
-                                    .frame(minHeight: EpisodeCompactActionMetrics.diameter)
-                                    .padding(.horizontal, 8)
+                                Image("custom.quote.bubble.rectangle.portrait")
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 20, height: 20)
+                                    .frame(width: EpisodeCompactActionMetrics.diameter,
+                                           height: EpisodeCompactActionMetrics.diameter)
                             }
                         }
                         .buttonStyle(.glass(.clear))
+                        .buttonBorderShape(.circle)
                         .controlSize(.small)
                         .disabled(isLoadingTranscript)
                         .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
@@ -614,13 +617,17 @@ private struct EpisodeDetailContentToolsView: View {
 
                     if bookmarkCount > 0 {
                         NavigationLink(destination: BookmarkListView(episode: episode)) {
-                            Label("Bookmarks (\(bookmarkCount))", systemImage: "bookmark.fill")
-                                .font(.subheadline)
-                                .frame(minHeight: EpisodeCompactActionMetrics.diameter)
-                                .padding(.horizontal, 8)
+                            Image(systemName: "bookmark.fill")
+                                .font(.body.weight(.semibold))
+                                .symbolRenderingMode(.hierarchical)
+                                .frame(width: EpisodeCompactActionMetrics.diameter,
+                                       height: EpisodeCompactActionMetrics.diameter)
                         }
                         .buttonStyle(.glass(.clear))
+                        .buttonBorderShape(.circle)
                         .controlSize(.small)
+                        .accessibilityLabel("Bookmarks")
+                        .accessibilityValue("\(bookmarkCount) saved")
                     }
                 
 
