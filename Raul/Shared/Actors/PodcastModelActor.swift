@@ -639,6 +639,7 @@ actor PodcastModelActor {
         podcast.feed = persistedEndpoint
         podcast.metaData?.feedUpdated = nil
         podcast.metaData?.feedUpdateCheckDate = nil
+        podcast.metaData?.lastSuccessfulFeedCheckAt = nil
         if let accessProfile, let metadata = podcast.metaData {
             let migratedProfile = PodcastAccessProfile(
                 id: accessProfile.id,
@@ -936,6 +937,43 @@ actor PodcastModelActor {
     func fetchPodcastTitle(byFeed podcastFeed: URL) async -> String? {
         await fetchPodcast(byFeed: podcastFeed)?.title
     }
+
+    /// Reads only scalar local metadata for Feed Information. The view never
+    /// carries a SwiftData model or traverses the episode relationship into a
+    /// sheet task.
+    func feedInformationLocalMetadata(
+        for podcastID: PersistentIdentifier
+    ) async -> PodcastFeedInformationLocalMetadata? {
+        guard let podcast: Podcast = modelContext.existingModel(for: podcastID) else {
+            return nil
+        }
+
+        let metadata = podcast.metaData
+        let lastCheck = metadata?.feedUpdateCheckDate
+        let lastFailure = metadata?.lastFeedFailureDate
+        // `feedUpdateCheckDate` advances for failed attempts and advisory
+        // HEAD checks. Keep the authoritative successful-check timestamp
+        // separate, with the parsed refresh as the legacy fallback.
+        let lastSuccessfulCheck = metadata?.lastSuccessfulFeedCheckAt
+            ?? metadata?.lastRefresh
+
+        return PodcastFeedInformationLocalMetadata(
+            title: podcast.title,
+            artworkURL: podcast.imageURL,
+            publisherLastBuildDate: podcast.lastBuildDate,
+            lastParsedFeedDate: metadata?.lastRefresh,
+            lastCheckAttemptDate: lastCheck,
+            lastSuccessfulCheckDate: lastSuccessfulCheck,
+            lastFailureDate: lastFailure,
+            lastFailureStatusCode: metadata?.lastFeedFailureStatusCode,
+            lastFailureMessage: metadata?.lastFeedFailureMessage,
+            consecutiveFailureCount: metadata?.consecutiveFeedFailureCount ?? 0,
+            nextPredictedReleaseDate: metadata?.nextPredictedReleaseDate,
+            nextPredictedRefreshStartDate: metadata?.nextPredictedRefreshStartDate,
+            nextPredictedRefreshEndDate: metadata?.nextPredictedRefreshEndDate,
+            predictionUpdatedAt: metadata?.releasePredictionUpdatedAt
+        )
+    }
     
     func linkEpisodeToPodcast(
         _ episodeURL: URL,
@@ -1187,8 +1225,10 @@ actor PodcastModelActor {
             predicate: #Predicate { $0.persistentModelID == metadataID }
         )
         let metaData = try? modelContext.fetch(descriptor).first
-        metaData?.lastRefresh = Date()
-        metaData?.feedUpdateCheckDate = Date()
+        let now = Date()
+        metaData?.lastRefresh = now
+        metaData?.lastSuccessfulFeedCheckAt = now
+        metaData?.feedUpdateCheckDate = now
         // The refresh caller saves this with the imported feed graph.
     }
     
@@ -1694,6 +1734,7 @@ actor PodcastModelActor {
                    let metaIDRef,
                    let metadata: PodcastMetaData = modelContext.existingModel(for: metaIDRef) {
                     metadata.feedUpdateCheckDate = Date()
+                    metadata.lastSuccessfulFeedCheckAt = metadata.feedUpdateCheckDate
                     metadata.feedUpdated = false
                     metadata.isUpdating = false
                     metadata.message = nil

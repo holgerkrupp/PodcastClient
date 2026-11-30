@@ -17,9 +17,9 @@ enum BackgroundTaskConfiguration {
     /// eligibility floor; iOS decides whether and when to launch the task.
     static let feedRefreshInterval: TimeInterval = 60 * 30
     static let feedRefreshMinimumDelay: TimeInterval = 60 * 15
-    static let predictedReleaseRefreshOffset: TimeInterval = 5 * 60
+    static let predictedReleaseRefreshOffset: TimeInterval = 90
     static let predictedReleaseRefreshMinimumScheduleDelay: TimeInterval = 60
-    static let predictedReleaseRefreshRetryDelay: TimeInterval = 30 * 60
+    static let predictedReleaseRefreshRetryDelay: TimeInterval = 5 * 60
     static let refreshScheduleSnapshotMaximumAge: TimeInterval = 60 * 60 * 6
     static let predictedReleaseRefreshPodcastLimit = 5
     /// Floor for the overnight migration pass. `requiresExternalPower` already
@@ -125,6 +125,46 @@ struct BackgroundRefreshScheduleSnapshot: Sendable {
         self.predictedReleaseTargetFeed = predictedReleaseTargetFeed ?? predictedReleaseTarget?.feed
         self.predictedReleaseEarliestBeginDate = predictedReleaseEarliestBeginDate
         self.hasPredictedReleaseTarget = hasPredictedReleaseTarget ?? (predictedReleaseTarget != nil)
+    }
+}
+
+/// One in-process timer for the earliest high-confidence slot. It is cancelled
+/// whenever the app loses its legitimate foreground runtime; suspended iOS
+/// execution is handled only by the existing BGAppRefreshTask.
+actor PredictedReleaseRefreshTimer {
+    static let shared = PredictedReleaseRefreshTimer()
+
+    private var task: Task<Void, Never>?
+    private var generation = 0
+
+    func schedule(
+        for date: Date,
+        action: @escaping @Sendable () async -> Void
+    ) {
+        generation += 1
+        let currentGeneration = generation
+        task?.cancel()
+        let delay = max(0, date.timeIntervalSinceNow)
+        task = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch {
+                return
+            }
+            guard let self,
+                  await self.isCurrent(currentGeneration) else { return }
+            await action()
+        }
+    }
+
+    func cancel() {
+        generation += 1
+        task?.cancel()
+        task = nil
+    }
+
+    private func isCurrent(_ expectedGeneration: Int) -> Bool {
+        generation == expectedGeneration
     }
 }
 
@@ -292,6 +332,27 @@ enum BackgroundRefreshScheduleSnapshotCoordinator {
         guard await waitForSafeForegroundWindow() else { return }
         _ = await FeedRefreshScheduler.schedule(using: nil)
         await PredictedReleaseRefreshScheduler.schedule(using: nil)
+        if let earliest = snapshot.predictedReleaseEarliestBeginDate {
+            await PredictedReleaseRefreshTimer.shared.schedule(for: earliest) {
+#if canImport(UIKit)
+                let active = await MainActor.run {
+                    UIApplication.shared.applicationState == .active
+                }
+                guard active else { return }
+#endif
+                guard Task.isCancelled == false else { return }
+                _ = await SubscriptionManager(modelContainer: container)
+                    .refreshNextPredictedReleasePodcasts(
+                        limit: 1,
+                        releaseDelay: BackgroundTaskConfiguration.predictedReleaseRefreshOffset,
+                        retryDelay: BackgroundTaskConfiguration.predictedReleaseRefreshRetryDelay
+                    )
+                guard Task.isCancelled == false else { return }
+                await BackgroundRefreshScheduleSnapshotCoordinator.refreshIfSafe(using: container)
+            }
+        } else {
+            await PredictedReleaseRefreshTimer.shared.cancel()
+        }
         CrashBreadcrumbs.shared.record(
             "background_refresh_schedule_snapshot_updated",
             details: "release_target=\(snapshot.predictedReleaseTarget != nil)"
@@ -595,15 +656,42 @@ enum PredictedReleaseRefreshScheduler {
 #endif
     }
 
-    /// Re-arms a request after a granted background pass without reopening the
-    /// library to recompute predictions during the suspension window.
+    /// Re-arms a request after a granted background pass. When the container is
+    /// available, recompute from durable slot attempts so a fulfilled slot is
+    /// not retried and the next bounded attempt is selected.
     static func scheduleRetryAfterBackgroundPass(
         delay: TimeInterval = BackgroundTaskConfiguration.predictedReleaseRefreshRetryDelay
     ) async {
+        await scheduleRetryAfterBackgroundPassImpl(using: nil, delay: delay)
+    }
+
+    static func scheduleRetryAfterBackgroundPass(
+        using container: ModelContainer,
+        delay: TimeInterval = BackgroundTaskConfiguration.predictedReleaseRefreshRetryDelay
+    ) async {
+        await scheduleRetryAfterBackgroundPassImpl(using: container, delay: delay)
+    }
+
+    private static func scheduleRetryAfterBackgroundPassImpl(
+        using container: ModelContainer?,
+        delay: TimeInterval
+    ) async {
 #if os(iOS)
-        let earliestBeginDate = Date(
-            timeIntervalSinceNow: delay
-        )
+        let earliestBeginDate: Date
+        if let container {
+            guard let schedule = await predictedReleaseRefreshSchedule(using: container) else {
+                CrashBreadcrumbs.shared.record(
+                    "schedule_predicted_release_refresh_not_scheduled",
+                    details: "reason=no_remaining_targeted_slot"
+                )
+                return
+            }
+            earliestBeginDate = schedule.earliestBeginDate
+        } else {
+            // Keep the source-compatible recovery path for a launch where the
+            // model container could not be opened.
+            earliestBeginDate = Date(timeIntervalSinceNow: delay)
+        }
         let request = BGAppRefreshTaskRequest(
             identifier: BackgroundTaskConfiguration.predictedReleaseRefreshIdentifier
         )
@@ -760,6 +848,7 @@ struct RaulApp: App {
             CrashBreadcrumbs.shared.record("scene_phase_changed", details: "\(phase)")
             switch phase {
             case .background:
+                Task { await PredictedReleaseRefreshTimer.shared.cancel() }
                 launchHealthTask?.cancel()
                 launchHealthTask = nil
                 foregroundScheduleSnapshotTask?.cancel()
@@ -910,6 +999,7 @@ struct RaulApp: App {
           
                 
             case .inactive:
+                Task { await PredictedReleaseRefreshTimer.shared.cancel() }
                 launchHealthTask?.cancel()
                 launchHealthTask = nil
                 foregroundScheduleSnapshotTask?.cancel()
@@ -1031,7 +1121,7 @@ struct RaulApp: App {
                 )
 
             guard Task.isCancelled == false else { return }
-            await PredictedReleaseRefreshScheduler.scheduleRetryAfterBackgroundPass()
+            await PredictedReleaseRefreshScheduler.scheduleRetryAfterBackgroundPass(using: container)
             let exportDrainStartedAt = Date()
             let exportSettled = await StoreCloudKitActivityMonitor.shared
                 .waitForExportQuiescence(maximumDuration: 8)
@@ -1566,10 +1656,22 @@ private struct RootWindowView: View {
                 .onReceive(NotificationCenter.default.publisher(for: .podcastFeedImportDidCommit)) { notification in
                     guard let feed = notification.object as? URL else { return }
                     Task(priority: .utility) {
+                        await PredictedReleaseSlotStateStore.shared.clear(for: feed)
                         await PredictedReleaseRefreshScheduler.retargetAfterImport(
                             using: container,
                             fulfilledFeed: feed
                         )
+                        await BackgroundRefreshScheduleSnapshotCoordinator.refreshIfSafe(using: container)
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                    Task(priority: .utility) {
+                        await BackgroundRefreshScheduleSnapshotCoordinator.refreshIfSafe(using: container)
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+                    Task(priority: .utility) {
+                        await BackgroundRefreshScheduleSnapshotCoordinator.refreshIfSafe(using: container)
                     }
                 }
 #endif

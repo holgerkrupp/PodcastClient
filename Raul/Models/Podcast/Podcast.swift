@@ -236,6 +236,11 @@ final class Podcast: Identifiable {
     static let cancelledMinimumIrregularSilenceDuration: TimeInterval = 90 * 24 * 60 * 60
 
     var lastRefresh:Date?
+    /// Last successfully validated feed check, including an unchanged/304
+    /// response. This is distinct from `lastRefresh`, which means content was
+    /// parsed and committed, and from `feedUpdateCheckDate`, which also
+    /// advances for failed attempts and advisory HEAD checks.
+    var lastSuccessfulFeedCheckAt: Date?
     
     // these properties are supposed to be used for background refresh checks
     var feedUpdated:Bool? // has the feed been updated and should refresh?
@@ -244,6 +249,12 @@ final class Podcast: Identifiable {
     var nextPredictedRefreshStartDate: Date?
     var nextPredictedRefreshEndDate: Date?
     var releasePredictionUpdatedAt: Date?
+    var releasePredictionReliabilityStatusRawValue: String?
+    var releasePredictionComparableReleaseCount: Int = 0
+    var releasePredictionEvaluatedReleaseCount: Int = 0
+    var releasePredictionAccurateReleaseCount: Int = 0
+    var releasePredictionAccuracy: Double = 0
+    var releasePredictionMedianAbsoluteError: TimeInterval?
     var consecutiveFeedFailureCount: Int = 0
     var firstConsecutiveFeedFailureDate: Date?
     var lastFeedFailureDate: Date?

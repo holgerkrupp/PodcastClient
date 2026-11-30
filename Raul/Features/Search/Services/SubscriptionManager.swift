@@ -100,6 +100,99 @@ actor BackgroundFeedRefreshStateStore {
     }
 }
 
+/// Durable, device-local state for the small number of targeted attempts made
+/// for one predicted release slot. This deliberately lives beside the
+/// existing refresh state rather than in another store: it is scheduling
+/// bookkeeping, not portable user state.
+struct PredictedReleaseSlotAttempt: Codable, Sendable, Equatable {
+    let releaseDate: Date
+    let attemptCount: Int
+    let lastAttempt: Date?
+}
+
+actor PredictedReleaseSlotStateStore {
+    static let shared = PredictedReleaseSlotStateStore()
+
+    private struct Entry: Codable {
+        var releaseDate: Date
+        var attemptCount: Int
+        var lastAttempt: Date?
+    }
+
+    private static let key = "PredictedReleaseSlotState.v1"
+    private let defaults: UserDefaults
+    private var cachedData: Data?
+    private var cachedEntries: [String: Entry]?
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    func snapshot(for feeds: [URL]) -> [String: PredictedReleaseSlotAttempt] {
+        let entries = load()
+        var result: [String: PredictedReleaseSlotAttempt] = [:]
+        for feed in feeds {
+            let key = identity(for: feed)
+            guard let entry = entries[key] else { continue }
+            result[key] = PredictedReleaseSlotAttempt(
+                releaseDate: entry.releaseDate,
+                attemptCount: entry.attemptCount,
+                lastAttempt: entry.lastAttempt
+            )
+        }
+        return result
+    }
+
+    func recordAttempt(for feed: URL, releaseDate: Date, at date: Date = Date()) {
+        var entries = load()
+        let key = identity(for: feed)
+        var entry = entries[key]
+        if entry?.releaseDate != releaseDate {
+            entry = Entry(releaseDate: releaseDate, attemptCount: 0, lastAttempt: nil)
+        }
+        if var entry {
+            entry.attemptCount = min(3, entry.attemptCount + 1)
+            entry.lastAttempt = date
+            entries[key] = entry
+        }
+        save(entries)
+    }
+
+    func markFulfilled(for feed: URL, releaseDate: Date) {
+        var entries = load()
+        let key = identity(for: feed)
+        if entries[key]?.releaseDate == releaseDate {
+            entries.removeValue(forKey: key)
+            save(entries)
+        }
+    }
+
+    func clear(for feed: URL) {
+        var entries = load()
+        entries.removeValue(forKey: identity(for: feed))
+        save(entries)
+    }
+
+    private func identity(for feed: URL) -> String {
+        feed.podcastFeedComparisonKeys.sorted().joined(separator: "\n")
+    }
+
+    private func load() -> [String: Entry] {
+        let data = defaults.data(forKey: Self.key)
+        if data == cachedData, let cachedEntries { return cachedEntries }
+        cachedData = data
+        cachedEntries = data.flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
+        return cachedEntries ?? [:]
+    }
+
+    private func save(_ entries: [String: Entry]) {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        defaults.set(data, forKey: Self.key)
+        cachedData = data
+        cachedEntries = entries
+    }
+}
+
 
 @ModelActor
 actor SubscriptionManager:NSObject{
@@ -768,22 +861,33 @@ actor SubscriptionManager:NSObject{
         let lastCheck: Date?
         let lastRefresh: Date?
         let score: Int
+        let reliability: PodcastReleasePredictor.Reliability
+        let attemptCount: Int
 
         var id: String { feed.absoluteString }
 
         func nextAttemptDate(releaseDelay: TimeInterval, retryDelay: TimeInterval) -> Date {
-            let firstAttemptDate = releaseDate.addingTimeInterval(releaseDelay)
-            guard let lastRefresh, lastRefresh >= releaseDate else {
-                return firstAttemptDate
+            _ = retryDelay // Kept for source compatibility with existing callers.
+            switch attemptCount {
+            case 0:
+                return releaseDate.addingTimeInterval(releaseDelay)
+            case 1:
+                return releaseDate.addingTimeInterval(5 * 60)
+            case 2:
+                return releaseDate.addingTimeInterval(15 * 60)
+            default:
+                return .distantFuture
             }
-
-            return max(firstAttemptDate, lastRefresh.addingTimeInterval(retryDelay))
         }
     }
 
     struct PredictedReleaseInfo: Sendable, Equatable {
         let releaseDate: Date
         let cadenceLabel: String
+        let reliability: PodcastReleasePredictor.Reliability
+        let refreshWindow: PodcastReleasePredictor.RefreshWindow
+        let targetedRefreshEligible: Bool
+        let predictionUpdatedAt: Date?
     }
 
     private static let predictedReleaseRefreshRuntimeLimit: TimeInterval = 25
@@ -974,23 +1078,12 @@ actor SubscriptionManager:NSObject{
     func nextPredictedFeedRefreshDate(after now: Date = Date()) async -> Date? {
         fetchData()
         guard Task.isCancelled == false else { return nil }
-        var predictedRefreshDates: [Date] = []
-        for podcast in podcasts {
-            guard Task.isCancelled == false else { break }
-            guard podcast.metaData?.isSubscribed != false else { continue }
-            // Reuse the persisted window where it is still valid. This pass
-            // runs opportunistically in the foreground; recomputing a stale
-            // prediction can fault the episode table for a podcast.
-            if let cached = PodcastReleasePredictor.cachedRefreshWindow(
-                for: podcast,
-                now: now
-            ) {
-                predictedRefreshDates.append(cached.refreshStart)
-            } else if let predicted = PodcastReleasePredictor
-                .updateCachedPrediction(for: podcast, after: now)?.refreshStart {
-                predictedRefreshDates.append(predicted)
-            }
-        }
+        let attempts = await slotAttempts()
+        let targets = predictedReleaseRefreshTargetsFromLoadedPodcasts(
+            after: now,
+            attempts: attempts
+        )
+        let predictedRefreshDates = targets.map { $0.refreshStart }
         guard Task.isCancelled == false else { return nil }
         modelContext.saveIfNeeded()
         return predictedRefreshDates.min()
@@ -1033,7 +1126,11 @@ actor SubscriptionManager:NSObject{
 
         return PredictedReleaseInfo(
             releaseDate: prediction.releaseDate,
-            cadenceLabel: prediction.cadence.label(calendar: calendar)
+            cadenceLabel: prediction.cadence.label(calendar: calendar),
+            reliability: prediction.reliability,
+            refreshWindow: prediction.window,
+            targetedRefreshEligible: prediction.reliability.isEligibleForTargetedRefresh,
+            predictionUpdatedAt: podcast.metaData?.releasePredictionUpdatedAt
         )
     }
 
@@ -1045,10 +1142,12 @@ actor SubscriptionManager:NSObject{
         guard Task.isCancelled == false else { return nil }
         fetchData()
         guard Task.isCancelled == false else { return nil }
+        let attempts = await slotAttempts()
         let target = nextPredictedReleaseRefreshTargetFromLoadedPodcasts(
             after: now,
             releaseDelay: releaseDelay,
-            retryDelay: retryDelay
+            retryDelay: retryDelay,
+            attempts: attempts
         )
         guard Task.isCancelled == false else { return nil }
         modelContext.saveIfNeeded()
@@ -1062,9 +1161,11 @@ actor SubscriptionManager:NSObject{
         guard Task.isCancelled == false else { return [] }
         fetchData()
         guard Task.isCancelled == false else { return [] }
+        let attempts = await slotAttempts()
         let targets = predictedReleaseRefreshCandidatesFromLoadedPodcasts(
             after: now,
-            limit: limit
+            limit: limit,
+            attempts: attempts
         )
         guard Task.isCancelled == false else { return [] }
         modelContext.saveIfNeeded()
@@ -1074,20 +1175,26 @@ actor SubscriptionManager:NSObject{
     private func nextPredictedReleaseRefreshTargetFromLoadedPodcasts(
         after now: Date,
         releaseDelay: TimeInterval,
-        retryDelay: TimeInterval
+        retryDelay: TimeInterval,
+        attempts: [String: PredictedReleaseSlotAttempt]
     ) -> PredictedReleaseRefreshTarget? {
         predictedReleaseRefreshScheduleCandidatesFromLoadedPodcasts(
             after: now,
             releaseDelay: releaseDelay,
-            retryDelay: retryDelay
+            retryDelay: retryDelay,
+            attempts: attempts
         ).first
     }
 
     private func predictedReleaseRefreshCandidatesFromLoadedPodcasts(
         after now: Date,
-        limit: Int? = nil
+        limit: Int? = nil,
+        attempts: [String: PredictedReleaseSlotAttempt]
     ) -> [PredictedReleaseRefreshTarget] {
-        let sortedTargets = predictedReleaseRefreshTargetsFromLoadedPodcasts(after: now)
+        let sortedTargets = predictedReleaseRefreshTargetsFromLoadedPodcasts(
+            after: now,
+            attempts: attempts
+        )
             .sorted { lhs, rhs in
                 // Urgency first (overdue / in-window beats merely soon), then the
                 // earliest predicted release, then the least-recently refreshed.
@@ -1105,9 +1212,10 @@ actor SubscriptionManager:NSObject{
     private func predictedReleaseRefreshScheduleCandidatesFromLoadedPodcasts(
         after now: Date,
         releaseDelay: TimeInterval,
-        retryDelay: TimeInterval
+        retryDelay: TimeInterval,
+        attempts: [String: PredictedReleaseSlotAttempt]
     ) -> [PredictedReleaseRefreshTarget] {
-        predictedReleaseRefreshTargetsFromLoadedPodcasts(after: now)
+        predictedReleaseRefreshTargetsFromLoadedPodcasts(after: now, attempts: attempts)
             .sorted { lhs, rhs in
                 let lhsAttempt = lhs.nextAttemptDate(
                     releaseDelay: releaseDelay,
@@ -1125,7 +1233,8 @@ actor SubscriptionManager:NSObject{
     }
 
     private func predictedReleaseRefreshTargetsFromLoadedPodcasts(
-        after now: Date
+        after now: Date,
+        attempts: [String: PredictedReleaseSlotAttempt]
     ) -> [PredictedReleaseRefreshTarget] {
         var targets: [PredictedReleaseRefreshTarget] = []
         for podcast in podcasts {
@@ -1134,20 +1243,25 @@ actor SubscriptionManager:NSObject{
                   let feed = podcast.feed else { continue }
 
             let window: PodcastReleasePredictor.RefreshWindow
-            if let cached = PodcastReleasePredictor.cachedRefreshWindow(
-                for: podcast,
-                now: now
-            ) {
-                window = cached
-            } else if let prediction = PodcastReleasePredictor.updateCachedPrediction(
-                for: podcast,
-                after: now,
-                allowRelationshipFallback: true
-            ) {
-                window = prediction.window
+            let reliability: PodcastReleasePredictor.Reliability
+            if let cachedWindow = PodcastReleasePredictor.cachedRefreshWindow(for: podcast, now: now),
+               let cachedReliability = cachedWindow.reliability {
+                guard cachedReliability.isEligibleForTargetedRefresh else { continue }
+                window = cachedWindow
+                reliability = cachedReliability
             } else {
-                continue
+                guard let prediction = PodcastReleasePredictor.updateCachedPrediction(
+                    for: podcast,
+                    after: now,
+                    allowRelationshipFallback: true
+                ), prediction.reliability.isEligibleForTargetedRefresh else {
+                    continue
+                }
+                window = prediction.window
+                reliability = prediction.reliability
             }
+            let attempt = attempts[slotStateKey(for: feed)]
+            guard (attempt?.attemptCount ?? 0) < 3 else { continue }
 
             targets.append(
                 PredictedReleaseRefreshTarget(
@@ -1162,11 +1276,25 @@ actor SubscriptionManager:NSObject{
                         for: podcast,
                         window: window,
                         now: now
-                    )
+                    ),
+                    reliability: reliability,
+                    attemptCount: attempt?.releaseDate == window.releaseDate
+                        ? (attempt?.attemptCount ?? 0)
+                        : 0
                 )
             )
         }
         return targets
+    }
+
+    private func slotAttempts() async -> [String: PredictedReleaseSlotAttempt] {
+        await PredictedReleaseSlotStateStore.shared.snapshot(
+            for: podcasts.compactMap { $0.feed }
+        )
+    }
+
+    private func slotStateKey(for feed: URL) -> String {
+        feed.podcastFeedComparisonKeys.sorted().joined(separator: "\n")
     }
 
     @discardableResult
@@ -1218,8 +1346,10 @@ actor SubscriptionManager:NSObject{
         var checkedPodcasts: [RefreshHistoryPodcastCheck] = []
 #endif
         fetchData()
+        let attempts = await slotAttempts()
         let candidates = predictedReleaseRefreshCandidatesFromLoadedPodcasts(
-            after: now
+            after: now,
+            attempts: attempts
         )
         modelContext.saveIfNeeded()
 
@@ -1324,9 +1454,14 @@ actor SubscriptionManager:NSObject{
             let lastCheckAge = podcast.metaData?.feedUpdateCheckDate
                 .map { Int(Date().timeIntervalSince($0)) } ?? -1
 
+            let plannedAttempt = target.nextAttemptDate(
+                releaseDelay: releaseDelay,
+                retryDelay: retryDelay
+            )
+            let actualStart = Date()
             CrashBreadcrumbs.shared.record(
                 "predicted_release_refresh_started",
-                    details: "feed=\(target.feed.redactedPodcastURLString),release=\(target.releaseDate)"
+                    details: "feed=\(target.feed.redactedPodcastURLString),release=\(target.releaseDate),attempt=\(target.attemptCount + 1),planned=\(plannedAttempt),lateness_seconds=\(Int(actualStart.timeIntervalSince(plannedAttempt)))"
             )
 
             let remainingRuntime = Self.predictedReleaseRefreshRuntimeLimit
@@ -1334,6 +1469,11 @@ actor SubscriptionManager:NSObject{
             let timeBudget = min(
                 Self.predictedReleaseRefreshPerPodcastRuntimeLimit,
                 max(1, remainingRuntime)
+            )
+            await PredictedReleaseSlotStateStore.shared.recordAttempt(
+                for: target.feed,
+                releaseDate: target.releaseDate,
+                at: actualStart
             )
             // These targets are overdue / inside their predicted window, so parse
             // the feed in full rather than trusting a possibly-stale Last-Modified.
@@ -1349,9 +1489,15 @@ actor SubscriptionManager:NSObject{
             switch result {
             case .completed(let didUpdate):
                 if didUpdate == true { updatedCount += 1 }
+                if newEpisodeCount > 0 {
+                    await PredictedReleaseSlotStateStore.shared.markFulfilled(
+                        for: target.feed,
+                        releaseDate: target.releaseDate
+                    )
+                }
                 CrashBreadcrumbs.shared.record(
                     "predicted_release_refresh_completed",
-                    details: "updated=\(didUpdate == true),new_episodes=\(newEpisodeCount),last_check_age=\(lastCheckAge)s"
+                    details: "updated=\(didUpdate == true),new_episodes=\(newEpisodeCount),fulfilled=\(newEpisodeCount > 0),attempt=\(target.attemptCount + 1),last_check_age=\(lastCheckAge)s"
                 )
 #if DEBUG
                 let podcastResult: RefreshHistoryPodcastResult
@@ -1956,36 +2102,74 @@ extension String {
 }
 
 struct PodcastReleasePredictor {
-    struct Prediction {
+    struct Reliability: Sendable, Equatable {
+        enum Status: String, Sendable, Equatable {
+            case highConfidence
+            case insufficientHistory
+            case lowAccuracy
+            case unstableCadence
+            case unstableTimeOfDay
+            case missedRelease
+            case changedSchedule
+            case ambiguousTimeZone
+        }
+
+        let status: Status
+        let comparableReleaseCount: Int
+        let evaluatedReleaseCount: Int
+        let accurateReleaseCount: Int
+        let accuracy: Double
+        let medianAbsoluteError: TimeInterval?
+
+        var isHighConfidence: Bool { status == .highConfidence }
+        var isEligibleForTargetedRefresh: Bool { isHighConfidence }
+    }
+
+    struct Prediction: Sendable, Equatable {
         let releaseDate: Date
         let refreshStart: Date
         let refreshEnd: Date
         let cadence: ReleaseCadence
+        let reliability: Reliability
 
         var window: RefreshWindow {
             RefreshWindow(
                 releaseDate: releaseDate,
                 refreshStart: refreshStart,
-                refreshEnd: refreshEnd
+                refreshEnd: refreshEnd,
+                reliability: reliability
             )
         }
     }
 
     /// The scheduling-relevant part of a `Prediction`, which is all the
     /// background-refresh passes need and all that is persisted.
-    struct RefreshWindow {
+    struct RefreshWindow: Sendable, Equatable {
         let releaseDate: Date
         let refreshStart: Date
         let refreshEnd: Date
+        let reliability: Reliability?
+
+        init(
+            releaseDate: Date,
+            refreshStart: Date,
+            refreshEnd: Date,
+            reliability: Reliability? = nil
+        ) {
+            self.releaseDate = releaseDate
+            self.refreshStart = refreshStart
+            self.refreshEnd = refreshEnd
+            self.reliability = reliability
+        }
     }
 
-    struct ReleasePattern {
+    struct ReleasePattern: Sendable, Equatable {
         let latestReleaseDate: Date
         let cadence: ReleaseCadence
         let estimatedInterval: TimeInterval
     }
 
-    enum ReleaseCadence: Equatable {
+    enum ReleaseCadence: Sendable, Equatable {
         case daily
         case weekly(weekday: Int)
         case weekdays([Int])
@@ -2098,6 +2282,9 @@ struct PodcastReleasePredictor {
     private static let irregularIntervalPercentile = 0.75
     private static let minimumFollowUpTime: TimeInterval = 3 * 60 * 60
     private static let maximumFollowUpTime: TimeInterval = 24 * 60 * 60
+    private static let minimumReliableEpisodes = 8
+    private static let minimumReliabilitySamples = 5
+    private static let reliableErrorTolerance: TimeInterval = 10 * 60
 
     static func prediction(
         for podcast: Podcast,
@@ -2214,7 +2401,23 @@ struct PodcastReleasePredictor {
         return RefreshWindow(
             releaseDate: releaseDate,
             refreshStart: refreshStart,
-            refreshEnd: refreshEnd
+            refreshEnd: refreshEnd,
+            reliability: cachedReliability(for: metaData)
+        )
+    }
+
+    private static func cachedReliability(for metaData: PodcastMetaData) -> Reliability? {
+        guard let rawValue = metaData.releasePredictionReliabilityStatusRawValue,
+              let status = Reliability.Status(rawValue: rawValue) else {
+            return nil
+        }
+        return Reliability(
+            status: status,
+            comparableReleaseCount: metaData.releasePredictionComparableReleaseCount,
+            evaluatedReleaseCount: metaData.releasePredictionEvaluatedReleaseCount,
+            accurateReleaseCount: metaData.releasePredictionAccurateReleaseCount,
+            accuracy: metaData.releasePredictionAccuracy,
+            medianAbsoluteError: metaData.releasePredictionMedianAbsoluteError
         )
     }
 
@@ -2240,11 +2443,18 @@ struct PodcastReleasePredictor {
         let releaseDate = prediction?.releaseDate
         let refreshStart = prediction?.refreshStart
         let refreshEnd = prediction?.refreshEnd
+        let reliability = prediction?.reliability
 
         guard forceRecompute
             || metaData.nextPredictedReleaseDate != releaseDate
             || metaData.nextPredictedRefreshStartDate != refreshStart
             || metaData.nextPredictedRefreshEndDate != refreshEnd
+            || metaData.releasePredictionReliabilityStatusRawValue != reliability?.status.rawValue
+            || metaData.releasePredictionComparableReleaseCount != (reliability?.comparableReleaseCount ?? 0)
+            || metaData.releasePredictionEvaluatedReleaseCount != (reliability?.evaluatedReleaseCount ?? 0)
+            || metaData.releasePredictionAccurateReleaseCount != (reliability?.accurateReleaseCount ?? 0)
+            || metaData.releasePredictionAccuracy != (reliability?.accuracy ?? 0)
+            || metaData.releasePredictionMedianAbsoluteError != reliability?.medianAbsoluteError
         else {
             return prediction
         }
@@ -2253,6 +2463,12 @@ struct PodcastReleasePredictor {
         metaData.nextPredictedRefreshStartDate = refreshStart
         metaData.nextPredictedRefreshEndDate = refreshEnd
         metaData.releasePredictionUpdatedAt = now
+        metaData.releasePredictionReliabilityStatusRawValue = reliability?.status.rawValue
+        metaData.releasePredictionComparableReleaseCount = reliability?.comparableReleaseCount ?? 0
+        metaData.releasePredictionEvaluatedReleaseCount = reliability?.evaluatedReleaseCount ?? 0
+        metaData.releasePredictionAccurateReleaseCount = reliability?.accurateReleaseCount ?? 0
+        metaData.releasePredictionAccuracy = reliability?.accuracy ?? 0
+        metaData.releasePredictionMedianAbsoluteError = reliability?.medianAbsoluteError
         return prediction
     }
 
@@ -2262,6 +2478,37 @@ struct PodcastReleasePredictor {
         calendar: Calendar = .autoupdatingCurrent
     ) -> Prediction? {
         let dates = normalizedPublishDates(publishDates, before: now.addingTimeInterval(24 * 60 * 60))
+        guard dates.count >= minimumEpisodes else { return nil }
+
+        guard let core = predictionCore(from: dates, after: now, calendar: calendar) else {
+            return nil
+        }
+
+        return Prediction(
+            releaseDate: core.releaseDate,
+            refreshStart: core.refreshStart,
+            refreshEnd: core.refreshEnd,
+            cadence: core.cadence,
+            reliability: assessReliability(
+                from: dates,
+                prediction: core,
+                calendar: calendar
+            )
+        )
+    }
+
+    private struct CorePrediction {
+        let releaseDate: Date
+        let refreshStart: Date
+        let refreshEnd: Date
+        let cadence: ReleaseCadence
+    }
+
+    private static func predictionCore(
+        from dates: [Date],
+        after now: Date,
+        calendar: Calendar
+    ) -> CorePrediction? {
         guard dates.count >= minimumEpisodes, let latestRelease = dates.last else { return nil }
 
         let intervals = zip(dates.dropFirst(), dates)
@@ -2312,11 +2559,153 @@ struct PodcastReleasePredictor {
             cadence = releaseCadence(fromInterval: interval, isIrregular: isIrregular)
         }
 
-        return Prediction(
+        return CorePrediction(
             releaseDate: nextRelease,
             refreshStart: nextRelease.addingTimeInterval(-refreshLeadTime),
             refreshEnd: nextRelease.addingTimeInterval(followUpTime),
             cadence: cadence
+        )
+    }
+
+    private static func assessReliability(
+        from dates: [Date],
+        prediction: CorePrediction,
+        calendar: Calendar
+    ) -> Reliability {
+        let intervals = zip(dates.dropFirst(), dates)
+            .map { newer, older in newer.timeIntervalSince(older) }
+        let comparableCount = dates.count
+
+        guard comparableCount >= minimumReliableEpisodes else {
+            return Reliability(
+                status: .insufficientHistory,
+                comparableReleaseCount: comparableCount,
+                evaluatedReleaseCount: 0,
+                accurateReleaseCount: 0,
+                accuracy: 0,
+                medianAbsoluteError: nil
+            )
+        }
+
+        // Each evaluation only sees dates before the release being checked.
+        // This rolling pass is intentionally separate from the final fit so a
+        // schedule cannot earn confidence by looking ahead at its own answer.
+        let seedCount = minimumEpisodes
+        var evaluated = 0
+        var accurate = 0
+        var errors: [TimeInterval] = []
+        if dates.count > seedCount {
+            for index in seedCount..<dates.count {
+                let actual = dates[index]
+                let training = Array(dates[..<index])
+                guard let lastTrainingDate = training.last else { continue }
+                guard let expected = predictionCore(
+                    from: training,
+                    // Anchor the evaluation at the end of the training set.
+                    // Using the actual release as `now` would let the
+                    // predictor skip a missed slot and leak future knowledge
+                    // into the score.
+                    after: lastTrainingDate.addingTimeInterval(1),
+                    calendar: calendar
+                ) else { continue }
+                let error = abs(actual.timeIntervalSince(expected.releaseDate))
+                evaluated += 1
+                errors.append(error)
+                if error <= reliableErrorTolerance { accurate += 1 }
+            }
+        }
+
+        let accuracy = evaluated == 0 ? 0 : Double(accurate) / Double(evaluated)
+        let medianAbsoluteError = errors.isEmpty ? nil : median(errors)
+        guard evaluated >= minimumReliabilitySamples, accuracy >= 0.9 else {
+            return Reliability(
+                status: .lowAccuracy,
+                comparableReleaseCount: comparableCount,
+                evaluatedReleaseCount: evaluated,
+                accurateReleaseCount: accurate,
+                accuracy: accuracy,
+                medianAbsoluteError: medianAbsoluteError
+            )
+        }
+
+        if prediction.cadence.isIrregular {
+            return Reliability(
+                status: .unstableCadence,
+                comparableReleaseCount: comparableCount,
+                evaluatedReleaseCount: evaluated,
+                accurateReleaseCount: accurate,
+                accuracy: accuracy,
+                medianAbsoluteError: medianAbsoluteError
+            )
+        }
+
+        let typicalInterval = median(intervals)
+        let recentIntervals = Array(intervals.suffix(min(3, intervals.count)))
+        let olderIntervals = Array(intervals.dropLast(min(3, intervals.count)))
+        if let olderTypical = olderIntervals.isEmpty ? nil : median(olderIntervals),
+           abs(median(recentIntervals) - olderTypical) > max(10 * 60, olderTypical * 0.2) {
+            return Reliability(
+                status: .changedSchedule,
+                comparableReleaseCount: comparableCount,
+                evaluatedReleaseCount: evaluated,
+                accurateReleaseCount: accurate,
+                accuracy: accuracy,
+                medianAbsoluteError: medianAbsoluteError
+            )
+        }
+
+        if let latestInterval = intervals.last,
+           latestInterval > typicalInterval * 1.5 {
+            return Reliability(
+                status: .missedRelease,
+                comparableReleaseCount: comparableCount,
+                evaluatedReleaseCount: evaluated,
+                accurateReleaseCount: accurate,
+                accuracy: accuracy,
+                medianAbsoluteError: medianAbsoluteError
+            )
+        }
+
+        let minutes = dates.map { minuteOfDay(for: $0, calendar: calendar) }
+        let typicalMinute = median(minutes.map(TimeInterval.init))
+        let timeOfDayError = minutes.map {
+            TimeInterval(circularMinuteDistance($0, Int(typicalMinute)))
+        }
+        let localDateTimeKeys = dates.map { date in
+            let components = calendar.dateComponents(
+                [.era, .year, .month, .day, .hour, .minute],
+                from: date
+            )
+            return "\(components.era ?? 0)-\(components.year ?? 0)-\(components.month ?? 0)-\(components.day ?? 0)-\(components.hour ?? 0)-\(components.minute ?? 0)"
+        }
+        if Set(localDateTimeKeys).count != localDateTimeKeys.count {
+            return Reliability(
+                status: .ambiguousTimeZone,
+                comparableReleaseCount: comparableCount,
+                evaluatedReleaseCount: evaluated,
+                accurateReleaseCount: accurate,
+                accuracy: accuracy,
+                medianAbsoluteError: medianAbsoluteError
+            )
+        }
+        if median(timeOfDayError) > reliableErrorTolerance / 60 {
+            return Reliability(
+                status: .unstableTimeOfDay,
+                comparableReleaseCount: comparableCount,
+                evaluatedReleaseCount: evaluated,
+                accurateReleaseCount: accurate,
+                accuracy: accuracy,
+                medianAbsoluteError: medianAbsoluteError
+            )
+        }
+
+        return Reliability(
+            status: .highConfidence,
+            comparableReleaseCount: comparableCount,
+            evaluatedReleaseCount: evaluated,
+            accurateReleaseCount: accurate,
+            accuracy: accuracy,
+            medianAbsoluteError: medianAbsoluteError
         )
     }
 

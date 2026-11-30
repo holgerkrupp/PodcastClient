@@ -115,6 +115,147 @@ final class PodcastReleasePredictorTests: XCTestCase {
         XCTAssertEqual(prediction.cadence.label(calendar: calendar), "Daily")
     }
 
+    func testReliableDailyScheduleMeetsTargetedRefreshGate() throws {
+        let dates = (1...14).map { date(2026, 6, $0, 8) }
+        let prediction = try XCTUnwrap(
+            PodcastReleasePredictor.prediction(
+                from: dates,
+                after: date(2026, 6, 15, 7),
+                calendar: calendar
+            )
+        )
+
+        XCTAssertTrue(prediction.reliability.isHighConfidence)
+        XCTAssertTrue(prediction.reliability.isEligibleForTargetedRefresh)
+        XCTAssertGreaterThanOrEqual(prediction.reliability.comparableReleaseCount, 8)
+        XCTAssertGreaterThanOrEqual(prediction.reliability.accuracy, 0.9)
+    }
+
+    func testInsufficientHistoryCannotUseTargetedRefresh() throws {
+        let dates = (1...7).map { date(2026, 6, $0, 8) }
+        let prediction = try XCTUnwrap(
+            PodcastReleasePredictor.prediction(
+                from: dates,
+                after: date(2026, 6, 8, 7),
+                calendar: calendar
+            )
+        )
+
+        XCTAssertEqual(prediction.reliability.status, .insufficientHistory)
+        XCTAssertFalse(prediction.reliability.isEligibleForTargetedRefresh)
+    }
+
+    func testChangedScheduleLosesTargetedRefreshEligibility() throws {
+        let dates = try weeklyDates(
+            weekday: 2,
+            through: date(2026, 6, 22, 8),
+            count: 8
+        ) + [date(2026, 6, 29, 9), date(2026, 7, 6, 9)]
+        let prediction = try XCTUnwrap(
+            PodcastReleasePredictor.prediction(
+                from: dates,
+                after: date(2026, 7, 7, 7),
+                calendar: calendar
+            )
+        )
+
+        XCTAssertFalse(prediction.reliability.isEligibleForTargetedRefresh)
+        XCTAssertTrue(
+            [.lowAccuracy, .changedSchedule, .unstableTimeOfDay].contains(
+                prediction.reliability.status
+            )
+        )
+    }
+
+    func testMissedReleaseReducesReliability() throws {
+        let dates = [
+            date(2026, 5, 4, 8), date(2026, 5, 11, 8), date(2026, 5, 18, 8),
+            date(2026, 5, 25, 8), date(2026, 6, 8, 8), date(2026, 6, 15, 8),
+            date(2026, 6, 22, 8), date(2026, 6, 29, 8)
+        ]
+        let prediction = try XCTUnwrap(
+            PodcastReleasePredictor.prediction(
+                from: dates,
+                after: date(2026, 7, 1, 7),
+                calendar: calendar
+            )
+        )
+
+        XCTAssertFalse(prediction.reliability.isEligibleForTargetedRefresh)
+        XCTAssertEqual(prediction.reliability.status, .lowAccuracy)
+    }
+
+    func testPredictedRefreshAttemptsAreBoundedToThreeOffsets() {
+        let reliability = PodcastReleasePredictor.Reliability(
+            status: .highConfidence,
+            comparableReleaseCount: 8,
+            evaluatedReleaseCount: 5,
+            accurateReleaseCount: 5,
+            accuracy: 1,
+            medianAbsoluteError: 0
+        )
+        let releaseDate = date(2026, 6, 23, 8)
+        let target = SubscriptionManager.PredictedReleaseRefreshTarget(
+            title: "Daily",
+            feed: URL(string: "https://example.com/daily.xml")!,
+            releaseDate: releaseDate,
+            refreshStart: releaseDate.addingTimeInterval(-30 * 60),
+            refreshEnd: releaseDate.addingTimeInterval(3 * 60 * 60),
+            lastCheck: nil,
+            lastRefresh: nil,
+            score: 0,
+            reliability: reliability,
+            attemptCount: 0
+        )
+
+        XCTAssertEqual(
+            target.nextAttemptDate(releaseDelay: 90, retryDelay: 300),
+            releaseDate.addingTimeInterval(90)
+        )
+
+        let secondAttempt = SubscriptionManager.PredictedReleaseRefreshTarget(
+            title: target.title,
+            feed: target.feed,
+            releaseDate: target.releaseDate,
+            refreshStart: target.refreshStart,
+            refreshEnd: target.refreshEnd,
+            lastCheck: target.lastCheck,
+            lastRefresh: target.lastRefresh,
+            score: target.score,
+            reliability: reliability,
+            attemptCount: 1
+        )
+        XCTAssertEqual(secondAttempt.nextAttemptDate(releaseDelay: 90, retryDelay: 300), releaseDate.addingTimeInterval(5 * 60))
+
+        let thirdAttempt = SubscriptionManager.PredictedReleaseRefreshTarget(
+            title: target.title,
+            feed: target.feed,
+            releaseDate: target.releaseDate,
+            refreshStart: target.refreshStart,
+            refreshEnd: target.refreshEnd,
+            lastCheck: target.lastCheck,
+            lastRefresh: target.lastRefresh,
+            score: target.score,
+            reliability: reliability,
+            attemptCount: 2
+        )
+        XCTAssertEqual(thirdAttempt.nextAttemptDate(releaseDelay: 90, retryDelay: 300), releaseDate.addingTimeInterval(15 * 60))
+
+        let expiredAttempt = SubscriptionManager.PredictedReleaseRefreshTarget(
+            title: target.title,
+            feed: target.feed,
+            releaseDate: target.releaseDate,
+            refreshStart: target.refreshStart,
+            refreshEnd: target.refreshEnd,
+            lastCheck: target.lastCheck,
+            lastRefresh: target.lastRefresh,
+            score: target.score,
+            reliability: reliability,
+            attemptCount: 3
+        )
+        XCTAssertEqual(expiredAttempt.nextAttemptDate(releaseDelay: 90, retryDelay: 300), .distantFuture)
+    }
+
     func testFortnightlyPodcastIsNotMistakenForWeeklySchedule() throws {
         let dates = [
             date(2026, 4, 13, 8),
@@ -377,7 +518,7 @@ final class PodcastReleasePredictorTests: XCTestCase {
         let weeklyFeedURL = URL(string: "https://example.com/weekly.xml")!
         let dailyPodcast = Podcast(feed: dailyFeedURL)
         dailyPodcast.title = "Daily"
-        let dailyEpisodes = (16...22).enumerated().map { index, day in
+        let dailyEpisodes = (15...22).enumerated().map { index, day in
             Episode(
                 guid: "daily-\(index)",
                 title: "Daily \(index)",
@@ -436,7 +577,7 @@ final class PodcastReleasePredictorTests: XCTestCase {
 
         let soonPodcast = Podcast(feed: soonFeedURL)
         soonPodcast.title = "Soon"
-        let soonEpisodes = (15...21).enumerated().map { index, day in
+        let soonEpisodes = (14...21).enumerated().map { index, day in
             Episode(
                 guid: "soon-\(index)",
                 title: "Soon \(index)",
@@ -497,7 +638,7 @@ final class PodcastReleasePredictorTests: XCTestCase {
             let feedURL = URL(string: "https://example.com/daily-\(hour).xml")!
             let podcast = Podcast(feed: feedURL)
             podcast.title = "Daily \(hour)"
-            let episodes = (16...22).enumerated().map { index, day in
+            let episodes = (15...22).enumerated().map { index, day in
                 Episode(
                     guid: "daily-\(hour)-\(index)",
                     title: "Daily \(hour) \(index)",

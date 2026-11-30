@@ -42,6 +42,7 @@ struct PodcastDetailView: View {
     @State private var isLoading = false
     @State private var isSwitchingAlternativeFeed = false
     @State private var showFeedRepair = false
+    @State private var showFeedInformation = false
     @State private var showAuthenticationEditor = false
     @State private var refreshProgress: Double = 0
     @State private var refreshProgressMessage: String?
@@ -60,10 +61,6 @@ struct PodcastDetailView: View {
     @State private var showTranscriptSearch = false
     @State private var hasSearchableTranscripts = false
     @State private var showDebugMetadata: Bool = false
-    @State private var predictedReleaseFrequencyLabel: String?
-#if DEBUG
-    @State private var predictedReleaseDate: Date?
-#endif
     @State private var liveNotificationMessage: String?
     @State private var hasAttemptedInitialFeedImport = false
     @State private var podcastHasEpisodes = true
@@ -181,12 +178,6 @@ struct PodcastDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-
-#if DEBUG
-    private var displayedPredictedReleaseDate: Date? {
-        podcast.metaData?.nextPredictedReleaseDate ?? predictedReleaseDate
-    }
-#endif
 
     private var abandonedFeedCard: some View {
         PodcastAbandonedFeedCard(metadata: podcast.metaData)
@@ -483,62 +474,6 @@ struct PodcastDetailView: View {
             Section {
                 DisclosureGroup {
                     VStack(alignment: .leading, spacing: 14) {
-                        if let predictedReleaseFrequencyLabel {
-                            Label("Release schedule: \(predictedReleaseFrequencyLabel)", systemImage: "calendar")
-                                .font(.caption)
-                                .esaForeground(.secondary)
-                        }
-
-                        HStack {
-                            if let lastBuildDate = podcast.lastBuildDate {
-                                Text("Last updated: \(lastBuildDate.formatted(date: .numeric, time: .shortened))")
-                                    .font(.caption2)
-                                    .esaForeground(.secondary)
-                            }
-                            Spacer()
-                        if let lastRefreshDate = podcast.metaData?.feedUpdateCheckDate {
-                            Text("Last checked: \(lastRefreshDate.formatted(date: .numeric, time: .shortened))")
-                                .font(.caption2)
-                                .esaForeground(.secondary)
-                        }
-                        }
-
-                        if let metadata = podcast.metaData {
-                            VStack(alignment: .leading, spacing: 8) {
-                                if let status = metadata.feedFailureStatusDescription {
-                                    LabeledContent("Last feed response", value: status)
-                                }
-                                if let failedAt = metadata.lastFeedFailureDate {
-                                    LabeledContent("Last failed check") {
-                                        Text(failedAt.formatted(date: .abbreviated, time: .shortened))
-                                    }
-                                }
-                                if metadata.consecutiveFeedFailureCount > 0 {
-                                    LabeledContent("Consecutive failures") {
-                                        Text("\(metadata.consecutiveFeedFailureCount)")
-                                            .monospacedDigit()
-                                    }
-                                }
-                                if let failure = metadata.lastFeedFailureMessage, failure.isEmpty == false {
-                                    Text(failure)
-                                        .font(.caption2)
-                                        .esaForeground(.secondary)
-                                        .textSelection(.enabled)
-                                }
-                            }
-                            .font(.caption)
-                        }
-
-#if DEBUG
-                        Text(
-                            displayedPredictedReleaseDate.map {
-                                "Next predicted release: \($0.formatted(date: .abbreviated, time: .shortened))"
-                            } ?? "Next predicted release: Unavailable"
-                        )
-                        .font(.caption2.monospacedDigit())
-                        .esaForeground(.secondary)
-#endif
-
                         if podcastTrailers.isEmpty == false {
                             PodcastTrailerButton(
                                 trailers: podcastTrailers,
@@ -603,9 +538,7 @@ struct PodcastDetailView: View {
             // relationship read; wait for it before deciding on an initial
             // feed import. On failure `podcastHasEpisodes` stays true.
             await episodeFilterTask?.value
-            await updatePredictedReleaseInfo()
             await refreshEpisodesIfNeeded()
-            await updatePredictedReleaseInfo()
         }
         .onAppear {
             if subscriptionOperation == .idle {
@@ -660,11 +593,6 @@ struct PodcastDetailView: View {
             filteredEpisodeDisplayLimit = Self.episodePageSize
             applyEpisodeFilters()
         }
-        .onChange(of: podcast.metaData?.feedUpdateCheckDate) { _, _ in
-            Task {
-                await updatePredictedReleaseInfo()
-            }
-        }
         .onChange(of: podcast.isSubscribed) { _, newValue in
             guard subscriptionOperation == .idle else { return }
             confirmedSubscriptionState = newValue
@@ -695,6 +623,15 @@ struct PodcastDetailView: View {
             ) {
                 applyEpisodeFilters()
             }
+        }
+        .sheet(isPresented: $showFeedInformation) {
+            PodcastFeedInformationSheet(
+                podcastID: podcast.persistentModelID,
+                modelContainer: modelContext.container,
+                refreshFeed: {
+                    await refreshEpisodes()
+                }
+            )
         }
         .sheet(isPresented: $showAuthenticationEditor) {
             PodcastAccessEditorView(podcast: podcast) {
@@ -778,6 +715,12 @@ struct PodcastDetailView: View {
                     .disabled(isLoading)
 
                     Button {
+                        showFeedInformation = true
+                    } label: {
+                        Label("Feed Information", systemImage: "info.circle")
+                    }
+
+                    Button {
                         Task { await archiveAllEpisodes() }
                     } label: {
                         Label("Archive all episodes", systemImage: "archivebox")
@@ -842,16 +785,6 @@ struct PodcastDetailView: View {
             AppDiagnostics.log("Podcast archive action failed (\(String(describing: type(of: error))))")
             archiveActionMessage = "Could not archive all episodes"
         }
-    }
-
-    private func updatePredictedReleaseInfo() async {
-        let podcastID = podcast.persistentModelID
-        let predictor = SubscriptionManager(modelContainer: modelContext.container)
-        let releaseInfo = await predictor.predictedReleaseInfo(for: podcastID)
-        predictedReleaseFrequencyLabel = releaseInfo?.cadenceLabel
-#if DEBUG
-        predictedReleaseDate = releaseInfo?.releaseDate ?? podcast.metaData?.nextPredictedReleaseDate
-#endif
     }
 
     private func debounceEpisodeFilters() {
