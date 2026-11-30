@@ -23,6 +23,7 @@ class CarPlayPlayNext {
     private var episodes: [EpisodeSummary] = []
     private var notificationObserver: CarPlayPlayNextNotificationObserver?
     private var artworkSettingsObserver: CarPlayPlayNextNotificationObserver?
+    private var appearanceSettingsObserver: CarPlayPlayNextNotificationObserver?
     private var refreshTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
     private var inbox: CarPlayInbox?
@@ -64,6 +65,7 @@ class CarPlayPlayNext {
         textChapterList = nil
         notificationObserver = nil
         artworkSettingsObserver = nil
+        appearanceSettingsObserver = nil
     }
 
     func refreshForArtworkPreferenceChange() { scheduleRefresh() }
@@ -85,6 +87,14 @@ class CarPlayPlayNext {
             Task { @MainActor [weak self] in self?.scheduleRefresh() }
         }
         artworkSettingsObserver = CarPlayPlayNextNotificationObserver(token: artworkToken)
+        let appearanceToken = NotificationCenter.default.addObserver(
+            forName: UpNextVisualDesignPreference.carPlayEpisodeDurationDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.scheduleRefresh() }
+        }
+        appearanceSettingsObserver = CarPlayPlayNextNotificationObserver(token: appearanceToken)
     }
 
     private func scheduleRefresh(after delay: Duration? = nil) {
@@ -107,6 +117,7 @@ class CarPlayPlayNext {
 
         let current = Player.shared.currentEpisode
         let currentEpisodeURL = Player.shared.currentEpisodeURL
+        let showsEpisodeDuration = UpNextVisualDesignPreference.showCarPlayEpisodeDuration()
         let queueEpisodes = episodes.filter { episode in
             guard let currentEpisodeURL else { return true }
             return episode.url != currentEpisodeURL
@@ -118,10 +129,10 @@ class CarPlayPlayNext {
         let availableQueueCount = max(0, totalLimit - currentCount - playbackActionsCount - (needsMoreRow ? 1 : 0))
         let displayedEpisodes = Array(queueEpisodes.prefix(availableQueueCount))
         let signature = [
-            "\(CarPlayArtworkSettings.showArtwork)|\(needsMoreRow)|\(ObjectIdentifier(template).hashValue)",
-            "current|\(currentEpisodeURL?.absoluteString ?? "")|\(current?.title ?? "")"
+            "\(CarPlayArtworkSettings.showArtwork)|\(showsEpisodeDuration)|\(needsMoreRow)|\(ObjectIdentifier(template).hashValue)",
+            "current|\(currentEpisodeURL?.absoluteString ?? "")|\(current?.title ?? "")|\(current?.duration ?? 0)"
         ] + displayedEpisodes.map { episode in
-            "\(episode.url?.absoluteString ?? "")|\(episode.title ?? "")|\(episode.desc ?? "")|\(episode.cover?.absoluteString ?? episode.podcastCover?.absoluteString ?? "")"
+            "\(episode.url?.absoluteString ?? "")|\(episode.title ?? "")|\(episode.desc ?? "")|\(episode.duration ?? 0)|\(episode.cover?.absoluteString ?? episode.podcastCover?.absoluteString ?? "")"
         }
         guard signature != publishedSignature else {
             logger.debug("Queue template unchanged; update skipped")
@@ -135,7 +146,10 @@ class CarPlayPlayNext {
         if let current {
             let currentItem = CPListItem(
                 text: carPlayText(current.title),
-                detailText: carPlayText(current.desc ?? current.title),
+                detailText: episodeDetailText(
+                    current.summary,
+                    showsDuration: showsEpisodeDuration
+                ),
                 image: nil
             )
             currentItem.userInfo = current
@@ -167,7 +181,10 @@ class CarPlayPlayNext {
         let queueItems = displayedEpisodes.map { episode in
             let item = CPListItem(
                 text: carPlayText(episode.title),
-                detailText: carPlayText(episode.desc ?? episode.title),
+                detailText: episodeDetailText(
+                    episode,
+                    showsDuration: showsEpisodeDuration
+                ),
                 image: nil
             )
             item.userInfo = episode
@@ -319,6 +336,17 @@ class CarPlayPlayNext {
         guard let text else { return "" }
         return (text.plainTextFromHTML() ?? text)
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func episodeDetailText(
+        _ episode: EpisodeSummary,
+        showsDuration: Bool
+    ) -> String {
+        CarPlayEpisodeRowText.secondaryText(
+            baseText: carPlayText(episode.desc ?? episode.title),
+            duration: episode.duration,
+            showsDuration: showsDuration
+        )
     }
 
     private func presentPlaylistSelection() {

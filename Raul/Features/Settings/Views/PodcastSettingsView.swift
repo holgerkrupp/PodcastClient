@@ -116,6 +116,8 @@ struct PodcastSettingsView: View {
     private var visualStyleRawValue = ESAVisualStyle.artwork.rawValue
     @AppStorage(UpNextVisualDesignPreference.shownoteLinkPreviewsKey, store: UpNextVisualDesignPreference.appDefaults())
     private var shownoteLinkPreviewsEnabled = true
+    @AppStorage(UpNextVisualDesignPreference.carPlayEpisodeDurationKey, store: UpNextVisualDesignPreference.appDefaults())
+    private var showCarPlayEpisodeDuration = false
     @AppStorage("SimplifiedRows") private var simplifiedRowsEnabled = false
 #if os(macOS)
     @AppStorage(MacMenuBarPlayerPreferenceKeys.isEnabled)
@@ -311,6 +313,9 @@ struct PodcastSettingsView: View {
             }
         }
         .tint(.accent)
+        .onChange(of: showCarPlayEpisodeDuration) { _, _ in
+            UpNextVisualDesignPreference.notifyCarPlayEpisodeDurationDidChange()
+        }
         .task {
             do {
                 try await PodcastSettingsModelActor(modelContainer: context.container).ensureStandardSettingsExists()
@@ -884,6 +889,13 @@ struct PodcastSettingsView: View {
                 SettingsControlLabel(
                     title: "Show link previews in shownotes",
                     detail: "Replace supported social, podcast, and episode links with preview cards."
+                )
+            }
+
+            Toggle(isOn: $showCarPlayEpisodeDuration) {
+                SettingsControlLabel(
+                    title: "Show episode duration in CarPlay playlists",
+                    detail: "Show each episode's total duration in CarPlay playlist rows when it is known."
                 )
             }
 

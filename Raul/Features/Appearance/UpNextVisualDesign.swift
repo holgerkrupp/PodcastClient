@@ -13,6 +13,8 @@ enum UpNextVisualDesignPreference {
     static let storageKey = "upNext.visualDesign"
     static let artworkBlurLevelKey = "upNext.artworkBackgroundBlurLevel.v1"
     static let shownoteLinkPreviewsKey = "upNext.shownoteLinkPreviews.v1"
+    static let carPlayEpisodeDurationKey = "upNext.carPlayEpisodeDuration.v1"
+    static let carPlayEpisodeDurationDidChange = Notification.Name("upNextCarPlayEpisodeDurationDidChange")
     static let uniformColorKey = "upNext.uniformColorRGB"
     static let widgetAppearanceKey = "upNext.widgetAppearance.v1"
     static let appGroupID = "group.de.holgerkrupp.PodcastClient"
@@ -31,6 +33,25 @@ enum UpNextVisualDesignPreference {
             defaults.set(sharedStyle, forKey: storageKey)
         }
         return defaults
+    }
+
+    static func showCarPlayEpisodeDuration(defaults: UserDefaults = appDefaults()) -> Bool {
+        defaults.object(forKey: carPlayEpisodeDurationKey) as? Bool ?? false
+    }
+
+    static func setShowCarPlayEpisodeDuration(
+        _ enabled: Bool,
+        defaults: UserDefaults = appDefaults(),
+        notify: Bool = true
+    ) {
+        defaults.set(enabled, forKey: carPlayEpisodeDurationKey)
+        if notify {
+            NotificationCenter.default.post(name: carPlayEpisodeDurationDidChange, object: nil)
+        }
+    }
+
+    static func notifyCarPlayEpisodeDurationDidChange() {
+        NotificationCenter.default.post(name: carPlayEpisodeDurationDidChange, object: nil)
     }
     static let whatsNewFeatureVersion = "three-designs-v1"
     static let whatsNewAcknowledgementKey = "upNext.visualDesign.whatsNew.\(whatsNewFeatureVersion)"

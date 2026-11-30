@@ -22,6 +22,33 @@ struct EpisodeSummary: Sendable, Hashable {
     let localfile: URL?
     let playProgress: Double
     let maxPlayProgress: Double
+    let duration: Double?
+
+    init(
+        url: URL?,
+        title: String?,
+        desc: String?,
+        podcast: String?,
+        cover: URL?,
+        podcastCover: URL?,
+        file: URL?,
+        localfile: URL?,
+        playProgress: Double,
+        maxPlayProgress: Double,
+        duration: Double? = nil
+    ) {
+        self.url = url
+        self.title = title
+        self.desc = desc
+        self.podcast = podcast
+        self.cover = cover
+        self.podcastCover = podcastCover
+        self.file = file
+        self.localfile = localfile
+        self.playProgress = playProgress
+        self.maxPlayProgress = maxPlayProgress
+        self.duration = duration
+    }
 }
 
 struct ExternalFile: Codable, Hashable, Sendable {
@@ -343,7 +370,8 @@ class EpisodeDownloadStatus{
             file: url,
             localfile: localFile,
             playProgress: playProgress,
-            maxPlayProgress: maxPlayProgress
+            maxPlayProgress: maxPlayProgress,
+            duration: duration
         )
     }
 
