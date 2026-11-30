@@ -622,7 +622,7 @@ struct AudioClipExportView: View {
         resolvingCaptions = true
         defer { resolvingCaptions = false }
         let container = modelContext.container
-        let episodeActor = EpisodeActor(modelContainer: container)
+        let episodeActor = await EpisodeActor.makeOffMain(modelContainer: container)
         let mediaURL = audioURL
         let fingerprintTask = Task.detached(priority: .utility) { try TranscriptMediaFingerprint.make(for: mediaURL) }
         let fingerprint = await withTaskCancellationHandler {
@@ -698,7 +698,8 @@ struct AudioClipExportView: View {
                 captionStatus = "Generating captions…"
                 let language: String?
                 if let selectedEpisodeURL {
-                    language = await EpisodeActor(modelContainer: container).episodeLocalFileAndLanguage(for: selectedEpisodeURL)?.1
+                    let episodeActor = await EpisodeActor.makeOffMain(modelContainer: container)
+                    language = await episodeActor.episodeLocalFileAndLanguage(for: selectedEpisodeURL)?.1
                 } else { language = nil }
                 guard let results = try await TranscriptionManager.shared.transcribeClip(audioURL: output, language: language),
                       !results.isEmpty else { throw AudioClipExporter.ExportError.noPlayableMedia }

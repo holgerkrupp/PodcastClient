@@ -240,6 +240,15 @@ actor EpisodeActor {
     private var cachedEpisodeStateWriter: StoreSplitEpisodeStateSyncWriter?
     private var cachedEpisodeStateWriterStoreID: ObjectIdentifier?
 
+    /// Creates the model context on a utility executor. Calling the generated
+    /// `@ModelActor` initializer from a main-actor caller can otherwise bind
+    /// SwiftData's default executor to the main queue before the first query.
+    nonisolated static func makeOffMain(modelContainer: ModelContainer) async -> EpisodeActor {
+        await ModelActorBootstrap.makeOffMain(label: "EpisodeActor") {
+            EpisodeActor(modelContainer: modelContainer)
+        }
+    }
+
     static func scheduleRemoteChapterFetch(episodeURL: URL, modelContainer: ModelContainer) {
         Task {
             await remoteChapterFetchCoordinator.schedule(
@@ -3869,6 +3878,11 @@ actor EpisodeActor {
             try Task.checkCancellation()
             try modelContext.save()
         }
+        NotificationCenter.default.post(
+            name: .transcriptContentDidChange,
+            object: nil,
+            userInfo: episode.url.map { [PublisherTimingEvidenceLoader.episodeURLKey: $0] }
+        )
 #if canImport(UIKit)
         if source == .publisher, let episodeURL = episode.url, episode.localFile != nil {
             await AppDelegate.enqueuePublisherTranscriptSynchronization(for: episodeURL)
@@ -3919,6 +3933,11 @@ actor EpisodeActor {
         }
         try modelContext.save()
         episode.refresh.toggle()
+        NotificationCenter.default.post(
+            name: .transcriptContentDidChange,
+            object: nil,
+            userInfo: [PublisherTimingEvidenceLoader.episodeURLKey: episodeURL]
+        )
 
         if StoreSplitCacheAIContentMigration.isComplete == false,
            let cacheContainer = await preparedCacheContainer() {
@@ -3961,6 +3980,7 @@ actor EpisodeActor {
         }
 
         modelContext.saveIfNeeded()
+        NotificationCenter.default.post(name: .transcriptContentDidChange, object: nil)
         if generatedIdentities.isEmpty == false,
            StoreSplitCacheAIContentMigration.isComplete == false,
            let cacheContainer = await preparedCacheContainer() {

@@ -504,6 +504,14 @@ class Player {
         let mediaSelection: PlaybackMediaSelection
     }
 
+    private struct PlayerModelActorSet: Sendable {
+        let episode: EpisodeActor
+        let chapter: ChapterModelActor
+        let playlist: PlaylistModelActor?
+        let settings: PodcastSettingsModelActor
+        let playSessionTracker: PlaySessionTrackerActor
+    }
+
     private static let playSessionRecoveryLastRunKey = "PlaySessionRecoveryLastRun"
     private static let playSessionRecoveryMinimumInterval: TimeInterval = 60 * 60 * 12
     private static let playSessionRecoveryStartupDelayNanoseconds: UInt64 = 15_000_000_000
@@ -526,6 +534,8 @@ class Player {
     private var storedPlaylistActor: PlaylistModelActor?
     private var storedSettingsActor: PodcastSettingsModelActor?
     private var storedPlaySessionTracker: PlaySessionTrackerActor?
+    private var modelActorPreparationTask: Task<Void, Never>?
+    private var modelActorContainerID: ObjectIdentifier?
 
     var episodeActor: EpisodeActor? {
         prepareModelActorsIfPossible()
@@ -637,6 +647,14 @@ class Player {
     private var artworkActivationObserver: NSObjectProtocol?
     private var lastTranscriptSynchronizationEpisodeURL: URL?
     private var lastTranscriptSynchronizationPosition: TimeInterval?
+    private var transcriptSynchronizationTask: Task<Void, Never>?
+    private var transcriptSynchronizationGeneration: UInt64 = 0
+    private var transcriptSynchronizationContainerID: ObjectIdentifier?
+    /// Resolved when the playback item is installed. The request gate uses
+    /// these value properties instead of faulting episode relationships on
+    /// every playback tick.
+    private var transcriptPlaybackMediaURL: URL?
+    private var transcriptPlaybackEligible = false
 #if !os(watchOS)
     private var currentAudioPlaybackProcessor: AudioPlaybackProcessor?
 #endif
@@ -948,7 +966,12 @@ class Player {
             if oldValue?.url != currentEpisode?.url {
                 lastTranscriptSynchronizationEpisodeURL = nil
                 lastTranscriptSynchronizationPosition = nil
-                Task { await TranscriptSynchronizationService.shared.cancelAll() }
+                cancelTranscriptSynchronizationPreparation(reason: "episode_changed")
+                if let oldURL = oldValue?.url {
+                    Task { await TranscriptSynchronizationService.shared.invalidateInputCache(for: oldURL) }
+                }
+                transcriptPlaybackMediaURL = nil
+                transcriptPlaybackEligible = false
             }
             updateRemoteCommandAvailabilityIfInitialized()
         }
@@ -1017,13 +1040,25 @@ class Player {
 
     func isPlayingTranscriptMedia(episodeURL: URL, localMediaURL: URL) -> Bool {
         isPlayingLocalTranscriptMedia(episodeURL: episodeURL, localMediaURL: localMediaURL)
-            && !currentPlaybackIsVideo
     }
 
     func isPlayingLocalTranscriptMedia(episodeURL: URL, localMediaURL: URL) -> Bool {
         currentEpisodeURL == episodeURL && currentPlaybackSource == .local
-            && !currentPlaybackUsesAlternateMedia && mediaSelection == .primary
-            && currentPlaybackURL?.standardizedFileURL == localMediaURL.standardizedFileURL
+            && transcriptPlaybackEligible
+            && transcriptPlaybackMediaURL?.standardizedFileURL == localMediaURL.standardizedFileURL
+    }
+
+    private func updateTranscriptPlaybackMetadata(for episode: Episode, playback: (item: AVPlayerItem, source: PlaybackSource, usesAlternateMedia: Bool)) {
+        guard playback.source == .local,
+              playback.usesAlternateMedia == false,
+              episode.isVideo == false,
+              let localMediaURL = episode.localFile else {
+            transcriptPlaybackMediaURL = nil
+            transcriptPlaybackEligible = false
+            return
+        }
+        transcriptPlaybackMediaURL = localMediaURL
+        transcriptPlaybackEligible = true
     }
 
     private var hasCurrentEpisodeChapters: Bool {
@@ -1177,14 +1212,26 @@ class Player {
 #if canImport(UIKit)
         let center = NotificationCenter.default
         adDetectionLifecycleObservers.append(center.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.hasActiveForegroundScene == false else { return }
+                self.cancelTranscriptSynchronizationPreparation(reason: "inactive")
+            }
+        })
+        adDetectionLifecycleObservers.append(center.addObserver(
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.adDetectionTask?.cancel()
-                self?.adDetectionTask = nil
-                await self?.adDetectionEngine?.cancelEpisode()
+                guard let self else { return }
+                self.cancelTranscriptSynchronizationPreparation(reason: "background")
+                self.adDetectionTask?.cancel()
+                self.adDetectionTask = nil
+                await self.adDetectionEngine?.cancelEpisode()
                 CrashBreadcrumbs.shared.record("ad_detection_paused", details: "reason=background")
             }
         })
@@ -1220,6 +1267,7 @@ class Player {
                 guard let self,
                       episodeURL == self.currentEpisodeURL,
                       let episode = self.currentEpisode else { return }
+                await TranscriptSynchronizationService.shared.invalidateInputCache(for: episodeURL)
                 await self.configureAdvertisementDetection(
                     for: episode,
                     episodeURL: episodeURL,
@@ -1227,8 +1275,48 @@ class Player {
                 )
             }
         })
+        adDetectionLifecycleObservers.append(center.addObserver(
+            forName: .transcriptContentDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let changedURL = notification.userInfo?[PublisherTimingEvidenceLoader.episodeURLKey] as? URL
+            Task { @MainActor in
+                guard let self else { return }
+                guard changedURL == nil || changedURL == self.currentEpisodeURL else { return }
+                self.cancelTranscriptSynchronizationPreparation(reason: "transcript_changed")
+                await TranscriptSynchronizationService.shared.invalidateInputCache(for: changedURL)
+            }
+        })
 #endif
+        adDetectionLifecycleObservers.append(NotificationCenter.default.addObserver(
+            forName: Notification.Name.NSPersistentStoreRemoteChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.cancelTranscriptSynchronizationPreparation(reason: "container_changed")
+                await TranscriptSynchronizationService.shared.invalidateInputCache()
+            }
+        })
     }
+
+#if canImport(UIKit)
+    /// UIApplication state is process-wide, while scene activation is the
+    /// authoritative aggregate for multi-window iPad/iPhone sessions. A
+    /// single inactive scene must not cancel optional preparation while another
+    /// scene remains visibly active.
+    private var hasActiveForegroundScene: Bool {
+        let scenes = UIApplication.shared.connectedScenes
+        if scenes.isEmpty {
+            return UIApplication.shared.applicationState == .active
+        }
+        return scenes.contains { $0.activationState == .foregroundActive }
+    }
+#else
+    private var hasActiveForegroundScene: Bool { true }
+#endif
 
     /// Creates the SwiftData-backed actors only after the runtime container is
     /// available. Keeping this check synchronous lets all callers safely touch
@@ -1474,11 +1562,13 @@ class Player {
         )
     }
 
-    private func activePlaybackPlaylistActor() -> PlaylistModelActor? {
+    private func activePlaybackPlaylistActor() async -> PlaylistModelActor? {
         guard let container = ModelContainerManager.shared.preparedContainer else {
             return nil
         }
-        return try? PlaylistModelActor(activePlaybackPlaylistIn: container)
+        return await ModelActorBootstrap.makeOffMain(label: "PlayerPlaylistActor") {
+            try? PlaylistModelActor(activePlaybackPlaylistIn: container)
+        }
     }
 
     /// Captures the selected playlist only when it actually supplied the
@@ -1489,9 +1579,12 @@ class Player {
             guard let container = ModelContainerManager.shared.preparedContainer else {
                 return nil
             }
-            let actor = try PlaylistModelActor(
-                activePlaybackPlaylistIn: container
-            )
+            let actor: PlaylistModelActor? = await ModelActorBootstrap.makeOffMain(label: "PlayerPlaylistActor") {
+                try? PlaylistModelActor(activePlaybackPlaylistIn: container)
+            }
+            guard let actor else {
+                return nil
+            }
             guard try await actor.containsEpisodeURL(episodeURL) else {
                 AppDiagnostics.log(
                     "Playback episode is outside the selected playlist: \(episodeURL.redactedPodcastURLString)"
@@ -1513,7 +1606,7 @@ class Player {
         // runs. Re-adding then would put a played episode back at the top of the
         // queue, which is exactly the state the finish handler just cleared.
         guard currentEpisodeURL == episodeURL else { return }
-        guard let activePlaylistActor = activePlaybackPlaylistActor() else { return }
+        guard let activePlaylistActor = await activePlaybackPlaylistActor() else { return }
         try? await activePlaylistActor.add(
             episodeURL: episodeURL,
             to: .front,
@@ -1523,7 +1616,7 @@ class Player {
     }
     
     func restoreLastPlayedFromPlaylist() async {
-        guard let activePlaylistActor = activePlaybackPlaylistActor() else { return }
+        guard let activePlaylistActor = await activePlaybackPlaylistActor() else { return }
         let candidateURL = await launchResumeCandidateURL()
         guard let resumeURL = try? await activePlaylistActor.launchEpisodeURL(
             preferring: candidateURL
@@ -1669,6 +1762,8 @@ class Player {
                 if synchronizationEnabled {
                     self?.lastTranscriptSynchronizationPosition = nil
                     self?.requestTranscriptSynchronizationIfNeeded(at: self?.playPosition ?? 0)
+                } else if TranscriptSynchronizationStore.shared.hasTimingDemand(for: self?.currentEpisodeURL) == false {
+                    self?.cancelTranscriptSynchronizationPreparation(reason: "disabled")
                 }
                 if let currentItem = self?.videoPlayer.currentItem {
                     await self?.configurePlaybackAudioProcessing(for: currentItem)
@@ -2260,7 +2355,7 @@ class Player {
             && timingEvidence != nil
 
         if let container = ModelContainerManager.shared.preparedContainer {
-            let didWithdrawStale = await EpisodeActor(modelContainer: container)
+            let didWithdrawStale = await EpisodeActor.makeOffMain(modelContainer: container)
                 .removeDetectedAdvertisementChapters(
                     for: episodeURL,
                     keepingAudioVariantID: canAnalyze ? expectedVariantID : nil
@@ -2367,7 +2462,7 @@ class Player {
                 )
                 self.configureChapterBoundaryObserver()
                 if let container = ModelContainerManager.shared.preparedContainer {
-                    let didMerge = await EpisodeActor(modelContainer: container)
+                    let didMerge = await EpisodeActor.makeOffMain(modelContainer: container)
                         .mergeDetectedAdvertisementChapters(for: episodeURL)
                     if didMerge {
                         await self.reapplyAdvertisementChapterSkipRules()
@@ -3030,7 +3125,7 @@ class Player {
             return false
         }
 
-        let activePlaylistActor = activePlaybackPlaylistActor()
+        let activePlaylistActor = await activePlaybackPlaylistActor()
         let isCurrentlyQueued = (try? await activePlaylistActor?.containsEpisodeURL(episodeURL)) ?? false
         if isCurrentlyQueued == false {
             AppDiagnostics.log("skip requeue on unload: episode no longer queued \(episodeURL.redactedPodcastURLString)")
@@ -3119,7 +3214,7 @@ class Player {
             AppDiagnostics.log("skip requeue on fast switch unload: completed episode \(snapshot.episodeURL.redactedPodcastURLString)")
             shouldRequeueUnfinishedEpisode = false
         } else {
-            let activePlaylistActor = activePlaybackPlaylistActor()
+            let activePlaylistActor = await activePlaybackPlaylistActor()
             shouldRequeueUnfinishedEpisode = (try? await activePlaylistActor?.containsEpisodeURL(snapshot.episodeURL)) ?? false
             if shouldRequeueUnfinishedEpisode == false {
             AppDiagnostics.log("skip requeue on fast switch unload: episode no longer queued \(snapshot.episodeURL.redactedPodcastURLString)")
@@ -3134,11 +3229,13 @@ class Player {
             await episodeActor?.setCompletionDate(episodeURL: snapshot.episodeURL)
             await episodeActor?.moveToHistory(episodeURL: snapshot.episodeURL)
         } else if shouldRequeueUnfinishedEpisode {
-            try? await activePlaybackPlaylistActor()?.add(
-                episodeURL: snapshot.episodeURL,
-                to: .front,
-                origin: .automatic
-            )
+            if let activePlaylistActor = await activePlaybackPlaylistActor() {
+                try? await activePlaylistActor.add(
+                    episodeURL: snapshot.episodeURL,
+                    to: .front,
+                    origin: .automatic
+                )
+            }
         }
 
         WatchSyncCoordinator.refreshSoon(force: true)
@@ -3200,11 +3297,13 @@ class Player {
             await episodeActor?.setCompletionDate(episodeURL: episodeURL)
             await episodeActor?.moveToHistory(episodeURL: episodeURL)
         } else if shouldRequeueUnfinishedEpisode {
-            try? await activePlaybackPlaylistActor()?.add(
-                episodeURL: episodeURL,
-                to: .front,
-                origin: .automatic
-            )
+            if let activePlaylistActor = await activePlaybackPlaylistActor() {
+                try? await activePlaylistActor.add(
+                    episodeURL: episodeURL,
+                    to: .front,
+                    origin: .automatic
+                )
+            }
         }
     }
 
@@ -3351,8 +3450,9 @@ class Player {
         ruleDerivedAdvertisementChapterIDs.removeAll()
         currentPlaybackSource = playback.source
         currentPlaybackUsesAlternateMedia = playback.usesAlternateMedia
+        updateTranscriptPlaybackMetadata(for: episode, playback: playback)
         if playback.source != .local || playback.usesAlternateMedia {
-            Task { await TranscriptSynchronizationService.shared.cancelAll() }
+            cancelTranscriptSynchronizationPreparation(reason: "media_ineligible")
         }
         let item = playback.item
 
@@ -3585,12 +3685,15 @@ class Player {
         mediaSelection = nextSelection
         if let episodeURL = currentEpisodeURL {
             TranscriptSynchronizationStore.shared.removeTimeline(for: episodeURL)
+            cancelTranscriptSynchronizationPreparation(reason: "media_changed")
+            Task { await TranscriptSynchronizationService.shared.invalidateInputCache(for: episodeURL) }
         }
         lastTranscriptSynchronizationPosition = nil
         currentPlaybackSource = playback.source
         currentPlaybackUsesAlternateMedia = playback.usesAlternateMedia
+        updateTranscriptPlaybackMetadata(for: episode, playback: playback)
         if playback.source != .local || playback.usesAlternateMedia {
-            Task { await TranscriptSynchronizationService.shared.cancelAll() }
+            cancelTranscriptSynchronizationPreparation(reason: "media_ineligible")
         }
         await resetPlaybackAudioProcessing(for: playback.item)
         engine.replaceCurrentItem(with: playback.item)
@@ -4076,7 +4179,7 @@ class Player {
         unexpectedPauseReconciliationTask?.cancel()
         unexpectedPauseReconciliationTask = nil
         playbackPowerMode = .background
-        Task { await TranscriptSynchronizationService.shared.cancelAll() }
+        cancelTranscriptSynchronizationPreparation(reason: "background")
         restartPlaybackUpdatesIfNeeded()
         restartSleepTimerIfNeeded()
         updateNowPlayingInfo()
@@ -4224,6 +4327,7 @@ class Player {
             engine.pause()
         }
         isPlaying = false
+        cancelTranscriptSynchronizationPreparation(reason: "paused")
         resetSilenceGapReduction(updateEngine: false)
         stopPlaybackUpdates()
         let pausePosition = sanitizedPosition(engine.currentTime())
@@ -4401,6 +4505,7 @@ class Player {
         if isPlaying {
             startPlaybackUpdates()
         } else {
+            cancelTranscriptSynchronizationPreparation(reason: "paused")
             stopPlaybackUpdates()
         }
 
@@ -4417,7 +4522,47 @@ class Player {
     /// enrichment now instead of waiting for the next playback interval.
     func transcriptTimingDemandDidChange(for episodeURL: URL) {
         guard episodeURL == currentEpisodeURL else { return }
+        guard TranscriptSynchronizationStore.shared.isEnabled
+                || TranscriptSynchronizationStore.shared.hasTimingDemand(for: episodeURL) else {
+            cancelTranscriptSynchronizationPreparation(reason: "demand_lost")
+            return
+        }
         requestTranscriptSynchronizationIfNeeded(at: playPosition, force: true)
+    }
+
+    private func cancelTranscriptSynchronizationPreparation(reason: String, cancelService: Bool = true) {
+        transcriptSynchronizationGeneration &+= 1
+        let hadTask = transcriptSynchronizationTask != nil
+        transcriptSynchronizationTask?.cancel()
+        transcriptSynchronizationTask = nil
+        if hadTask {
+            AppDiagnostics.log("transcript_sync_prepare_cancel reason=\(reason)")
+        }
+        if cancelService {
+            Task { await TranscriptSynchronizationService.shared.cancelAll() }
+        }
+    }
+
+    private func transcriptPreparationIsEligible(
+        generation: UInt64,
+        episodeURL: URL,
+        mediaURL: URL,
+        containerID: ObjectIdentifier
+    ) -> Bool {
+        !Task.isCancelled
+            && generation == transcriptSynchronizationGeneration
+            && transcriptSynchronizationContainerID == containerID
+            && currentEpisodeURL == episodeURL
+            && transcriptPlaybackEligible
+            && transcriptPlaybackMediaURL?.standardizedFileURL == mediaURL.standardizedFileURL
+            && currentPlaybackSource == .local
+            && isPlaying
+            && playbackPowerMode == .foreground
+            && hasActiveForegroundScene
+            && (TranscriptSynchronizationStore.shared.isEnabled
+                || TranscriptSynchronizationStore.shared.hasTimingDemand(for: episodeURL))
+            && !EpisodeAIGenerationCoordinator.shared.isRunning(for: episodeURL)
+            && !LiveTranscriptController.shared.isActive(episodeURL: episodeURL)
     }
 
     private func requestTranscriptSynchronizationIfNeeded(at audioTime: TimeInterval, force: Bool = false) {
@@ -4428,16 +4573,27 @@ class Player {
         guard TranscriptSynchronizationStore.shared.isEnabled || onScreen,
               isPlaying,
               playbackPowerMode == .foreground,
+              hasActiveForegroundScene,
               currentPlaybackSource == .local,
               currentPlaybackUsesAlternateMedia == false,
               mediaSelection == .primary,
-              currentPlaybackIsVideo == false,
-              let episodeURL else {
-            if currentPlaybackSource != .local || currentPlaybackUsesAlternateMedia || currentPlaybackIsVideo {
-                Task { await TranscriptSynchronizationService.shared.cancelAll() }
+              transcriptPlaybackEligible,
+              let episodeURL,
+              let mediaURL = transcriptPlaybackMediaURL,
+              let libraryContainer = ModelContainerManager.shared.preparedContainer else {
+            if transcriptSynchronizationTask != nil {
+                cancelTranscriptSynchronizationPreparation(reason: "ineligible")
             }
             return
         }
+
+        let containerID = ObjectIdentifier(libraryContainer)
+        if let previousContainerID = transcriptSynchronizationContainerID,
+           previousContainerID != containerID {
+            cancelTranscriptSynchronizationPreparation(reason: "container_changed")
+            Task { await TranscriptSynchronizationService.shared.invalidateInputCache() }
+        }
+        transcriptSynchronizationContainerID = containerID
 
         let episodeChanged = lastTranscriptSynchronizationEpisodeURL != episodeURL
         let previousPosition = lastTranscriptSynchronizationPosition
@@ -4457,25 +4613,94 @@ class Player {
               !LiveTranscriptController.shared.isActive(episodeURL: episodeURL) else { return }
         let playbackRate = playbackRate
 
+        if let activeTask = transcriptSynchronizationTask,
+           activeTask.isCancelled == false,
+           lastTranscriptSynchronizationEpisodeURL == episodeURL,
+           let lastPosition = lastTranscriptSynchronizationPosition,
+           abs(audioTime - lastPosition) < 48 {
+            return
+        }
+        // The service's own single-flight gate cancels the previous analysis
+        // after this replacement has fetched its immutable input. Avoid
+        // enqueueing a service-wide cancel concurrently with the new schedule.
+        cancelTranscriptSynchronizationPreparation(reason: "superseded", cancelService: false)
+
         lastTranscriptSynchronizationEpisodeURL = episodeURL
         lastTranscriptSynchronizationPosition = audioTime
-        Task { [weak self] in
-            guard let self,
-                  let input = await self.episodeActor?.transcriptSynchronizationInput(for: episodeURL),
-                  self.currentEpisodeURL == episodeURL,
-                  self.isPlaying,
-                  self.playbackPowerMode == .foreground,
-                  self.currentPlaybackSource == .local,
-                  TranscriptSynchronizationStore.shared.isEnabled
-                    || TranscriptSynchronizationStore.shared.hasTimingDemand(for: episodeURL),
-                  let libraryContainer = ModelContainerManager.shared.preparedContainer else { return }
-            await TranscriptSynchronizationService.shared.schedule(
+        transcriptSynchronizationGeneration &+= 1
+        let generation = transcriptSynchronizationGeneration
+        let mediaVariantID = AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: mediaURL)
+        AppDiagnostics.log("transcript_sync_prepare_queued forced=\(force)")
+        transcriptSynchronizationTask = Task { [weak self] in
+            guard let self else { return }
+            let startedAt = Date()
+            AppDiagnostics.log("transcript_sync_prepare_started")
+            defer {
+                let durationMilliseconds = max(0, Int(Date().timeIntervalSince(startedAt) * 1_000))
+                AppDiagnostics.log("transcript_sync_prepare_finished duration_ms=\(durationMilliseconds)")
+                if self.transcriptSynchronizationGeneration == generation {
+                    self.transcriptSynchronizationTask = nil
+                }
+            }
+
+            guard self.transcriptPreparationIsEligible(
+                generation: generation,
+                episodeURL: episodeURL,
+                mediaURL: mediaURL,
+                containerID: containerID
+            ) else {
+                AppDiagnostics.log("transcript_sync_prepare_stale stage=before_input")
+                return
+            }
+
+            let service = TranscriptSynchronizationService.shared
+            let input: TranscriptSynchronizationInput
+            let worker: EpisodeActor
+            if let cached = await service.cachedInput(
+                for: episodeURL,
+                mediaVariantID: mediaVariantID,
+                localMediaURL: mediaURL
+            ) {
+                input = cached
+                worker = await EpisodeActor.makeOffMain(modelContainer: libraryContainer)
+            } else {
+                AppDiagnostics.log("transcript_sync_input_fetch_started")
+                worker = await EpisodeActor.makeOffMain(modelContainer: libraryContainer)
+                guard self.transcriptPreparationIsEligible(
+                    generation: generation,
+                    episodeURL: episodeURL,
+                    mediaURL: mediaURL,
+                    containerID: containerID
+                ) else {
+                    AppDiagnostics.log("transcript_sync_prepare_stale stage=before_database")
+                    return
+                }
+                guard let fetched = await worker.transcriptSynchronizationInput(for: episodeURL) else {
+                    AppDiagnostics.log("transcript_sync_input_fetch_finished result=unavailable")
+                    return
+                }
+                input = fetched
+                await service.cacheInput(fetched, mediaVariantID: mediaVariantID)
+                AppDiagnostics.log("transcript_sync_input_fetch_finished result=success")
+            }
+
+            guard self.transcriptPreparationIsEligible(
+                generation: generation,
+                episodeURL: episodeURL,
+                mediaURL: mediaURL,
+                containerID: containerID
+            ) else {
+                AppDiagnostics.log("transcript_sync_prepare_stale stage=before_schedule")
+                return
+            }
+
+            await service.schedule(
                 input: input,
                 audioTime: audioTime,
                 onScreen: TranscriptSynchronizationStore.shared.hasTimingDemand(for: episodeURL),
                 playbackRate: playbackRate,
                 libraryContainer: libraryContainer,
-                episodeActor: self.episodeActor,
+                episodeActor: worker,
                 settingsActor: self.settingsActor
             )
         }
@@ -4877,10 +5102,12 @@ class Player {
             guard let container = ModelContainerManager.shared.preparedContainer else {
                 throw PlaylistCompletionError.playbackPlaylistUnavailable
             }
-            let playlistActor = try PlaylistModelActor(
-                modelContainer: container,
-                playlistID: playlistID
-            )
+            let playlistActor: PlaylistModelActor? = await ModelActorBootstrap.makeOffMain(label: "PlayerPlaylistActor") {
+                try? PlaylistModelActor(modelContainer: container, playlistID: playlistID)
+            }
+            guard let playlistActor else {
+                throw PlaylistCompletionError.playbackPlaylistUnavailable
+            }
             successor = try await playlistActor.dequeueFinishedEpisodeAndReturnNext(
                 after: episodeURL
             )
@@ -4891,9 +5118,12 @@ class Player {
             guard let container = ModelContainerManager.shared.preparedContainer else {
                 throw PlaylistCompletionError.playbackPlaylistUnavailable
             }
-            let playlistActor = try PlaylistModelActor(
-                modelContainer: container
-            )
+            let playlistActor: PlaylistModelActor? = await ModelActorBootstrap.makeOffMain(label: "PlayerPlaylistActor") {
+                try? PlaylistModelActor(modelContainer: container)
+            }
+            guard let playlistActor else {
+                throw PlaylistCompletionError.playbackPlaylistUnavailable
+            }
             try await playlistActor.removeFromAllPlaylists(episodeURL: episodeURL)
             successor = nil
         }
@@ -4953,6 +5183,9 @@ class Player {
         currentPlaybackSource = nil
         currentPlaybackUsesAlternateMedia = false
         mediaSelection = .primary
+        transcriptPlaybackMediaURL = nil
+        transcriptPlaybackEligible = false
+        cancelTranscriptSynchronizationPreparation(reason: "playback_reset")
         resetSilenceGapReduction(updateEngine: false)
         await flushSilenceGapTimeSaved()
 #if !os(watchOS)
@@ -5025,10 +5258,19 @@ class Player {
         let hadPlaybackUpdates = playbackTask != nil
         let playbackGeneration = advancePlaybackLoadGeneration()
 
+        cancelTranscriptSynchronizationPreparation(reason: "media_changed")
+        if let currentEpisodeURL {
+            Task { await TranscriptSynchronizationService.shared.invalidateInputCache(for: currentEpisodeURL) }
+        }
+
         await resetPlaybackAudioProcessing(for: replacementItem)
         engine.replaceCurrentItem(with: replacementItem)
         activePlaybackEpisodeURL = currentEpisodeURL
         currentPlaybackSource = .local
+        updateTranscriptPlaybackMetadata(
+            for: episode,
+            playback: (item: replacementItem, source: .local, usesAlternateMedia: false)
+        )
         if let episodeURL = currentEpisodeURL {
             schedulePlaybackAudioProcessing(
                 for: replacementItem,
@@ -5095,7 +5337,7 @@ class Player {
               let container = ModelContainerManager.shared.preparedContainer else {
             throw BookmarkSaveError.episodeUnavailable
         }
-        try await EpisodeActor(modelContainer: container)
+        try await EpisodeActor.makeOffMain(modelContainer: container)
             .createBookmark(for: currentEpisodeURL, at: playPosition)
     }
     

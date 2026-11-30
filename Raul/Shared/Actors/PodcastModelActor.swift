@@ -536,15 +536,54 @@ actor PodcastModelActor {
         return identifiers
     }
 
+    private struct EpisodeLookupMaps {
+        var byGUID: [String: Episode] = [:]
+        var byURL: [URL: Episode] = [:]
+        var queryCount = 0
+        var rowCount = 0
+    }
+
+    private struct GlobalEpisodeLookupCache {
+        var byGUID: [String: [Episode]] = [:]
+        var byURL: [URL: [Episode]] = [:]
+        var queryCount = 0
+        var rowCount = 0
+        var ambiguityCount = 0
+
+        func episode(
+            identifier: String?,
+            episodeURL: URL?
+        ) -> Episode? {
+            if let identifier {
+                let candidates = byGUID[identifier] ?? []
+                // Match the previous per-identity fetch(...).first behavior.
+                // The batch fetch preserves its store order, so duplicate
+                // global GUIDs keep the same deterministic winner instead of
+                // being converted into a new episode.
+                if let first = candidates.first {
+                    return first
+                }
+            }
+
+            if let episodeURL {
+                let candidates = byURL[episodeURL] ?? []
+                if let first = candidates.first {
+                    return first
+                }
+            }
+
+            return nil
+        }
+    }
+
     /// Fetch only existing episodes that can match this parsed feed. On feeds
     /// with many historical items, a new or recently changed response usually
     /// needs only a small subset of the podcast's stored episode models.
     private func existingEpisodeLookupMaps(
         for podcast: Podcast,
         matching episodeData: [[String: Any]]
-    ) throws -> (byGUID: [String: Episode], byURL: [URL: Episode]) {
-        var byGUID: [String: Episode] = [:]
-        var byURL: [URL: Episode] = [:]
+    ) throws -> EpisodeLookupMaps {
+        var lookup = EpisodeLookupMaps()
         var foundDuplicateIdentity = false
         let batchSize = 200
         let podcastID = podcast.persistentModelID
@@ -565,20 +604,23 @@ actor PodcastModelActor {
                 }
             )
 
-            for episode in try modelContext.fetch(descriptor) {
+            lookup.queryCount += 1
+            let episodes = try modelContext.fetch(descriptor)
+            lookup.rowCount += episodes.count
+            for episode in episodes {
                 if let guid = episode.guid, guid.isEmpty == false {
-                    if let previous = byGUID[guid],
+                    if let previous = lookup.byGUID[guid],
                        previous.persistentModelID != episode.persistentModelID {
                         foundDuplicateIdentity = true
                     }
-                    byGUID[guid] = episode
+                    lookup.byGUID[guid] = episode
                 }
                 if let url = episode.url {
-                    if let previous = byURL[url],
+                    if let previous = lookup.byURL[url],
                        previous.persistentModelID != episode.persistentModelID {
                         foundDuplicateIdentity = true
                     }
-                    byURL[url] = episode
+                    lookup.byURL[url] = episode
                 }
             }
         }
@@ -587,19 +629,73 @@ actor PodcastModelActor {
         // visit when duplicate GUIDs or enclosure URLs existed. Keep that
         // behavior for this uncommon ambiguous identity case.
         if foundDuplicateIdentity {
-            byGUID.removeAll(keepingCapacity: true)
-            byURL.removeAll(keepingCapacity: true)
+            lookup.byGUID.removeAll(keepingCapacity: true)
+            lookup.byURL.removeAll(keepingCapacity: true)
             for episode in podcast.episodes ?? [] {
                 if let guid = episode.guid, guid.isEmpty == false {
-                    byGUID[guid] = episode
+                    lookup.byGUID[guid] = episode
                 }
                 if let url = episode.url {
-                    byURL[url] = episode
+                    lookup.byURL[url] = episode
                 }
             }
         }
 
-        return (byGUID, byURL)
+        return lookup
+    }
+
+    /// Resolve only identities not already present in the feed-scoped maps.
+    /// Missing identities are intentionally represented by the absence of a
+    /// dictionary entry: updateDetails never retries the same global lookup for
+    /// each occurrence of an unresolved feed item.
+    private func globalEpisodeLookupCache(
+        identifiers: Set<String>,
+        urls: Set<URL>
+    ) throws -> GlobalEpisodeLookupCache {
+        var cache = GlobalEpisodeLookupCache()
+        let identifierValues = Array(identifiers)
+        let urlValues = Array(urls)
+        let batchSize = 200
+        let batchCount = max(
+            (identifierValues.count + batchSize - 1) / batchSize,
+            (urlValues.count + batchSize - 1) / batchSize
+        )
+
+        guard batchCount > 0 else { return cache }
+
+        for batchIndex in 0..<batchCount {
+            let identifierStart = batchIndex * batchSize
+            let identifiers = identifierStart < identifierValues.count
+                ? Array(identifierValues[identifierStart..<min(identifierStart + batchSize, identifierValues.count)])
+                : []
+            let urlStart = batchIndex * batchSize
+            let urls = urlStart < urlValues.count
+                ? Array(urlValues[urlStart..<min(urlStart + batchSize, urlValues.count)])
+                : []
+            guard identifiers.isEmpty == false || urls.isEmpty == false else { continue }
+
+            let descriptor = FetchDescriptor<Episode>(
+                predicate: #Predicate<Episode> { episode in
+                    (episode.guid != nil && identifiers.contains(episode.guid!))
+                        || (episode.url != nil && urls.contains(episode.url!))
+                }
+            )
+            cache.queryCount += 1
+            let episodes = try modelContext.fetch(descriptor)
+            cache.rowCount += episodes.count
+            for episode in episodes {
+                if let guid = episode.guid, guid.isEmpty == false {
+                    cache.byGUID[guid, default: []].append(episode)
+                }
+                if let url = episode.url {
+                    cache.byURL[url, default: []].append(episode)
+                }
+            }
+        }
+
+        cache.ambiguityCount = cache.byGUID.values.filter { $0.count > 1 }.count
+            + cache.byURL.values.filter { $0.count > 1 }.count
+        return cache
     }
 
     private func recoveredEndpointMatchesExistingPodcast(
@@ -975,20 +1071,15 @@ actor PodcastModelActor {
         )
     }
     
-    func linkEpisodeToPodcast(
-        _ episodeURL: URL,
-        _ podcastFeed: URL,
+    private func linkEpisodeToPodcast(
+        _ episode: Episode,
+        to podcast: Podcast,
         savesImmediately: Bool = true
-    ) async {
-   
-        guard let podcast = await fetchPodcast(byFeed: podcastFeed) else { return }
-        let episodedescriptor = FetchDescriptor<Episode>(predicate: #Predicate<Episode> { $0.url == episodeURL })
-
-        guard let episode = try? modelContext.fetch(episodedescriptor).first else { return }
-        if let episodes = podcast.episodes, !episodes.contains(where: { $0.url == episodeURL }) {
+    ) {
+        if episode.podcast?.persistentModelID != podcast.persistentModelID {
             episode.podcast = podcast
         }
-      
+
         if savesImmediately {
             modelContext.saveIfNeeded()
         }
@@ -1024,35 +1115,11 @@ actor PodcastModelActor {
         return URL(string: enclosure)
     }
 
-    private func existingEpisodeURL(identifier: String?, episodeURL: URL?) -> URL? {
-        if let identifier {
-            let descriptor = FetchDescriptor<Episode>(
-                predicate: #Predicate<Episode> { $0.guid == identifier }
-            )
-
-            if let existingURL = (try? modelContext.fetch(descriptor))?.first?.url {
-                return existingURL
-            }
-        }
-
-        guard let episodeURL else { return nil }
-        return fetchEpisode(byURL: episodeURL)?.url
-    }
-
-    private func fetchEpisode(byURL episodeURL: URL) -> Episode? {
-        let descriptor = FetchDescriptor<Episode>(
-            predicate: #Predicate<Episode> { $0.url == episodeURL }
-        )
-
-        return try? modelContext.fetch(descriptor).first
-    }
-
     private func refreshFeedExternalFiles(
-        for episodeURL: URL,
+        for episode: Episode,
         from episodeData: [String: Any],
         savesImmediately: Bool = true
     ) {
-        guard let episode = fetchEpisode(byURL: episodeURL) else { return }
         episode.refreshFeedExternalFiles(from: episodeData)
         if savesImmediately {
             modelContext.saveIfNeeded()
@@ -2348,6 +2415,32 @@ actor PodcastModelActor {
             var existingEpisodesByGUID = existingLookups.byGUID
             var existingEpisodesByURL = existingLookups.byURL
 
+            // The feed-scoped maps cover the normal path. Only identities
+            // which could not match that podcast are eligible for the legacy
+            // orphan/relink path, and those misses are fetched once in
+            // bounded batches for the whole import.
+            var unresolvedIdentifiers = Set<String>()
+            var unresolvedURLs = Set<URL>()
+            for episodeData in episodesData {
+                let identifier = episodeIdentifier(from: episodeData)
+                let episodeURL = episodeURL(from: episodeData)
+                let hasFeedScopedMatch = identifier.flatMap({ existingEpisodesByGUID[$0] }) != nil
+                    || episodeURL.flatMap({ existingEpisodesByURL[$0] }) != nil
+                guard hasFeedScopedMatch == false else { continue }
+                if let identifier {
+                    unresolvedIdentifiers.insert(identifier)
+                }
+                if let episodeURL {
+                    unresolvedURLs.insert(episodeURL)
+                }
+            }
+            let globalEpisodeLookups = try globalEpisodeLookupCache(
+                identifiers: unresolvedIdentifiers,
+                urls: unresolvedURLs
+            )
+            var globalCacheHits = 0
+            var globalCacheMisses = 0
+
             for (index, episodeData) in episodesData.enumerated() {
                 // Once the writer starts a feed graph commit, finish it before
                 // yielding. A deadline midway through this array would leave
@@ -2404,41 +2497,42 @@ actor PodcastModelActor {
                     continue
                 }
 
-                if let episodeURL = existingEpisodeURL(identifier: episodeIdentifier, episodeURL: candidateEpisodeURL),
-                   let feed = podcast.feed {
+                if let relinkedEpisode = globalEpisodeLookups.episode(
+                    identifier: episodeIdentifier,
+                    episodeURL: candidateEpisodeURL
+                ),
+                   podcast.feed != nil {
+                    globalCacheHits += 1
                     feedDataChanged = true
                     print("reusing existing episode: \(episodeData["title"] as? String ?? "")")
-                    await linkEpisodeToPodcast(
-                        episodeURL,
-                        feed,
+                    linkEpisodeToPodcast(
+                        relinkedEpisode,
+                        to: podcast,
                         savesImmediately: silent != true
                     )
                     refreshFeedExternalFiles(
-                        for: episodeURL,
+                        for: relinkedEpisode,
                         from: episodeData,
                         savesImmediately: silent != true
                     )
                     if silent == true {
                         unsavedSilentEpisodeChanges += 1
                     }
-                    let relinkedEpisode = fetchEpisode(byURL: episodeURL)
-                    if let relinkedEpisode {
-                        if let publishDate = relinkedEpisode.publishDate {
-                            importResult.newestImportedPublishDate = max(
-                                importResult.newestImportedPublishDate ?? .distantPast,
-                                publishDate
-                            )
-                        }
-                        if let guid = relinkedEpisode.guid, guid.isEmpty == false {
-                            existingEpisodesByGUID[guid] = relinkedEpisode
-                        }
-                        if let url = relinkedEpisode.url {
-                            existingEpisodesByURL[url] = relinkedEpisode
-                        }
+                    if let publishDate = relinkedEpisode.publishDate {
+                        importResult.newestImportedPublishDate = max(
+                            importResult.newestImportedPublishDate ?? .distantPast,
+                            publishDate
+                        )
+                    }
+                    if let guid = relinkedEpisode.guid, guid.isEmpty == false {
+                        existingEpisodesByGUID[guid] = relinkedEpisode
+                    }
+                    if let url = relinkedEpisode.url {
+                        existingEpisodesByURL[url] = relinkedEpisode
                     }
                     if silent != true,
                        resolveExistingMissingDurations,
-                       let relinkedEpisode {
+                       relinkedEpisode.url != nil {
                         await fillMissingRemoteMP3DurationIfNeeded(
                             episodeID: relinkedEpisode.persistentModelID,
                             episodeURL: relinkedEpisode.url,
@@ -2451,6 +2545,12 @@ actor PodcastModelActor {
                         unsavedSilentEpisodeChanges = 0
                     }
                     continue
+                }
+
+                let wasGlobalLookupCandidate = episodeIdentifier.map(unresolvedIdentifiers.contains) ?? false
+                    || candidateEpisodeURL.map(unresolvedURLs.contains) ?? false
+                if wasGlobalLookupCandidate {
+                    globalCacheMisses += 1
                 }
 
                 print("new episode: \(episodeData["title"] as? String ?? "")")
@@ -2517,6 +2617,20 @@ actor PodcastModelActor {
                         unsavedSilentEpisodeChanges = 0
                     }
                 }
+            }
+
+            if unresolvedIdentifiers.isEmpty == false || unresolvedURLs.isEmpty == false {
+                let feedID = podcast.feed.map { Self.feedCorrelationID($0) } ?? "unknown"
+                Self.logRefresh(
+                    "feed_id=\(feedID) "
+                        + "episode_lookup current_queries=\(existingLookups.queryCount) "
+                        + "current_rows=\(existingLookups.rowCount) "
+                        + "global_queries=\(globalEpisodeLookups.queryCount) "
+                        + "global_rows=\(globalEpisodeLookups.rowCount) "
+                        + "cache_hits=\(globalCacheHits) "
+                        + "cache_misses=\(globalCacheMisses) "
+                        + "ambiguous=\(globalEpisodeLookups.ambiguityCount)"
+                )
             }
 
             if silent == true, unsavedSilentEpisodeChanges > 0 {

@@ -17,6 +17,47 @@ final class TranscriptSynchronizationTests: XCTestCase {
         XCTAssertEqual(original, TranscriptSynchronizationRevision.make(candidates: [first]))
         XCTAssertNotEqual(original, TranscriptSynchronizationRevision.make(candidates: [changed]))
     }
+
+    func testCanonicalInputCacheUsesMediaVariantAndInvalidates() async throws {
+        let service = TranscriptSynchronizationService()
+        let episodeURL = try XCTUnwrap(URL(string: "https://example.com/cache-episode"))
+        let mediaURL = URL(fileURLWithPath: "/tmp/cache-episode.m4a")
+        let input = TranscriptSynchronizationInput(
+            episodeID: "episode-id",
+            episodeURL: episodeURL,
+            localMediaURL: mediaURL,
+            language: "en",
+            transcriptRevision: "revision-one",
+            candidates: [
+                .init(id: "one", transcriptTime: 0, text: "one", source: .publisher),
+                .init(id: "two", transcriptTime: 1, text: "two", source: .publisher),
+                .init(id: "three", transcriptTime: 2, text: "three", source: .publisher)
+            ]
+        )
+
+        await service.cacheInput(input, mediaVariantID: "variant-one")
+        let cached = await service.cachedInput(
+            for: episodeURL,
+            mediaVariantID: "variant-one",
+            localMediaURL: mediaURL
+        )
+        XCTAssertEqual(cached?.transcriptRevision, "revision-one")
+        let mismatchedVariant = await service.cachedInput(
+            for: episodeURL,
+            mediaVariantID: "variant-two",
+            localMediaURL: mediaURL
+        )
+        XCTAssertNil(mismatchedVariant)
+
+        await service.invalidateInputCache(for: episodeURL)
+        let invalidated = await service.cachedInput(
+            for: episodeURL,
+            mediaVariantID: "variant-one",
+            localMediaURL: mediaURL
+        )
+        XCTAssertNil(invalidated)
+    }
+
     func testIdentityTimelinePreservesZeroOffset() throws {
         let timeline = try XCTUnwrap(TranscriptSynchronizationTimeline(anchors: [
             .init(transcriptTime: 0, audioTime: 0, confidence: 1),

@@ -2,6 +2,10 @@ import CoreData
 import SwiftData
 import SwiftUI
 
+private enum UpcomingQueuePreviewError: Error {
+    case actorUnavailable
+}
+
 /// A small view of the actual continuation sequence. It is intentionally
 /// backed by the active playback playlist actor, not by the playlist currently
 /// being browsed elsewhere in the app.
@@ -184,10 +188,7 @@ struct UpcomingQueuePreview: View {
         guard let playlistID = snapshot?.playlistID,
               snapshot?.isSmartPlaylist == false else { return }
         Task {
-            guard let actor = try? PlaylistModelActor(
-                modelContainer: modelContext.container,
-                playlistID: playlistID
-            ) else { return }
+            guard let actor = await makePlaylistActor(playlistID: playlistID, container: modelContext.container) else { return }
             try? await actor.add(
                 episodeURL: entry.episodeURL,
                 to: .front,
@@ -201,10 +202,7 @@ struct UpcomingQueuePreview: View {
         guard let playlistID = snapshot?.playlistID,
               snapshot?.isSmartPlaylist == false else { return }
         Task {
-            guard let actor = try? PlaylistModelActor(
-                modelContainer: modelContext.container,
-                playlistID: playlistID
-            ) else { return }
+            guard let actor = await makePlaylistActor(playlistID: playlistID, container: modelContext.container) else { return }
             try? await actor.remove(episodeURL: entry.episodeURL)
             reloadGeneration &+= 1
         }
@@ -226,10 +224,7 @@ struct UpcomingQueuePreview: View {
         }
 
         Task {
-            guard let actor = try? PlaylistModelActor(
-                modelContainer: modelContext.container,
-                playlistID: playlistID
-            ) else { return }
+            guard let actor = await makePlaylistActor(playlistID: playlistID, container: modelContext.container) else { return }
             try? await actor.moveEntry(from: sourceOrder, to: destinationOrder)
             reloadGeneration &+= 1
         }
@@ -244,10 +239,7 @@ struct UpcomingQueuePreview: View {
         guard snapshot.upcoming.indices.contains(destination) else { return }
 
         Task {
-            guard let actor = try? PlaylistModelActor(
-                modelContainer: modelContext.container,
-                playlistID: playlistID
-            ) else { return }
+            guard let actor = await makePlaylistActor(playlistID: playlistID, container: modelContext.container) else { return }
             let targetOrder = snapshot.upcoming[destination].orderIndex
             try? await actor.moveEntry(
                 from: entry.orderIndex,
@@ -264,6 +256,12 @@ struct UpcomingQueuePreview: View {
             forKey: PlaylistPreferenceKeys.selectedPlaylistID
         )
         navigation?.select(.queue)
+    }
+
+    private func makePlaylistActor(playlistID: UUID, container: ModelContainer) async -> PlaylistModelActor? {
+        await ModelActorBootstrap.makeOffMain(label: "UpcomingQueuePlaylistActor") {
+            try? PlaylistModelActor(modelContainer: container, playlistID: playlistID)
+        }
     }
 
     @MainActor
@@ -291,10 +289,9 @@ struct UpcomingQueuePreview: View {
                 isLoading = false
                 return
             }
-            let actor = try PlaylistModelActor(
-                modelContainer: container,
-                playlistID: playlistID
-            )
+            guard let actor = await makePlaylistActor(playlistID: playlistID, container: container) else {
+                throw UpcomingQueuePreviewError.actorUnavailable
+            }
             let projection = try await actor.orderedQueueProjection()
             guard Task.isCancelled == false,
                   player.currentEpisodeURL == currentEpisodeURL else { return }

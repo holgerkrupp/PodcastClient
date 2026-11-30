@@ -192,11 +192,22 @@ struct TranscriptSynchronizationInput: Sendable {
     let candidates: [TranscriptAlignmentCandidate]
 }
 
+/// The canonical transcript snapshot is immutable and value based, so it can
+/// safely be reused between playback ticks without retaining SwiftData models.
+/// The media variant and revision are part of the key; callers invalidate the
+/// small cache when the owning container or transcript changes.
+struct TranscriptSynchronizationInputCacheKey: Hashable, Sendable {
+    let episodeID: String
+    let episodeURL: URL
+    let mediaVariantID: String
+    let transcriptRevision: String
+}
+
 /// The single bounded decision about what the current audio playhead can
-/// prove. Callers may use a permitted cue for text visibility, but only exact
-/// word evidence (or native word spans on a verified cue) may produce a word
-/// highlight. An absent timeline is not an uncertain interval and a confirmed
-/// insertion is not a cue from either side of it.
+/// prove.  Callers may use a permitted cue for text visibility, but only
+/// exact word evidence (or native word spans on a verified cue) may produce a
+/// word highlight.  In particular, an absent timeline is not an uncertain
+/// interval and a confirmed insertion is not a cue from either side of it.
 enum TranscriptPlayheadResolution: Equatable, Sendable {
     case exactAudioClockWord
     case verifiedMappedCue(transcriptTime: TimeInterval)
@@ -647,6 +658,7 @@ final class TranscriptSynchronizationStore {
         if count > 1 { timingDemand[episodeURL] = count - 1; return }
         timingDemand.removeValue(forKey: episodeURL)
         if !isEnabled, !hasTimingDemand(for: Player.shared.currentEpisodeURL) {
+            Player.shared.transcriptTimingDemandDidChange(for: episodeURL)
             postTimingChange(for: episodeURL)
             Task { await TranscriptSynchronizationService.shared.cancelAll() }
         }
@@ -744,11 +756,13 @@ final class TranscriptSynchronizationStore {
     }
 
     /// Resolves one audio-clock playhead without doing I/O or consulting any
-    /// mutable transcript model. Optional identity values let callers reject a
-    /// cached timeline before it can influence the result. A timeline that
-    /// exists but cannot map this audio time is different from no applicable
-    /// timeline: the former suppresses a misleading cue, while the latter
-    /// preserves ordinary baseline caption behavior.
+    /// mutable transcript model.  `exactAudioClockWord` is supplied only by a
+    /// caller that already validated the word against the current episode,
+    /// media and transcript revision.  Optional identity values let callers
+    /// reject a cached timeline before it can influence the result.  A timeline
+    /// that exists but cannot map this audio time is deliberately different
+    /// from no applicable timeline: the former suppresses a misleading cue,
+    /// while the latter preserves ordinary baseline caption behavior.
     func resolvePlayhead(
         audioTime: TimeInterval,
         episodeURL: URL?,
@@ -962,6 +976,16 @@ actor TranscriptSynchronizationService {
     private var attemptedWindows: (key: PublisherTranscriptTimingOverlay.Key, attempts: [Int: WindowAttempt])?
     private var evidenceGeneration = 0
     private var speechResults: (key: PublisherTranscriptTimingOverlay.Key, values: [Int: [AITranscripts.TimedResult]])?
+    private struct CachedInput {
+        let key: TranscriptSynchronizationInputCacheKey
+        let input: TranscriptSynchronizationInput
+        let estimatedBytes: Int
+    }
+    private static let maximumCachedInputs = 3
+    private static let maximumCachedInputBytes = 4 * 1_024 * 1_024
+    private var cachedInputs: [TranscriptSynchronizationInputCacheKey: CachedInput] = [:]
+    private var cachedInputOrder: [TranscriptSynchronizationInputCacheKey] = []
+    private var cachedInputBytes = 0
 
     private enum SampleOutcome {
         case anchor(TranscriptSynchronizationAnchor)
@@ -985,6 +1009,88 @@ actor TranscriptSynchronizationService {
         attemptedWindows = nil
         speechResults = nil
         evidenceGeneration += 1
+    }
+
+    /// Returns the newest canonical input for the exact installed media
+    /// variant. This lookup never opens SwiftData and is intentionally bounded
+    /// so a long transcript cannot become an unbounded player cache.
+    func cachedInput(
+        for episodeURL: URL,
+        mediaVariantID: String,
+        localMediaURL: URL
+    ) -> TranscriptSynchronizationInput? {
+        guard let entry = cachedInputOrder.reversed().compactMap({ cachedInputs[$0] }).first(where: {
+            $0.key.episodeURL == episodeURL
+                && $0.key.mediaVariantID == mediaVariantID
+                && $0.input.localMediaURL.standardizedFileURL == localMediaURL.standardizedFileURL
+        }) else {
+            AppDiagnostics.log("transcript_sync_input_cache_miss")
+            return nil
+        }
+        AppDiagnostics.log("transcript_sync_input_cache_hit")
+        return entry.input
+    }
+
+    func cacheInput(_ input: TranscriptSynchronizationInput, mediaVariantID: String) {
+        let key = TranscriptSynchronizationInputCacheKey(
+            episodeID: input.episodeID,
+            episodeURL: input.episodeURL,
+            mediaVariantID: mediaVariantID,
+            transcriptRevision: input.transcriptRevision
+        )
+        let estimatedBytes = Self.estimatedInputBytes(input)
+        guard estimatedBytes <= Self.maximumCachedInputBytes else {
+            AppDiagnostics.log("transcript_sync_input_cache_skip reason=oversized")
+            return
+        }
+
+        if let previous = cachedInputs.removeValue(forKey: key) {
+            cachedInputBytes -= previous.estimatedBytes
+            cachedInputOrder.removeAll { $0 == key }
+        }
+        let entry = CachedInput(key: key, input: input, estimatedBytes: estimatedBytes)
+        cachedInputs[key] = entry
+        cachedInputOrder.append(key)
+        cachedInputBytes += estimatedBytes
+        while cachedInputOrder.count > Self.maximumCachedInputs || cachedInputBytes > Self.maximumCachedInputBytes {
+            guard let oldest = cachedInputOrder.first else { break }
+            cachedInputOrder.removeFirst()
+            if let removed = cachedInputs.removeValue(forKey: oldest) {
+                cachedInputBytes -= removed.estimatedBytes
+            }
+        }
+        AppDiagnostics.log("transcript_sync_input_cache_store entries=\(cachedInputOrder.count)")
+    }
+
+    func invalidateInputCache(for episodeURL: URL? = nil) {
+        guard let episodeURL else {
+            cachedInputs.removeAll()
+            cachedInputOrder.removeAll()
+            cachedInputBytes = 0
+            AppDiagnostics.log("transcript_sync_input_cache_invalidated reason=container")
+            return
+        }
+
+        let keys = cachedInputOrder.filter { $0.episodeURL == episodeURL }
+        for key in keys {
+            if let removed = cachedInputs.removeValue(forKey: key) {
+                cachedInputBytes -= removed.estimatedBytes
+            }
+        }
+        cachedInputOrder.removeAll { $0.episodeURL == episodeURL }
+        if keys.isEmpty == false {
+            AppDiagnostics.log("transcript_sync_input_cache_invalidated reason=episode")
+        }
+    }
+
+    private static func estimatedInputBytes(_ input: TranscriptSynchronizationInput) -> Int {
+        input.candidates.reduce(128) { total, candidate in
+            total
+                + candidate.id.utf8.count
+                + candidate.text.utf8.count
+                + (candidate.source.map { String(describing: $0).utf8.count } ?? 0)
+                + (candidate.timedSpans?.count ?? 0) * 48
+        }
     }
 
     /// - Parameters:
@@ -1049,7 +1155,7 @@ actor TranscriptSynchronizationService {
         jobID: UUID
     ) async -> Int {
         let queue = TranscriptAlignmentStoreActor(modelContainer: libraryContainer)
-        let episodeActor = EpisodeActor(modelContainer: libraryContainer)
+        let episodeActor = await EpisodeActor.makeOffMain(modelContainer: libraryContainer)
         let settingsActor = PodcastSettingsModelActor(modelContainer: libraryContainer)
         let pendingURLs = await queue.pendingJobs(limit: episodeLimit)
         var completedCount = 0

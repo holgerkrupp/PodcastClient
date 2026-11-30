@@ -5,6 +5,9 @@ extension Notification.Name {
     /// overlay cache. `userInfo[PublisherTimingEvidenceLoader.episodeURLKey]` is the
     /// episode URL (`URL`). Observers reload evidence with ``PublisherTimingEvidenceLoader``.
     static let publisherTranscriptTimingDidChange = Notification.Name("publisherTranscriptTimingDidChange")
+    /// Posted after persisted transcript lines are replaced or removed. The URL is
+    /// omitted when the mutation affects more than one episode.
+    static let transcriptContentDidChange = Notification.Name("transcriptContentDidChange")
 }
 
 /// Reads verified publisher word timing for playback UI (#492). Read-only: never

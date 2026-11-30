@@ -477,7 +477,8 @@ struct PlayerView: View {
               Self.advertisedTranscriptRequests.insert(episodeURL).inserted else { return }
         let container = modelContext.container
         let fetched = await Task.detached(priority: .utility) {
-            await EpisodeActor(modelContainer: container).fetchAdvertisedTranscriptIfNeeded(episodeURL: episodeURL)
+            let actor = await EpisodeActor.makeOffMain(modelContainer: container)
+            return await actor.fetchAdvertisedTranscriptIfNeeded(episodeURL: episodeURL)
         }.value
         guard fetched, !Task.isCancelled, player.currentEpisode?.url == episodeURL else { return }
         await refreshContentAvailability(for: episode, forceRefresh: true)
@@ -489,7 +490,10 @@ struct PlayerView: View {
         if contentAvailability?.episodeURL != episodeURL {
             contentAvailability = nil
         }
-        let worker = PlayerContentAvailabilityModelActor(modelContainer: modelContext.container)
+        let container = modelContext.container
+        let worker = await ModelActorBootstrap.makeOffMain(label: "PlayerContentAvailability") {
+            PlayerContentAvailabilityModelActor(modelContainer: container)
+        }
         if forceRefresh {
             await worker.invalidate(episodeURL: episodeURL)
         }
