@@ -11,23 +11,29 @@ enum EpisodeCompactActionMetrics {
     static let diameter: CGFloat = 44
 }
 
+enum EpisodeDownloadPresentationMode {
+    case rowInline
+    case detailAction
+    case browseAction
+
+    var usesInlineProgress: Bool {
+        self == .rowInline
+    }
+}
+
 struct DownloadControllView: View {
     @Environment(DownloadedFilesManager.self) var fileManager
 
     @State var episode: Episode
     var showDelete: Bool = true
     var showsLabels: Bool = false
+    let presentation: EpisodeDownloadPresentationMode
     /// List rows historically hide the completed state. Detail/discovery
     /// controls opt in so the same compact control remains stable after the
     /// transient episode has been materialized.
     var showsCompletedState: Bool = false
 
-    // Only detail/discovery callers opt into a persistent, fixed-size action.
-    // List rows use the original intrinsic-size icon and inline progress controls.
-    private var usesInlinePresentation: Bool { !showsCompletedState }
-    private var actionDiameter: CGFloat? {
-        usesInlinePresentation ? nil : EpisodeCompactActionMetrics.diameter
-    }
+    private var usesInlinePresentation: Bool { presentation.usesInlineProgress }
 
     var body: some View {
         if usesInlinePresentation {
@@ -42,17 +48,17 @@ struct DownloadControllView: View {
         let downloadedFiles = fileManager.downloadedFiles
         // Keyed shared state: no per-row DownloadManager lookup or
         // notification subscriptions (#498).
-        let presentation = episode.url.map { EpisodeDownloadPresentationStore.shared.entry(for: $0) }
-        let removalCompleted = presentation?.removalOutcome == .removed
-            || presentation?.removalOutcome == .alreadyMissing
+        let downloadEntry = episode.url.map { EpisodeDownloadPresentationStore.shared.entry(for: $0) }
+        let removalCompleted = downloadEntry?.removalOutcome == .removed
+            || downloadEntry?.removalOutcome == .alreadyMissing
         let isDownloaded = isDownloaded(downloadedFiles: downloadedFiles) && !removalCompleted
 
         Group {
             if episode.source == .sideLoaded {
                 EmptyView()
-            } else if presentation?.isRemoving == true {
+            } else if downloadEntry?.isRemoving == true {
                 removingStatus
-            } else if presentation?.removalOutcome == .failed {
+            } else if downloadEntry?.removalOutcome == .failed {
                 removalFailureStatus
             } else if isDownloaded {
                 if showDelete {
@@ -60,12 +66,12 @@ struct DownloadControllView: View {
                 } else if showsCompletedState {
                     completedStatus
                 }
-            } else if presentation?.isStarting == true {
+            } else if downloadEntry?.isStarting == true {
                 startingStatus
-            } else if let item = presentation?.item {
+            } else if let item = downloadEntry?.item {
                 // The child observes the item's published flags and bytes, even
                 // while a newly queued transfer has not started writing yet.
-                DownloadProgressView(item: item, episode: episode, usesInlinePresentation: usesInlinePresentation)
+                DownloadProgressView(item: item, episode: episode, presentation: presentation)
             } else if episode.url != nil {
                 downloadButton
             }
@@ -80,10 +86,10 @@ struct DownloadControllView: View {
                 .labelStyle(AnyEpisodeDownloadLabelStyle(showsTitle: showsLabels))
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
-                .frame(width: actionDiameter,
-                       height: actionDiameter)
+                .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
+        .detailCapsule(presentation: presentation)
         .accessibilityLabel("Download episode")
         .accessibilityHint("Downloads this episode for offline playback")
     }
@@ -92,20 +98,33 @@ struct DownloadControllView: View {
         Button(action: {}) {
             ProgressView()
                 .controlSize(.small)
-                .frame(width: actionDiameter,
-                       height: actionDiameter)
+                .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
+        .detailCapsule(presentation: presentation)
         .disabled(true)
         .accessibilityLabel("Starting download")
     }
 
+    @ViewBuilder
     private var removingStatus: some View {
-        ProgressView()
-            .controlSize(.small)
-            .frame(width: actionDiameter,
-                   height: actionDiameter)
+        if presentation == .detailAction {
+            Button(action: {}) {
+                ProgressView()
+                    .controlSize(.small)
+                    .actionControlContent(presentation: presentation)
+            }
+            .buttonStyle(.glass(.clear))
+            .detailCapsule(presentation: presentation)
+            .disabled(true)
             .accessibilityLabel("Removing download")
+        } else {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+                .accessibilityLabel("Removing download")
+        }
     }
 
     private var completedStatus: some View {
@@ -114,10 +133,10 @@ struct DownloadControllView: View {
                 .labelStyle(.iconOnly)
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
-                .frame(width: actionDiameter,
-                       height: actionDiameter)
+                .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
+        .detailCapsule(presentation: presentation)
         .disabled(true)
         .accessibilityLabel("Downloaded")
         .accessibilityValue("Available offline")
@@ -131,10 +150,10 @@ struct DownloadControllView: View {
                 .labelStyle(.iconOnly)
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
-                .frame(width: actionDiameter,
-                       height: actionDiameter)
+                .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
+        .detailCapsule(presentation: presentation)
         .accessibilityLabel("Remove download")
         .accessibilityHint(removalHint)
     }
@@ -146,10 +165,10 @@ struct DownloadControllView: View {
             Label("Retry removing download", systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.orange)
-                .frame(width: actionDiameter,
-                       height: actionDiameter)
+                .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
+        .detailCapsule(presentation: presentation)
         .accessibilityLabel("Remove download failed")
         .accessibilityHint("Tries removing the downloaded media again")
     }
@@ -177,6 +196,33 @@ struct DownloadControllView: View {
     }
 }
 
+private extension View {
+    @ViewBuilder
+    func actionControlContent(presentation: EpisodeDownloadPresentationMode) -> some View {
+        if presentation == .rowInline {
+            self
+        } else if presentation == .detailAction {
+            self
+                .font(.headline.weight(.semibold))
+                .padding(.horizontal, 16)
+                .frame(minWidth: 52, minHeight: EpisodeCompactActionMetrics.diameter)
+        } else {
+            self
+                .frame(width: EpisodeCompactActionMetrics.diameter,
+                       height: EpisodeCompactActionMetrics.diameter)
+        }
+    }
+
+    @ViewBuilder
+    func detailCapsule(presentation: EpisodeDownloadPresentationMode) -> some View {
+        if presentation == .detailAction {
+            self.buttonBorderShape(.capsule)
+        } else {
+            self
+        }
+    }
+}
+
 private struct AnyEpisodeDownloadLabelStyle: LabelStyle {
     let showsTitle: Bool
 
@@ -195,12 +241,12 @@ private struct AnyEpisodeDownloadLabelStyle: LabelStyle {
 struct DownloadProgressView: View {
     @ObservedObject var item: DownloadItem
     var episode: Episode
-    var usesInlinePresentation: Bool = false
+    var presentation: EpisodeDownloadPresentationMode
 
     private var store: EpisodeDownloadPresentationStore { .shared }
 
     var body: some View {
-        if usesInlinePresentation {
+        if presentation == .rowInline {
             inlineProgress
         } else if let error = item.errorMessage {
             retryButton(
@@ -225,6 +271,7 @@ struct DownloadProgressView: View {
                 progressIndicator
             }
             .buttonStyle(.glass(.clear))
+            .detailCapsule(presentation: presentation)
             .accessibilityLabel(item.isPaused ? "Download paused" : "Downloading episode")
             .accessibilityValue(progressValue)
             .accessibilityHint(item.isPaused
@@ -317,7 +364,19 @@ struct DownloadProgressView: View {
 
     @ViewBuilder
     private var progressIndicator: some View {
-        if let totalBytes = item.totalBytes, totalBytes > 0 {
+        if presentation == .detailAction {
+            if let totalBytes = item.totalBytes, totalBytes > 0 {
+                ProgressView(value: item.progress)
+                    .progressViewStyle(CircularProgressViewStyle())
+                    .tint(.accent)
+                    .frame(width: 22, height: 22)
+                    .actionControlContent(presentation: presentation)
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                    .actionControlContent(presentation: presentation)
+            }
+        } else if let totalBytes = item.totalBytes, totalBytes > 0 {
             ProgressView(value: item.progress)
                 .progressViewStyle(CircularProgressViewStyle())
                 .tint(.accent)
@@ -350,10 +409,10 @@ struct DownloadProgressView: View {
             Label(label, systemImage: systemImage)
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.orange)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
+        .detailCapsule(presentation: presentation)
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
         .accessibilityHint("Retries this download")
@@ -369,7 +428,7 @@ struct DownloadProgressView: View {
         author: "Preview Author"
     )
 
-    DownloadControllView(episode: episode)
+    DownloadControllView(episode: episode, presentation: .rowInline)
         .padding()
         .environment(DownloadedFilesManager(folder: FileManager.default.temporaryDirectory))
 }
@@ -383,6 +442,6 @@ struct DownloadProgressView: View {
         title: "Preview Episode", publishDate: .now,
         url: URL(string: "https://example.com/preview-episode.mp3")!,
         duration: 1_800, author: "Preview Author"
-    ))
+    ), presentation: .detailAction)
         .padding()
 }

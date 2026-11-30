@@ -152,12 +152,16 @@ struct EpisodeControlView: View {
 
     private var detailPlayButton: some View {
         Button(action: playOrToggleEpisode) {
-            Image(systemName: playbackActionSymbol)
-                .font(.headline.weight(.semibold))
+            Label(playbackActionTitle, systemImage: playbackActionSymbol)
                 .symbolRenderingMode(.hierarchical)
-                .frame(width: 48, height: 48)
+                .esaForeground(.control)
+                .labelStyle(.iconOnly)
+                .font(.headline.weight(.semibold))
+                .frame(minHeight: EpisodeCompactActionMetrics.diameter)
+                .padding(.horizontal, 16)
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.capsule)
         .accessibilityLabel(playbackActionTitle)
         .accessibilityHint(playbackActionHint)
     }
@@ -173,6 +177,7 @@ struct EpisodeControlView: View {
             choosePlaylistTip: choosePlaylistTip,
             isSelectingFrontPlaylist: $isSelectingFrontPlaylist,
             isSelectingEndPlaylist: $isSelectingEndPlaylist,
+            usesDetailLayout: usesDetailLayout,
             onQueue: { startQueue(to: $0, position: $1) }
         )
     }
@@ -362,11 +367,12 @@ private struct EpisodeQueueControls: View {
     let choosePlaylistTip: ChoosePlaylistTip
     @Binding var isSelectingFrontPlaylist: Bool
     @Binding var isSelectingEndPlaylist: Bool
+    let usesDetailLayout: Bool
     let onQueue: (UUID?, Playlist.Position) -> Void
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            GlassEffectContainer(spacing: 20) {
+            GlassEffectContainer(spacing: usesDetailLayout ? 0 : 20) {
                 HStack(spacing: 0) {
                     queueButton(.front)
                     queueButton(.end)
@@ -396,11 +402,10 @@ private struct EpisodeQueueControls: View {
                 }
             }
         } label: {
-            Image(systemName: queueSymbol(feedbackPosition))
-                .symbolRenderingMode(.hierarchical)
-                .frame(width: EpisodeCompactActionMetrics.diameter, height: EpisodeCompactActionMetrics.diameter)
+            compactMenuLabel
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(usesDetailLayout ? .capsule : .roundedRectangle(radius: 12))
         .disabled(isQueuePending)
         .accessibilityLabel("Queue episode")
         .accessibilityValue(accessibilityValue(feedbackPosition))
@@ -411,16 +416,10 @@ private struct EpisodeQueueControls: View {
     @ViewBuilder
     private func queueButton(_ position: Playlist.Position) -> some View {
         Button { onQueue(resolvedPlaylistID, position) } label: {
-            Label(label(position), systemImage: queueSymbol(position))
-                .symbolRenderingMode(.hierarchical)
-                .esaForeground(.control)
-                .labelStyle(.iconOnly)
-                .scaledToFit()
-                .padding(5)
-                .minimumScaleFactor(0.5)
-                .frame(width: 50)
+            queueButtonLabel(position)
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(usesDetailLayout ? .capsule : .roundedRectangle(radius: 12))
         .disabled(isQueuePending)
         .highPriorityGesture(LongPressGesture(minimumDuration: 0.4).onEnded { _ in
             if position == .front { isSelectingFrontPlaylist = true }
@@ -441,6 +440,38 @@ private struct EpisodeQueueControls: View {
         .accessibilityValue(accessibilityValue(position))
         .accessibilityHint("Places this episode in " + resolvedPlaylistTitle)
         .popoverTip(position == .front && showsPlaylistPickerTip ? choosePlaylistTip : nil)
+    }
+
+    @ViewBuilder
+    private var compactMenuLabel: some View {
+        Image(systemName: queueSymbol(feedbackPosition))
+            .symbolRenderingMode(.hierarchical)
+            .frame(minHeight: usesDetailLayout ? EpisodeCompactActionMetrics.diameter : 0)
+            .padding(.horizontal, usesDetailLayout ? 14 : 0)
+            .frame(width: usesDetailLayout ? nil : EpisodeCompactActionMetrics.diameter,
+                   height: usesDetailLayout ? nil : EpisodeCompactActionMetrics.diameter)
+    }
+
+    @ViewBuilder
+    private func queueButtonLabel(_ position: Playlist.Position) -> some View {
+        if usesDetailLayout {
+            Label(label(position), systemImage: queueSymbol(position))
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .labelStyle(.iconOnly)
+                .font(.headline.weight(.semibold))
+                .frame(minHeight: EpisodeCompactActionMetrics.diameter)
+                .padding(.horizontal, 16)
+        } else {
+            Label(label(position), systemImage: queueSymbol(position))
+                .symbolRenderingMode(.hierarchical)
+                .esaForeground(.control)
+                .labelStyle(.iconOnly)
+                .scaledToFit()
+                .padding(5)
+                .minimumScaleFactor(0.5)
+                .frame(width: 50)
+        }
     }
 
     private var isQueuePending: Bool {

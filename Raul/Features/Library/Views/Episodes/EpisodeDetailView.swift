@@ -520,17 +520,15 @@ private struct EpisodeDetailPrimaryActionsView: View {
 
     @ViewBuilder
     private func actionPlane(horizontal: Bool) -> some View {
-        GlassEffectContainer(spacing: 8) {
-            if horizontal {
-                HStack(spacing: 8) {
-                    episodeControls
-                    downloadControl
-                }
-            } else {
-                VStack(spacing: 8) {
-                    episodeControls
-                    downloadControl
-                }
+        if horizontal {
+            HStack(spacing: 12) {
+                episodeControls
+                downloadControl
+            }
+        } else {
+            VStack(spacing: 12) {
+                episodeControls
+                downloadControl
             }
         }
     }
@@ -553,10 +551,9 @@ private struct EpisodeDetailPrimaryActionsView: View {
             DownloadControllView(
                 episode: episode,
                 showDelete: true,
+                presentation: .detailAction,
                 showsCompletedState: true
             )
-            .frame(width: EpisodeCompactActionMetrics.diameter,
-                   height: EpisodeCompactActionMetrics.diameter)
         }
     }
 
@@ -608,9 +605,14 @@ private struct EpisodeDetailContentToolsView: View {
                             isShowingChapters = true
                         } label: {
                             Label("Chapters", systemImage: "list.bullet")
+                                .labelStyle(.iconOnly)
+                                .font(.headline.weight(.semibold))
                                 .frame(minHeight: 44)
+                                .padding(.horizontal, 14)
                         }
                         .buttonStyle(.glass(.clear))
+                        .buttonBorderShape(.capsule)
+                        .accessibilityLabel("Chapters")
                         .accessibilityHint("Opens this episode's chapter list")
                     }
 
@@ -618,13 +620,20 @@ private struct EpisodeDetailContentToolsView: View {
                         Button(action: openTranscript) {
                             if isLoadingTranscript {
                                 Label("Loading transcript", systemImage: "ellipsis")
+                                    .labelStyle(.iconOnly)
+                                    .font(.headline.weight(.semibold))
                                     .frame(minHeight: 44)
+                                    .padding(.horizontal, 14)
                             } else {
                                 Label("Transcript", image: "custom.quote.bubble.rectangle.portrait")
+                                    .labelStyle(.iconOnly)
+                                    .font(.headline.weight(.semibold))
                                     .frame(minHeight: 44)
+                                    .padding(.horizontal, 14)
                             }
                         }
                         .buttonStyle(.glass(.clear))
+                        .buttonBorderShape(.capsule)
                         .disabled(isLoadingTranscript)
                         .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
                         .accessibilityHint("Opens episode captions if available")
@@ -634,9 +643,15 @@ private struct EpisodeDetailContentToolsView: View {
                     if bookmarkCount > 0 {
                         NavigationLink(destination: BookmarkListView(episode: episode)) {
                             Label("Bookmarks (\(bookmarkCount))", systemImage: "bookmark.fill")
+                                .labelStyle(.iconOnly)
+                                .font(.headline.weight(.semibold))
                                 .frame(minHeight: 44)
+                                .padding(.horizontal, 14)
                         }
                         .buttonStyle(.glass(.clear))
+                        .buttonBorderShape(.capsule)
+                        .accessibilityLabel("Bookmarks")
+                        .accessibilityValue("\(bookmarkCount) saved")
                     }
 
 
@@ -777,11 +792,13 @@ private struct EpisodeDetailMoreMenu: View {
 #endif
         } label: {
             Label("More", systemImage: "ellipsis")
-                .labelStyle(.titleAndIcon)
-                .frame(minHeight: 50)
-                .padding(.horizontal, 8)
+                .labelStyle(.iconOnly)
+                .font(.headline.weight(.semibold))
+                .frame(minHeight: 44)
+                .padding(.horizontal, 14)
         }
         .buttonStyle(.glass(.clear))
+        .buttonBorderShape(.capsule)
         .accessibilityLabel("More episode actions")
     }
 

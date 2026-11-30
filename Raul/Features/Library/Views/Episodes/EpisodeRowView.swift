@@ -206,7 +206,8 @@ struct EpisodeRowView: View {
 
                             DownloadControllView(
                                 episode: episode,
-                                showDelete: actionContext == .downloads
+                                showDelete: actionContext == .downloads,
+                                presentation: .rowInline
                             )
                                 .symbolRenderingMode(.hierarchical)
                                 .esaForeground(.control)

@@ -1047,6 +1047,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                         DownloadControllView(
                             episode: materializedEpisode,
                             showDelete: false,
+                            presentation: .browseAction,
                             showsCompletedState: true
                         )
                     } else {

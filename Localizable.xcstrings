@@ -5058,6 +5058,9 @@
         }
       }
     },
+    "Cancel download" : {
+
+    },
     "Cancel generation" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8172,6 +8175,9 @@
     "Download paused" : {
 
     },
+    "Download progress" : {
+
+    },
     "Download sort" : {
       "localizations" : {
         "de" : {
@@ -8187,6 +8193,9 @@
           }
         }
       }
+    },
+    "Download stalled" : {
+
     },
     "Download started for %@." : {
       "localizations" : {
@@ -9445,6 +9454,12 @@
           }
         }
       }
+    },
+    "Feed Information" : {
+
+    },
+    "Feed Information Unavailable" : {
+
     },
     "Feed unavailable" : {
       "localizations" : {
@@ -10973,6 +10988,9 @@
         }
       }
     },
+    "HTTP status" : {
+
+    },
     "https://example.com/feed.xml" : {
       "localizations" : {
         "de" : {
@@ -11817,6 +11835,7 @@
       }
     },
     "Last checked: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11833,6 +11852,7 @@
       }
     },
     "Last failed check" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11849,6 +11869,7 @@
       }
     },
     "Last feed response" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12676,6 +12697,9 @@
           }
         }
       }
+    },
+    "Loading feed information…" : {
+
     },
     "Loading History" : {
       "localizations" : {
@@ -14359,6 +14383,7 @@
       }
     },
     "Next predicted release: Unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17047,6 +17072,9 @@
         }
       }
     },
+    "Pause download" : {
+
+    },
     "Pause playback" : {
       "localizations" : {
         "de" : {
@@ -19359,6 +19387,9 @@
         }
       }
     },
+    "Prediction confidence" : {
+
+    },
     "Premium access" : {
       "localizations" : {
         "de" : {
@@ -20361,6 +20392,9 @@
         }
       }
     },
+    "Refresh Feed Now" : {
+
+    },
     "Refresh iCloud sync status" : {
       "localizations" : {
         "de" : {
@@ -20627,6 +20661,9 @@
         }
       }
     },
+    "Refreshing Feed…" : {
+
+    },
     "Refreshing inbox" : {
       "localizations" : {
         "de" : {
@@ -20755,7 +20792,11 @@
         }
       }
     },
+    "Release cadence" : {
+
+    },
     "Release schedule: %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21623,6 +21664,9 @@
         }
       }
     },
+    "Resume download" : {
+
+    },
     "Resume Playback" : {
       "localizations" : {
         "de" : {
@@ -21744,6 +21788,9 @@
           }
         }
       }
+    },
+    "Retry download" : {
+
     },
     "Retry episode import" : {
       "localizations" : {
@@ -25584,6 +25631,9 @@
     "Stops this download; more actions are available in the context menu" : {
 
     },
+    "Stops this transfer" : {
+
+    },
     "Stops transcript and chapter generation" : {
       "localizations" : {
         "de" : {
@@ -26254,6 +26304,9 @@
         }
       }
     },
+    "Targeted refresh eligibility" : {
+
+    },
     "Technical metadata" : {
       "localizations" : {
         "de" : {
@@ -26904,6 +26957,9 @@
           }
         }
       }
+    },
+    "There is not enough consistent local release history to make a prediction." : {
+
     },
     "These chapter rules could not be loaded." : {
       "localizations" : {
@@ -29475,6 +29531,9 @@
         }
       }
     },
+    "Uses the podcast's existing refresh flow and updates this information afterward" : {
+
+    },
     "Using Global Defaults" : {
       "localizations" : {
         "de" : {
@@ -29662,6 +29721,9 @@
       }
     },
     "Waiting for a network connection." : {
+
+    },
+    "Waiting for download" : {
 
     },
     "Waiting for iCloud" : {
