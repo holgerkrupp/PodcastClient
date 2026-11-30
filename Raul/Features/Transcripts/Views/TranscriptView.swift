@@ -78,9 +78,13 @@ struct TranscriptView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(visibleCaptions) { caption in
-                            captionView(caption)
-                                .id(caption.id)
+                        if let captionStatus {
+                            captionStatusView(captionStatus)
+                        } else {
+                            ForEach(visibleCaptions) { caption in
+                                captionView(caption)
+                                    .id(caption.id)
+                            }
                         }
                     }
                     .padding(.horizontal, horizontalPadding)
@@ -127,9 +131,33 @@ struct TranscriptView: View {
                 }
                 .onDisappear { tracker.stop() }
                 .onChange(of: enhancedWords) {
-                    tracker.updateEnhancedWords(rebasedEnhancedWords)
+                    // Timing can arrive while playback is paused. Recenter from
+                    // the original source IDs before rebasing words onto the
+                    // bounded display window, otherwise evidence outside the
+                    // old window is discarded (#533).
+                    if followPlayback && canFollowPlayback {
+                        materialize(layout: layout, recenter: true)
+                        tracker.updateEnhancedWords(rebasedEnhancedWords)
+                    } else {
+                        tracker.updateEnhancedWords(rebasedEnhancedWords)
+                    }
                 }
                 .publisherTimingDemand(episodeURL: usesPublisherAlignment ? episodeURL : nil)
+                .onReceive(
+                    NotificationCenter.default.publisher(for: .publisherTranscriptTimingDidChange)
+                        .receive(on: RunLoop.main)
+                ) { notification in
+                    let changedEpisode = notification.userInfo?[PublisherTimingEvidenceLoader.episodeURLKey] as? URL
+                    guard changedEpisode == nil || changedEpisode == episodeURL else { return }
+                    // A timeline or cached word mapping can arrive without a
+                    // playback tick, including while paused.
+                    if followPlayback && canFollowPlayback {
+                        materialize(layout: layout, recenter: true)
+                        tracker.refresh()
+                    } else {
+                        tracker.refresh()
+                    }
+                }
                 .onChange(of: currentTime) {
                     // Never move a window the listener is reading; a saved
                     // partial transcript cannot follow, so it stays put too.
@@ -209,6 +237,56 @@ struct TranscriptView: View {
         return activeCaption ?? fallbackCaption
     }
 
+    private enum CaptionStatus: Equatable {
+        case synchronizing
+        case unavailable
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .synchronizing: "Synchronizing captions…"
+            case .unavailable: "No captions for this passage"
+            }
+        }
+
+        var systemImage: String {
+            switch self {
+            case .synchronizing: "waveform"
+            case .unavailable: "text.bubble"
+            }
+        }
+    }
+
+    /// Follow mode must never leave a loaded transcript as a blank glass card.
+    /// The status is display-only; the full transcript action remains available
+    /// in the host. Manual browsing continues to show the bounded window.
+    private var captionStatus: CaptionStatus? {
+        guard followPlayback && canFollowPlayback, playbackCaption == nil else { return nil }
+        guard usesPublisherAlignment, let episodeURL,
+              episodeURL == Player.shared.currentEpisodeURL,
+              currentTime.isFinite else { return .synchronizing }
+
+        let store = TranscriptSynchronizationStore.shared
+        switch store.resolvePlayhead(
+            audioTime: currentTime,
+            episodeURL: episodeURL,
+            useAlignment: true
+        ) {
+        case .confirmedInsertionGap: return .unavailable
+        case .uncertainMappedInterval, .noUsablePlayhead: return .synchronizing
+        case .exactAudioClockWord, .verifiedMappedCue, .permittedBaselineCue:
+            return .synchronizing
+        }
+    }
+
+    private func captionStatusView(_ status: CaptionStatus) -> some View {
+        Label(status.title, systemImage: status.systemImage)
+            .font(.system(size: captionFontSize, weight: .regular))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(status.title)
+    }
+
     private var visibleCaptions: [PlaybackCaption] {
         guard followPlayback && canFollowPlayback else { return window.captions }
         return playbackCaption.map { [$0] } ?? []
@@ -231,22 +309,31 @@ struct TranscriptView: View {
             return window.center
         }
         if usesPublisherAlignment {
-            // Verified audio-clock evidence is the most precise source and is
-            // safe even while the coarse synchronization timeline is inside an
-            // uncertain insertion interval.
             let store = TranscriptSynchronizationStore.shared
-            if store.isAudioClockWordAllowed(currentTime, episodeURL: episodeURL),
-               let exactIndex = exactEvidenceCenter {
-                return exactIndex
+            let coarse = store.resolvePlayhead(
+                audioTime: currentTime,
+                episodeURL: episodeURL,
+                useAlignment: true
+            )
+            if let transcriptTime = coarse.transcriptTime {
+                return InlineCaptionWindow.segmentIndex(in: snapshot.segments, at: transcriptTime)
             }
 
-            // A raw audio time is not a transcript clock. Without a verified
-            // timeline, keep the current window rather than centering on an
-            // editorial caption that may be unrelated to this audio.
-            guard store.hasVerifiedTimeline(for: episodeURL),
-                  let transcriptTime = store.transcriptTime(forAudioTime: currentTime, episodeURL: episodeURL)
-            else { return window.center }
-            return InlineCaptionWindow.segmentIndex(in: snapshot.segments, at: transcriptTime)
+            // Exact audio-clock evidence may extend outside the coarse mapped
+            // range, but never overrides a confirmed insertion gap. This scan
+            // is only needed for an unmapped playhead, not on every normal
+            // playback tick.
+            if case .uncertainMappedInterval = coarse,
+               let exactIndex = exactEvidenceCenter,
+               store.resolvePlayhead(
+                   audioTime: currentTime,
+                   episodeURL: episodeURL,
+                   useAlignment: true,
+                   exactAudioClockWord: true
+               ) == .exactAudioClockWord {
+                return exactIndex
+            }
+            return window.center
         }
         return InlineCaptionWindow.segmentIndex(in: snapshot.segments, at: currentTime)
     }

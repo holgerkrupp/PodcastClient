@@ -25,6 +25,31 @@ final class InlineTranscriptOverlayTests: XCTestCase {
 
     private let layout = CaptionLayout(width: 320, height: 80, fontSize: 17)
 
+    private func timingDocument(episodeID: String = "episode") throws -> TranscriptDocumentSnapshot {
+        let lines = [TranscriptSegmentSource(
+            text: "A publisher caption with exact word evidence.",
+            startTime: 0,
+            endTime: 4,
+            sourceRawValue: CachedTranscriptSource.publisher.rawValue
+        )]
+        return try XCTUnwrap(TranscriptDocumentSnapshot.resolve(episodeID: episodeID, storedLines: lines))
+    }
+
+    @MainActor
+    private func timingSource(
+        episodeURL: URL,
+        mediaURL: URL,
+        episodeID: String = "episode"
+    ) throws -> PublisherTimingUpgradeLoader.Source {
+        PublisherTimingUpgradeLoader.Source(
+            episodeURL: episodeURL,
+            episodeID: episodeID,
+            localMediaURL: mediaURL,
+            document: try timingDocument(episodeID: episodeID),
+            options: .compact
+        )
+    }
+
     // MARK: Incremental segments
 
     func testAppendingLiveCuesReusesClosedSegmentsAndMatchesFullRebuild() {
@@ -241,6 +266,265 @@ final class InlineTranscriptOverlayTests: XCTestCase {
         XCTAssertEqual(InlineCaptionWindow.segmentIndex(in: segments, at: 10_000), segments.count - 1)
     }
 
+    // MARK: #533 late playback and recovery seams
+
+    /// TranscriptView keeps its center resolver private. This is the pure
+    /// contract it consumes when baseline cue timing is allowed: a late first
+    /// playhead chooses a late, bounded follow window without requiring a
+    /// verified synchronization timeline.
+    func testLateInitialPlaybackSelectsBoundedBaselineCaptionWindow() {
+        var accumulator = InlineSegmentAccumulator()
+        accumulator.update(with: sources((0..<200).map { cue($0) }))
+        let segments = accumulator.segments
+        let late = segments.count - 2
+        let playhead = segments[late].startTime + 0.1
+
+        guard case .caption(let snapshot) = InlineTranscriptState.make(
+            kind: .document,
+            episodeURL: URL(string: "https://example.com/baseline.mp3")!,
+            revision: 1,
+            accumulator: accumulator,
+            usesPublisherAlignment: false
+        ) else { return XCTFail("expected baseline captions") }
+        XCTAssertTrue(snapshot.canFollowPlayback)
+        XCTAssertFalse(snapshot.usesPublisherAlignment)
+
+        let center = InlineCaptionWindow.segmentIndex(in: segments, at: playhead)
+        var window = InlineCaptionWindow()
+        window.materialize(
+            segments: segments,
+            center: center,
+            radius: InlineCaptionWindow.followRadius,
+            layout: layout
+        )
+
+        XCTAssertEqual(center, late)
+        XCTAssertEqual(window.center, late)
+        XCTAssertTrue(window.range.contains(late))
+        XCTAssertLessThanOrEqual(window.range.count, InlineCaptionWindow.followRadius * 2 + 1)
+        XCTAssertLessThan(window.range.count, segments.count)
+    }
+
+    /// Exact word evidence can arrive for a paused playhead after the initial
+    /// bounded request. The loader accepts that result through its existing
+    /// token seam; a coordinator/UI test is intentionally not invented here.
+    @MainActor
+    func testPausedRecoveryAcceptsExactEvidenceOutsideInitialTimingWindow() throws {
+        let episodeURL = URL(string: "https://example.com/late-evidence.mp3")!
+        let initialPlayhead = 12.0
+        let lateWordID = UUID()
+        let lateWord = TranscriptTimedSpan(
+            location: 0, length: 5, startTime: 900, endTime: 901
+        )
+        let loader = PublisherTimingUpgradeLoader(load: { _, _ in nil })
+        let source = try timingSource(
+            episodeURL: episodeURL,
+            mediaURL: URL(fileURLWithPath: "/tmp/late-evidence.mp3")
+        )
+
+        loader.configure(source, playhead: initialPlayhead)
+        let token = try XCTUnwrap(loader.currentToken)
+        XCTAssertFalse(PublisherTimingUpgradeLoader.window(around: initialPlayhead).contains(lateWord.startTime))
+        XCTAssertTrue(PublisherTimingUpgradeLoader.needsReload(loadedWindow: 0..<162, playhead: lateWord.startTime))
+
+        // No playhead advance represents the paused state; exact evidence is
+        // still recoverable when it is delivered outside the first window.
+        loader.receive([lateWordID: [lateWord]], for: token)
+
+        XCTAssertEqual(loader.words.words[lateWordID], [lateWord])
+        XCTAssertEqual(loader.words.revision, 1)
+    }
+
+    @MainActor
+    func testTimingLoaderDropsEvidenceAcrossMediaAndEpisodeSwitches() throws {
+        let firstEpisode = URL(string: "https://example.com/first.mp3")!
+        let secondEpisode = URL(string: "https://example.com/second.mp3")!
+        let firstMedia = URL(fileURLWithPath: "/tmp/first.mp3")
+        let replacementMedia = URL(fileURLWithPath: "/tmp/first-replacement.mp3")
+        let secondMedia = URL(fileURLWithPath: "/tmp/second.mp3")
+        let word = TranscriptTimedSpan(location: 0, length: 5, startTime: 10, endTime: 11)
+        let firstID = UUID()
+        let replacementID = UUID()
+        let secondID = UUID()
+        let loader = PublisherTimingUpgradeLoader(load: { _, _ in nil })
+
+        loader.configure(try timingSource(episodeURL: firstEpisode, mediaURL: firstMedia), playhead: 10)
+        let firstToken = try XCTUnwrap(loader.currentToken)
+        loader.configure(
+            try timingSource(episodeURL: firstEpisode, mediaURL: replacementMedia),
+            playhead: 10
+        )
+        XCTAssertFalse(loader.isCurrent(firstToken))
+        loader.receive([firstID: [word]], for: firstToken)
+        XCTAssertTrue(loader.words.words.isEmpty)
+
+        let replacementToken = try XCTUnwrap(loader.currentToken)
+        loader.configure(try timingSource(episodeURL: secondEpisode, mediaURL: secondMedia), playhead: 10)
+        XCTAssertFalse(loader.isCurrent(replacementToken))
+        loader.receive([replacementID: [word]], for: replacementToken)
+        XCTAssertTrue(loader.words.words.isEmpty)
+
+        let secondToken = try XCTUnwrap(loader.currentToken)
+        loader.receive([secondID: [word]], for: secondToken)
+        XCTAssertEqual(loader.words.words[secondID], [word])
+    }
+
+    @MainActor
+    func testConfirmedAndUncertainMappedGapsDoNotActivateUnrelatedCaptions() throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let segments = [
+            TranscriptSegment(
+                id: firstID, speaker: nil, text: "Before the break.", startTime: 0, endTime: 60,
+                lineIDs: [firstID], timedSpans: []
+            ),
+            TranscriptSegment(
+                id: secondID, speaker: nil, text: "Unrelated later caption.", startTime: 60, endTime: 120,
+                lineIDs: [secondID], timedSpans: []
+            )
+        ]
+        let exactWord = TranscriptTimedSpan(location: 0, length: 9, startTime: 45, endTime: 61)
+        let enhanced = TranscriptPlaybackTracker.EnhancedWordIndex(
+            [secondID: [exactWord]], segments: segments
+        )
+
+        let confirmedAd = try XCTUnwrap(TranscriptSynchronizationTimeline(
+            anchors: [
+                .init(transcriptTime: 0, audioTime: 0, confidence: 1),
+                .init(transcriptTime: 60, audioTime: 135, confidence: 1)
+            ],
+            gaps: [.init(audioStart: 60, audioEnd: 135, transcriptTime: 60)]
+        ))
+        let uncertainMapping = try XCTUnwrap(TranscriptSynchronizationTimeline(
+            anchors: [
+                .init(transcriptTime: 0, audioTime: 0, confidence: 1),
+                .init(transcriptTime: 90, audioTime: 120, confidence: 1)
+            ],
+            gaps: [.init(audioStart: 30, audioEnd: 60, transcriptTime: 30, transcriptEnd: 60)]
+        ))
+
+        for (timeline, audioTime) in [(confirmedAd, 60.0), (uncertainMapping, 45.0)] {
+            XCTAssertNil(timeline.transcriptTime(forAudioTime: audioTime))
+            let active = TranscriptPlaybackTracker.lookup(
+                segments: segments,
+                at: timeline.transcriptTime(forAudioTime: audioTime) ?? .nan,
+                audioTime: audioTime,
+                enhancedWords: enhanced,
+                isAudioVerified: { _ in false }
+            )
+            XCTAssertNil(active, "an unrelated caption must not leak through a mapped gap")
+        }
+    }
+
+    @MainActor
+    func testSharedPlayheadResolutionKeepsBaselineAndGapStatesDistinct() throws {
+        let store = TranscriptSynchronizationStore.shared
+        let episodeURL = URL(string: "https://example.com/resolution.mp3")!
+        store.setEnabled(true)
+        store.clearActiveTimelines()
+        defer {
+            store.clearActiveTimelines()
+            store.setEnabled(false)
+        }
+
+        XCTAssertEqual(
+            store.resolvePlayhead(audioTime: 2825, episodeURL: episodeURL, useAlignment: true),
+            .permittedBaselineCue(transcriptTime: 2825)
+        )
+
+        let confirmedInsertion = try XCTUnwrap(TranscriptSynchronizationTimeline(
+            anchors: [
+                .init(transcriptTime: 60, audioTime: 60, confidence: 1),
+                .init(transcriptTime: 120, audioTime: 195, confidence: 1)
+            ],
+            gaps: [.init(audioStart: 60, audioEnd: 135, transcriptTime: 60)]
+        ))
+        store.install(confirmedInsertion, episodeURL: episodeURL,
+                      mediaFingerprint: "media", transcriptRevision: "revision")
+        XCTAssertEqual(
+            store.resolvePlayhead(audioTime: 90, episodeURL: episodeURL, useAlignment: true),
+            .confirmedInsertionGap
+        )
+
+        let uncertain = try XCTUnwrap(TranscriptSynchronizationTimeline(
+            anchors: [
+                .init(transcriptTime: 0, audioTime: 0, confidence: 1),
+                .init(transcriptTime: 90, audioTime: 120, confidence: 1)
+            ],
+            gaps: [.init(audioStart: 30, audioEnd: 60, transcriptTime: 30, transcriptEnd: 60)]
+        ))
+        store.install(uncertain, episodeURL: episodeURL,
+                      mediaFingerprint: "media", transcriptRevision: "revision")
+        XCTAssertEqual(
+            store.resolvePlayhead(audioTime: 45, episodeURL: episodeURL, useAlignment: true),
+            .uncertainMappedInterval
+        )
+    }
+
+    func testManualBrowseWindowStaysPutUntilFollowRecentersIt() {
+        var accumulator = InlineSegmentAccumulator()
+        accumulator.update(with: sources((0..<80).map { cue($0) }))
+        let segments = accumulator.segments
+        let initialCenter = 2
+        let lateCenter = segments.count - 2
+        var window = InlineCaptionWindow()
+        window.materialize(
+            segments: segments,
+            center: initialCenter,
+            radius: InlineCaptionWindow.browseRadius,
+            layout: layout
+        )
+        let browsedRange = window.range
+
+        // Manual browsing passes the current window center back to the pure
+        // materializer; playback ticks must not recenter it while Follow is off.
+        window.materialize(
+            segments: segments,
+            center: window.center,
+            radius: InlineCaptionWindow.browseRadius,
+            layout: layout
+        )
+        XCTAssertEqual(window.range, browsedRange)
+        XCTAssertNotEqual(window.center, lateCenter)
+
+        // Tapping Follow switches to the late playhead and the compact radius.
+        window.materialize(
+            segments: segments,
+            center: lateCenter,
+            radius: InlineCaptionWindow.followRadius,
+            layout: layout
+        )
+        XCTAssertEqual(window.center, lateCenter)
+        XCTAssertLessThanOrEqual(window.range.count, InlineCaptionWindow.followRadius * 2 + 1)
+    }
+
+    @MainActor
+    func testCueOnlyAndNoWordTimingSelectCaptionWithoutHighlight() {
+        let id = UUID()
+        let cueOnly = TranscriptTimedSpan(location: 0, length: 5, startTime: 0, endTime: 2, cueLevel: true)
+        let segment = TranscriptSegment(
+            id: id, speaker: nil, text: "Hello world.", startTime: 0, endTime: 4,
+            lineIDs: [id], timedSpans: [cueOnly]
+        )
+
+        let cueActive = TranscriptPlaybackTracker.lookup(segments: [segment], at: 1)
+        XCTAssertEqual(cueActive?.segmentID, id)
+        XCTAssertNil(cueActive?.location)
+        XCTAssertNil(cueActive?.length)
+        XCTAssertNil(cueActive?.quality)
+
+        let noWord = TranscriptPlaybackTracker.lookup(segments: [segment], at: 3)
+        XCTAssertEqual(noWord?.segmentID, id)
+        XCTAssertNil(noWord?.location)
+        XCTAssertNil(noWord?.length)
+        XCTAssertNil(noWord?.quality)
+
+        let enhancedIndex = TranscriptPlaybackTracker.EnhancedWordIndex(
+            [id: [cueOnly]], segments: [segment]
+        )
+        XCTAssertTrue(enhancedIndex.isEmpty, "cue-only spans are not word highlight evidence")
+    }
+
     // MARK: Live value cues
 
     func testLiveSourcesMergeTentativeCuesWithoutSortingOrModels() {
@@ -427,6 +711,34 @@ final class InlineTranscriptOverlayTests: XCTestCase {
                       container: try libraryContainer())
         XCTAssertEqual(uncached.state, .preparing, "a cold open shows status before heavy work")
         uncached.stop()
+    }
+
+    @MainActor
+    func testCachedReopenRetainsLateCaptionWindowInput() throws {
+        let url = URL(string: "https://example.com/late-cache-\(UUID().uuidString).mp3")!
+        var accumulator = InlineSegmentAccumulator()
+        accumulator.update(with: sources((0..<200).map { cue($0) }))
+        InlineCaptionDocumentCache.shared.store(accumulator, usesPublisherAlignment: false, for: url)
+        defer { InlineCaptionDocumentCache.shared.invalidate(episodeURL: url) }
+
+        let presenter = InlineTranscriptPresenter()
+        presenter.show(episodeURL: url, container: try libraryContainer())
+        guard case .caption(let snapshot) = presenter.state else {
+            presenter.stop()
+            return XCTFail("expected cached captions on reopen")
+        }
+
+        let late = snapshot.segments.count - 2
+        var window = InlineCaptionWindow()
+        window.materialize(
+            segments: snapshot.segments,
+            center: late,
+            radius: InlineCaptionWindow.followRadius,
+            layout: layout
+        )
+        XCTAssertEqual(window.center, late)
+        XCTAssertLessThan(window.range.count, snapshot.segments.count)
+        presenter.stop()
     }
 
     @MainActor

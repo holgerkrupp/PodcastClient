@@ -192,6 +192,35 @@ struct TranscriptSynchronizationInput: Sendable {
     let candidates: [TranscriptAlignmentCandidate]
 }
 
+/// The single bounded decision about what the current audio playhead can
+/// prove. Callers may use a permitted cue for text visibility, but only exact
+/// word evidence (or native word spans on a verified cue) may produce a word
+/// highlight. An absent timeline is not an uncertain interval and a confirmed
+/// insertion is not a cue from either side of it.
+enum TranscriptPlayheadResolution: Equatable, Sendable {
+    case exactAudioClockWord
+    case verifiedMappedCue(transcriptTime: TimeInterval)
+    case permittedBaselineCue(transcriptTime: TimeInterval)
+    case confirmedInsertionGap
+    case uncertainMappedInterval
+    case noUsablePlayhead
+
+    var transcriptTime: TimeInterval? {
+        switch self {
+        case .verifiedMappedCue(let time), .permittedBaselineCue(let time): return time
+        case .exactAudioClockWord, .confirmedInsertionGap, .uncertainMappedInterval,
+             .noUsablePlayhead: return nil
+        }
+    }
+
+    var permitsCaption: Bool {
+        switch self {
+        case .exactAudioClockWord, .verifiedMappedCue, .permittedBaselineCue: return true
+        case .confirmedInsertionGap, .uncertainMappedInterval, .noUsablePlayhead: return false
+        }
+    }
+}
+
 /// One index per publisher revision. Matching uses the original line text so UTF-16
 /// ranges can be consumed by both the player and clip export without rebasing here.
 struct TranscriptSynchronizationWordIndex {
@@ -590,6 +619,7 @@ final class TranscriptSynchronizationStore {
         isEnabled = enabled
         if enabled == false, timingDemand.isEmpty {
             timelinesByEpisodeKey.removeAll()
+            postTimingChange()
         }
     }
 
@@ -607,6 +637,7 @@ final class TranscriptSynchronizationStore {
         timingDemand[episodeURL, default: 0] += 1
         guard timingDemand[episodeURL] == 1 else { return }
         Player.shared.transcriptTimingDemandDidChange(for: episodeURL)
+        postTimingChange(for: episodeURL)
     }
 
     /// The transcript went away. Without the setting, in-flight analysis
@@ -616,6 +647,7 @@ final class TranscriptSynchronizationStore {
         if count > 1 { timingDemand[episodeURL] = count - 1; return }
         timingDemand.removeValue(forKey: episodeURL)
         if !isEnabled, !hasTimingDemand(for: Player.shared.currentEpisodeURL) {
+            postTimingChange(for: episodeURL)
             Task { await TranscriptSynchronizationService.shared.cancelAll() }
         }
     }
@@ -631,6 +663,7 @@ final class TranscriptSynchronizationStore {
             transcriptRevision: transcriptRevision,
             timeline: timeline
         )
+        postTimingChange(for: episodeURL)
     }
 
     func timeline(
@@ -657,10 +690,12 @@ final class TranscriptSynchronizationStore {
 
     func clearActiveTimelines() {
         timelinesByEpisodeKey.removeAll()
+        postTimingChange()
     }
 
     func removeTimeline(for episodeURL: URL) {
-        timelinesByEpisodeKey.removeValue(forKey: episodeURL.absoluteString)
+        guard timelinesByEpisodeKey.removeValue(forKey: episodeURL.absoluteString) != nil else { return }
+        postTimingChange(for: episodeURL)
     }
 
     func hasVerifiedTimeline(for episodeURL: URL?) -> Bool {
@@ -706,6 +741,60 @@ final class TranscriptSynchronizationStore {
         guard isActive, let episodeURL,
               let entry = timelinesByEpisodeKey[episodeURL.absoluteString] else { return time }
         return entry.timeline.audioTime(forTranscriptTime: time)
+    }
+
+    /// Resolves one audio-clock playhead without doing I/O or consulting any
+    /// mutable transcript model. Optional identity values let callers reject a
+    /// cached timeline before it can influence the result. A timeline that
+    /// exists but cannot map this audio time is different from no applicable
+    /// timeline: the former suppresses a misleading cue, while the latter
+    /// preserves ordinary baseline caption behavior.
+    func resolvePlayhead(
+        audioTime: TimeInterval,
+        episodeURL: URL?,
+        useAlignment: Bool,
+        exactAudioClockWord: Bool = false,
+        mediaFingerprint: String? = nil,
+        transcriptRevision: String? = nil
+    ) -> TranscriptPlayheadResolution {
+        guard audioTime.isFinite, audioTime >= 0 else { return .noUsablePlayhead }
+
+        if useAlignment == false {
+            return .permittedBaselineCue(transcriptTime: audioTime)
+        }
+
+        guard let episodeURL, isActive,
+              let entry = timelinesByEpisodeKey[episodeURL.absoluteString] else {
+            return exactAudioClockWord ? .exactAudioClockWord
+                : .permittedBaselineCue(transcriptTime: audioTime)
+        }
+        guard (mediaFingerprint == nil || mediaFingerprint == entry.mediaFingerprint),
+              (transcriptRevision == nil || transcriptRevision == entry.transcriptRevision) else {
+            return exactAudioClockWord ? .exactAudioClockWord
+                : .permittedBaselineCue(transcriptTime: audioTime)
+        }
+
+        if exactAudioClockWord && isAudioClockWordAllowed(audioTime, episodeURL: episodeURL) {
+            return .exactAudioClockWord
+        }
+        if let transcriptTime = entry.timeline.transcriptTime(forAudioTime: audioTime) {
+            return .verifiedMappedCue(transcriptTime: transcriptTime)
+        }
+        if entry.timeline.gaps.contains(where: {
+            $0.transcriptEnd == nil && audioTime >= $0.audioStart && audioTime < $0.audioEnd
+        }) {
+            return .confirmedInsertionGap
+        }
+        return .uncertainMappedInterval
+    }
+
+    private func postTimingChange(for episodeURL: URL? = nil) {
+        var userInfo: [AnyHashable: Any]?
+        if let episodeURL {
+            userInfo = [PublisherTimingEvidenceLoader.episodeURLKey: episodeURL]
+        }
+        NotificationCenter.default.post(name: .publisherTranscriptTimingDidChange, object: nil,
+                                        userInfo: userInfo)
     }
 }
 

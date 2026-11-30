@@ -185,6 +185,7 @@ final class TranscriptPlaybackTracker {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var itemObserver: NSKeyValueObservation?
     @ObservationIgnored private var jumpObserver: NSObjectProtocol?
+    @ObservationIgnored private var timingObserver: NSObjectProtocol?
     @ObservationIgnored private var isRunning = false
 
     func start(segments: [TranscriptSegment], episodeURL: URL?, useAlignment: Bool) {
@@ -232,20 +233,29 @@ final class TranscriptPlaybackTracker {
         }
         let audioTime = player.currentTime().seconds
         let store = TranscriptSynchronizationStore.shared
-        // Only the transcript clock is converted. Enhanced words are already on
-        // the audio clock and are matched against `audioTime` directly.
-        let transcriptTime = useAlignment
-            ? store.transcriptTime(forAudioTime: audioTime, episodeURL: episodeURL)
-            : audioTime
-        let hasTranscriptTime = transcriptTime?.isFinite == true
-        guard hasTranscriptTime || (!enhancedIndex.isEmpty && audioTime.isFinite) else {
+        let exactWord = useAlignment && audioTime.isFinite
+            ? Self.enhancedWord(in: enhancedIndex, segments: segments, at: audioTime, preferring: nil)
+            : nil
+        let resolution = store.resolvePlayhead(
+            audioTime: audioTime,
+            episodeURL: episodeURL,
+            useAlignment: useAlignment,
+            exactAudioClockWord: exactWord != nil
+                && store.isAudioClockWordAllowed(audioTime, episodeURL: episodeURL)
+        )
+        guard resolution.permitsCaption else {
             if active != nil { active = nil }
             return
         }
+        // Only the transcript clock is converted. Enhanced words are already on
+        // the audio clock and are matched against `audioTime` directly. For an
+        // exact word, the word itself selects the caption even when coarse
+        // mapping is outside its anchor coverage.
+        let transcriptTime = resolution.transcriptTime ?? .nan
         let alignment = useAlignment
         let newValue = Self.lookup(
             segments: segments,
-            at: transcriptTime ?? .nan,
+            at: transcriptTime,
             audioTime: audioTime,
             enhancedWords: enhancedIndex,
             isAudioVerified: { store.isAudioClockWordAllowed($0, episodeURL: episodeURL) },
@@ -281,9 +291,11 @@ final class TranscriptPlaybackTracker {
         if let timeObserver, let observedPlayer { observedPlayer.removeTimeObserver(timeObserver) }
         itemObserver?.invalidate()
         if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
+        if let timingObserver { NotificationCenter.default.removeObserver(timingObserver) }
         timeObserver = nil
         itemObserver = nil
         jumpObserver = nil
+        timingObserver = nil
         observedPlayer = nil
     }
 
@@ -309,6 +321,19 @@ final class TranscriptPlaybackTracker {
         ) { [weak self, weak player] notification in
             guard notification.object as? AVPlayerItem === player?.currentItem else { return }
             Task { @MainActor in self?.refresh() }
+        }
+        // Timing can arrive or be invalidated while playback is paused. Reuse
+        // the existing episode-scoped notification so the tracker observes a
+        // resolution change without adding work to every playback tick.
+        timingObserver = NotificationCenter.default.addObserver(
+            forName: .publisherTranscriptTimingDidChange, object: nil, queue: .main
+        ) { [weak self] notification in
+            let changedEpisode = notification.userInfo?[PublisherTimingEvidenceLoader.episodeURLKey] as? URL
+            Task { @MainActor in
+                guard let self,
+                      changedEpisode == nil || changedEpisode == self.episodeURL else { return }
+                self.refresh()
+            }
         }
     }
 
