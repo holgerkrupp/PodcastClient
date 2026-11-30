@@ -618,6 +618,16 @@
         }
       }
     },
+    "%lld (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld (%2$@)"
+          }
+        }
+      }
+    },
     "%lld × %@" : {
       "localizations" : {
         "de" : {
@@ -738,6 +748,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "%1$lld episode%2$@"
+          }
+        }
+      }
+    },
+    "%lld episode%@ · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld episode%2$@ · %3$@"
           }
         }
       }
@@ -1294,6 +1314,9 @@
         }
       }
     },
+    "%lld GB" : {
+
+    },
     "%lld inbox / %lld on watch" : {
       "localizations" : {
         "de" : {
@@ -1704,6 +1727,16 @@
         }
       }
     },
+    "%lld matching episode%@ no known duration and is not counted in the budget." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld matching episode%2$@ no known duration and is not counted in the budget."
+          }
+        }
+      }
+    },
     "%lld minutes" : {
       "localizations" : {
         "de" : {
@@ -1956,6 +1989,16 @@
         }
       }
     },
+    "%lld podcast%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld podcast%2$@"
+          }
+        }
+      }
+    },
     "%lld podcasts" : {
       "localizations" : {
         "de" : {
@@ -2036,9 +2079,6 @@
 
     },
     "%lld private podcasts need you to sign in on this device." : {
-
-    },
-    "%lld saved" : {
 
     },
     "%lld. %@: %@" : {
@@ -2297,6 +2337,9 @@
         }
       }
     },
+    "A missing or deleted collection never matches all episodes." : {
+
+    },
     "About & Podcast Details" : {
       "localizations" : {
         "de" : {
@@ -2448,6 +2491,9 @@
           }
         }
       }
+    },
+    "Add ${podcasts} to ${collection}" : {
+
     },
     "Add a Private Feed" : {
       "localizations" : {
@@ -2783,6 +2829,9 @@
         }
       }
     },
+    "Add Podcasts to Collection" : {
+
+    },
     "Add Private Podcast" : {
       "localizations" : {
         "de" : {
@@ -2814,6 +2863,9 @@
           }
         }
       }
+    },
+    "Add selected podcasts to a personal collection without changing subscriptions or episodes." : {
+
     },
     "Add to %@" : {
       "comment" : "Adds an episode to a named playlist",
@@ -2897,6 +2949,7 @@
       }
     },
     "Add to playlist" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2913,6 +2966,7 @@
       }
     },
     "Add to Playlist" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2929,6 +2983,7 @@
       }
     },
     "Add to the end of %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2945,6 +3000,7 @@
       }
     },
     "Add to the front of %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3061,6 +3117,16 @@
         }
       }
     },
+    "Added %lld podcast%@ to %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Added %1$lld podcast%2$@ to %3$@."
+          }
+        }
+      }
+    },
     "Added the episode to %@." : {
       "comment" : "Confirms adding an episode to a playlist",
       "localizations" : {
@@ -3153,6 +3219,9 @@
       }
     },
     "Adding an episode to a playlist removes it from Inbox. You can also remove it directly when you are done triaging." : {
+
+    },
+    "Additional destinations" : {
 
     },
     "Additional nested errors were omitted from this bounded report." : {
@@ -3508,6 +3577,9 @@
         }
       }
     },
+    "All selected collections" : {
+
+    },
     "All Settings" : {
       "localizations" : {
         "de" : {
@@ -3730,6 +3802,9 @@
           }
         }
       }
+    },
+    "Any selected collection" : {
+
     },
     "App %@ (%@) · %@ · %@" : {
       "localizations" : {
@@ -4801,7 +4876,6 @@
       }
     },
     "Bookmarks (%lld)" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4896,6 +4970,9 @@
           }
         }
       }
+    },
+    "Budget" : {
+
     },
     "By Podcast" : {
       "localizations" : {
@@ -5316,6 +5393,7 @@
       }
     },
     "Changes archive state without changing inbox or playlist membership" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5617,6 +5695,9 @@
         }
       }
     },
+    "Checking matching episodes…" : {
+
+    },
     "Checking podcasts…" : {
       "localizations" : {
         "de" : {
@@ -5668,6 +5749,9 @@
           }
         }
       }
+    },
+    "Choose All Podcasts or assign Inbox podcasts to this collection." : {
+
     },
     "Choose an audio destination from the system controls" : {
       "localizations" : {
@@ -5748,6 +5832,12 @@
         }
       }
     },
+    "Choose one or more manual playlists. New episodes are inserted once in each available destination, in the selected order. Removing an episode later does not cause historical backfill." : {
+
+    },
+    "Choose Playlist" : {
+
+    },
     "Choose the background color used by the Uniform design and its widgets." : {
       "localizations" : {
         "de" : {
@@ -5781,6 +5871,7 @@
       }
     },
     "Choose where this episode goes in Up Next or a playlist" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6137,6 +6228,18 @@
           }
         }
       }
+    },
+    "Collection" : {
+
+    },
+    "Collection IDs, comma-separated" : {
+
+    },
+    "Collections" : {
+
+    },
+    "Collections group podcasts by your own interests. Deleting a collection never deletes a podcast or its episodes." : {
+
     },
     "Companion Links" : {
       "localizations" : {
@@ -6617,6 +6720,9 @@
         }
       }
     },
+    "Counts use unique standardized file paths. Media, transcripts, artwork, cache, and other files remain device-local and are not synchronized." : {
+
+    },
     "Cover art for %@" : {
       "localizations" : {
         "de" : {
@@ -6729,6 +6835,9 @@
         }
       }
     },
+    "Create a collection to group podcasts. Empty collections can be edited later." : {
+
+    },
     "Create a listening-statistics PNG for later Shortcuts actions." : {
       "localizations" : {
         "de" : {
@@ -6834,6 +6943,9 @@
           }
         }
       }
+    },
+    "Creates an empty podcast collection" : {
+
     },
     "Creating transcript…" : {
 
@@ -8411,6 +8523,9 @@
         }
       }
     },
+    "Eligible Files" : {
+
+    },
     "Enable “Suggest people from episode text” in Settings → Transcriptions to use this optional feature." : {
       "localizations" : {
         "de" : {
@@ -8927,6 +9042,9 @@
           }
         }
       }
+    },
+    "Episodes per podcast" : {
+
     },
     "Episodes without a known duration are excluded from duration filters." : {
       "localizations" : {
@@ -9519,6 +9637,9 @@
           }
         }
       }
+    },
+    "Filters podcasts by collection. All Podcasts shows every subscribed podcast." : {
+
     },
     "Find advertisements in downloaded episodes and add chapter markers. Existing chapter skip rules determine whether they are skipped." : {
       "extractionState" : "stale",
@@ -10688,7 +10809,11 @@
         }
       }
     },
+    "Hide Played & Archived" : {
+
+    },
     "Hide played Episodes" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11328,6 +11453,9 @@
           }
         }
       }
+    },
+    "Interleave podcasts" : {
+
     },
     "Invalid clip durations calculated." : {
       "localizations" : {
@@ -12012,6 +12140,12 @@
         }
       }
     },
+    "Limit episodes per podcast" : {
+
+    },
+    "Limit total episodes" : {
+
+    },
     "Links are stored only on this device. Up Next records an entry only when you explicitly open an HTTP or HTTPS link from episode show notes; it does not record browsing outside Up Next or preview requests." : {
 
     },
@@ -12145,6 +12279,9 @@
           }
         }
       }
+    },
+    "Listening limit in minutes (optional)" : {
+
     },
     "Listening summary" : {
       "localizations" : {
@@ -12703,6 +12840,9 @@
     "Loads the missing podcast feeds again" : {
 
     },
+    "Local Inventory" : {
+
+    },
     "Local network privacy request counts" : {
       "localizations" : {
         "de" : {
@@ -12731,6 +12871,9 @@
           }
         }
       }
+    },
+    "Local Storage Budget" : {
+
     },
     "Lock screen slider" : {
       "localizations" : {
@@ -12844,6 +12987,9 @@
         }
       }
     },
+    "Manage Collections" : {
+
+    },
     "Manage Episode" : {
       "localizations" : {
         "de" : {
@@ -12919,6 +13065,7 @@
       }
     },
     "Mark Archived" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13023,6 +13170,9 @@
           }
         }
       }
+    },
+    "Match collections" : {
+
     },
     "Match style" : {
       "localizations" : {
@@ -13981,6 +14131,9 @@
         }
       }
     },
+    "New Collection" : {
+
+    },
     "New episodes appear here as soon as their podcast has been checked." : {
       "localizations" : {
         "de" : {
@@ -14360,6 +14513,9 @@
         }
       }
     },
+    "No Collections" : {
+
+    },
     "No completed upload event observed in this session/history. This does not confirm synchronization." : {
       "localizations" : {
         "de" : {
@@ -14466,6 +14622,12 @@
           }
         }
       }
+    },
+    "No Episodes in Collection" : {
+
+    },
+    "No episodes match these rules. Check collection IDs, metadata, or the downloaded-only option." : {
+
     },
     "No Episodes Yet" : {
       "localizations" : {
@@ -15597,6 +15759,9 @@
         }
       }
     },
+    "One or more selected podcasts are no longer available." : {
+
+    },
     "Only batch failures were reported; the root cause is not present in the diagnostics." : {
       "comment" : "Explains that CloudKit diagnostics contain only collateral atomic batch failures",
       "localizations" : {
@@ -15716,6 +15881,12 @@
           }
         }
       }
+    },
+    "Open ${collection}" : {
+
+    },
+    "Open a personal podcast collection in Library." : {
+
     },
     "Open a playlist to rename it, change its icon, and set how its episodes are downloaded. Swipe to delete a playlist; the built-in queue cannot be deleted." : {
       "localizations" : {
@@ -15860,6 +16031,9 @@
           }
         }
       }
+    },
+    "Open collections and add or remove podcasts without changing subscriptions." : {
+
     },
     "Open episode %@" : {
       "localizations" : {
@@ -16040,6 +16214,9 @@
           }
         }
       }
+    },
+    "Open Podcast Collection" : {
+
     },
     "Open podcast trailers" : {
       "localizations" : {
@@ -16275,6 +16452,9 @@
         }
       }
     },
+    "Opening %@ in Library." : {
+
+    },
     "Opening your library…" : {
       "localizations" : {
         "de" : {
@@ -16306,12 +16486,6 @@
           }
         }
       }
-    },
-    "Opens actions to pause or cancel the download" : {
-
-    },
-    "Opens actions to resume or cancel the download" : {
-
     },
     "Opens clip export for the current episode" : {
       "localizations" : {
@@ -16595,9 +16769,6 @@
         }
       }
     },
-    "Opens the retry action" : {
-
-    },
     "Opens the saved show-note link" : {
 
     },
@@ -16741,6 +16912,12 @@
           }
         }
       }
+    },
+    "Order" : {
+
+    },
+    "Ordering & Limits" : {
+
     },
     "Overview" : {
       "localizations" : {
@@ -17031,7 +17208,14 @@
         }
       }
     },
+    "Personal Collections" : {
+
+    },
+    "Personal Podcast Collections" : {
+
+    },
     "Places this episode at the end of %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17048,6 +17232,7 @@
       }
     },
     "Places this episode at the front of %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18416,6 +18601,12 @@
         }
       }
     },
+    "Podcast Collection" : {
+
+    },
+    "Podcast collection filter" : {
+
+    },
     "Podcast details" : {
       "localizations" : {
         "de" : {
@@ -18492,6 +18683,9 @@
           }
         }
       }
+    },
+    "Podcast priority order" : {
+
     },
     "Podcast recommendation: %@" : {
       "localizations" : {
@@ -19207,6 +19401,9 @@
         }
       }
     },
+    "Preparing cleanup preview…" : {
+
+    },
     "Preparing local playback…" : {
       "localizations" : {
         "de" : {
@@ -19356,6 +19553,9 @@
         }
       }
     },
+    "Preview Safe Cleanup" : {
+
+    },
     "Preview unavailable" : {
       "localizations" : {
         "de" : {
@@ -19371,6 +19571,9 @@
           }
         }
       }
+    },
+    "Preview unavailable. The playlist can still be saved and will retry when opened." : {
+
     },
     "Preview: Skip chapters whose title contains “%@”." : {
       "localizations" : {
@@ -19500,6 +19703,9 @@
         }
       }
     },
+    "Priority order is applied after each podcast's cap. Podcasts not listed follow their first appearance." : {
+
+    },
     "Privacy" : {
 
     },
@@ -19566,6 +19772,9 @@
           }
         }
       }
+    },
+    "Protected Files" : {
+
     },
     "Public Broadcasters" : {
       "localizations" : {
@@ -20578,6 +20787,9 @@
         }
       }
     },
+    "Remove ${podcasts} from ${collection}" : {
+
+    },
     "Remove all %lld episodes from Inbox? They remain in your library and playlists, and are not marked played." : {
       "localizations" : {
         "de" : {
@@ -20658,7 +20870,11 @@
         }
       }
     },
+    "Remove download" : {
+
+    },
     "Remove Download" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20674,7 +20890,11 @@
         }
       }
     },
+    "Remove download failed" : {
+
+    },
     "Remove episode from Inbox" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20691,6 +20911,7 @@
       }
     },
     "Remove episode from playlist" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20832,6 +21053,9 @@
         }
       }
     },
+    "Remove Podcasts from Collection" : {
+
+    },
     "Remove rule %lld" : {
       "localizations" : {
         "de" : {
@@ -20857,6 +21081,9 @@
           }
         }
       }
+    },
+    "Remove selected podcasts from a personal collection without unsubscribing." : {
+
     },
     "Remove the current episode from your Up Next queue." : {
       "localizations" : {
@@ -20892,6 +21119,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ a été supprimé de %@."
+          }
+        }
+      }
+    },
+    "Removed %lld podcast%@ from %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Removed %1$lld podcast%2$@ from %3$@."
           }
         }
       }
@@ -20975,6 +21212,7 @@
       }
     },
     "Removes this episode from Inbox without changing archive or playlist membership" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20991,6 +21229,7 @@
       }
     },
     "Removes this episode from the playlist without changing archive or inbox membership" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21005,6 +21244,9 @@
           }
         }
       }
+    },
+    "Removing download" : {
+
     },
     "Reorder episodes manually when your listening priorities change." : {
 
@@ -21413,6 +21655,9 @@
         }
       }
     },
+    "Resumes this download; more actions are available in the context menu" : {
+
+    },
     "Resumes transcript updates" : {
       "localizations" : {
         "de" : {
@@ -21438,6 +21683,9 @@
           }
         }
       }
+    },
+    "Retries this download" : {
+
     },
     "Retrieve or Generate a Transcript" : {
       "localizations" : {
@@ -21582,6 +21830,9 @@
       }
     },
     "Retry Loading Feeds" : {
+
+    },
+    "Retry removing download" : {
 
     },
     "Retry saving" : {
@@ -21970,6 +22221,9 @@
           }
         }
       }
+    },
+    "Save destinations" : {
+
     },
     "Save Episode Filters" : {
       "localizations" : {
@@ -22371,6 +22625,9 @@
         }
       }
     },
+    "Search podcasts" : {
+
+    },
     "Search Podcasts" : {
       "localizations" : {
         "de" : {
@@ -22639,6 +22896,9 @@
           }
         }
       }
+    },
+    "Select multiple podcasts to add or remove them from this collection. Changes are applied to the collection only." : {
+
     },
     "Select Passage" : {
       "localizations" : {
@@ -23481,9 +23741,6 @@
           }
         }
       }
-    },
-    "Shows actions for this downloaded episode" : {
-
     },
     "Shows all chapter markers" : {
       "localizations" : {
@@ -24594,6 +24851,9 @@
         }
       }
     },
+    "Some saved destinations are pending on this device or unavailable. They are kept by Save and will resolve when their manual playlist arrives; smart playlists are never routing targets." : {
+
+    },
     "Sort" : {
       "localizations" : {
         "de" : {
@@ -24731,6 +24991,9 @@
           }
         }
       }
+    },
+    "Stable feed IDs, comma-separated" : {
+
     },
     "Start" : {
       "localizations" : {
@@ -25318,6 +25581,9 @@
         }
       }
     },
+    "Stops this download; more actions are available in the context menu" : {
+
+    },
     "Stops transcript and chapter generation" : {
       "localizations" : {
         "de" : {
@@ -25863,6 +26129,9 @@
         }
       }
     },
+    "Symbol" : {
+
+    },
     "Sync Error" : {
       "localizations" : {
         "de" : {
@@ -26000,6 +26269,9 @@
           }
         }
       }
+    },
+    "That collection is no longer available." : {
+
     },
     "That episode could not be found." : {
       "localizations" : {
@@ -26209,6 +26481,12 @@
         }
       }
     },
+    "The budget cannot be met from eligible files alone; protected storage remains in use." : {
+
+    },
+    "The budget is stored only on this device. Preview never deletes files; deletion rechecks playback and retention protection after you confirm an existing cleanup action." : {
+
+    },
     "The chosen playlist is hidden, deleted or a smart playlist. New episodes go to Up Next until you choose another playlist." : {
 
     },
@@ -26227,6 +26505,9 @@
           }
         }
       }
+    },
+    "The current report is within this device-local budget." : {
+
     },
     "The currently supported providers use private RSS handoff. Add or update credentials from an individual podcast's settings." : {
       "localizations" : {
@@ -26259,6 +26540,9 @@
           }
         }
       }
+    },
+    "The duration limit uses actual media duration. Episodes without a duration are excluded from this budget." : {
+
     },
     "The episodes stay in your library. Podcasts that added new episodes to this playlist will add them to Up Next instead." : {
       "localizations" : {
@@ -26456,6 +26740,9 @@
           }
         }
       }
+    },
+    "The report is within the %@ budget." : {
+
     },
     "The saved credentials were rejected. Check the username and password." : {
       "localizations" : {
@@ -26755,6 +27042,9 @@
           }
         }
       }
+    },
+    "This device is %@ over budget. A preview can show which unprotected files are eligible for cleanup." : {
+
     },
     "This episode cannot be downloaded by Up Next." : {
       "localizations" : {
@@ -27513,6 +27803,9 @@
         }
       }
     },
+    "Total episodes" : {
+
+    },
     "total listening time" : {
       "localizations" : {
         "de" : {
@@ -27994,6 +28287,9 @@
         }
       }
     },
+    "Tries removing the downloaded media again" : {
+
+    },
     "Try Again" : {
       "localizations" : {
         "de" : {
@@ -28359,6 +28655,12 @@
         }
       }
     },
+    "Unique File Storage" : {
+
+    },
+    "Unique Files" : {
+
+    },
     "Unknown duration, publication date, or episode type passes that check. Manual downloads always work. Playlist auto-downloads inherit these rules; matching rules never change queue membership or remove files already downloaded." : {
       "localizations" : {
         "de" : {
@@ -28374,6 +28676,9 @@
           }
         }
       }
+    },
+    "Unknown metadata" : {
+
     },
     "Unsubscribe" : {
       "localizations" : {
@@ -28687,6 +28992,9 @@
         }
       }
     },
+    "Up to %@ could be reclaimed while keeping protected files." : {
+
+    },
     "Up to four hours. Overnight mode is not available because background timers cannot guarantee an exact stop time." : {
       "localizations" : {
         "de" : {
@@ -28899,6 +29207,9 @@
         }
       }
     },
+    "Use a device-local budget" : {
+
+    },
     "Use Add to find shows by name, paste a feed URL, browse categories, or import your subscriptions." : {
 
     },
@@ -29016,6 +29327,9 @@
           }
         }
       }
+    },
+    "Use the podcast feed identity from a podcast's details when entering a priority." : {
+
     },
     "Use This Podcast's Settings" : {
       "localizations" : {

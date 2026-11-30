@@ -63,6 +63,7 @@ struct PlayerTabBarView: View {
                     CoverImageView(episode: episode)
                         .scaledToFill()
                         .frame(width: 36, height: 36)
+                        .clipShape(Circle())
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 2) {
