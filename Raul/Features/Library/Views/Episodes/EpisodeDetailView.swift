@@ -512,28 +512,6 @@ private struct EpisodeDetailPrimaryActionsView: View {
     let episode: Episode
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            actionPlane(horizontal: true)
-            actionPlane(horizontal: false)
-        }
-    }
-
-    @ViewBuilder
-    private func actionPlane(horizontal: Bool) -> some View {
-        if horizontal {
-            HStack(spacing: 12) {
-                episodeControls
-                downloadControl
-            }
-        } else {
-            VStack(spacing: 12) {
-                episodeControls
-                downloadControl
-            }
-        }
-    }
-
-    private var episodeControls: some View {
         EpisodeControlView(
             episode: episode,
             actionContext: .episodeDetail,
@@ -542,19 +520,6 @@ private struct EpisodeDetailPrimaryActionsView: View {
         )
         .frame(minHeight: EpisodeCompactActionMetrics.diameter)
     }
-
-    @ViewBuilder
-    private var downloadControl: some View {
-        if episode.source != .sideLoaded {
-            DownloadControllView(
-                episode: episode,
-                showDelete: true,
-                presentation: .detailAction,
-                showsCompletedState: true
-            )
-        }
-    }
-
 }
 
 private struct EpisodeDetailContentToolsView: View {
