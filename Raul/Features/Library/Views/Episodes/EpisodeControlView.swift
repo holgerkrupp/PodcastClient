@@ -54,90 +54,6 @@ private enum EpisodeQueueFeedback: Equatable {
     case failed(Playlist.Position, EpisodeQueueOperation, String)
 }
 
-/// Align the complete native glass controls, not their inner label frames.
-/// The middle group is centered in the available content even when the outer
-/// controls have different widths or one is absent. On narrow widths the queue
-/// can choose its existing compact menu; stack only if even that cannot fit.
-private struct EpisodeActionAlignmentLayout: Layout {
-    private let spacing: CGFloat = 8
-
-    private struct Arrangement {
-        let size: CGSize
-        let childSizes: [CGSize]
-        let proposals: [ProposedViewSize]
-        let stacked: Bool
-    }
-
-    private func arrangement(width proposedWidth: CGFloat?, subviews: Subviews) -> Arrangement {
-        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
-        guard ideal.count == 3 else {
-            return Arrangement(size: .zero, childSizes: [], proposals: [], stacked: false)
-        }
-        let sideWidth = max(ideal[0].width, ideal[2].width)
-        let idealWidth = 2 * sideWidth + 2 * spacing + ideal[1].width
-        let width = proposedWidth.flatMap { $0.isFinite ? max(0, $0) : nil } ?? idealWidth
-        let centerWidth = max(0, width - 2 * (sideWidth + spacing))
-        let centerProposal = ProposedViewSize(width: centerWidth, height: nil)
-        let center = subviews[1].sizeThatFits(centerProposal)
-
-        if center.width <= centerWidth {
-            let sizes = [ideal[0], center, ideal[2]]
-            return Arrangement(
-                size: CGSize(width: width, height: sizes.map(\.height).max() ?? 0),
-                childSizes: sizes,
-                proposals: [.unspecified, centerProposal, .unspecified],
-                stacked: false
-            )
-        }
-
-        let proposal = ProposedViewSize(width: width, height: nil)
-        let sizes = subviews.map { $0.sizeThatFits(proposal) }
-        let visibleCount = sizes.filter { $0.height > 0 }.count
-        let height = sizes.reduce(CGFloat.zero) { $0 + $1.height }
-            + CGFloat(max(0, visibleCount - 1)) * spacing
-        return Arrangement(
-            size: CGSize(width: width, height: height),
-            childSizes: sizes,
-            proposals: Array(repeating: proposal, count: 3),
-            stacked: true
-        )
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrangement(width: proposal.width, subviews: subviews).size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let layout = arrangement(width: bounds.width, subviews: subviews)
-        guard layout.childSizes.count == 3 else { return }
-        if layout.stacked {
-            var y = bounds.minY
-            for index in subviews.indices {
-                let height = layout.childSizes[index].height
-                subviews[index].place(
-                    at: CGPoint(x: bounds.midX, y: y),
-                    anchor: .top,
-                    proposal: layout.proposals[index]
-                )
-                if height > 0 { y += height + spacing }
-            }
-        } else {
-            let positions = [
-                bounds.minX + layout.childSizes[0].width / 2,
-                bounds.midX,
-                bounds.maxX - layout.childSizes[2].width / 2
-            ]
-            for index in subviews.indices {
-                subviews[index].place(
-                    at: CGPoint(x: positions[index], y: bounds.midY),
-                    anchor: .center,
-                    proposal: layout.proposals[index]
-                )
-            }
-        }
-    }
-}
-
 struct EpisodeControlView: View {
     let episode: Episode
     let actionContext: EpisodeRowActionContext
@@ -199,22 +115,34 @@ struct EpisodeControlView: View {
 
     @ViewBuilder
     var body: some View {
-        if usesDetailLayout {
-            EpisodeActionAlignmentLayout {
-                detailPlayButton
-                queueControls
-                detailDownloadSlot
+        HStack(spacing: 0) {
+            Group {
+                if usesDetailLayout {
+                    detailPlayButton
+                } else {
+                    rowPlayButton
+                }
             }
-        } else if Player.shared.currentEpisodeURL != episode.url {
-            EpisodeActionAlignmentLayout {
-                rowPlayButton
+            .fixedSize(horizontal: true, vertical: false)
+
+            Spacer(minLength: 8)
+
+            if usesDetailLayout || Player.shared.currentEpisodeURL != episode.url {
                 queueControls
-                contextActionSlot
+
+                Spacer(minLength: 8)
+
+                Group {
+                    if usesDetailLayout {
+                        detailDownloadSlot
+                    } else {
+                        contextActionSlot
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
             }
-        } else {
-            rowPlayButton
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private var rowPlayButton: some View {
@@ -260,7 +188,7 @@ struct EpisodeControlView: View {
 
     @ViewBuilder
     private var detailDownloadSlot: some View {
-        if episode.source != .sideLoaded {
+        if episode.source != .sideLoaded, episode.url != nil {
             DownloadControllView(
                 episode: episode,
                 showDelete: true,
@@ -268,23 +196,22 @@ struct EpisodeControlView: View {
                 showsCompletedState: true
             )
         } else {
-            emptyActionSlot
+            // Reserve the same natural width as the leading glass button.
+            detailPlayButton
+                .hidden()
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
         }
-    }
-
-    private var emptyActionSlot: some View {
-        Color.clear
-            .frame(width: 0, height: 0)
-            .accessibilityHidden(true)
-            .allowsHitTesting(false)
     }
 
     @ViewBuilder
     private var contextActionSlot: some View {
         if contextualAction == nil {
-            emptyActionSlot
+            rowPlayButton
+                .hidden()
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
         } else {
-            // Measure the entire native glass button, not its 50pt label.
             contextActionButton
         }
     }
