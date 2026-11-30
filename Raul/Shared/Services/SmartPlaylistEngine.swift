@@ -10,6 +10,12 @@ enum SmartPlaylistCandidatePlan: Equatable {
     case publishedAtOrAfter(Date)
 }
 
+enum SmartPlaylistEvaluationResult: Equatable, Sendable {
+    case match
+    case noMatch
+    case unknown
+}
+
 enum SmartPlaylistEngine {
     static func episodes(
         from allEpisodes: [Episode],
@@ -41,41 +47,63 @@ enum SmartPlaylistEngine {
         shouldContinue: () -> Bool = { true }
     ) -> [Episode] {
 
+        (try? episodesThrowing(
+            from: allEpisodes,
+            filter: filter,
+            collectionSnapshot: collectionSnapshot,
+            shouldContinue: shouldContinue
+        )) ?? []
+    }
+
+    /// Throwing counterpart used by actors and previews. Cancellation must not
+    /// be represented as a Boolean false: doing so would let a NOT group turn
+    /// an interrupted child evaluation into a successful match.
+    static func episodesThrowing(
+        from allEpisodes: [Episode],
+        filter: SmartPlaylistFilter,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil,
+        shouldContinue: () -> Bool = { true }
+    ) throws -> [Episode] {
+
         // These values depend only on the filter. Preparing them once avoids
         // allocating and scanning the rules for every episode in a large library.
         let activeRules = filter.rules.filter(isConfigured)
-        let explicitlyMatchesArchive = activeRules.contains {
-            $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
-        }
+        let explicitlyMatchesArchive = filter.rootGroup != nil
+            ? containsPositiveArchiveOptIn(in: filter.rootGroup!)
+            : activeRules.contains {
+                $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
+            }
 
         var filtered: [Episode] = []
         filtered.reserveCapacity(min(allEpisodes.count, 256))
         for (index, episode) in allEpisodes.enumerated() {
-            if index.isMultiple(of: 64), shouldContinue() == false { return [] }
-            if matches(
+            if index.isMultiple(of: 64), shouldContinue() == false {
+                throw CancellationError()
+            }
+            if try evaluate(
                 episode,
                 filter: filter,
                 activeRules: activeRules,
                 explicitlyMatchesArchive: explicitlyMatchesArchive,
                 collectionSnapshot: collectionSnapshot,
                 shouldContinue: shouldContinue
-            ) {
+            ) == .match {
                 filtered.append(episode)
             }
         }
-        guard shouldContinue() else { return [] }
+        guard shouldContinue() else { throw CancellationError() }
 
-        filtered = orderedEpisodes(
+        filtered = try orderedEpisodes(
             filtered,
             using: filter,
             shouldContinue: shouldContinue
         )
-        guard shouldContinue() else { return [] }
+        guard shouldContinue() else { throw CancellationError() }
 
         let perPodcastLimited = applyPerPodcastLimit(filtered, limit: filter.perPodcastEpisodeLimit)
         let finalOrder = applyFinalOrder(perPodcastLimited, filter: filter)
         let durationLimited = applyDurationLimit(finalOrder, filter: filter)
-        guard shouldContinue() else { return [] }
+        guard shouldContinue() else { throw CancellationError() }
         return applyTotalLimit(durationLimited, limit: filter.resultLimit)
     }
 
@@ -89,17 +117,42 @@ enum SmartPlaylistEngine {
         }
 
         let activeRules = filter.rules.filter(isConfigured)
-        let explicitlyMatchesArchive = activeRules.contains {
-            $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
-        }
-        return matches(
+        let explicitlyMatchesArchive = filter.rootGroup != nil
+            ? containsPositiveArchiveOptIn(in: filter.rootGroup!)
+            : activeRules.contains {
+                $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
+            }
+        guard let result = try? evaluate(
             episode,
             filter: filter,
             activeRules: activeRules,
             explicitlyMatchesArchive: explicitlyMatchesArchive,
             collectionSnapshot: collectionSnapshot,
             shouldContinue: { true }
-        )
+        ) else { return false }
+        return result == .match
+    }
+
+    static func evaluate(
+        _ episode: Episode,
+        filter: SmartPlaylistFilter,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
+    ) -> SmartPlaylistEvaluationResult {
+        let activeRules = filter.rules.filter(isConfigured)
+        let explicitlyMatchesArchive = filter.rootGroup != nil
+            ? containsPositiveArchiveOptIn(in: filter.rootGroup!)
+            : activeRules.contains {
+                $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
+            }
+        guard let result = try? evaluate(
+            episode,
+            filter: filter,
+            activeRules: activeRules,
+            explicitlyMatchesArchive: explicitlyMatchesArchive,
+            collectionSnapshot: collectionSnapshot,
+            shouldContinue: { true }
+        ) else { return .unknown }
+        return result
     }
 
     /// Prepares the model-independent values shared with automatic download
@@ -122,16 +175,12 @@ enum SmartPlaylistEngine {
         collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil
     ) -> EpisodeEligibilityReasonCode {
         guard let filter else { return .noMatchingRule }
-        if filter.rules.contains(where: { $0.field == .collection && $0.collectionIDs.isEmpty == false }) {
-            guard let collectionSnapshot,
-                  filter.referencedCollectionIDs.allSatisfy({ collectionSnapshot.isKnown(collectionID: $0) }) else {
-                return .collectionUnavailable
-            }
-        }
         let activeRules = filter.rules.filter(isConfigured)
-        let explicitlyMatchesArchive = activeRules.contains {
-            $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
-        }
+        let explicitlyMatchesArchive = filter.rootGroup != nil
+            ? containsPositiveArchiveOptIn(in: filter.rootGroup!)
+            : activeRules.contains {
+                $0.field == .archived && ($0.values.first ?? $0.query).lowercased() == "yes"
+            }
         if filter.includeArchived == false,
            explicitlyMatchesArchive == false,
            episode.metaData?.isArchived == true {
@@ -141,16 +190,42 @@ enum SmartPlaylistEngine {
            episode.metaData?.calculatedIsAvailableLocally != true {
             return .notDownloaded
         }
-        return matches(episode, filter: filter, collectionSnapshot: collectionSnapshot)
-            ? .eligible
-            : .noMatchingRule
+        switch evaluate(
+            episode,
+            filter: filter,
+            collectionSnapshot: collectionSnapshot
+        ) {
+        case .match: return .eligible
+        case .noMatch: return .noMatchingRule
+        case .unknown:
+            guard filter.usesUnsupportedRuleTreeVersion == false else {
+                return .noMatchingRule
+            }
+            let collectionIDs = filter.referencedCollectionIDs
+            guard collectionIDs.isEmpty == false else { return .noMatchingRule }
+            guard let collectionSnapshot,
+                  collectionIDs.allSatisfy({ collectionSnapshot.isEvaluable(collectionID: $0) }),
+                  episode.podcast?.stablePodcastIdentityKey != nil else {
+                return .collectionUnavailable
+            }
+            return .noMatchingRule
+        }
     }
 
     /// Restricts a database fetch only when a supported rule is a necessary
     /// condition for the complete filter. The caller must still evaluate every
     /// rule against the candidates returned here.
     static func candidatePlan(for filter: SmartPlaylistFilter?) -> SmartPlaylistCandidatePlan? {
-        guard let filter, filter.matchMode == .all else { return nil }
+        guard let filter else { return nil }
+
+        if let rootGroup = filter.rootGroup {
+            guard filter.usesUnsupportedRuleTreeVersion == false,
+                  let lowerBound = requiredPublishedLowerBounds(in: rootGroup)?.max()
+            else { return nil }
+            return .publishedAtOrAfter(lowerBound)
+        }
+
+        guard filter.matchMode == .all else { return nil }
 
         let lowerBounds = filter.rules.compactMap { rule -> Date? in
             guard isConfigured(rule),
@@ -213,150 +288,356 @@ enum SmartPlaylistEngine {
         }
     }
 
-    private static func matches(
+    private static func evaluate(
         _ episode: Episode,
         filter: SmartPlaylistFilter,
         activeRules: [SmartPlaylistRule],
         explicitlyMatchesArchive: Bool,
         collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?,
         shouldContinue: () -> Bool
-    ) -> Bool {
+    ) throws -> SmartPlaylistEvaluationResult {
+        guard shouldContinue() else { throw CancellationError() }
+        if filter.usesUnsupportedRuleTreeVersion {
+            return .unknown
+        }
+
         var isAvailableLocally: Bool?
         if filter.requireDownloaded {
             let available = episode.metaData?.calculatedIsAvailableLocally == true
             isAvailableLocally = available
-            guard available else { return false }
+            guard available else { return .noMatch }
         }
 
         if filter.includeArchived == false,
            explicitlyMatchesArchive == false,
            episode.metaData?.isArchived == true {
-            return false
+            return .noMatch
+        }
+
+        if let rootGroup = filter.rootGroup {
+            return try evaluate(
+                rootGroup,
+                episode: episode,
+                isAvailableLocally: &isAvailableLocally,
+                collectionSnapshot: collectionSnapshot,
+                shouldContinue: shouldContinue
+            )
         }
 
         guard activeRules.isEmpty == false else {
             // The download-only toggle is itself a complete smart-playlist
             // criterion. Its earlier gate above has already excluded every
             // episode that is not available locally.
-            return filter.requireDownloaded
+            return filter.requireDownloaded ? .match : .noMatch
         }
 
+        var sawUnknown = false
         switch filter.matchMode {
         case .all:
             for (index, rule) in activeRules.enumerated() {
-                if index.isMultiple(of: 16), shouldContinue() == false { return false }
-                guard matches(
+                if index.isMultiple(of: 16), shouldContinue() == false {
+                    throw CancellationError()
+                }
+                let result = try evaluate(
                     episode,
                     rule: rule,
                     isAvailableLocally: &isAvailableLocally,
                     collectionSnapshot: collectionSnapshot
-                ) else { return false }
+                )
+                switch result {
+                case .noMatch: return .noMatch
+                case .unknown: sawUnknown = true
+                case .match: break
+                }
             }
-            return true
+            return sawUnknown ? .unknown : .match
         case .any:
             for (index, rule) in activeRules.enumerated() {
-                if index.isMultiple(of: 16), shouldContinue() == false { return false }
-                if matches(
+                if index.isMultiple(of: 16), shouldContinue() == false {
+                    throw CancellationError()
+                }
+                let result = try evaluate(
                     episode,
                     rule: rule,
                     isAvailableLocally: &isAvailableLocally,
                     collectionSnapshot: collectionSnapshot
-                ) { return true }
+                )
+                switch result {
+                case .match: return .match
+                case .unknown: sawUnknown = true
+                case .noMatch: break
+                }
             }
-            return false
+            return sawUnknown ? .unknown : .noMatch
         }
     }
 
-    private static func matches(
+    private static func evaluate(
+        _ group: SmartPlaylistRuleGroup,
+        episode: Episode,
+        isAvailableLocally: inout Bool?,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?,
+        shouldContinue: () -> Bool
+    ) throws -> SmartPlaylistEvaluationResult {
+        guard shouldContinue() else { throw CancellationError() }
+        guard group.children.isEmpty == false else { return .unknown }
+
+        var sawUnknown = false
+        switch group.operation {
+        case .all:
+            for child in group.children {
+                let result = try evaluate(
+                    child,
+                    episode: episode,
+                    isAvailableLocally: &isAvailableLocally,
+                    collectionSnapshot: collectionSnapshot,
+                    shouldContinue: shouldContinue
+                )
+                switch result {
+                case .noMatch: return .noMatch
+                case .unknown: sawUnknown = true
+                case .match: break
+                }
+            }
+            return sawUnknown ? .unknown : .match
+        case .any:
+            for child in group.children {
+                let result = try evaluate(
+                    child,
+                    episode: episode,
+                    isAvailableLocally: &isAvailableLocally,
+                    collectionSnapshot: collectionSnapshot,
+                    shouldContinue: shouldContinue
+                )
+                switch result {
+                case .match: return .match
+                case .unknown: sawUnknown = true
+                case .noMatch: break
+                }
+            }
+            return sawUnknown ? .unknown : .noMatch
+        case .none:
+            for child in group.children {
+                let result = try evaluate(
+                    child,
+                    episode: episode,
+                    isAvailableLocally: &isAvailableLocally,
+                    collectionSnapshot: collectionSnapshot,
+                    shouldContinue: shouldContinue
+                )
+                switch result {
+                case .match: return .noMatch
+                case .unknown: sawUnknown = true
+                case .noMatch: break
+                }
+            }
+            // NOT UNKNOWN is UNKNOWN, never a successful match.
+            return sawUnknown ? .unknown : .match
+        }
+    }
+
+    private static func evaluate(
+        _ node: SmartPlaylistRuleNode,
+        episode: Episode,
+        isAvailableLocally: inout Bool?,
+        collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?,
+        shouldContinue: () -> Bool
+    ) throws -> SmartPlaylistEvaluationResult {
+        guard shouldContinue() else { throw CancellationError() }
+        switch node {
+        case let .rule(rule):
+            return try evaluate(
+                episode,
+                rule: rule,
+                isAvailableLocally: &isAvailableLocally,
+                collectionSnapshot: collectionSnapshot
+            )
+        case let .group(group):
+            return try evaluate(
+                group,
+                episode: episode,
+                isAvailableLocally: &isAvailableLocally,
+                collectionSnapshot: collectionSnapshot,
+                shouldContinue: shouldContinue
+            )
+        }
+    }
+
+    private static func evaluate(
         _ episode: Episode,
         rule: SmartPlaylistRule,
         isAvailableLocally: inout Bool?,
         collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot?
-    ) -> Bool {
+    ) throws -> SmartPlaylistEvaluationResult {
         let queryValue = rule.values.first ?? rule.query
+        guard isConfigured(rule) else { return .unknown }
         if rule.field == .downloaded {
             let expected = queryValue.lowercased() == "yes" || queryValue.lowercased() == "true"
             let available = isAvailableLocally ?? (episode.metaData?.calculatedIsAvailableLocally == true)
             isAvailableLocally = available
-            return available == expected
+            return available == expected ? .match : .noMatch
         }
         if rule.field == .archived {
             let expected = queryValue.lowercased() == "yes" || queryValue.lowercased() == "true"
-            return (episode.metaData?.isArchived == true) == expected
+            return (episode.metaData?.isArchived == true) == expected ? .match : .noMatch
         }
         if rule.field == .savedForLater || rule.field == .favorite {
             let expected = queryValue.lowercased() == "yes" || queryValue.lowercased() == "true"
             let actual = rule.field == .savedForLater
                 ? episode.metaData?.isSavedForLater == true
                 : episode.metaData?.isFavorite == true
-            return actual == expected
+            return actual == expected ? .match : .noMatch
         }
         if rule.field == .status {
             switch queryValue.lowercased() {
-            case "played": return episode.isPlayed
-            case "in progress", "inprogress": return episode.hasPlaybackHistory && !episode.isPlayed
-            case "unplayed": return !episode.hasPlaybackHistory && !episode.isPlayed
-            default: return false
+            case "played": return episode.isPlayed ? .match : .noMatch
+            case "in progress", "inprogress": return episode.hasPlaybackHistory && !episode.isPlayed ? .match : .noMatch
+            case "unplayed": return !episode.hasPlaybackHistory && !episode.isPlayed ? .match : .noMatch
+            default: return .noMatch
             }
         }
         if rule.field == .duration {
             let values = eligibilityValues(for: episode)
-            guard let duration = values.duration, duration.isFinite, let amount = Double(queryValue), amount >= 0 else { return false }
+            guard let duration = values.duration, duration.isFinite, let amount = Double(queryValue), amount >= 0 else { return .noMatch }
             let minutes = duration / 60
             switch rule.comparator {
-            case .lessThan: return minutes < amount
-            case .greaterThan: return minutes >= amount
-            case .equals: return minutes == amount
-            default: return false
+            case .lessThan: return minutes < amount ? .match : .noMatch
+            case .greaterThan: return minutes >= amount ? .match : .noMatch
+            case .equals: return minutes == amount ? .match : .noMatch
+            default: return .noMatch
             }
         }
         if rule.field == .published {
-            guard let date = eligibilityValues(for: episode).publishDate else { return false }
+            guard let date = eligibilityValues(for: episode).publishDate else { return .noMatch }
             if rule.comparator == .withinLastDays, let days = Double(queryValue), days >= 0 {
-                return date >= Calendar.current.date(byAdding: .day, value: -Int(days), to: .now) ?? .distantFuture
+                let cutoff = Calendar.current.date(byAdding: .day, value: -Int(days), to: .now) ?? .distantFuture
+                return date >= cutoff ? .match : .noMatch
             }
-            guard let target = ISO8601DateFormatter().date(from: queryValue) else { return false }
-            return rule.comparator == .greaterThan ? date >= target : date <= target
+            guard let target = ISO8601DateFormatter().date(from: queryValue) else { return .noMatch }
+            return rule.comparator == .greaterThan
+                ? (date >= target ? .match : .noMatch)
+                : (date <= target ? .match : .noMatch)
         }
         if rule.field == .episodeType {
             return eligibilityValues(for: episode).typeRawValue?.caseInsensitiveCompare(queryValue) == .orderedSame
+                ? .match : .noMatch
         }
         if rule.field == .source {
             let expected = queryValue.lowercased()
-            return (episode.source == .sideLoaded ? "sideloaded" : "feed") == expected
+            return (episode.source == .sideLoaded ? "sideloaded" : "feed") == expected ? .match : .noMatch
         }
         if rule.field == .language {
-            guard let language = episode.podcast?.language else { return false }
+            guard let language = episode.podcast?.language else { return .noMatch }
             let actualBase = language.replacingOccurrences(of: "_", with: "-").split(separator: "-").first?.lowercased()
             let wantedBase = queryValue.replacingOccurrences(of: "_", with: "-").split(separator: "-").first?.lowercased()
-            return actualBase == wantedBase
+            return actualBase == wantedBase ? .match : .noMatch
         }
         if rule.field == .category {
             return categories(for: episode.podcast?.optionalTags).contains { normalize($0) == normalize(queryValue) }
+                ? .match : .noMatch
         }
         if rule.field == .collection {
             guard rule.collectionIDs.isEmpty == false,
                   let collectionSnapshot,
                   let podcastIdentityKey = episode.podcast?.stablePodcastIdentityKey else {
-                // A missing snapshot or deleted/unknown IDs must not broaden a
-                // collection rule into a match-all rule.
-                return false
+                // A missing snapshot or deleted/unknown IDs is UNKNOWN. This
+                // is important under NOT: unknown must not become success.
+                return .unknown
             }
-            let matches = rule.collectionIDs.map {
-                collectionSnapshot.contains(
-                    podcastIdentityKey: podcastIdentityKey,
-                    in: $0
-                )
+            var sawUnknown = false
+            switch rule.collectionMatchMode {
+            case .any:
+                for collectionID in rule.collectionIDs {
+                    guard collectionSnapshot.isEvaluable(collectionID: collectionID) else {
+                        sawUnknown = true
+                        continue
+                    }
+                    if collectionSnapshot.contains(
+                        podcastIdentityKey: podcastIdentityKey,
+                        in: collectionID
+                    ) {
+                        return .match
+                    }
+                }
+                return sawUnknown ? .unknown : .noMatch
+            case .all:
+                for collectionID in rule.collectionIDs {
+                    guard collectionSnapshot.isEvaluable(collectionID: collectionID) else {
+                        sawUnknown = true
+                        continue
+                    }
+                    guard collectionSnapshot.contains(
+                        podcastIdentityKey: podcastIdentityKey,
+                        in: collectionID
+                    ) else {
+                        return .noMatch
+                    }
+                }
+                return sawUnknown ? .unknown : .match
             }
-            return rule.collectionMatchMode == .all ? matches.allSatisfy { $0 } : matches.contains { $0 }
         }
         let normalizedQuery = normalize(rule.query)
-        guard normalizedQuery.isEmpty == false else {
-            return true
-        }
+        guard normalizedQuery.isEmpty == false else { return .unknown }
 
         return values(for: rule.field, episode: episode).contains { value in
             compare(candidate: normalize(value), query: normalizedQuery, using: rule.comparator)
+        } ? .match : .noMatch
+    }
+
+    private static func containsPositiveArchiveOptIn(in group: SmartPlaylistRuleGroup) -> Bool {
+        group.children.contains { node in
+            switch node {
+            case let .rule(rule):
+                let value = rule.values.first ?? rule.query
+                return rule.field == .archived
+                    && (value.lowercased() == "yes" || value.lowercased() == "true")
+            case let .group(child):
+                // A rule inside a NONE group is negated and therefore cannot
+                // act as the legacy global archive opt-in.
+                guard child.operation != .none else { return false }
+                return containsPositiveArchiveOptIn(in: child)
+            }
+        }
+    }
+
+    /// Returns only bounds guaranteed by every possible match. OR and NOT
+    /// groups cannot safely push a date predicate into the database fetch.
+    private static func requiredPublishedLowerBounds(
+        in group: SmartPlaylistRuleGroup
+    ) -> [Date]? {
+        guard group.children.isEmpty == false else { return nil }
+        switch group.operation {
+        case .any, .none:
+            return nil
+        case .all:
+            var result: [Date] = []
+            for child in group.children {
+                switch child {
+                case let .rule(rule):
+                    guard isConfigured(rule) else { return nil }
+                    guard rule.field == .published else { continue }
+                    let value = rule.values.first ?? rule.query
+                    switch rule.comparator {
+                    case .greaterThan:
+                        if let date = ISO8601DateFormatter().date(from: value) {
+                            result.append(date)
+                        }
+                    case .withinLastDays:
+                        guard let days = Double(value), days >= 0 else { continue }
+                        if let date = Calendar.current.date(byAdding: .day, value: -Int(days), to: .now) {
+                            result.append(date)
+                        }
+                    default:
+                        continue
+                    }
+                case let .group(childGroup):
+                    guard let bounds = requiredPublishedLowerBounds(in: childGroup) else {
+                        return nil
+                    }
+                    result.append(contentsOf: bounds)
+                }
+            }
+            return result
         }
     }
 
@@ -370,7 +651,7 @@ enum SmartPlaylistEngine {
         _ episodes: [Episode],
         using filter: SmartPlaylistFilter,
         shouldContinue: () -> Bool
-    ) -> [Episode] {
+    ) throws -> [Episode] {
         guard episodes.count > 1 else {
             if filter.unknownMetadataPolicy == .exclude,
                let episode = episodes.first,
@@ -385,7 +666,9 @@ enum SmartPlaylistEngine {
         known.reserveCapacity(episodes.count)
         unknown.reserveCapacity(episodes.count)
         for (index, episode) in episodes.enumerated() {
-            if index.isMultiple(of: 128), shouldContinue() == false { return [] }
+            if index.isMultiple(of: 128), shouldContinue() == false {
+                throw CancellationError()
+            }
             if sortValue(for: episode, option: filter.sortOption) == nil {
                 unknown.append(episode)
             } else {
@@ -674,7 +957,7 @@ actor SmartPlaylistEvaluationActor {
             )
             candidateCount = episodes.count
             try Task.checkCancellation()
-            let matching = SmartPlaylistEngine.episodes(
+            let matching = try SmartPlaylistEngine.episodesThrowing(
                 from: episodes,
                 filter: playlist.smartFilter ?? SmartPlaylistFilter(),
                 collectionSnapshot: collectionSnapshot,
@@ -735,7 +1018,7 @@ actor SmartPlaylistPreviewActor {
     ) throws -> SmartPlaylistPreview {
         try Task.checkCancellation()
         let candidates = try SmartPlaylistEngine.candidateEpisodes(in: modelContext, for: filter)
-        let episodes = SmartPlaylistEngine.episodes(
+        let episodes = try SmartPlaylistEngine.episodesThrowing(
             from: candidates,
             filter: filter,
             collectionSnapshot: collectionSnapshot,
@@ -826,12 +1109,35 @@ enum SmartPlaylistMembershipCache {
         NotificationCenter.default.post(name: .smartPlaylistMembershipCacheDidInvalidate, object: collectionIDs)
     }
 
+    /// Invalidates saved membership when a playlist definition is committed.
+    /// The filter itself is part of the cache key, but an in-flight evaluation
+    /// can otherwise publish the old definition after the save completes.
+    static func invalidate(playlistIDs: Set<UUID>) {
+        guard playlistIDs.isEmpty == false else { return }
+        let affectedEntries = entries.keys.filter { playlistIDs.contains($0) }
+        for playlistID in affectedEntries {
+            entries[playlistID] = nil
+        }
+
+        let staleEvaluations = evaluations.filter { playlistID, _ in
+            playlistIDs.contains(playlistID)
+        }
+        for (playlistID, evaluation) in staleEvaluations {
+            evaluation.task.cancel()
+            Task { @MainActor in
+                await cancelAndRetire(evaluation, for: playlistID)
+            }
+        }
+        NotificationCenter.default.post(name: .smartPlaylistMembershipCacheDidInvalidate, object: playlistIDs)
+    }
+
     private static func ensureObservingMembershipChanges() {
         guard notificationObservers.isEmpty else { return }
         let center = NotificationCenter.default
         let names: [Notification.Name] = [
             .episodeDownloadFinished,
-            .smartPlaylistEpisodeDataDidChange
+            .smartPlaylistEpisodeDataDidChange,
+            .podcastCollectionsDidChange
         ]
         notificationObservers = names.map { name in
             center.addObserver(forName: name, object: nil, queue: nil) { _ in

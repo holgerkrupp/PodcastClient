@@ -595,7 +595,8 @@ actor PlaylistModelActor {
                 file: episode.url,
                 localfile: episode.localFile,
                 playProgress: episode.playProgress,
-                maxPlayProgress: episode.maxPlayProgress
+                maxPlayProgress: episode.maxPlayProgress,
+                duration: episode.duration
             )
         }
     }

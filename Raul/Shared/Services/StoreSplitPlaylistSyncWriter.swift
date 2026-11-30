@@ -165,24 +165,41 @@ enum StoreSplitPlaylistSnapshotBuilder {
 
 enum PlaylistPersistenceError: LocalizedError {
     case storageUnavailable
+    case invalidSmartPlaylistRules
     var errorDescription: String? {
-        String(localized: "Playlist changes could not be saved. Please try again when storage is available.")
+        switch self {
+        case .storageUnavailable:
+            return String(localized: "Playlist changes could not be saved. Please try again when storage is available.")
+        case .invalidSmartPlaylistRules:
+            return String(localized: "Playlist changes could not be saved. Please try again when storage is available.")
+        }
     }
 }
 
 @MainActor
 enum StoreSplitPlaylistSyncCoordinator {
     static func publish(_ playlist: Playlist, userStateContainer: ModelContainer? = nil) throws {
+        do {
+            try playlist.smartFilter?.validateRuleTree()
+        } catch {
+            throw PlaylistPersistenceError.invalidSmartPlaylistRules
+        }
         guard let context = playlist.modelContext else { throw PlaylistPersistenceError.storageUnavailable }
         guard let container = userStateContainer ?? ModelContainerManager.shared.preparedUserStateContainer else {
             // A disk-backed legacy graph remains durable without the secondary mirror.
             guard context.container.configurations.allSatisfy({ !$0.isStoredInMemoryOnly }) else {
                 throw PlaylistPersistenceError.storageUnavailable
             }
+            if playlist.isSmartPlaylist {
+                SmartPlaylistMembershipCache.invalidate(playlistIDs: [playlist.id])
+            }
             return
         }
         try StoreSplitPlaylistTransaction(modelContext: ModelContext(container))
             .upsert(playlist.storeSplitSnapshot)
+        if playlist.isSmartPlaylist {
+            SmartPlaylistMembershipCache.invalidate(playlistIDs: [playlist.id])
+        }
         Task { await ModelContainerManager.shared.reconcileSplitRuntimePlaylists() }
     }
 
@@ -245,13 +262,25 @@ struct StoreSplitPlaylistTransaction {
     ) throws {
         var committed = false
         defer { if !committed { modelContext.rollback() } }
+        try validateSmartFilterPayload(snapshot.smartFilterRawValue)
         let date = requestedDate ?? snapshot.capturedAt
         let deviceID = ListeningDeviceIdentity.current().id
         let playlistID = snapshot.id
         let playlistDescriptor = FetchDescriptor<PlaylistSync>(
             predicate: #Predicate<PlaylistSync> { $0.id == playlistID }
         )
-        if let playlist = try modelContext.fetch(playlistDescriptor).first {
+        let existingPlaylist = try modelContext.fetch(playlistDescriptor).first
+        if shouldPreserveAdvancedRules(
+            existing: existingPlaylist,
+            incoming: snapshot
+        ) {
+            // Older clients do not know rootGroup and would otherwise replace
+            // a nested definition with their flat compatibility fields.
+            // Keep the authoritative advanced definition until a compatible
+            // client publishes it again.
+            return
+        }
+        if let playlist = existingPlaylist {
             // A suspended older publisher must never replace a newer committed
             // local playlist snapshot when its task resumes later.
             if authoritative == false, playlist.updatedAt > date { return }
@@ -396,6 +425,48 @@ struct StoreSplitPlaylistTransaction {
 
         try save()
         committed = true
+    }
+
+    private func validateSmartFilterPayload(_ rawValue: String?) throws {
+        guard let rawValue else { return }
+        guard let data = rawValue.data(using: .utf8),
+              let filter = try? JSONDecoder().decode(SmartPlaylistFilter.self, from: data) else {
+            throw PlaylistPersistenceError.invalidSmartPlaylistRules
+        }
+        do {
+            try filter.validateRuleTree()
+        } catch {
+            throw PlaylistPersistenceError.invalidSmartPlaylistRules
+        }
+    }
+
+    private func shouldPreserveAdvancedRules(
+        existing: PlaylistSync?,
+        incoming: StoreSplitPlaylistSnapshot
+    ) -> Bool {
+        guard let existing,
+              existing.kindRawValue == Playlist.Kind.smart.rawValue,
+              incoming.kindRawValue == Playlist.Kind.smart.rawValue,
+              isAdvancedSmartFilter(existing.smartFilterRawValue) else {
+            return false
+        }
+        return isLegacyOnlySmartFilter(incoming.smartFilterRawValue)
+    }
+
+    private func isAdvancedSmartFilter(_ rawValue: String?) -> Bool {
+        guard let filter = decodeSmartFilter(rawValue) else { return false }
+        return filter.rootGroup != nil || filter.rootGroupVersion != nil
+    }
+
+    private func isLegacyOnlySmartFilter(_ rawValue: String?) -> Bool {
+        guard let filter = decodeSmartFilter(rawValue) else { return true }
+        return filter.rootGroup == nil && filter.rootGroupVersion == nil
+    }
+
+    private func decodeSmartFilter(_ rawValue: String?) -> SmartPlaylistFilter? {
+        guard let rawValue,
+              let data = rawValue.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(SmartPlaylistFilter.self, from: data)
     }
 
     /// A snapshot is a projection of one device's local playlist, so it can be

@@ -1179,15 +1179,26 @@ actor StoreSplitUserStateImporter {
                     record.removesEpisodesPlayedElsewhere
                 )
                 setIfChanged(playlist, \.deleteable, record.title != Playlist.defaultQueueTitle)
-                setIfChanged(
-                    playlist,
-                    \.smartFilter,
-                    record.smartFilterRawValue
-                        .flatMap { $0.data(using: .utf8) }
-                        .flatMap {
-                            try? JSONDecoder().decode(SmartPlaylistFilter.self, from: $0)
+                if let rawSmartFilter = record.smartFilterRawValue {
+                    // A malformed or future rule tree must not erase a usable
+                    // local definition. Keep the existing value until a
+                    // compatible payload arrives; a newly created smart
+                    // playlist remains fail-closed with no filter.
+                    if let data = rawSmartFilter.data(using: .utf8),
+                       let decodedFilter = try? JSONDecoder().decode(SmartPlaylistFilter.self, from: data),
+                       (try? decodedFilter.validateRuleTree()) != nil {
+                        let incomingIsAdvanced = decodedFilter.rootGroup != nil
+                            || decodedFilter.rootGroupVersion != nil
+                        let existingIsAdvanced = playlist.isSmartPlaylist
+                            && (playlist.smartFilter?.rootGroup != nil
+                                || playlist.smartFilter?.rootGroupVersion != nil)
+                        if existingIsAdvanced == false || incomingIsAdvanced {
+                            setIfChanged(playlist, \.smartFilter, decodedFilter)
                         }
-                )
+                    }
+                } else {
+                    setIfChanged(playlist, \.smartFilter, nil)
+                }
                 result.playlistsApplied += 1
             }
 

@@ -166,13 +166,30 @@ enum SmartPlaylistUnknownMetadataPolicy: String, Codable, CaseIterable, Hashable
 struct SmartPlaylistCollectionMembershipSnapshot: Codable, Hashable, Sendable {
     var memberships: [String: Set<String>]
     var deletedCollectionIDs: Set<String>
+    /// Monotonic workspace revision for cheap cache-key invalidation. The
+    /// membership values remain part of the key so callers without a revision
+    /// still get correct behavior.
+    var revision: UInt64
+
+    private enum CodingKeys: String, CodingKey {
+        case memberships, deletedCollectionIDs, revision
+    }
 
     init(
         memberships: [String: Set<String>] = [:],
-        deletedCollectionIDs: Set<String> = []
+        deletedCollectionIDs: Set<String> = [],
+        revision: UInt64 = 0
     ) {
         self.memberships = memberships
         self.deletedCollectionIDs = deletedCollectionIDs
+        self.revision = revision
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        memberships = try container.decodeIfPresent([String: Set<String>].self, forKey: .memberships) ?? [:]
+        deletedCollectionIDs = try container.decodeIfPresent(Set<String>.self, forKey: .deletedCollectionIDs) ?? []
+        revision = try container.decodeIfPresent(UInt64.self, forKey: .revision) ?? 0
     }
 
     func contains(podcastIdentityKey: String, in collectionID: String) -> Bool {
@@ -185,6 +202,14 @@ struct SmartPlaylistCollectionMembershipSnapshot: Codable, Hashable, Sendable {
 
     func isKnown(collectionID: String) -> Bool {
         deletedCollectionIDs.contains(collectionID) || memberships[collectionID] != nil
+    }
+
+    /// A tombstone is known to exist but cannot answer membership questions.
+    /// Callers evaluating Boolean expressions must treat it as unavailable so
+    /// NOT never turns a deleted collection into a broad match.
+    func isEvaluable(collectionID: String) -> Bool {
+        deletedCollectionIDs.contains(collectionID) == false
+            && memberships[collectionID] != nil
     }
 }
 
@@ -202,7 +227,11 @@ extension SmartPlaylistCollectionMembershipSnapshot {
                 values[id] = snapshot.membershipKeys(for: definition.id)
             }
         }
-        self.init(memberships: values, deletedCollectionIDs: deleted)
+        self.init(
+            memberships: values,
+            deletedCollectionIDs: deleted,
+            revision: snapshot.revision
+        )
     }
 }
 
@@ -219,6 +248,70 @@ struct SmartPlaylistCollectionOption: Identifiable, Hashable, Sendable {
     init(id: String, title: String) {
         self.id = id
         self.title = title
+    }
+}
+
+/// Boolean operation for a recursive smart-playlist rule group. `.none` is
+/// deliberately defined as NOT ANY (rather than NOT ALL), matching Finder's
+/// terminology and keeping nested groups unambiguous.
+enum SmartPlaylistBooleanOperator: String, Codable, CaseIterable, Hashable, Sendable {
+    case all
+    case any
+    case none
+}
+
+struct SmartPlaylistRuleGroup: Codable, Hashable, Identifiable, Sendable {
+    static let currentVersion = 1
+    static let maximumAdditionalDepth = 3
+    static let maximumNodeCount = 256
+
+    var id: UUID
+    var operation: SmartPlaylistBooleanOperator
+    var children: [SmartPlaylistRuleNode]
+
+    init(
+        id: UUID = UUID(),
+        operation: SmartPlaylistBooleanOperator = .all,
+        children: [SmartPlaylistRuleNode] = []
+    ) {
+        self.id = id
+        self.operation = operation
+        self.children = children
+    }
+}
+
+indirect enum SmartPlaylistRuleNode: Codable, Hashable, Identifiable, Sendable {
+    case rule(SmartPlaylistRule)
+    case group(SmartPlaylistRuleGroup)
+
+    var id: UUID {
+        switch self {
+        case let .rule(rule): return rule.id
+        case let .group(group): return group.id
+        }
+    }
+}
+
+enum SmartPlaylistRuleTreeValidationIssue: Equatable, Sendable {
+    case unsupportedVersion(Int)
+    case emptyGroup(UUID)
+    case unconfiguredRule(UUID)
+    case duplicateID(UUID)
+    case depthExceeded(UUID)
+    case nodeCountExceeded
+}
+
+enum SmartPlaylistRuleTreeValidationError: LocalizedError, Equatable, Sendable {
+    case invalid([SmartPlaylistRuleTreeValidationIssue])
+
+    var issues: [SmartPlaylistRuleTreeValidationIssue] {
+        switch self {
+        case let .invalid(issues): return issues
+        }
+    }
+
+    var errorDescription: String? {
+        "The smart playlist rules are incomplete or unsupported."
     }
 }
 
@@ -284,11 +377,27 @@ struct SmartPlaylistFilter: Codable, Hashable, Sendable {
     /// Lower values are shown first. Keys are stable podcast identity keys.
     var podcastPriorities: [String: Int] = [:]
     var unknownMetadataPolicy: SmartPlaylistUnknownMetadataPolicy = .last
+    /// A present root group is authoritative. Nil preserves the legacy flat
+    /// representation exactly until a user explicitly edits and saves it.
+    var rootGroup: SmartPlaylistRuleGroup? {
+        didSet {
+            if rootGroup == nil {
+                rootGroupVersion = nil
+            } else if rootGroupVersion == nil {
+                rootGroupVersion = SmartPlaylistRuleGroup.currentVersion
+            }
+        }
+    }
+    /// Stored only to make unsupported future tree versions fail closed rather
+    /// than silently falling back to the legacy flat fields.
+    private(set) var rootGroupVersion: Int?
 
     private enum CodingKeys: String, CodingKey {
         case matchMode, requireDownloaded, includeArchived, rules, resultLimit
         case sortOption, perPodcastEpisodeLimit, durationLimitMinutes
         case interleavePodcasts, podcastPriorities, unknownMetadataPolicy
+        case rootGroup, rootGroupVersion, rootRequireDownloaded, rootIncludeArchived
+        case rootLegacyMatchMode, rootLegacyRules
     }
 
     init(
@@ -302,7 +411,8 @@ struct SmartPlaylistFilter: Codable, Hashable, Sendable {
         durationLimitMinutes: Double? = nil,
         interleavePodcasts: Bool = false,
         podcastPriorities: [String: Int] = [:],
-        unknownMetadataPolicy: SmartPlaylistUnknownMetadataPolicy = .last
+        unknownMetadataPolicy: SmartPlaylistUnknownMetadataPolicy = .last,
+        rootGroup: SmartPlaylistRuleGroup? = nil
     ) {
         self.matchMode = matchMode
         self.requireDownloaded = requireDownloaded
@@ -315,14 +425,35 @@ struct SmartPlaylistFilter: Codable, Hashable, Sendable {
         self.interleavePodcasts = interleavePodcasts
         self.podcastPriorities = podcastPriorities
         self.unknownMetadataPolicy = unknownMetadataPolicy
+        self.rootGroup = rootGroup
+        self.rootGroupVersion = rootGroup == nil ? nil : SmartPlaylistRuleGroup.currentVersion
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        matchMode = try container.decodeIfPresent(SmartPlaylistMatchMode.self, forKey: .matchMode) ?? .all
-        requireDownloaded = try container.decodeIfPresent(Bool.self, forKey: .requireDownloaded) ?? false
-        includeArchived = try container.decodeIfPresent(Bool.self, forKey: .includeArchived) ?? false
-        rules = try container.decodeIfPresent([SmartPlaylistRule].self, forKey: .rules) ?? []
+        let decodedRootGroup = try container.decodeIfPresent(SmartPlaylistRuleGroup.self, forKey: .rootGroup)
+        let encodedVersion = try container.decodeIfPresent(Int.self, forKey: .rootGroupVersion)
+        let hasRuleTree = decodedRootGroup != nil || encodedVersion != nil
+        let decodedLegacyRequireDownloaded = try container.decodeIfPresent(Bool.self, forKey: .requireDownloaded)
+        let decodedLegacyIncludeArchived = try container.decodeIfPresent(Bool.self, forKey: .includeArchived)
+        let decodedTreeRequireDownloaded = try container.decodeIfPresent(Bool.self, forKey: .rootRequireDownloaded)
+        let decodedTreeIncludeArchived = try container.decodeIfPresent(Bool.self, forKey: .rootIncludeArchived)
+        let decodedLegacyMatchMode = try container.decodeIfPresent(SmartPlaylistMatchMode.self, forKey: .matchMode) ?? .all
+        let decodedTreeLegacyMatchMode = try container.decodeIfPresent(SmartPlaylistMatchMode.self, forKey: .rootLegacyMatchMode)
+        let decodedLegacyRules = try container.decodeIfPresent([SmartPlaylistRule].self, forKey: .rules) ?? []
+        let decodedTreeLegacyRules = try container.decodeIfPresent([SmartPlaylistRule].self, forKey: .rootLegacyRules)
+        matchMode = hasRuleTree
+            ? (decodedTreeLegacyMatchMode ?? decodedLegacyMatchMode)
+            : decodedLegacyMatchMode
+        requireDownloaded = hasRuleTree
+            ? (decodedTreeRequireDownloaded ?? decodedLegacyRequireDownloaded ?? false)
+            : (decodedLegacyRequireDownloaded ?? false)
+        includeArchived = hasRuleTree
+            ? (decodedTreeIncludeArchived ?? decodedLegacyIncludeArchived ?? false)
+            : (decodedLegacyIncludeArchived ?? false)
+        rules = hasRuleTree
+            ? (decodedTreeLegacyRules ?? decodedLegacyRules)
+            : decodedLegacyRules
         resultLimit = try container.decodeIfPresent(Int.self, forKey: .resultLimit)
         sortOption = try container.decodeIfPresent(SmartPlaylistSortOption.self, forKey: .sortOption) ?? .newestFirst
         perPodcastEpisodeLimit = try container.decodeIfPresent(Int.self, forKey: .perPodcastEpisodeLimit)
@@ -330,10 +461,51 @@ struct SmartPlaylistFilter: Codable, Hashable, Sendable {
         interleavePodcasts = try container.decodeIfPresent(Bool.self, forKey: .interleavePodcasts) ?? false
         podcastPriorities = try container.decodeIfPresent([String: Int].self, forKey: .podcastPriorities) ?? [:]
         unknownMetadataPolicy = try container.decodeIfPresent(SmartPlaylistUnknownMetadataPolicy.self, forKey: .unknownMetadataPolicy) ?? .last
+        rootGroup = decodedRootGroup
+        rootGroupVersion = encodedVersion ?? (rootGroup == nil ? nil : SmartPlaylistRuleGroup.currentVersion)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        let hasRuleTree = rootGroup != nil || rootGroupVersion != nil
+        // A legacy client ignores the tree keys. Its compatibility view must
+        // therefore fail closed instead of flattening the expression into a
+        // potentially broader AND/OR rule set.
+        try container.encode(hasRuleTree ? .all : matchMode, forKey: .matchMode)
+        try container.encode(hasRuleTree ? false : requireDownloaded, forKey: .requireDownloaded)
+        try container.encode(hasRuleTree ? false : includeArchived, forKey: .includeArchived)
+        try container.encode(hasRuleTree ? [] : rules, forKey: .rules)
+        if hasRuleTree {
+            try container.encode(requireDownloaded, forKey: .rootRequireDownloaded)
+            try container.encode(includeArchived, forKey: .rootIncludeArchived)
+            try container.encode(matchMode, forKey: .rootLegacyMatchMode)
+            try container.encode(rules, forKey: .rootLegacyRules)
+        }
+        try container.encodeIfPresent(resultLimit, forKey: .resultLimit)
+        try container.encode(sortOption, forKey: .sortOption)
+        try container.encodeIfPresent(perPodcastEpisodeLimit, forKey: .perPodcastEpisodeLimit)
+        try container.encodeIfPresent(durationLimitMinutes, forKey: .durationLimitMinutes)
+        try container.encode(interleavePodcasts, forKey: .interleavePodcasts)
+        try container.encode(podcastPriorities, forKey: .podcastPriorities)
+        try container.encode(unknownMetadataPolicy, forKey: .unknownMetadataPolicy)
+        if let rootGroup {
+            try container.encode(rootGroup, forKey: .rootGroup)
+            try container.encode(
+                rootGroupVersion ?? SmartPlaylistRuleGroup.currentVersion,
+                forKey: .rootGroupVersion
+            )
+        } else if let rootGroupVersion {
+            // Preserve a future/unsupported version marker across a
+            // read/write round trip even when its tree cannot be evaluated.
+            try container.encode(rootGroupVersion, forKey: .rootGroupVersion)
+        }
     }
 
     var hasRules: Bool {
-        rules.contains {
+        if rootGroup != nil || rootGroupVersion != nil {
+            return rootGroup?.containsConfiguredRule == true
+        }
+        return rules.contains {
             !$0.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 || !$0.values.isEmpty
                 || !$0.collectionIDs.isEmpty
@@ -341,7 +513,124 @@ struct SmartPlaylistFilter: Codable, Hashable, Sendable {
     }
 
     var referencedCollectionIDs: Set<String> {
-        Set(rules.flatMap(\.collectionIDs))
+        if let rootGroup {
+            return rootGroup.referencedCollectionIDs
+        }
+        return Set(rules.flatMap(\.collectionIDs))
+    }
+
+    var usesUnsupportedRuleTreeVersion: Bool {
+        guard let rootGroupVersion else { return false }
+        return rootGroupVersion != SmartPlaylistRuleGroup.currentVersion
+    }
+
+    /// The editor should call this before committing a draft. The evaluator
+    /// also treats every issue as fail-closed, so malformed imported data can
+    /// never become a match-all filter.
+    func validateRuleTree() throws {
+        guard let rootGroup else {
+            if let rootGroupVersion {
+                throw SmartPlaylistRuleTreeValidationError.invalid([
+                    .unsupportedVersion(rootGroupVersion)
+                ])
+            }
+            return
+        }
+
+        var issues: [SmartPlaylistRuleTreeValidationIssue] = []
+        var ids = Set<UUID>()
+        var nodeCount = 0
+        rootGroup.collectValidationIssues(
+            depth: 0,
+            ids: &ids,
+            nodeCount: &nodeCount,
+            issues: &issues
+        )
+        if let rootGroupVersion,
+           rootGroupVersion != SmartPlaylistRuleGroup.currentVersion {
+            issues.insert(.unsupportedVersion(rootGroupVersion), at: 0)
+        }
+        if issues.isEmpty == false {
+            throw SmartPlaylistRuleTreeValidationError.invalid(issues)
+        }
+    }
+}
+
+private extension SmartPlaylistRuleGroup {
+    var containsConfiguredRule: Bool {
+        children.contains { node in
+            switch node {
+            case let .rule(rule):
+                return rule.isConfiguredForRuleTree
+            case let .group(group):
+                return group.containsConfiguredRule
+            }
+        }
+    }
+
+    var referencedCollectionIDs: Set<String> {
+        children.reduce(into: Set<String>()) { result, node in
+            switch node {
+            case let .rule(rule): result.formUnion(rule.collectionIDs)
+            case let .group(group): result.formUnion(group.referencedCollectionIDs)
+            }
+        }
+    }
+
+    func collectValidationIssues(
+        depth: Int,
+        ids: inout Set<UUID>,
+        nodeCount: inout Int,
+        issues: inout [SmartPlaylistRuleTreeValidationIssue]
+    ) {
+        if children.isEmpty {
+            issues.append(.emptyGroup(id))
+        }
+        if depth > SmartPlaylistRuleGroup.maximumAdditionalDepth {
+            issues.append(.depthExceeded(id))
+        }
+        if ids.insert(id).inserted == false {
+            issues.append(.duplicateID(id))
+        }
+
+        for child in children {
+            nodeCount += 1
+            if nodeCount > SmartPlaylistRuleGroup.maximumNodeCount {
+                if issues.contains(.nodeCountExceeded) == false {
+                    issues.append(.nodeCountExceeded)
+                }
+                return
+            }
+            switch child {
+            case let .rule(rule):
+                if ids.insert(rule.id).inserted == false {
+                    issues.append(.duplicateID(rule.id))
+                }
+                if rule.isConfiguredForRuleTree == false {
+                    issues.append(.unconfiguredRule(rule.id))
+                }
+            case let .group(group):
+                // The recursive walk registers the child group's own ID.
+                group.collectValidationIssues(
+                    depth: depth + 1,
+                    ids: &ids,
+                    nodeCount: &nodeCount,
+                    issues: &issues
+                )
+            }
+        }
+    }
+}
+
+private extension SmartPlaylistRule {
+    var isConfiguredForRuleTree: Bool {
+        if collectionIDs.isEmpty == false { return true }
+        if values.isEmpty == false {
+            return values.contains {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            }
+        }
+        return query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 }
 

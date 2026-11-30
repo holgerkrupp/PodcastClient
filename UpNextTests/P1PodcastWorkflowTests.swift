@@ -50,6 +50,187 @@ final class P1PodcastWorkflowTests: XCTestCase {
         ))
     }
 
+    func testSmartPlaylistRecursiveGroupsUseStableIDsAndNoneMeansNotAny() throws {
+        let episode = Episode(
+            title: "Café at Dawn",
+            url: URL(string: "https://example.com/episode.mp3")!
+        )
+        let titleCafe = SmartPlaylistRule(field: .episodeTitle, query: "cafe")
+        let titleNews = SmartPlaylistRule(field: .episodeTitle, query: "news")
+        let trailer = SmartPlaylistRule(field: .episodeType, query: "trailer")
+        let root = SmartPlaylistRuleGroup(
+            operation: .all,
+            children: [
+                .group(SmartPlaylistRuleGroup(
+                    operation: .any,
+                    children: [.rule(titleCafe), .rule(titleNews)]
+                )),
+                .group(SmartPlaylistRuleGroup(
+                    operation: .none,
+                    children: [.rule(trailer)]
+                ))
+            ]
+        )
+        let filter = SmartPlaylistFilter(
+            matchMode: .any,
+            requireDownloaded: true,
+            includeArchived: true,
+            rules: [titleNews],
+            rootGroup: root
+        )
+
+        XCTAssertTrue(SmartPlaylistEngine.matches(episode, filter: filter))
+        XCTAssertEqual(filter.referencedCollectionIDs, Set<String>())
+        try filter.validateRuleTree()
+
+        let encoded = JSONEncoder().encode(filter)
+        let compatibility = try JSONSerialization.jsonObject(with: encoded, options: []) as? [String: Any]
+        XCTAssertEqual(compatibility?["matchMode"] as? String, "all")
+        XCTAssertEqual(compatibility?["requireDownloaded"] as? Bool, false)
+        XCTAssertEqual((compatibility?["rules"] as? [Any])?.count, 0)
+
+        let decoded = try JSONDecoder().decode(
+            SmartPlaylistFilter.self,
+            from: encoded
+        )
+        XCTAssertEqual(decoded.rootGroup, root)
+        XCTAssertEqual(decoded.rootGroupVersion, SmartPlaylistRuleGroup.currentVersion)
+        XCTAssertEqual(decoded, filter)
+    }
+
+    func testSmartPlaylistLegacyPayloadStaysFlatAndRetainsMembership() throws {
+        let episode = Episode(
+            title: "Walk",
+            url: URL(string: "https://example.com/walk.mp3")!
+        )
+        let legacy = Data(#"{"matchMode":"all","requireDownloaded":false,"includeArchived":false,"rules":[{"id":"00000000-0000-0000-0000-000000000001","field":"episodeTitle","comparator":"contains","query":"walk"}]}"#.utf8)
+        let filter = try JSONDecoder().decode(SmartPlaylistFilter.self, from: legacy)
+
+        XCTAssertNil(filter.rootGroup)
+        XCTAssertNil(filter.rootGroupVersion)
+        XCTAssertTrue(SmartPlaylistEngine.matches(episode, filter: filter))
+        let reencoded = try JSONSerialization.jsonObject(
+            with: JSONEncoder().encode(filter),
+            options: []
+        ) as? [String: Any]
+        XCTAssertNil(reencoded?["rootGroup"])
+    }
+
+    func testSmartPlaylistUnknownCollectionDoesNotMatchThroughNone() {
+        let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
+        let episode = Episode(
+            title: "Episode",
+            url: URL(string: "https://example.com/episode.mp3")!,
+            podcast: podcast
+        )
+        let filter = SmartPlaylistFilter(rootGroup: SmartPlaylistRuleGroup(
+            operation: .none,
+            children: [.rule(SmartPlaylistRule(
+                field: .collection,
+                query: "",
+                collectionIDs: ["missing-collection"]
+            ))]
+        ))
+
+        XCTAssertEqual(
+            SmartPlaylistEngine.evaluate(episode, filter: filter),
+            .unknown
+        )
+        XCTAssertEqual(
+            SmartPlaylistEngine.evaluate(
+                episode,
+                filter: filter,
+                collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot(
+                    deletedCollectionIDs: ["missing-collection"]
+                )
+            ),
+            .unknown
+        )
+        XCTAssertFalse(SmartPlaylistEngine.matches(episode, filter: filter))
+    }
+
+    func testSmartPlaylistTreeCollectsNestedCollectionsAndOnlyPrunesRequiredAllBounds() {
+        let collectionRule = SmartPlaylistRule(
+            field: .collection,
+            query: "",
+            collectionIDs: ["technology"]
+        )
+        let dateRule = SmartPlaylistRule(
+            field: .published,
+            comparator: .greaterThan,
+            query: "2023-11-14T22:13:20Z"
+        )
+        let allFilter = SmartPlaylistFilter(rootGroup: SmartPlaylistRuleGroup(
+            operation: .all,
+            children: [
+                .group(SmartPlaylistRuleGroup(
+                    operation: .any,
+                    children: [.rule(collectionRule)]
+                )),
+                .rule(dateRule)
+            ]
+        ))
+        let notFilter = SmartPlaylistFilter(rootGroup: SmartPlaylistRuleGroup(
+            operation: .none,
+            children: [.rule(dateRule)]
+        ))
+
+        XCTAssertEqual(allFilter.referencedCollectionIDs, Set(["technology"]))
+        XCTAssertNil(SmartPlaylistEngine.candidatePlan(for: allFilter))
+        XCTAssertNil(SmartPlaylistEngine.candidatePlan(for: notFilter))
+    }
+
+    func testSmartPlaylistTreeValidationRejectsEmptyAndDuplicateNodes() {
+        let duplicateID = UUID()
+        let root = SmartPlaylistRuleGroup(
+            id: duplicateID,
+            children: [
+                .rule(SmartPlaylistRule(id: duplicateID, field: .episodeTitle, query: "walk"))
+            ]
+        )
+        let empty = SmartPlaylistFilter(rootGroup: SmartPlaylistRuleGroup())
+        let duplicate = SmartPlaylistFilter(rootGroup: root)
+
+        XCTAssertThrowsError(try empty.validateRuleTree()) { error in
+            XCTAssertEqual(
+                (error as? SmartPlaylistRuleTreeValidationError)?.issues,
+                [.emptyGroup(empty.rootGroup!.id)]
+            )
+        }
+        XCTAssertThrowsError(try duplicate.validateRuleTree()) { error in
+            XCTAssertTrue(
+                (error as? SmartPlaylistRuleTreeValidationError)?.issues.contains(.duplicateID(duplicateID)) == true
+            )
+        }
+    }
+
+    func testSmartPlaylistCancellationDoesNotBecomeNoneMatch() {
+        let episode = Episode(
+            title: "Episode",
+            url: URL(string: "https://example.com/episode.mp3")!
+        )
+        let filter = SmartPlaylistFilter(rootGroup: SmartPlaylistRuleGroup(
+            operation: .none,
+            children: [.rule(SmartPlaylistRule(field: .episodeTitle, query: "episode"))]
+        ))
+
+        XCTAssertThrowsError(try SmartPlaylistEngine.episodesThrowing(
+            from: [episode],
+            filter: filter,
+            shouldContinue: { false }
+        )) { error in
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(
+            SmartPlaylistEngine.episodes(
+                from: [episode],
+                filter: filter,
+                shouldContinue: { false }
+            ),
+            []
+        )
+    }
+
     func testSmartPlaylistTypedDurationLanguageAndStatusRules() throws {
         let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
         podcast.language = "de-DE"
