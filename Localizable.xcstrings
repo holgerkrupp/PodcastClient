@@ -23571,6 +23571,38 @@
     "Show Episode" : {
 
     },
+    "Show each episode's total duration in CarPlay playlist rows when it is known." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Gesamtdauer jeder Episode in CarPlay-Playlistzeilen anzeigen, wenn sie bekannt ist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la durée totale de chaque épisode dans les lignes de playlist CarPlay lorsqu’elle est connue."
+          }
+        }
+      }
+    },
+    "Show episode duration in CarPlay playlists" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episodendauer in CarPlay-Playlists anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la durée des épisodes dans les playlists CarPlay"
+          }
+        }
+      }
+    },
     "Show error categories" : {
       "localizations" : {
         "de" : {
