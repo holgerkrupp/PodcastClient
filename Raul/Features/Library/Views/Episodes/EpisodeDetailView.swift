@@ -540,9 +540,7 @@ private struct EpisodeDetailPrimaryActionsView: View {
             showsPlaylistPickerTip: true,
             usesDetailLayout: true
         )
-        .fixedSize(horizontal: true, vertical: false)
         .frame(minHeight: EpisodeCompactActionMetrics.diameter)
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder
@@ -605,13 +603,9 @@ private struct EpisodeDetailContentToolsView: View {
                             isShowingChapters = true
                         } label: {
                             Label("Chapters", systemImage: "list.bullet")
-                                .labelStyle(.iconOnly)
-                                .font(.headline.weight(.semibold))
                                 .frame(minHeight: 44)
-                                .padding(.horizontal, 14)
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.capsule)
                         .accessibilityLabel("Chapters")
                         .accessibilityHint("Opens this episode's chapter list")
                     }
@@ -620,20 +614,13 @@ private struct EpisodeDetailContentToolsView: View {
                         Button(action: openTranscript) {
                             if isLoadingTranscript {
                                 Label("Loading transcript", systemImage: "ellipsis")
-                                    .labelStyle(.iconOnly)
-                                    .font(.headline.weight(.semibold))
                                     .frame(minHeight: 44)
-                                    .padding(.horizontal, 14)
                             } else {
                                 Label("Transcript", image: "custom.quote.bubble.rectangle.portrait")
-                                    .labelStyle(.iconOnly)
-                                    .font(.headline.weight(.semibold))
                                     .frame(minHeight: 44)
-                                    .padding(.horizontal, 14)
                             }
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.capsule)
                         .disabled(isLoadingTranscript)
                         .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
                         .accessibilityHint("Opens episode captions if available")
@@ -643,13 +630,9 @@ private struct EpisodeDetailContentToolsView: View {
                     if bookmarkCount > 0 {
                         NavigationLink(destination: BookmarkListView(episode: episode)) {
                             Label("Bookmarks (\(bookmarkCount))", systemImage: "bookmark.fill")
-                                .labelStyle(.iconOnly)
-                                .font(.headline.weight(.semibold))
                                 .frame(minHeight: 44)
-                                .padding(.horizontal, 14)
                         }
                         .buttonStyle(.glass(.clear))
-                        .buttonBorderShape(.capsule)
                         .accessibilityLabel("Bookmarks")
                         .accessibilityValue("\(bookmarkCount) saved")
                     }
@@ -792,13 +775,11 @@ private struct EpisodeDetailMoreMenu: View {
 #endif
         } label: {
             Label("More", systemImage: "ellipsis")
-                .labelStyle(.iconOnly)
-                .font(.headline.weight(.semibold))
-                .frame(minHeight: 44)
-                .padding(.horizontal, 14)
+                .labelStyle(.titleAndIcon)
+                .frame(minHeight: 50)
+                .padding(.horizontal, 8)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.capsule)
         .accessibilityLabel("More episode actions")
     }
 

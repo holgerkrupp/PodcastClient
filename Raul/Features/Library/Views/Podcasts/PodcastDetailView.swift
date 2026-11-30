@@ -149,19 +149,14 @@ struct PodcastDetailView: View {
                 case .idle:
                     if displayedIsSubscribed {
                         Label("Subscribed", systemImage: "checkmark.circle.fill")
-                            .labelStyle(.iconOnly)
                     } else {
                         Label("Subscribe", systemImage: "plus.circle.fill")
-                            .labelStyle(.iconOnly)
                     }
                 }
             }
-            .font(.headline.weight(.semibold))
-            .frame(minWidth: 52, minHeight: 44)
-            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.capsule)
         .disabled(displayedIsSubscribed || subscriptionOperation != .idle)
         .accessibilityLabel(subscriptionAccessibilityLabel)
         .accessibilityHint(displayedIsSubscribed ? "This podcast is already in your library" : "Subscribes to this podcast")
@@ -173,19 +168,15 @@ struct PodcastDetailView: View {
             showTranscriptSearch = true
         } label: {
             Label("Search Transcripts", systemImage: "text.magnifyingglass")
-                .labelStyle(.iconOnly)
-                .font(.headline.weight(.semibold))
-                .frame(minWidth: 52, minHeight: 44)
-                .padding(.horizontal, 14)
+                .frame(minHeight: 44)
         }
         .buttonStyle(.glass(.clear))
-        .buttonBorderShape(.capsule)
         .accessibilityLabel("Search transcripts")
         .accessibilityHint("Searches every locally available transcript in this podcast")
     }
 
     private var headerActionControls: some View {
-        HStack(spacing: 10) {
+        FlowRows(spacing: 10) {
             subscriptionControls
             if hasSearchableTranscripts {
                 transcriptSearchControl
@@ -339,12 +330,9 @@ struct PodcastDetailView: View {
                             Link(destination: podcastLink) {
                                 Label("Open podcast website", systemImage: "safari")
                                     .labelStyle(.iconOnly)
-                                    .font(.headline.weight(.semibold))
-                                    .frame(minHeight: 44)
-                                    .padding(.horizontal, 14)
+                                    .episodeActionIconContent()
                             }
                             .buttonStyle(.glass(.clear))
-                            .buttonBorderShape(.capsule)
                             .accessibilityLabel("Open podcast website")
                         }
                     }
@@ -504,13 +492,8 @@ struct PodcastDetailView: View {
                                 showPodroll = true
                             } label: {
                                 Label("Podroll", systemImage: "rectangle.connected.to.line.below")
-                                    .labelStyle(.iconOnly)
-                                    .font(.headline.weight(.semibold))
-                                    .frame(minHeight: 44)
-                                    .padding(.horizontal, 14)
                             }
                             .buttonStyle(.glass(.clear))
-                            .buttonBorderShape(.capsule)
                             .accessibilityLabel("Podroll")
                             .accessibilityHint("Shows podcasts recommended by this podcast")
                         }

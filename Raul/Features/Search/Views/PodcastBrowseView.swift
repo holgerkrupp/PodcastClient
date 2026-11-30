@@ -1057,15 +1057,13 @@ private struct PodcastBrowseEpisodeDetailView: View {
                             if isPreparingDownload {
                                 ProgressView()
                                     .controlSize(.small)
-                                    .frame(width: EpisodeCompactActionMetrics.diameter,
-                                           height: EpisodeCompactActionMetrics.diameter)
+                                    .episodeActionIconContent()
                             } else {
-                                Label("Download", systemImage: "arrow.down")
+                                Label("Download", systemImage: "arrow.down.circle")
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
-                                    .frame(width: EpisodeCompactActionMetrics.diameter,
-                                           height: EpisodeCompactActionMetrics.diameter)
+                                    .episodeActionIconContent()
                             }
                         }
                         .buttonStyle(.glass(.clear))
@@ -1084,18 +1082,13 @@ private struct PodcastBrowseEpisodeDetailView: View {
                         if isPlaying {
                             ProgressView()
                                 .controlSize(.small)
-                                .frame(width: EpisodeCompactActionMetrics.diameter,
-                                       height: EpisodeCompactActionMetrics.diameter)
+                                .episodeActionIconContent()
                         } else {
                             Label("Play", systemImage: "play.fill")
                                 .symbolRenderingMode(.hierarchical)
-                                .scaledToFit()
                                 .esaForeground(.control)
-                                .padding(5)
-                                .minimumScaleFactor(0.5)
                                 .labelStyle(.iconOnly)
-                                .frame(width: EpisodeCompactActionMetrics.diameter,
-                                       height: EpisodeCompactActionMetrics.diameter)
+                                .episodeActionIconContent()
                         }
                     }
                     .buttonStyle(.glass(.clear))
@@ -1122,11 +1115,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
-                                    .scaledToFit()
-                                    .padding(5)
-                                    .minimumScaleFactor(0.5)
-                                    .frame(width: EpisodeCompactActionMetrics.diameter,
-                                           height: EpisodeCompactActionMetrics.diameter)
+                                    .episodeActionIconContent()
                             }
                             .buttonStyle(.glass(.clear))
 
@@ -1147,11 +1136,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                     .labelStyle(.iconOnly)
                                     .symbolRenderingMode(.hierarchical)
                                     .esaForeground(.control)
-                                    .scaledToFit()
-                                    .padding(5)
-                                    .minimumScaleFactor(0.5)
-                                    .frame(width: EpisodeCompactActionMetrics.diameter,
-                                           height: EpisodeCompactActionMetrics.diameter)
+                                    .episodeActionIconContent()
                             }
                             .buttonStyle(.glass(.clear))
 

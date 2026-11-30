@@ -11,6 +11,17 @@ enum EpisodeCompactActionMetrics {
     static let diameter: CGFloat = 44
 }
 
+// Match the established November episode-row glass labels: the system
+// supplies the button chrome and vertical insets. Never size the glass label
+// to a square or add a second minimum height inside it.
+extension View {
+    func episodeActionIconContent() -> some View {
+        self
+            .padding(5)
+            .frame(minWidth: 50)
+    }
+}
+
 enum EpisodeDownloadPresentationMode {
     case rowInline
     case detailAction
@@ -89,7 +100,6 @@ struct DownloadControllView: View {
                 .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
-        .detailCapsule(presentation: presentation)
         .accessibilityLabel("Download episode")
         .accessibilityHint("Downloads this episode for offline playback")
     }
@@ -101,28 +111,24 @@ struct DownloadControllView: View {
                 .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
-        .detailCapsule(presentation: presentation)
         .disabled(true)
         .accessibilityLabel("Starting download")
     }
 
     @ViewBuilder
     private var removingStatus: some View {
-        if presentation == .detailAction {
+        if presentation != .rowInline {
             Button(action: {}) {
                 ProgressView()
                     .controlSize(.small)
                     .actionControlContent(presentation: presentation)
             }
             .buttonStyle(.glass(.clear))
-            .detailCapsule(presentation: presentation)
             .disabled(true)
             .accessibilityLabel("Removing download")
         } else {
             ProgressView()
                 .controlSize(.small)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
                 .accessibilityLabel("Removing download")
         }
     }
@@ -136,7 +142,6 @@ struct DownloadControllView: View {
                 .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
-        .detailCapsule(presentation: presentation)
         .disabled(true)
         .accessibilityLabel("Downloaded")
         .accessibilityValue("Available offline")
@@ -153,7 +158,6 @@ struct DownloadControllView: View {
                 .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
-        .detailCapsule(presentation: presentation)
         .accessibilityLabel("Remove download")
         .accessibilityHint(removalHint)
     }
@@ -168,7 +172,6 @@ struct DownloadControllView: View {
                 .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
-        .detailCapsule(presentation: presentation)
         .accessibilityLabel("Remove download failed")
         .accessibilityHint("Tries removing the downloaded media again")
     }
@@ -201,26 +204,11 @@ private extension View {
     func actionControlContent(presentation: EpisodeDownloadPresentationMode) -> some View {
         if presentation == .rowInline {
             self
-        } else if presentation == .detailAction {
-            self
-                .font(.headline.weight(.semibold))
-                .padding(.horizontal, 16)
-                .frame(minWidth: 52, minHeight: EpisodeCompactActionMetrics.diameter)
         } else {
-            self
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+            self.episodeActionIconContent()
         }
     }
 
-    @ViewBuilder
-    func detailCapsule(presentation: EpisodeDownloadPresentationMode) -> some View {
-        if presentation == .detailAction {
-            self.buttonBorderShape(.capsule)
-        } else {
-            self
-        }
-    }
 }
 
 private struct AnyEpisodeDownloadLabelStyle: LabelStyle {
@@ -271,7 +259,6 @@ struct DownloadProgressView: View {
                 progressIndicator
             }
             .buttonStyle(.glass(.clear))
-            .detailCapsule(presentation: presentation)
             .accessibilityLabel(item.isPaused ? "Download paused" : "Downloading episode")
             .accessibilityValue(progressValue)
             .accessibilityHint(item.isPaused
@@ -364,30 +351,16 @@ struct DownloadProgressView: View {
 
     @ViewBuilder
     private var progressIndicator: some View {
-        if presentation == .detailAction {
-            if let totalBytes = item.totalBytes, totalBytes > 0 {
-                ProgressView(value: item.progress)
-                    .progressViewStyle(CircularProgressViewStyle())
-                    .tint(.accent)
-                    .frame(width: 22, height: 22)
-                    .actionControlContent(presentation: presentation)
-            } else {
-                ProgressView()
-                    .controlSize(.small)
-                    .actionControlContent(presentation: presentation)
-            }
-        } else if let totalBytes = item.totalBytes, totalBytes > 0 {
+        if let totalBytes = item.totalBytes, totalBytes > 0 {
             ProgressView(value: item.progress)
                 .progressViewStyle(CircularProgressViewStyle())
                 .tint(.accent)
-                .frame(width: 26, height: 26)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .frame(width: 22, height: 22)
+                .actionControlContent(presentation: presentation)
         } else {
             ProgressView()
                 .controlSize(.small)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .actionControlContent(presentation: presentation)
         }
     }
 
@@ -412,7 +385,6 @@ struct DownloadProgressView: View {
                 .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
-        .detailCapsule(presentation: presentation)
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
         .accessibilityHint("Retries this download")

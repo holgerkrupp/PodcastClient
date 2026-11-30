@@ -88,6 +88,13 @@ Respect any explicit, narrower project requirement that applies to the task. Do 
 
 We are not apple, google or amazon. we don't need to cover all edge cases. the app is a small free podcast client. we don't need tests for everything. 
 
+## Native glass control design requirements
+
+- Preserve the established November episode-row appearance: short, horizontally elongated native clear-glass action buttons. Use the shared `episodeActionIconContent()` label sizing for play/pause, queue, contextual row and detail/discovery media actions; the system supplies vertical chrome. Never impose a square glass label, extra 44-point minimum inside compact icon labels, stacked padding, custom corner radii, circular clipping or forced border shapes just to make these controls look similar. Do not equate 44-point accessibility hit targets with 44×44 label content.
+- Keep the playlist pair together in its own glass container; play/pause and download/trash must stay independent. The row metadata download action stays smaller and expands into inline progress with direct pause/resume/cancel; its presentation mode is independent of detail and discovery.
+- Keep labelled actions labelled (Chapters, Transcript, Bookmarks, More, Subscribe/Subscribed, Search Transcripts and Podroll); use native content-sized controls and adaptive wrapping. Do not replace labels with icons or change unrelated control shapes during a targeted fix.
+- Full-player transport and native toolbar/navigation controls retain their intentional system appearance; do not globally override glass/button styles. Compare the affected row, episode detail, podcast detail and discovery screens before declaring a visual regression fixed; report missing screenshot/device verification explicitly.
+
 ## Player design requirements
 
 The following behavior is a strict product requirement for the full player on every iPhone variant, including iPhone Duo layouts. Preserve it when changing the player, its presentation host, responsive layouts, artwork loading, or ESADesignKit integration.
