@@ -37,6 +37,7 @@ struct DownloadControllView: View {
         }
     }
 
+    @ViewBuilder
     private var control: some View {
         let downloadedFiles = fileManager.downloadedFiles
         // Keyed shared state: no per-row DownloadManager lookup or
