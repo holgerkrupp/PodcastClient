@@ -80,6 +80,13 @@ struct PlayerTranscriptOverlayHost: View {
                     episodeURL: notification.userInfo?[PublisherTimingEvidenceLoader.episodeURLKey] as? URL
                 )
             }
+            .onChange(of: player.currentEpisodeURL) {
+                // The document may have loaded before playback publishes its
+                // episode identity. Re-run the existing timing eligibility
+                // check so a paused initial overlay can request its first
+                // verified window without waiting for a position tick.
+                presenter.playheadMoved(to: player.playPosition)
+            }
     }
 
     @ViewBuilder

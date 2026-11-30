@@ -270,8 +270,8 @@ final class InlineTranscriptOverlayTests: XCTestCase {
 
     /// TranscriptView keeps its center resolver private. This is the pure
     /// contract it consumes when baseline cue timing is allowed: a late first
-    /// playhead chooses a late, bounded follow window without requiring a
-    /// verified synchronization timeline.
+    /// playhead can recenter an already-mounted bounded follow window without
+    /// requiring a verified synchronization timeline.
     func testLateInitialPlaybackSelectsBoundedBaselineCaptionWindow() {
         var accumulator = InlineSegmentAccumulator()
         accumulator.update(with: sources((0..<200).map { cue($0) }))
@@ -289,8 +289,16 @@ final class InlineTranscriptOverlayTests: XCTestCase {
         XCTAssertTrue(snapshot.canFollowPlayback)
         XCTAssertFalse(snapshot.usesPublisherAlignment)
 
-        let center = InlineCaptionWindow.segmentIndex(in: segments, at: playhead)
         var window = InlineCaptionWindow()
+        window.materialize(
+            segments: segments,
+            center: 0,
+            radius: InlineCaptionWindow.followRadius,
+            layout: layout
+        )
+        XCTAssertNotEqual(window.center, late)
+
+        let center = InlineCaptionWindow.segmentIndex(in: segments, at: playhead)
         window.materialize(
             segments: segments,
             center: center,

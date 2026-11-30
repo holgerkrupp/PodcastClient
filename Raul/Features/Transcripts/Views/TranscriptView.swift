@@ -172,7 +172,14 @@ struct TranscriptView: View {
                 }
                 .onChange(of: Player.shared.currentEpisodeURL) {
                     followPlayback = true
+                    // The overlay can mount before the player publishes its
+                    // current episode. Recompute the bounded window now that
+                    // the episode identity makes the playhead meaningful;
+                    // otherwise a late initial publisher caption stays near
+                    // the first segment until playback advances.
+                    materialize(layout: layout, recenter: true)
                     updateTracker()
+                    onPlaybackTimeChange?(currentTime)
                 }
                 .onChange(of: canFollowPlayback) {
                     if canFollowPlayback {
