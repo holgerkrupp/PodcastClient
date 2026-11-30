@@ -177,6 +177,16 @@ struct SmartPlaylistPageView: View {
             rebuildProjection()
         }
         .navigationTitle(playlist.displayTitle)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink {
+                    PlaylistSettingsView(playlist: playlist)
+                } label: {
+                    Label("Edit Rules", systemImage: "slider.horizontal.3")
+                }
+                .accessibilityLabel("Edit Rules")
+            }
+        }
     }
 
     @MainActor

@@ -33,6 +33,7 @@ struct PlaylistSettingsView: View {
     @State private var smartPlaylistCountFailed = false
     @State private var smartPlaylistCountGeneration = 0
     @State private var collectionWorkspace = PodcastCollectionWorkspace.shared
+    @State private var showingSmartRuleEditor = false
     @FocusState private var isNameFocused: Bool
 
     init(playlist: Playlist) {
@@ -103,10 +104,19 @@ struct PlaylistSettingsView: View {
             }
 
             if playlist.isSmartPlaylist {
-                SmartPlaylistFilterEditor(filter: $smartFilterDraft)
-                Text("Smart playlists contain matching library episodes automatically. Membership is derived and does not change your manual playlists or queue.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Section("Rules") {
+                    Button {
+                        showingSmartRuleEditor = true
+                    } label: {
+                        Label("Edit Rules", systemImage: "slider.horizontal.3")
+                    }
+                    Text(smartRuleSummary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Text("Smart playlists contain matching library episodes automatically. Membership is derived and does not change your manual playlists or queue.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             } else {
             Section("Automatic Downloads") {
                 Toggle(
@@ -230,7 +240,6 @@ struct PlaylistSettingsView: View {
         }
         .onDisappear {
             commitName()
-            commitSmartFilter()
         }
         .onReceive(
             NotificationCenter.default.publisher(for: .podcastSettingsDidChange)
@@ -239,6 +248,11 @@ struct PlaylistSettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .smartPlaylistMembershipCacheDidInvalidate)) { _ in
             smartPlaylistCountGeneration &+= 1
+        }
+        .sheet(isPresented: $showingSmartRuleEditor) {
+            SmartPlaylistRuleEditorSheet(initialFilter: smartFilterDraft) { updatedFilter in
+                commitSmartFilter(updatedFilter)
+            }
         }
     }
 
@@ -384,11 +398,36 @@ struct PlaylistSettingsView: View {
         save()
     }
 
-    private func commitSmartFilter() {
-        guard playlist.isSmartPlaylist,
-              playlist.smartFilter != smartFilterDraft else { return }
-        playlist.smartFilter = smartFilterDraft
-        save()
+    private var smartRuleSummary: String {
+        guard let filter = playlist.smartFilter else { return "No rules configured" }
+        if filter.usesUnsupportedRuleTreeVersion { return "Rules from a newer version are unavailable" }
+        if let root = filter.rootGroup {
+            return "\(root.children.count) top-level rule\(root.children.count == 1 ? "" : "s") · nested Boolean groups"
+        }
+        let count = filter.rules.count
+        return count == 0 ? "No rules configured" : "\(count) flat rule\(count == 1 ? "" : "s")"
+    }
+
+    private func commitSmartFilter(_ updatedFilter: SmartPlaylistFilter) -> Bool {
+        guard playlist.isSmartPlaylist else { return false }
+        do {
+            try updatedFilter.validateRuleTree()
+        } catch {
+            return false
+        }
+        guard updatedFilter != playlist.smartFilter else { return true }
+        let previousFilter = playlist.smartFilter
+        playlist.smartFilter = updatedFilter
+        guard PlaylistLibrary.perform({
+            try modelContext.commitChangesIfNeeded()
+            try StoreSplitPlaylistSyncCoordinator.publish(playlist)
+        }) else {
+            playlist.smartFilter = previousFilter
+            return false
+        }
+        smartFilterDraft = updatedFilter
+        smartPlaylistCountGeneration &+= 1
+        return true
     }
 
     private func save() {
