@@ -22,7 +22,22 @@ struct DownloadControllView: View {
     /// transient episode has been materialized.
     var showsCompletedState: Bool = false
 
+    // Only detail/discovery callers opt into a persistent, fixed-size action.
+    // List rows use the original intrinsic-size icon and inline progress controls.
+    private var usesInlinePresentation: Bool { !showsCompletedState }
+    private var actionDiameter: CGFloat? {
+        usesInlinePresentation ? nil : EpisodeCompactActionMetrics.diameter
+    }
+
     var body: some View {
+        if usesInlinePresentation {
+            control.controlSize(.small)
+        } else {
+            control
+        }
+    }
+
+    private var control: some View {
         let downloadedFiles = fileManager.downloadedFiles
         // Keyed shared state: no per-row DownloadManager lookup or
         // notification subscriptions (#498).
@@ -46,9 +61,10 @@ struct DownloadControllView: View {
                 }
             } else if presentation?.isStarting == true {
                 startingStatus
-            } else if let item = presentation?.item,
-                      item.isDownloading || item.isPaused || item.isStalled || item.errorMessage != nil {
-                DownloadProgressView(item: item, episode: episode)
+            } else if let item = presentation?.item {
+                // The child observes the item's published flags and bytes, even
+                // while a newly queued transfer has not started writing yet.
+                DownloadProgressView(item: item, episode: episode, usesInlinePresentation: usesInlinePresentation)
             } else if episode.url != nil {
                 downloadButton
             }
@@ -63,8 +79,8 @@ struct DownloadControllView: View {
                 .labelStyle(AnyEpisodeDownloadLabelStyle(showsTitle: showsLabels))
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .frame(width: actionDiameter,
+                       height: actionDiameter)
         }
         .buttonStyle(.glass(.clear))
         .accessibilityLabel("Download episode")
@@ -75,8 +91,8 @@ struct DownloadControllView: View {
         Button(action: {}) {
             ProgressView()
                 .controlSize(.small)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .frame(width: actionDiameter,
+                       height: actionDiameter)
         }
         .buttonStyle(.glass(.clear))
         .disabled(true)
@@ -86,8 +102,8 @@ struct DownloadControllView: View {
     private var removingStatus: some View {
         ProgressView()
             .controlSize(.small)
-            .frame(width: EpisodeCompactActionMetrics.diameter,
-                   height: EpisodeCompactActionMetrics.diameter)
+            .frame(width: actionDiameter,
+                   height: actionDiameter)
             .accessibilityLabel("Removing download")
     }
 
@@ -97,8 +113,8 @@ struct DownloadControllView: View {
                 .labelStyle(.iconOnly)
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .frame(width: actionDiameter,
+                       height: actionDiameter)
         }
         .buttonStyle(.glass(.clear))
         .disabled(true)
@@ -114,8 +130,8 @@ struct DownloadControllView: View {
                 .labelStyle(.iconOnly)
                 .symbolRenderingMode(.hierarchical)
                 .esaForeground(.control)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .frame(width: actionDiameter,
+                       height: actionDiameter)
         }
         .buttonStyle(.glass(.clear))
         .accessibilityLabel("Remove download")
@@ -129,8 +145,8 @@ struct DownloadControllView: View {
             Label("Retry removing download", systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(.iconOnly)
                 .foregroundStyle(.orange)
-                .frame(width: EpisodeCompactActionMetrics.diameter,
-                       height: EpisodeCompactActionMetrics.diameter)
+                .frame(width: actionDiameter,
+                       height: actionDiameter)
         }
         .buttonStyle(.glass(.clear))
         .accessibilityLabel("Remove download failed")
@@ -178,11 +194,14 @@ private struct AnyEpisodeDownloadLabelStyle: LabelStyle {
 struct DownloadProgressView: View {
     @ObservedObject var item: DownloadItem
     var episode: Episode
+    var usesInlinePresentation: Bool = false
 
     private var store: EpisodeDownloadPresentationStore { .shared }
 
     var body: some View {
-        if let error = item.errorMessage {
+        if usesInlinePresentation {
+            inlineProgress
+        } else if let error = item.errorMessage {
             retryButton(
                 label: "Download failed",
                 systemImage: "arrow.clockwise.circle",
@@ -223,6 +242,74 @@ struct DownloadProgressView: View {
                 Button("Cancel", systemImage: "xmark", role: .destructive) {
                     store.cancelDownload(for: item.url)
                 }
+            }
+        }
+    }
+
+    /// Restore the pre-November 29 row presentation without bringing back
+    /// per-row download models or observers outside the active transfer.
+    @ViewBuilder
+    private var inlineProgress: some View {
+        if !item.isFinished {
+            VStack(alignment: .leading, spacing: 4) {
+                if item.errorMessage != nil {
+                    Text("Download failed")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .accessibilityValue(item.errorMessage ?? "")
+                } else if item.isStalled {
+                    Text("Download stalled")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                } else if let totalBytes = item.totalBytes, totalBytes > 0 {
+                    ProgressView(value: item.progress)
+                        .progressViewStyle(.linear)
+                        .tint(.accent)
+                        .accessibilityLabel("Download progress")
+                        .accessibilityValue(progressValue)
+                } else {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityLabel(item.isDownloading ? "Downloading episode" : "Waiting for download")
+                }
+
+                HStack(spacing: 8) {
+                    Text(progressValue)
+                        .font(.caption2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+
+                    if item.errorMessage != nil || item.isStalled {
+                        Button {
+                            store.retryDownload(for: episode)
+                        } label: {
+                            Label("Retry download", systemImage: "arrow.clockwise.circle")
+                        }
+                    } else if item.isPaused {
+                        Button {
+                            store.resumeDownload(for: episode)
+                        } label: {
+                            Label("Resume download", systemImage: "play.circle")
+                        }
+                    } else if item.isDownloading {
+                        Button {
+                            store.pauseDownload(for: item.url)
+                        } label: {
+                            Label("Pause download", systemImage: "pause.circle")
+                        }
+                    }
+
+                    Button(role: .destructive) {
+                        store.cancelDownload(for: item.url)
+                    } label: {
+                        Label("Cancel download", systemImage: "xmark.circle")
+                            .foregroundStyle(.red)
+                    }
+                    .accessibilityHint("Stops this transfer")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
             }
         }
     }
