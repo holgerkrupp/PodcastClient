@@ -2934,6 +2934,25 @@ class ModelContainerManager: ObservableObject {
         UserDefaults.standard.bool(forKey: usedInMemoryProjectionKey)
     }
 
+    /// Cache writes are allowed only while an older split-install recovery is
+    /// still being reconciled. The durable SharedDatabase is authoritative for
+    /// normal installs; opening or mutating PodcastCache during an ordinary
+    /// delete would keep the historical store on the runtime dependency path.
+    var shouldWriteHistoricalCacheForMigration: Bool {
+        guard StoreDevelopmentConfiguration.splitStoresEnabled,
+              Self.cacheStoreFileExists else { return false }
+        if StoreCutoverState.isDeferredMigrationPending {
+            return true
+        }
+        if Self.deviceUsedInMemoryProjection,
+           UserDefaults.standard.integer(forKey: Self.cacheRecoveryVersionKey)
+                < Self.cacheRecoveryVersion {
+            return true
+        }
+        return StoreSplitCacheLocalDataMigration.isComplete == false
+            || StoreSplitCacheAIContentMigration.isComplete == false
+    }
+
     private func buildCompatibilityProjectionIfNeeded() async -> RuntimeGraphPreparationResult {
         guard isFirstLibraryBuildRuntime else { return .ready }
         if didBuildCompatibilityProjection { return .ready }

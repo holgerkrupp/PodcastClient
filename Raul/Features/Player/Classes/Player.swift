@@ -331,9 +331,16 @@ enum ChapterSleepTimerPolicy {
         chapterStart: Double
     ) -> Double? {
         guard chapterStart.isFinite else { return nil }
+        let durationLimit = episodeDuration.flatMap { duration in
+            duration.isFinite ? duration : nil
+        }
         return [chapterEnd, nextChapterStart, episodeDuration]
             .compactMap { $0 }
-            .first { $0.isFinite && $0 > chapterStart + 0.25 }
+            .first { candidate in
+                candidate.isFinite
+                    && candidate > chapterStart + 0.25
+                    && (durationLimit.map { candidate <= $0 } ?? true)
+            }
     }
 
     static func boundary(

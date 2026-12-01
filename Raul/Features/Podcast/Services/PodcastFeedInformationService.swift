@@ -74,7 +74,9 @@ struct PodcastFeedInformationSheet: View {
                 }
             }
             .navigationTitle("Feed Information")
+#if os(iOS) || os(tvOS) || os(visionOS)
             .navigationBarTitleDisplayMode(.inline)
+#endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }

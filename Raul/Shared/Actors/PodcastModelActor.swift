@@ -1519,8 +1519,11 @@ actor PodcastModelActor {
         )
     }
 
-    private func preparedCacheContainerForLocalCleanup() async -> ModelContainer? {
-        guard StoreDevelopmentConfiguration.splitStoresEnabled else { return nil }
+    private func preparedCacheContainerForHistoricalCleanup() async -> ModelContainer? {
+        let migrationStillNeedsCache = await MainActor.run {
+            ModelContainerManager.shared.shouldWriteHistoricalCacheForMigration
+        }
+        guard migrationStillNeedsCache else { return nil }
         await ModelContainerManager.shared.prepareSplitStores()
         return await MainActor.run { ModelContainerManager.shared.preparedCacheContainer }
     }
@@ -2744,7 +2747,7 @@ actor PodcastModelActor {
                 )
             }
         }
-        let cache = await preparedCacheContainerForLocalCleanup()
+        let cache = await preparedCacheContainerForHistoricalCleanup()
         guard let currentEpisode: Episode = modelContext.existingModel(for: episodeID) else { return }
         // Remove the durable copy first: otherwise the next launch's rebuild
         // would bring the episode back.
@@ -2806,7 +2809,7 @@ actor PodcastModelActor {
         let episodeURLs = Set(try modelContext.fetch(episodeDescriptor).compactMap(\.url))
         await Player.shared.prepareForLibraryDeletion(episodeURLs: episodeURLs)
 
-        if sharesFeedData == false, let cache = await preparedCacheContainerForLocalCleanup() {
+        if sharesFeedData == false, let cache = await preparedCacheContainerForHistoricalCleanup() {
             try StoreSplitFeedCacheWriter.deletePodcast(feedURL: feedURL, cacheContainer: cache)
         }
         // Record the unsubscribe first. Removing a large podcast takes a while,

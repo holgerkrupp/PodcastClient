@@ -109,9 +109,11 @@ struct PodcastCollectionManagementView: View {
                 }
                 .accessibilityHint("Creates an empty podcast collection")
             }
+#if os(iOS)
             ToolbarItem(placement: .secondaryAction) {
                 EditButton()
             }
+#endif
         }
         .sheet(isPresented: $showsNewCollection) {
             NavigationStack {
@@ -173,7 +175,9 @@ struct PodcastCollectionEditorView: View {
         Form {
             Section("Collection") {
                 TextField("Name", text: $draftName)
+#if os(iOS)
                     .textInputAutocapitalization(.words)
+#endif
                     .onSubmit { saveDefinition() }
 
                 Picker("Symbol", selection: $draftSymbolName) {
@@ -217,11 +221,6 @@ struct PodcastCollectionEditorView: View {
         }
         .navigationTitle(collection?.name ?? "Collection")
         .searchable(text: $searchText, prompt: "Search podcasts")
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
-                EditButton()
-            }
-        }
         .task {
             guard let collection else { return }
             draftName = collection.name
@@ -263,7 +262,9 @@ private struct PodcastCollectionDraftView: View {
         Form {
             Section("New Collection") {
                 TextField("Name", text: $name)
+#if os(iOS)
                     .textInputAutocapitalization(.words)
+#endif
 
                 Picker("Symbol", selection: $symbolName) {
                     ForEach(podcastCollectionSymbols, id: \.self) { symbol in

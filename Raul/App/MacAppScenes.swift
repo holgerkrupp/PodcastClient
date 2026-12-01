@@ -62,10 +62,12 @@ enum MacMenuBarPlayerPreferenceKeys {
 }
 
 enum MacMenuBarPlayerSupport {
-    /// SwiftUI's status-item scene enters an update loop on macOS 27 or later.
-    /// Keep the feature on macOS 26 while allowing the main app to launch.
+    /// The menu-bar scene is supported on every macOS version targeted by the
+    /// app. Its content is deliberately kept value-oriented so macOS 27 does
+    /// not observe the high-frequency player graph while updating the status
+    /// item.
     static var isAvailable: Bool {
-        ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 27
+        true
     }
 }
 
@@ -118,12 +120,16 @@ struct MacMenuBarPlayerView: View {
 
 private struct MacMenuBarPlayerContent: View {
     @Environment(\.openWindow) private var openWindow
+    @State private var playerSnapshot = MacMenuBarPlayerSnapshot.empty
 
     let hideMenuBarPlayer: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
-            MacCompactPlayerView()
+            MacCompactPlayerView(
+                snapshot: playerSnapshot,
+                onSeek: { Player.shared.progress = $0 }
+            )
                 .padding(16)
 
             Divider()
@@ -138,7 +144,8 @@ private struct MacMenuBarPlayerContent: View {
                 Spacer()
 
                 MacMenuBarActionsMenu(
-                    hideMenuBarPlayer: hideMenuBarPlayer
+                    hideMenuBarPlayer: hideMenuBarPlayer,
+                    snapshot: playerSnapshot
                 )
 
                 Spacer()
@@ -155,21 +162,80 @@ private struct MacMenuBarPlayerContent: View {
 
             Divider()
 
-            MacSelectedPlaylistView()
+            MacSelectedPlaylistView(snapshot: playerSnapshot)
                 .frame(maxHeight: .infinity)
         }
         .frame(width: 420, height: 620)
         .fixedSize(horizontal: true, vertical: true)
+        .task {
+            while Task.isCancelled == false {
+                playerSnapshot = .current()
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+    }
+}
+
+/// A compact value snapshot for the menu-bar surface. Keeping the model and
+/// player out of this view's stored properties prevents playback ticks and
+/// SwiftData faults from invalidating the MenuBarExtra scene itself.
+private struct MacMenuBarPlayerSnapshot: Equatable, Sendable {
+    let episode: EpisodeSummary?
+    let isPlaying: Bool
+    let progress: Double
+    let playPosition: Double
+    let remaining: Double?
+    let playbackRate: Float
+    let skipBackSystemName: String
+    let skipForwardSystemName: String
+    let remoteSkipBackUsesChapter: Bool
+    let remoteSkipForwardUsesChapter: Bool
+    let hasChapters: Bool
+
+    static let empty = MacMenuBarPlayerSnapshot(
+        episode: nil,
+        isPlaying: false,
+        progress: 0,
+        playPosition: 0,
+        remaining: nil,
+        playbackRate: 1,
+        skipBackSystemName: "gobackward.15",
+        skipForwardSystemName: "goforward.30",
+        remoteSkipBackUsesChapter: false,
+        remoteSkipForwardUsesChapter: false,
+        hasChapters: false
+    )
+
+    @MainActor
+    static func current() -> MacMenuBarPlayerSnapshot {
+        let player = Player.shared
+        return MacMenuBarPlayerSnapshot(
+            episode: player.currentEpisode?.summary,
+            isPlaying: player.isPlaying,
+            progress: player.progress,
+            playPosition: player.playPosition,
+            remaining: player.remaining,
+            playbackRate: player.playbackRate,
+            skipBackSystemName: player.remoteSkipBackUsesChapter
+                ? "backward.end.fill"
+                : player.skipBackStep.triangleBackString,
+            skipForwardSystemName: player.remoteSkipForwardUsesChapter
+                ? "forward.end.fill"
+                : player.skipForwardStep.triangleForwardString,
+            remoteSkipBackUsesChapter: player.remoteSkipBackUsesChapter,
+            remoteSkipForwardUsesChapter: player.remoteSkipForwardUsesChapter,
+            hasChapters: player.chapterTimeline.isEmpty == false
+        )
     }
 }
 
 private struct MacMenuBarActionsMenu: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
-    @Bindable private var player = Player.shared
     @State private var bookmarkError: String?
 
     let hideMenuBarPlayer: () -> Void
+    let snapshot: MacMenuBarPlayerSnapshot
 
     private let playbackSpeeds: [Float] = [
         0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0
@@ -179,39 +245,39 @@ private struct MacMenuBarActionsMenu: View {
         Menu {
             Button("Add Bookmark", systemImage: "bookmark") {
                 Task {
-                    do { try await player.createBookmark() }
+                    do { try await Player.shared.createBookmark() }
                     catch { bookmarkError = error.localizedDescription }
                 }
             }
-            .disabled(player.currentEpisode == nil)
+            .disabled(snapshot.episode == nil)
 
             Divider()
 
             Button("Restart Current Chapter", systemImage: "backward.end") {
                 Task {
-                    await player.skipToChapterStart()
+                    await Player.shared.skipToChapterStart()
                 }
             }
-            .disabled(player.currentChapter == nil)
+            .disabled(snapshot.hasChapters == false)
 
             Button("Previous Chapter", systemImage: "backward.end.fill") {
                 Task {
-                    await player.skipToPreviousChapter()
+                    await Player.shared.skipToPreviousChapter()
                 }
             }
-            .disabled(hasChapters == false)
+            .disabled(snapshot.hasChapters == false)
 
             Button("Next Chapter", systemImage: "forward.end.fill") {
                 Task {
-                    await player.skipToNextChapter()
+                    await Player.shared.skipToNextChapter()
                 }
             }
-            .disabled(hasChapters == false)
+            .disabled(snapshot.hasChapters == false)
 
             Menu("Playback Speed", systemImage: "speedometer") {
                 ForEach(playbackSpeeds, id: \.self) { speed in
                     Button {
-                        player.playbackRate = speed
+                        Player.shared.playbackRate = speed
                     } label: {
                         if isSelected(speed) {
                             Label(speedLabel(speed), systemImage: "checkmark")
@@ -221,7 +287,7 @@ private struct MacMenuBarActionsMenu: View {
                     }
                 }
             }
-            .disabled(player.currentEpisode == nil)
+            .disabled(snapshot.episode == nil)
 
             Divider()
 
@@ -255,12 +321,8 @@ private struct MacMenuBarActionsMenu: View {
         }
     }
 
-    private var hasChapters: Bool {
-        player.chapterTimeline.isEmpty == false
-    }
-
     private func isSelected(_ speed: Float) -> Bool {
-        abs(player.playbackRate - speed) < 0.01
+        abs(snapshot.playbackRate - speed) < 0.01
     }
 
     private func speedLabel(_ speed: Float) -> String {
@@ -269,25 +331,26 @@ private struct MacMenuBarActionsMenu: View {
 }
 
 private struct MacCompactPlayerView: View {
-    @Bindable private var player = Player.shared
+    let snapshot: MacMenuBarPlayerSnapshot
+    let onSeek: (Double) -> Void
 
     var body: some View {
         Group {
-            if let episode = player.currentEpisode {
+            if let episode = snapshot.episode {
                 VStack(spacing: 14) {
                     HStack(spacing: 12) {
                         MacEpisodeArtworkView(
-                            episode: episode,
+                            summary: episode,
                             size: 64,
                             cornerRadius: 8
                         )
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(episode.title)
+                            Text(episode.title ?? "Episode")
                                 .font(.headline)
                                 .lineLimit(2)
 
-                            Text(episode.displayPodcastTitle ?? episode.author ?? "Podcast")
+                            Text(episode.podcast ?? "Podcast")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -297,12 +360,18 @@ private struct MacCompactPlayerView: View {
                     }
 
                     VStack(spacing: 4) {
-                        Slider(value: $player.progress, in: 0...1)
+                        Slider(
+                            value: Binding(
+                                get: { snapshot.progress },
+                                set: onSeek
+                            ),
+                            in: 0...1
+                        )
 
                         HStack {
-                            Text(formattedTime(player.playPosition))
+                            Text(formattedTime(snapshot.playPosition))
                             Spacer()
-                            Text("-\(formattedTime(max(player.remaining ?? 0, 0)))")
+                            Text("-\(formattedTime(max(snapshot.remaining ?? 0, 0)))")
                         }
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
@@ -310,35 +379,31 @@ private struct MacCompactPlayerView: View {
 
                     HStack(spacing: 28) {
                         Button {
-                            player.remoteSkipBack()
+                            Player.shared.remoteSkipBack()
                         } label: {
-                            Image(
-                                systemName: player.remoteSkipBackUsesChapter
-                                    ? "backward.end.fill"
-                                    : player.skipBackStep.triangleBackString
-                            )
+                            Image(systemName: snapshot.skipBackSystemName)
                         }
-                        .help(player.remoteSkipBackUsesChapter ? "Previous Chapter" : "Skip Back")
+                        .help(snapshot.remoteSkipBackUsesChapter ? "Previous Chapter" : "Skip Back")
 
                         Button {
-                            togglePlayback()
+                            if snapshot.isPlaying {
+                                Player.shared.pause()
+                            } else {
+                                Player.shared.play()
+                            }
                         } label: {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            Image(systemName: snapshot.isPlaying ? "pause.fill" : "play.fill")
                                 .font(.title2)
                                 .contentTransition(.symbolEffect(.replace))
                         }
-                        .help(player.isPlaying ? "Pause" : "Play")
+                        .help(snapshot.isPlaying ? "Pause" : "Play")
 
                         Button {
-                            player.remoteSkipForward()
+                            Player.shared.remoteSkipForward()
                         } label: {
-                            Image(
-                                systemName: player.remoteSkipForwardUsesChapter
-                                    ? "forward.end.fill"
-                                    : player.skipForwardStep.triangleForwardString
-                            )
+                            Image(systemName: snapshot.skipForwardSystemName)
                         }
-                        .help(player.remoteSkipForwardUsesChapter ? "Next Chapter" : "Skip Forward")
+                        .help(snapshot.remoteSkipForwardUsesChapter ? "Next Chapter" : "Skip Forward")
                     }
                     .buttonStyle(.borderless)
                     .controlSize(.large)
@@ -351,14 +416,6 @@ private struct MacCompactPlayerView: View {
                 )
                 .frame(maxWidth: .infinity, minHeight: 140)
             }
-        }
-    }
-
-    private func togglePlayback() {
-        if player.isPlaying {
-            player.pause()
-        } else {
-            player.play()
         }
     }
 
@@ -386,7 +443,7 @@ private struct MacSelectedPlaylistView: View {
 
     @AppStorage(PlaylistPreferenceKeys.selectedPlaylistID)
     private var storedPlaylistID = ""
-    @Bindable private var player = Player.shared
+    let snapshot: MacMenuBarPlayerSnapshot
 
     private var visiblePlaylists: [Playlist] {
         Playlist.manualVisibleSorted(playlists)
@@ -404,7 +461,7 @@ private struct MacSelectedPlaylistView: View {
     private var upcomingEntries: [PlaylistEntry] {
         guard let selectedPlaylist else { return [] }
         let entries = playlistEntries.filter { $0.playlist?.id == selectedPlaylist.id }
-        guard let currentURL = player.currentEpisodeURL,
+        guard let currentURL = snapshot.episode?.url,
               let currentIndex = entries.firstIndex(where: { $0.episode?.url == currentURL }) else {
             return entries
         }
@@ -454,7 +511,7 @@ private struct MacSelectedPlaylistView: View {
                     if let episode = entry.episode {
                         Button {
                             Task {
-                                await player.playEpisode(episode.url)
+                                await Player.shared.playEpisode(episode.url)
                             }
                         } label: {
                             MacPlaylistEpisodeRow(episode: episode)
@@ -507,10 +564,24 @@ private struct MacPlaylistEpisodeRow: View {
 }
 
 struct MacEpisodeArtworkView: View {
-    let episode: Episode
+    let artworkURL: URL?
     let size: CGFloat
     let cornerRadius: CGFloat
     var fallbackSystemImage = "photo"
+
+    init(episode: Episode, size: CGFloat, cornerRadius: CGFloat, fallbackSystemImage: String = "photo") {
+        self.artworkURL = episode.imageURL ?? episode.podcast?.imageURL
+        self.size = size
+        self.cornerRadius = cornerRadius
+        self.fallbackSystemImage = fallbackSystemImage
+    }
+
+    init(summary: EpisodeSummary, size: CGFloat, cornerRadius: CGFloat, fallbackSystemImage: String = "photo") {
+        self.artworkURL = summary.cover ?? summary.podcastCover
+        self.size = size
+        self.cornerRadius = cornerRadius
+        self.fallbackSystemImage = fallbackSystemImage
+    }
 
     @State private var artwork: UIImage?
 
@@ -545,9 +616,6 @@ struct MacEpisodeArtworkView: View {
         }
     }
 
-    private var artworkURL: URL? {
-        episode.imageURL ?? episode.podcast?.imageURL
-    }
 }
 
 struct AppCommands: Commands {

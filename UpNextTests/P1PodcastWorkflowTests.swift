@@ -73,13 +73,19 @@ final class P1PodcastWorkflowTests: XCTestCase {
         )
         let filter = SmartPlaylistFilter(
             matchMode: .any,
-            requireDownloaded: true,
+            // The recursive group is authoritative for rule matching, while
+            // the legacy download/archive switches remain independent gates.
+            requireDownloaded: false,
             includeArchived: true,
             rules: [titleNews],
             rootGroup: root
         )
 
         XCTAssertTrue(SmartPlaylistEngine.matches(episode, filter: filter))
+        XCTAssertFalse(SmartPlaylistEngine.matches(
+            episode,
+            filter: SmartPlaylistFilter(requireDownloaded: true, rootGroup: root)
+        ))
         XCTAssertEqual(filter.referencedCollectionIDs, Set<String>())
         try filter.validateRuleTree()
 
