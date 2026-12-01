@@ -3,6 +3,23 @@ import XCTest
 @testable import UpNext
 
 final class PlaylistAutoDownloadPolicyTests: XCTestCase {
+    func testPendingPolicyIntentsCoalesceAndPreserveNewerWork() {
+        let suiteName = "PlaylistAutoDownloadPolicyTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let store = PlaylistAutoDownloadIntentStore(defaults: defaults)
+        let playlistID = UUID()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let firstToken = store.enqueue(playlistID: playlistID)
+        let secondToken = store.enqueue(playlistID: playlistID)
+
+        XCTAssertEqual(store.pendingPlaylistIDs(), Set([playlistID]))
+        store.remove(playlistID: playlistID, token: firstToken)
+        XCTAssertEqual(store.pendingPlaylistIDs(), Set([playlistID]))
+        store.remove(playlistID: playlistID, token: secondToken)
+        XCTAssertTrue(store.pendingPlaylistIDs().isEmpty)
+    }
+
     func testPolicyOffSelectsNothing() async throws {
         let fixture = try makeFixture()
         try queueEpisodes([0, 1, 2], in: fixture.playlist, fixture: fixture)

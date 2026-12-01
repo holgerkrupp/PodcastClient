@@ -259,6 +259,62 @@ final class StoreSplitListeningAnalyticsTests: XCTestCase {
         )
     }
 
+    func testRecoveryBackfillsMissingCanonicalHistoryIdempotently() throws {
+        let legacy = try ModelContainerManager.makeLegacyContainer(
+            isStoredInMemoryOnly: true
+        )
+        let userState = try ModelContainerManager.makeUserStateContainer(
+            isStoredInMemoryOnly: true
+        )
+        let context = legacy.mainContext
+        let podcast = Podcast(feed: URL(string: "https://example.com/recovery.xml")!)
+        let episode = Episode(
+            guid: "recovery-episode",
+            title: "Recovered episode",
+            publishDate: Date(timeIntervalSince1970: 100),
+            url: URL(string: "https://example.com/recovery.mp3")!,
+            podcast: podcast,
+            duration: 600,
+            author: "Author",
+            source: .feedDownload
+        )
+        let start = Date(timeIntervalSince1970: 1_000)
+        context.insert(podcast)
+        context.insert(episode)
+        context.insert(PlaySession(
+            id: UUID(),
+            episode: episode,
+            sourceDeviceID: "old-phone",
+            sourceDeviceName: "Old iPhone",
+            startTime: start,
+            endTime: start.addingTimeInterval(180),
+            startPosition: 0,
+            endPosition: 180,
+            endedCleanly: true
+        ))
+        try context.save()
+
+        let first = try StoreSplitMigrationService.recoverListeningHistory(
+            libraryContainer: legacy,
+            userStateContainer: userState,
+            shouldContinue: { true }
+        )
+        XCTAssertEqual(first.inserted, 1)
+        XCTAssertEqual(first.changedCount, 1)
+
+        let second = try StoreSplitMigrationService.recoverListeningHistory(
+            libraryContainer: legacy,
+            userStateContainer: userState,
+            shouldContinue: { true }
+        )
+        XCTAssertEqual(second.changedCount, 0)
+
+        let rows = try ModelContext(userState).fetch(FetchDescriptor<ListeningHistorySync>())
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?.sourceDeviceID, "old-phone")
+        XCTAssertTrue(rows.first?.isLegacyMigrated == true)
+    }
+
     private func historySnapshot(
         id: String,
         feed: String,

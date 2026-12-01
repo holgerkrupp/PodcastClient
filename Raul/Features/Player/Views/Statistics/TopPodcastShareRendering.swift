@@ -251,6 +251,15 @@ private struct TopPodcastShareCard: View {
         )
     }
 
+    private var artworkByPodcastName: [String: UIImage] {
+        Dictionary(
+            items.compactMap { item in
+                item.coverImage.map { (item.podcastName, $0) }
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
     private var isLandscape: Bool {
         renderSize.width > renderSize.height
     }
@@ -650,6 +659,7 @@ private struct TopPodcastShareCard: View {
             period: period,
             periodStart: periodStart,
             entries: timelineEntries,
+            artworkByPodcastName: artworkByPodcastName,
             renderAspect: renderAspect,
             textColor: primaryTextColor,
             secondaryTextColor: secondaryTextColor,
@@ -707,6 +717,7 @@ private struct TopPodcastShareCard: View {
         PodcastShareYearDailyCalendarLayout(
             periodStart: periodStart,
             entries: timelineEntries,
+            artworkByPodcastName: artworkByPodcastName,
             renderAspect: renderAspect,
             textColor: primaryTextColor,
             secondaryTextColor: secondaryTextColor,
@@ -1577,6 +1588,7 @@ private struct PodcastShareCalendarLayout: View {
     let period: PlaySessionSummaryPeriod
     let periodStart: Date
     let entries: [TopPodcastShareTimelineEntry]
+    let artworkByPodcastName: [String: UIImage]
     let renderAspect: PodcastShareRenderAspect
     let textColor: Color
     let secondaryTextColor: Color
@@ -1595,6 +1607,7 @@ private struct PodcastShareCalendarLayout: View {
                 PodcastShareClockView(
                     periodStart: periodStart,
                     entries: entries,
+                    artworkByPodcastName: artworkByPodcastName,
                     textColor: textColor,
                     secondaryTextColor: secondaryTextColor,
                     borderColor: borderColor,
@@ -1765,6 +1778,7 @@ private struct PodcastShareCalendarLayout: View {
             .prefix(limit)
             .map { item in
                 let coverImage = values.first(where: { $0.podcastName == item.key && $0.coverImage != nil })?.coverImage
+                    ?? artworkByPodcastName[item.key]
                 return PodcastShareCalendarWinner(podcastName: item.key, totalSeconds: item.value, coverImage: coverImage)
             }
     }
@@ -1819,6 +1833,7 @@ private struct PodcastShareCalendarWinner {
 private struct PodcastShareYearDailyCalendarLayout: View {
     let periodStart: Date
     let entries: [TopPodcastShareTimelineEntry]
+    let artworkByPodcastName: [String: UIImage]
     let renderAspect: PodcastShareRenderAspect
     let textColor: Color
     let secondaryTextColor: Color
@@ -1902,6 +1917,7 @@ private struct PodcastShareYearDailyCalendarLayout: View {
             }
         guard let best = grouped.max(by: { $0.value < $1.value }), best.value > 0 else { return nil }
         let coverImage = values.first(where: { $0.podcastName == best.key && $0.coverImage != nil })?.coverImage
+            ?? artworkByPodcastName[best.key]
         return PodcastShareCalendarWinner(podcastName: best.key, totalSeconds: best.value, coverImage: coverImage)
     }
 
@@ -2339,6 +2355,7 @@ private struct PodcastShareCalendarCell: View {
 private struct PodcastShareClockView: View {
     let periodStart: Date
     let entries: [TopPodcastShareTimelineEntry]
+    let artworkByPodcastName: [String: UIImage]
     let textColor: Color
     let secondaryTextColor: Color
     let borderColor: Color
@@ -2409,6 +2426,7 @@ private struct PodcastShareClockView: View {
                 }
             guard let best = grouped.max(by: { $0.value < $1.value }), best.value > 0 else { return nil }
             let image = values.first(where: { $0.podcastName == best.key && $0.coverImage != nil })?.coverImage
+                ?? artworkByPodcastName[best.key]
             return PodcastShareClockMarkerModel(
                 hour: hour,
                 podcastName: best.key,

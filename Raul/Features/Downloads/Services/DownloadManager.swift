@@ -78,6 +78,17 @@ enum PodcastDownloadCompletionPolicy {
     }
 }
 
+/// Truthful result for an automatic handoff. A `DownloadItem` can exist even
+/// when request construction failed, so automatic callers must use this value
+/// instead of treating a non-nil item as proof that URLSession owns a task.
+enum DownloadSchedulingOutcome: Sendable, Equatable {
+    case alreadyAvailable
+    case alreadyScheduled
+    case scheduled(taskIdentifier: Int)
+    case deferred(reason: String)
+    case failed(reason: String)
+}
+
 actor DownloadManager: NSObject, URLSessionDownloadDelegate {
     static let shared = DownloadManager()
     static let backgroundSessionIdentifier = DownloadSessionIdentifiers.current
@@ -261,7 +272,8 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         from url: URL,
         saveTo destination: URL? = nil,
         profile: PodcastAccessProfile? = nil,
-        networkTrackingProtectionEnabled: Bool? = nil
+        networkTrackingProtectionEnabled: Bool? = nil,
+        allowsCellularAccess: Bool = true
     ) async -> DownloadItem? {
         if !hasReconnectedTasks { await restorePendingDownloads() }
         if let existing = downloads[url] {
@@ -322,6 +334,7 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
             }
             protectedRequest.url = protectedURL
         }
+        protectedRequest.allowsCellularAccess = allowsCellularAccess
         let task = session.downloadTask(with: protectedRequest)
         register(
             task,
@@ -343,6 +356,54 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         }
         
         return item
+    }
+
+    /// Starts an automatic transfer only when the background session actually
+    /// accepts it. The call is idempotent for an episode URL and never resumes
+    /// a user-paused transfer just because a playlist was reconciled.
+    func scheduleAutomaticDownload(
+        from url: URL,
+        saveTo destination: URL? = nil,
+        profile: PodcastAccessProfile? = nil,
+        networkTrackingProtectionEnabled: Bool? = nil,
+        allowsCellularAccess: Bool = true
+    ) async -> DownloadSchedulingOutcome {
+        if !hasReconnectedTasks { await restorePendingDownloads() }
+
+                if let identifier = activeTaskIdentifiers[url] {
+            return .alreadyScheduled
+        }
+
+        let finalDestination = destination
+            ?? destinations[url]
+            ?? destinations[authorizationKeyURL(for: url)]
+            ?? defaultDestination(for: url)
+        if fileExists(at: finalDestination) {
+            await markDownloaded(for: finalDestination)
+            return .alreadyAvailable
+        }
+
+        let item = await download(
+            from: url,
+            saveTo: destination,
+            profile: profile,
+            networkTrackingProtectionEnabled: networkTrackingProtectionEnabled,
+            allowsCellularAccess: allowsCellularAccess
+        )
+        if let identifier = activeTaskIdentifiers[url] {
+            return .scheduled(taskIdentifier: identifier)
+        }
+        if let item {
+            let isPaused = await MainActor.run { item.isPaused }
+            if isPaused {
+                return .deferred(reason: "paused-by-user")
+            }
+            let reason = await MainActor.run {
+                item.errorMessage ?? "task-not-registered"
+            }
+            return .failed(reason: reason)
+        }
+        return .alreadyAvailable
     }
     func notifyViewModel(for url: URL) async {
         if let item = downloads[url] {

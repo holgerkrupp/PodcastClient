@@ -45,8 +45,12 @@ struct TopPodcastShareGalleryView: View {
     }
 
     private var renderSignature: String {
-        let rollupSignature = rollups.map { "\($0.id):\($0.totalSeconds)" }.joined(separator: "|")
-        let timelineSignature = timelineRollups.map { "\($0.id):\($0.totalSeconds)" }.joined(separator: "|")
+        let rollupSignature = rollups.map {
+            "\($0.id):\($0.totalSeconds):\($0.coverURL?.absoluteString ?? "")"
+        }.joined(separator: "|")
+        let timelineSignature = timelineRollups.map {
+            "\($0.id):\($0.totalSeconds):\($0.coverURL?.absoluteString ?? "")"
+        }.joined(separator: "|")
         return "\(effectiveShareTitle)|\(selectedBackground.rawValue)|\(usesMonthlyMiniMonthBackgrounds)|\(selectedVideoSize.width)x\(selectedVideoSize.height)|\(period.rawValue)|\(periodStart.timeIntervalSinceReferenceDate)|\(periodLabel)|\(dateRangeLabel)|\(stats.renderSignature)|\(rollupSignature)|\(timelineSignature)"
     }
 

@@ -1519,7 +1519,7 @@ actor EpisodeActor {
                 await logAutoDownload("policy/download feed=\(podcastFeed.redactedPodcastURLString) episode=\(episodeURL.redactedPodcastURLString) action=skip-filter")
             } else if canScheduleDownloads && isDownloaded == false {
                 await logAutoDownload("policy/download feed=\(podcastFeed.redactedPodcastURLString) episode=\(episodeURL.redactedPodcastURLString) action=start")
-                await download(episodeURL: episodeURL)
+                _ = await download(episodeURL: episodeURL, networkMode: networkMode)
             } else if canScheduleDownloads == false && isDownloaded == false {
                 await logAutoDownload("policy/download feed=\(podcastFeed.redactedPodcastURLString) episode=\(episodeURL.redactedPodcastURLString) action=defer-network-gate")
             }
@@ -1644,38 +1644,53 @@ actor EpisodeActor {
     }
     
     
-    func download(episodeURL: URL) async {
+    func download(
+        episodeURL: URL,
+        networkMode: AutoDownloadNetworkMode = .wifiAndCellular
+    ) async -> DownloadSchedulingOutcome {
         guard let episode = await fetchEpisode(byURL: episodeURL) else {
-            return }
-        guard episode.source != .sideLoaded else { return }
-
-        if let localFile = episode.localFile {
-            let accessProfile = episode.podcast?.metaData.flatMap { metadata -> PodcastAccessProfile? in
-                guard let feedURL = episode.podcast?.feed,
-                      let profileID = metadata.accessProfileID,
-                      let rawKind = metadata.accessKindRawValue,
-                      let kind = PodcastAccessKind(rawValue: rawKind) else {
-                    return nil
-                }
-                return PodcastAccessProfile(
-                    id: profileID,
-                    kind: kind,
-                    resourceURL: feedURL,
-                    providerID: metadata.accessProviderID.flatMap(PremiumPodcastProviderID.init(rawValue:))
-                )
-            }
-            if let url = episode.url,
-               await DownloadManager.shared.download(
-                from: url,
-                saveTo: localFile,
-                profile: accessProfile,
-                networkTrackingProtectionEnabled: PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)
-               ) != nil {
-            }
-            try? await downloadTranscript(episode.persistentModelID)
-
+            return .failed(reason: "episode-not-found")
         }
-        
+        guard episode.source != .sideLoaded else { return .failed(reason: "sideloaded") }
+
+        guard let localFile = episode.localFile, let url = episode.url else {
+            return .failed(reason: "missing-download-destination")
+        }
+
+        let accessProfile = episode.podcast?.metaData.flatMap { metadata -> PodcastAccessProfile? in
+            guard let feedURL = episode.podcast?.feed,
+                  let profileID = metadata.accessProfileID,
+                  let rawKind = metadata.accessKindRawValue,
+                  let kind = PodcastAccessKind(rawValue: rawKind) else {
+                return nil
+            }
+            return PodcastAccessProfile(
+                id: profileID,
+                kind: kind,
+                resourceURL: feedURL,
+                providerID: metadata.accessProviderID.flatMap(PremiumPodcastProviderID.init(rawValue:))
+            )
+        }
+
+        let outcome = await DownloadManager.shared.scheduleAutomaticDownload(
+            from: url,
+            saveTo: localFile,
+            profile: accessProfile,
+            networkTrackingProtectionEnabled: PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast),
+            allowsCellularAccess: networkMode == .wifiAndCellular
+        )
+        switch outcome {
+        case .alreadyAvailable, .alreadyScheduled, .scheduled:
+            // Audio task registration is the launch-critical handoff. Transcript
+            // enrichment is secondary and must not delay feed completion.
+            let episodeID = episode.persistentModelID
+            Task(priority: .utility) { [self] in
+                try? await downloadTranscript(episodeID)
+            }
+        case .deferred, .failed:
+            break
+        }
+        return outcome
     }
     
     func processAfterCreation(
@@ -1730,6 +1745,7 @@ actor EpisodeActor {
                             try await playlistActor.add(
                                 episodeURL: episodeURL,
                                 to: target.position,
+                                startDownload: false,
                                 origin: .automatic
                             )
                             insertionError = nil

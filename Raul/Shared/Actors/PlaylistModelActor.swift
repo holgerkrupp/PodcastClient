@@ -528,7 +528,7 @@ actor PlaylistModelActor {
               episode.source != .sideLoaded,
               episode.metaData?.calculatedIsAvailableLocally != true else { return }
         let episodeActor = EpisodeActor(modelContainer: modelContainer)
-        await episodeActor.download(episodeURL: episodeURL)
+        _ = await episodeActor.download(episodeURL: episodeURL)
     }
 
     private func restoreQueuedChapterImages(for episodeURL: URL) async {
@@ -649,7 +649,7 @@ actor PlaylistModelActor {
     func insert(
         episodeURL: URL,
         after anchorEpisodeURL: URL?,
-        startDownload: Bool = true,
+        startDownload: Bool = false,
         origin: InsertionOrigin = .user
     ) async throws {
         guard let playlist = try fetchPlaylist() else { return }
@@ -699,6 +699,10 @@ actor PlaylistModelActor {
         }
         
         prepareEpisodesForPlaylistInsertion(matchingEpisodes)
+        // Record the handoff before the membership transaction. If the process
+        // ends after the store commit but before the asynchronous scheduler runs,
+        // launch recovery still has the playlist ID to reconcile.
+        PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
         if modelContext.hasChanges { try modelContext.save() }
         let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
             playlistID: playlistID,
@@ -710,7 +714,15 @@ actor PlaylistModelActor {
             await startDownloadIfNeeded(episodeURL: episodeURL)
         }
         await restoreQueuedChapterImages(for: episodeURL)
-        scheduleAutoDownloadPolicy()
+        if origin == .automatic {
+            await PlaylistAutoDownloadCoordinator.reconcileNow(
+                playlistID: playlistID,
+                modelContainer: modelContainer,
+                force: true
+            )
+        } else {
+            scheduleAutoDownloadPolicy()
+        }
 
         await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
         WatchSyncCoordinator.refreshSoon(force: true)
@@ -720,7 +732,7 @@ actor PlaylistModelActor {
     func add(
         episodeURL: URL,
         to position: Playlist.Position = .end,
-        startDownload: Bool = true,
+        startDownload: Bool = false,
         origin: InsertionOrigin = .user
     ) async throws {
         let pinnedEpisodeURL = await currentPlayingEpisodeURL()
@@ -774,6 +786,7 @@ actor PlaylistModelActor {
         // Update episode metadata
         prepareEpisodesForPlaylistInsertion(matchingEpisodes)
 
+        PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
         if modelContext.hasChanges { try modelContext.save() }
         let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
             playlistID: playlistID,
@@ -787,7 +800,15 @@ actor PlaylistModelActor {
         }
         await restoreQueuedChapterImages(for: episodeURL)
 
-        scheduleAutoDownloadPolicy()
+        if origin == .automatic {
+            await PlaylistAutoDownloadCoordinator.reconcileNow(
+                playlistID: playlistID,
+                modelContainer: modelContainer,
+                force: true
+            )
+        } else {
+            scheduleAutoDownloadPolicy()
+        }
 
         await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
         WatchSyncCoordinator.refreshSoon(force: true)
@@ -798,7 +819,7 @@ actor PlaylistModelActor {
         episodeURL: URL,
         to position: Playlist.Position = .end,
         index explicitIndex: Int?,
-        startDownload: Bool = true,
+        startDownload: Bool = false,
         origin: InsertionOrigin = .user
     ) async throws {
         let pinnedEpisodeURL = await currentPlayingEpisodeURL()
@@ -850,6 +871,7 @@ actor PlaylistModelActor {
 
         prepareEpisodesForPlaylistInsertion(matchingEpisodes)
 
+        PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
         if modelContext.hasChanges { try modelContext.save() }
         let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
             playlistID: playlistID,
@@ -863,7 +885,15 @@ actor PlaylistModelActor {
         }
         await restoreQueuedChapterImages(for: episodeURL)
 
-        scheduleAutoDownloadPolicy()
+        if origin == .automatic {
+            await PlaylistAutoDownloadCoordinator.reconcileNow(
+                playlistID: playlistID,
+                modelContainer: modelContainer,
+                force: true
+            )
+        } else {
+            scheduleAutoDownloadPolicy()
+        }
 
         await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
         WatchSyncCoordinator.refreshSoon(force: true)

@@ -2081,6 +2081,9 @@
     "%lld private podcasts need you to sign in on this device." : {
 
     },
+    "%lld saved" : {
+
+    },
     "%lld. %@: %@" : {
       "localizations" : {
         "de" : {
@@ -2337,9 +2340,6 @@
         }
       }
     },
-    "A missing or deleted collection never matches all episodes." : {
-
-    },
     "About & Podcast Details" : {
       "localizations" : {
         "de" : {
@@ -2423,6 +2423,9 @@
           }
         }
       }
+    },
+    "Actions for rule" : {
+
     },
     "Active" : {
       "localizations" : {
@@ -2510,6 +2513,9 @@
           }
         }
       }
+    },
+    "Add a rule or group. Empty groups cannot be saved." : {
+
     },
     "Add a rule to skip recurring chapters like ads, intros, or credits." : {
       "localizations" : {
@@ -2717,6 +2723,7 @@
       }
     },
     "Add Filter" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2731,6 +2738,9 @@
           }
         }
       }
+    },
+    "Add Group" : {
+
     },
     "Add likely ad breaks to the chapter list" : {
       "extractionState" : "stale",
@@ -3500,6 +3510,9 @@
         }
       }
     },
+    "All (AND)" : {
+
+    },
     "All %lld subscribed podcasts are loaded on this device." : {
 
     },
@@ -3802,6 +3815,9 @@
           }
         }
       }
+    },
+    "Any (OR)" : {
+
     },
     "Any selected collection" : {
 
@@ -4890,6 +4906,9 @@
           }
         }
       }
+    },
+    "Boolean operator for %@" : {
+
     },
     "Boring" : {
       "localizations" : {
@@ -6235,9 +6254,6 @@
     "Collection" : {
 
     },
-    "Collection IDs, comma-separated" : {
-
-    },
     "Collections" : {
 
     },
@@ -6399,6 +6415,9 @@
         }
       }
     },
+    "continued" : {
+
+    },
     "Continues the paused download" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6557,6 +6576,9 @@
           }
         }
       }
+    },
+    "Could Not Save Rules" : {
+
     },
     "Could not validate this podcast feed. Check your connection and try again." : {
       "localizations" : {
@@ -7850,6 +7872,12 @@
         }
       }
     },
+    "Discard Changes" : {
+
+    },
+    "Discard Rule Changes?" : {
+
+    },
     "Discover" : {
       "localizations" : {
         "de" : {
@@ -8442,6 +8470,9 @@
         }
       }
     },
+    "Duplicate" : {
+
+    },
     "Duration" : {
       "localizations" : {
         "de" : {
@@ -8515,6 +8546,9 @@
           }
         }
       }
+    },
+    "Edit Rules" : {
+
     },
     "Eid al-Fitr" : {
       "localizations" : {
@@ -9160,6 +9194,9 @@
           }
         }
       }
+    },
+    "Every group needs a configured rule. Unsupported or incomplete rules cannot be saved." : {
+
     },
     "Example" : {
       "localizations" : {
@@ -10572,6 +10609,9 @@
         }
       }
     },
+    "Group operator" : {
+
+    },
     "Halloween" : {
       "localizations" : {
         "de" : {
@@ -11683,6 +11723,9 @@
         }
       }
     },
+    "Keep Editing" : {
+
+    },
     "Keep latest %lld" : {
       "localizations" : {
         "de" : {
@@ -11833,6 +11876,9 @@
           }
         }
       }
+    },
+    "Language" : {
+
     },
     "Last checked: %@" : {
       "extractionState" : "stale",
@@ -13180,6 +13226,7 @@
       }
     },
     "Match" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14489,6 +14536,9 @@
         }
       }
     },
+    "No captions for this passage" : {
+
+    },
     "No Chapters" : {
       "localizations" : {
         "de" : {
@@ -15352,6 +15402,9 @@
           }
         }
       }
+    },
+    "None (NOT)" : {
+
     },
     "Normal" : {
       "localizations" : {
@@ -16941,7 +16994,7 @@
     "Order" : {
 
     },
-    "Ordering & Limits" : {
+    "Order & Limits" : {
 
     },
     "Overview" : {
@@ -21011,6 +21064,7 @@
       }
     },
     "Remove Filter" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22113,6 +22167,9 @@
         }
       }
     },
+    "Review Rules" : {
+
+    },
     "Reviewing episode text…" : {
       "localizations" : {
         "de" : {
@@ -22605,6 +22662,9 @@
         }
       }
     },
+    "Search collections" : {
+
+    },
     "Search Failed" : {
       "localizations" : {
         "de" : {
@@ -22991,6 +23051,9 @@
           }
         }
       }
+    },
+    "Selected: %@" : {
+
     },
     "Selection" : {
       "localizations" : {
@@ -23568,9 +23631,6 @@
         }
       }
     },
-    "Show Episode" : {
-
-    },
     "Show each episode's total duration in CarPlay playlist rows when it is known." : {
       "localizations" : {
         "de" : {
@@ -23586,6 +23646,9 @@
           }
         }
       }
+    },
+    "Show Episode" : {
+
     },
     "Show episode duration in CarPlay playlists" : {
       "localizations" : {
@@ -24144,6 +24207,9 @@
           }
         }
       }
+    },
+    "Sideloaded" : {
+
     },
     "Sideloading" : {
       "localizations" : {
@@ -24792,6 +24858,7 @@
       }
     },
     "Smart Filters" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25941,6 +26008,9 @@
         }
       }
     },
+    "Subscribed feeds" : {
+
+    },
     "Subscribed to %@." : {
       "localizations" : {
         "de" : {
@@ -25956,6 +26026,9 @@
           }
         }
       }
+    },
+    "Subscribes to this podcast" : {
+
     },
     "Subscribing" : {
       "localizations" : {
@@ -26261,6 +26334,9 @@
           }
         }
       }
+    },
+    "Synchronizing captions…" : {
+
     },
     "Syncing" : {
       "localizations" : {
@@ -26625,6 +26701,9 @@
           }
         }
       }
+    },
+    "The draft is still available. Check storage or sync status, then try Save again." : {
+
     },
     "The duration limit uses actual media duration. Episodes without a duration are excluded from this budget." : {
 
@@ -27121,6 +27200,9 @@
         }
       }
     },
+    "This changes the Boolean grouping and may change which episodes match." : {
+
+    },
     "This clears Up Next on this device and requests deletion of its synced data from iCloud. Other devices on this iCloud account will apply the reset when they reconnect. It removes subscriptions, playlists and queue order, playback progress, listening history, bookmarks, downloads, transcripts, chapter edits and app preferences. An exported backup stays at the location you choose. Downloaded media and private-feed credentials are not included in backups." : {
       "localizations" : {
         "de" : {
@@ -27422,6 +27504,9 @@
           }
         }
       }
+    },
+    "This podcast is already in your library" : {
+
     },
     "This podcast needs credentials to download new episodes." : {
       "extractionState" : "stale",
@@ -28612,6 +28697,9 @@
         }
       }
     },
+    "Unavailable collections never match, including inside NOT groups." : {
+
+    },
     "Unavailable Feeds (%lld)" : {
       "localizations" : {
         "de" : {
@@ -28726,6 +28814,12 @@
           }
         }
       }
+    },
+    "Ungroup" : {
+
+    },
+    "Ungroup rules?" : {
+
     },
     "Uniform color" : {
       "localizations" : {
@@ -29679,6 +29773,7 @@
       }
     },
     "Value for %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30486,6 +30581,9 @@
           }
         }
       }
+    },
+    "Your unsaved rule changes will be lost." : {
+
     }
   },
   "version" : "1.3"

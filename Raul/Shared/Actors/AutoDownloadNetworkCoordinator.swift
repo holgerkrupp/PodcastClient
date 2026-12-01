@@ -84,6 +84,16 @@ actor AutoDownloadNetworkCoordinator {
         let now = Date()
         if let lastResumeAttemptAt,
            now.timeIntervalSince(lastResumeAttemptAt) < minimumResumeInterval {
+            // A prior path update may have arrived while playlist policy was in
+            // its cooldown. Durable intents are a trailing edge, so drain them
+            // even when the network monitor's broader resume throttle is active.
+            if PlaylistAutoDownloadIntentStore.shared.pendingPlaylistIDs().isEmpty == false {
+                await logAutoDownload("network-monitor/resume-pending-playlists despite-throttle")
+                PlaylistAutoDownloadCoordinator.scheduleAll(
+                    modelContainer: modelContainer,
+                    force: true
+                )
+            }
             await logAutoDownload("network-monitor/skip reason=recently-ran")
             return
         }

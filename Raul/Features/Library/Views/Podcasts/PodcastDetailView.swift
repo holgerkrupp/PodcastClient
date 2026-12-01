@@ -149,12 +149,14 @@ struct PodcastDetailView: View {
                 case .idle:
                     if displayedIsSubscribed {
                         Label("Subscribed", systemImage: "checkmark.circle.fill")
+                            .labelStyle(.iconOnly)
                     } else {
                         Label("Subscribe", systemImage: "plus.circle.fill")
+                            .labelStyle(.iconOnly)
                     }
                 }
             }
-            .frame(minHeight: 44)
+            
         }
         .buttonStyle(.glass(.clear))
         .disabled(displayedIsSubscribed || subscriptionOperation != .idle)
@@ -168,7 +170,7 @@ struct PodcastDetailView: View {
             showTranscriptSearch = true
         } label: {
             Label("Search Transcripts", systemImage: "text.magnifyingglass")
-                .frame(minHeight: 44)
+                .labelStyle(.iconOnly)
         }
         .buttonStyle(.glass(.clear))
         .accessibilityLabel("Search transcripts")

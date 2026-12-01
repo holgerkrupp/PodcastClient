@@ -136,6 +136,15 @@ struct StoreSplitMigrationPhaseResult: Sendable {
     }
 }
 
+struct StoreSplitListeningHistoryRecoveryResult: Sendable {
+    var scanned = 0
+    var inserted = 0
+    var updated = 0
+    var skipped = 0
+
+    var changedCount: Int { inserted + updated }
+}
+
 /// The outcome of executing a single bounded migration slice.
 ///
 /// The engine processes at most one page of one phase per slice and reports what
@@ -4534,6 +4543,163 @@ actor StoreSplitMigrationService {
         }
         if context.hasChanges { try context.save() }
         return changed
+    }
+
+    /// Reconciles completed legacy sessions into the canonical UserState history.
+    ///
+    /// The normal split migration is checkpointed and therefore intentionally
+    /// does nothing after its phase is marked complete. That left a recovery gap
+    /// for devices where the old local session rows survived but the destination
+    /// copy was incomplete. This pass is deliberately separate from the
+    /// checkpointed migration: it only inserts a missing stable identity or
+    /// applies an older local row when it is newer than the destination row. It
+    /// never deletes, downgrades a live row to legacy, or replaces the store.
+    nonisolated static func recoverListeningHistory(
+        libraryContainer: ModelContainer,
+        userStateContainer: ModelContainer,
+        shouldContinue: @Sendable () -> Bool
+    ) throws -> StoreSplitListeningHistoryRecoveryResult {
+        let library = makeContext(for: libraryContainer)
+        let userState = makeContext(for: userStateContainer)
+        let cutoff = StoreCutoverState.localLibraryStartedAt ?? .distantFuture
+        let pageSize = 200
+        var result = StoreSplitListeningHistoryRecoveryResult()
+        var offset = 0
+
+        while true {
+            guard shouldContinue() else { return result }
+            var descriptor = FetchDescriptor<PlaySession>(
+                sortBy: [SortDescriptor(\PlaySession.startTime, order: .forward)]
+            )
+            descriptor.fetchOffset = offset
+            descriptor.fetchLimit = pageSize
+            let sessions = try library.fetch(descriptor)
+            guard sessions.isEmpty == false else { break }
+
+            for session in sessions {
+                guard shouldContinue() else { return result }
+                result.scanned += 1
+                guard let episode = session.episode,
+                      episode.podcast?.feed != nil,
+                      let startedAt = session.startTime,
+                      let endedAt = session.endTime,
+                      endedAt > startedAt,
+                      historyIdentityValuesAreValid(
+                          startedAt: startedAt,
+                          endedAt: endedAt,
+                          startPosition: session.startPosition ?? 0,
+                          endPosition: session.endPosition ?? 0
+                      ) else {
+                    result.skipped += 1
+                    continue
+                }
+
+                let identity = episode.stableEpisodeIdentity
+                let recordID = ListeningHistoryIdentity.make(
+                    feedURL: identity.feedURL,
+                    episodeID: identity.episodeID,
+                    startedAt: startedAt,
+                    endedAt: endedAt,
+                    startPosition: session.startPosition ?? 0,
+                    endPosition: session.endPosition ?? 0
+                )
+                let sourceDeviceID = session.sourceDeviceID ?? legacyDeviceID(
+                    deviceModel: session.deviceModel,
+                    osVersion: session.osVersion
+                )
+                let sourceDeviceName = session.sourceDeviceName
+                    ?? session.deviceModel
+                    ?? "Legacy device"
+                let isLegacyMigrated = startedAt < cutoff
+                let destination = try fetchListeningHistory(id: recordID, in: userState)
+
+                if let destination {
+                    // A live destination row is already canonical evidence. In
+                    // particular, never turn it into a baseline-covered legacy
+                    // row during recovery.
+                    guard destination.isLegacyMigrated == isLegacyMigrated,
+                          destination.updatedAt < endedAt else {
+                        result.skipped += 1
+                        continue
+                    }
+                    applyRecoveredListeningHistory(
+                        session: session,
+                        episode: episode,
+                        identity: identity,
+                        sourceDeviceID: sourceDeviceID,
+                        sourceDeviceName: sourceDeviceName,
+                        startedAt: startedAt,
+                        endedAt: endedAt,
+                        isLegacyMigrated: isLegacyMigrated,
+                        to: destination
+                    )
+                    result.updated += 1
+                } else {
+                    userState.insert(ListeningHistorySync(
+                        id: recordID,
+                        feedURL: identity.feedURL,
+                        episodeID: identity.episodeID,
+                        podcastName: session.podcastName ?? episode.displayPodcastTitle,
+                        episodeTitle: episode.title,
+                        sourceDeviceID: sourceDeviceID,
+                        sourceDeviceName: sourceDeviceName,
+                        deviceModel: session.deviceModel,
+                        startedAt: startedAt,
+                        endedAt: endedAt,
+                        startPosition: session.startPosition ?? 0,
+                        endPosition: session.endPosition ?? 0,
+                        listenedSeconds: endedAt.timeIntervalSince(startedAt),
+                        silenceGapTimeSavedSeconds: session.silenceGapTimeSavedSeconds ?? 0,
+                        playbackRateTimeSavedSeconds: PlaybackRateSavingsCalculator.secondsSaved(in: session),
+                        endedCleanly: session.endedCleanly == true,
+                        isLegacyMigrated: isLegacyMigrated,
+                        updatedAt: endedAt
+                    ))
+                    result.inserted += 1
+                }
+            }
+
+            if userState.hasChanges { try userState.save() }
+            offset += sessions.count
+            if sessions.count < pageSize { break }
+        }
+
+        if result.changedCount > 0 {
+            Task { @MainActor in
+                NotificationCenter.default.post(name: .listeningHistoryDidChange, object: nil)
+            }
+        }
+        return result
+    }
+
+    private static func applyRecoveredListeningHistory(
+        session: PlaySession,
+        episode: Episode,
+        identity: EpisodeStableIdentity,
+        sourceDeviceID: String,
+        sourceDeviceName: String,
+        startedAt: Date,
+        endedAt: Date,
+        isLegacyMigrated: Bool,
+        to destination: ListeningHistorySync
+    ) {
+        destination.feedURL = identity.feedURL
+        destination.episodeID = identity.episodeID
+        destination.podcastName = session.podcastName ?? episode.displayPodcastTitle
+        destination.episodeTitle = episode.title
+        destination.sourceDeviceID = sourceDeviceID
+        destination.sourceDeviceName = sourceDeviceName
+        destination.deviceModel = session.deviceModel
+        destination.startedAt = startedAt
+        destination.endedAt = endedAt
+        destination.startPosition = session.startPosition ?? 0
+        destination.endPosition = session.endPosition ?? 0
+        destination.listenedSeconds = endedAt.timeIntervalSince(startedAt)
+        destination.silenceGapTimeSavedSeconds = session.silenceGapTimeSavedSeconds ?? 0
+        destination.playbackRateTimeSavedSeconds = PlaybackRateSavingsCalculator.secondsSaved(in: session)
+        destination.endedCleanly = session.endedCleanly == true
+        destination.isLegacyMigrated = isLegacyMigrated
+        destination.updatedAt = endedAt
     }
 
     /// Writes what a full outbox had no room for back into UserState from the library,

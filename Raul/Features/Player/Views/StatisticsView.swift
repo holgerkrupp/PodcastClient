@@ -778,14 +778,6 @@ struct StatisticsView: View {
             podcastFeedURL: selectedPodcastFeedString
         )
         canonicalStatisticsSnapshot = canonicalSnapshot
-        if let canonicalSnapshot {
-            var canonicalBase = ListeningHistorySnapshot.empty
-            canonicalBase.selectedPodcastTitle = selectedPodcastFeedString == nil
-                ? "All Podcasts"
-                : (podcasts.first { $0.feed?.absoluteString == selectedPodcastFeedString }?.title ?? "Selected Podcast")
-            snapshot = applyingCanonicalSnapshot(canonicalSnapshot, to: canonicalBase)
-            return
-        }
         let lookbackPeriods = overviewPeriodCount(for: selectedPeriod)
         let overviewStart = periodStartByAdding(-lookbackPeriods, to: selectedPeriodStart, period: selectedPeriod)
         // Year rows can undercount badly: one real device's 2026 row held 230h
@@ -1202,6 +1194,20 @@ struct StatisticsView: View {
         to legacy: ListeningHistorySnapshot
     ) -> ListeningHistorySnapshot {
         var merged = legacy
+        // A completed split migration can leave the old hourly/month summaries
+        // intact while only a short tail of session rows reached UserState.
+        // Keep the richer local history until the repair action can republish
+        // the missing rows; otherwise the canonical path makes a real history
+        // look empty simply because UserState is the newer store.
+        let legacyHasMoreHistory = legacy.selectedPeriodTotalSeconds > canonical.totalSeconds + 1
+        guard legacyHasMoreHistory == false else {
+            merged.totalListeningSeconds = max(
+                legacy.totalListeningSeconds,
+                canonical.lifetimeTotalSeconds
+            )
+            merged.completedEpisodeCount = canonical.completedEpisodeCount
+            return merged
+        }
         merged.selectedPeriodTotalSeconds = canonical.totalSeconds
         merged.totalListeningSeconds = canonical.lifetimeTotalSeconds
         merged.silenceGapTimeSavedSeconds = canonical.silenceGapTimeSavedSeconds
@@ -1226,6 +1232,7 @@ struct StatisticsView: View {
                 totalSeconds: rollup.totalSeconds
             )
         }
+        merged.shareTimeline = canonicalShareTimelineRollups(from: canonical)
         merged.selectedPeriodSessions = canonical.sessions
             .prefix(selectedPeriod == .forever ? 50 : Int.max)
             .map { session in
@@ -1294,6 +1301,65 @@ struct StatisticsView: View {
         return merged
     }
 
+    private func canonicalShareTimelineRollups(
+        from canonical: ListeningStatisticsSnapshot
+    ) -> [TopPodcastShareTimelineRollup] {
+        struct BucketKey: Hashable {
+            let hourStart: Date
+            let feed: String
+            let podcastName: String
+        }
+
+        let calendar = Calendar.autoupdatingCurrent
+        var secondsByBucket: [BucketKey: Double] = [:]
+
+        for session in canonical.sessions {
+            let overlapStart = max(session.startedAt, canonical.start)
+            let overlapEnd = min(session.endedAt, canonical.end)
+            let overlapDuration = overlapEnd.timeIntervalSince(overlapStart)
+            let wallDuration = session.endedAt.timeIntervalSince(session.startedAt)
+            guard overlapDuration > 0, wallDuration > 0 else { continue }
+
+            let contributedSeconds = max(0, session.listenedSeconds)
+                * overlapDuration / wallDuration
+            var cursor = overlapStart
+            while cursor < overlapEnd {
+                guard
+                    let hourStart = calendar.dateInterval(of: .hour, for: cursor)?.start,
+                    let nextHour = calendar.date(byAdding: .hour, value: 1, to: hourStart)
+                else { break }
+
+                let segmentEnd = min(nextHour, overlapEnd)
+                let segmentDuration = segmentEnd.timeIntervalSince(cursor)
+                guard segmentDuration > 0 else { break }
+
+                let key = BucketKey(
+                    hourStart: hourStart,
+                    feed: session.feedURL,
+                    podcastName: session.podcastName?.isEmpty == false
+                        ? session.podcastName!
+                        : "Unknown Podcast"
+                )
+                secondsByBucket[key, default: 0] += contributedSeconds
+                    * segmentDuration / overlapDuration
+                cursor = segmentEnd
+            }
+        }
+
+        return secondsByBucket.compactMap { key, totalSeconds in
+            guard totalSeconds > 0 else { return nil }
+            let feed = key.feed.isEmpty ? nil : URL(string: key.feed)
+            return TopPodcastShareTimelineRollup(
+                date: key.hourStart,
+                podcastName: key.podcastName,
+                podcastFeed: feed,
+                coverURL: coverURL(for: feed, podcastName: key.podcastName),
+                totalSeconds: totalSeconds
+            )
+        }
+        .sorted { $0.date < $1.date }
+    }
+
     /// Session rows can cross a calendar boundary. Keep their detail values
     /// consistent with the period total instead of showing the full raw row
     /// when only part of it belongs to the selected period.
@@ -1309,12 +1375,22 @@ struct StatisticsView: View {
     }
 
     private func coverURL(for feed: URL?, podcastName: String) -> URL? {
+        let archivedCovers = PodcastCoverArchive.coverFiles()
         if let feed,
-           let podcast = podcasts.first(where: { $0.feed == feed }) {
+           let podcast = podcasts.first(where: { podcast in
+               guard let podcastFeed = podcast.feed else { return false }
+               return podcastFeed == feed
+                   || podcastFeed.podcastFeedComparisonKeys
+                       .intersection(feed.podcastFeedComparisonKeys)
+                       .isEmpty == false
+           }) {
             return podcast.imageURL
+                ?? archivedCovers.byFeed[podcast.feed?.absoluteString ?? feed.absoluteString]
+                ?? archivedCovers.byFeed[feed.absoluteString]
         }
         return podcasts.first(where: { $0.title == podcastName })?.imageURL
-            ?? PodcastCoverArchive.coverFiles().byTitle[podcastName]
+            ?? feed.flatMap { archivedCovers.byFeed[$0.absoluteString] }
+            ?? archivedCovers.byTitle[podcastName]
     }
 
     private func presentInitialShareGalleryIfNeeded() {
@@ -2316,9 +2392,17 @@ struct StatisticsView: View {
             }
         }
 
+        let liveSeconds = secondsByDevice.values.reduce(0, +)
+        let summarySeconds = legacySummarySeconds(
+            period: period,
+            periodStart: periodStart,
+            selectedPodcastFeedString: selectedPodcastFeedString
+        )
+        let historicalSeconds = max(0, summarySeconds - liveSeconds)
         let baseline = period == .forever
             ? syncedBaselineSeconds(selectedPodcastFeedString: selectedPodcastFeedString)
-            : nil
+                ?? historicalSeconds
+            : (historicalSeconds > 0 ? historicalSeconds : nil)
 
         return AccountListeningTotals.deviceShares(
             secondsByDevice: secondsByDevice,
@@ -2333,6 +2417,40 @@ struct StatisticsView: View {
                 share: share.share
             )
         }
+    }
+
+    private func legacySummarySeconds(
+        period: PlaySessionSummaryPeriod,
+        periodStart: Date,
+        selectedPodcastFeedString: String?
+    ) -> Double {
+        let selectedPodcastURL = selectedPodcastFeedString.flatMap(URL.init(string:))
+        let end = period == .forever
+            ? Date().addingTimeInterval(86_400)
+            : nextPeriodStart(from: periodStart, period: period)
+        let candidatePeriods: [PlaySessionSummaryPeriod] = {
+            switch period {
+            case .year, .forever:
+                return [.month, .year]
+            default:
+                return [period]
+            }
+        }()
+
+        for summaryPeriod in candidatePeriods {
+            let summaries = fetchSummariesInWindow(
+                period: summaryPeriod,
+                overviewStart: period == .forever ? .distantPast : periodStart,
+                selectedPeriodEnd: end,
+                selectedPodcastFeedString: selectedPodcastFeedString,
+                selectedPodcastURL: selectedPodcastURL,
+                lookbackPeriods: 0
+            )
+            if summaries.isEmpty == false {
+                return summaries.reduce(0) { $0 + max(0, $1.totalSeconds ?? 0) }
+            }
+        }
+        return 0
     }
 
     private func hasAnySummary() -> Bool {

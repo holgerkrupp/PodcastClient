@@ -2125,6 +2125,19 @@ class ModelContainerManager: ObservableObject {
         let isLocalLibrary = isFirstLibraryBuildRuntime == false
         let task = Task.detached(priority: .utility) {
             let tracker = PlaySessionTrackerActor(modelContainer: runtime)
+            if isLocalLibrary, let userState {
+                let recovered = try? StoreSplitMigrationService.recoverListeningHistory(
+                    libraryContainer: runtime,
+                    userStateContainer: userState,
+                    shouldContinue: { Task.isCancelled == false }
+                )
+                if let recovered, recovered.changedCount > 0 {
+                    CrashBreadcrumbs.shared.record(
+                        "listening_history_recovered",
+                        details: "scanned=\(recovered.scanned),inserted=\(recovered.inserted),updated=\(recovered.updated)"
+                    )
+                }
+            }
             await tracker.rebuildListeningStats()
             await tracker.rebuildYearSummariesFromMonths()
             if isLocalLibrary, let userState {
