@@ -82,6 +82,8 @@ struct ChapterListView: View {
     var showsTitle = true
     var markersOverride: [Marker]? = nil
     @State private var selectedTab: ChapterListTab = .chapters
+    @State private var includeDetectedAdvertisements = false
+    @State private var chapterDataRevision = 0
 
 #if DEBUG
     @AppStorage("ChapterListView.debugChapterSource") private var debugChapterSourceRaw = ChapterDisplaySelection.automatic.rawValue
@@ -93,6 +95,15 @@ struct ChapterListView: View {
 #else
         .automatic
 #endif
+    }
+
+    private var chapterTimeline: [ChapterTimelineSegment] {
+        episode.chapterTimelineForDisplay(
+            from: markersOverride ?? episode.chapters ?? [],
+            preferredType: selectedChapterSource.markerType,
+            includeDetectedAdvertisements: includeDetectedAdvertisements,
+            requireCurrentVariantForDetectedAdvertisements: true
+        )
     }
 
     private var sortedChapters: [Marker] {
@@ -144,6 +155,15 @@ struct ChapterListView: View {
         )
     }
 
+    private func displayedTimelineRows() -> [ChapterTimelineRowLayout] {
+        ChapterTimelineRowLayout.rows(
+            segments: chapterTimeline,
+            playPosition: displayedPlayPosition,
+            hasPlaybackHistory: episode.hasPlaybackHistory,
+            episodeDuration: episode.duration
+        )
+    }
+
     private var emptyStateText: String {
         if selectedTab == .soundbites {
             return "No soundbites to display"
@@ -161,7 +181,9 @@ struct ChapterListView: View {
         // any of the marker-derived properties inside the `ForEach` closure is
         // what made this view quadratic.
         let rows = displayedChapterRows()
+        let timelineRows = displayedTimelineRows()
         let showsTabPicker = hasSoundbites
+        let _ = chapterDataRevision
 
         return ScrollView {
             LazyVStack(spacing: 0) {
@@ -192,7 +214,37 @@ struct ChapterListView: View {
                     .accessibilityLabel("Chapter list tab")
                 }
 
-                if rows.isEmpty {
+                if selectedTab == .chapters && timelineRows.isEmpty {
+                    Text(emptyStateText)
+                        .font(.callout)
+                        .esaForeground(.secondary)
+                        .padding()
+                } else if selectedTab == .chapters {
+                    ForEach(timelineRows) { row in
+                        ZStack {
+                            Rectangle()
+                                .fill(Color.accent.opacity(0.1))
+                                .scaleEffect(x: row.backgroundProgress, y: 1, anchor: .leading)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .animation(reduceMotion ? nil : .easeInOut, value: row.backgroundProgress)
+
+                            VStack {
+                                ChapterRowView(
+                                    segment: row.segment,
+                                    episode: episode,
+                                    isCurrentChapter: row.isCurrent,
+                                    markerLabel: "chapter",
+                                    showsPlayToggle: row.segment.isTranscriptGap == false
+                                        || player.automaticallySkipTranscriptGapChaptersEnabled == false,
+                                    isAutomaticallySkipped: row.segment.isTranscriptGap
+                                        && player.automaticallySkipTranscriptGapChaptersEnabled
+                                )
+                                .padding()
+                                if row.isLast == false { Divider() }
+                            }
+                        }
+                    }
+                } else if rows.isEmpty {
                     Text(emptyStateText)
                         .font(.callout)
                         .esaForeground(.secondary)
@@ -226,7 +278,15 @@ struct ChapterListView: View {
                     }
                 }
 
-                if let chapterInfo = rows.first?.marker.type.desc {
+                if selectedTab == .chapters,
+                   let chapterInfo = chapterTimeline.first(where: { $0.isAdvertisement == false })?.sourceType.desc {
+                    Spacer()
+                    Text(chapterInfo)
+                        .font(.caption)
+                        .esaForeground(.primary)
+                        .padding()
+                } else if selectedTab == .soundbites,
+                          let chapterInfo = rows.first?.marker.type.desc {
                     Spacer()
                     Text(chapterInfo)
                         .font(.caption)
@@ -238,6 +298,26 @@ struct ChapterListView: View {
         .onAppear {
             if sortedChapters.isEmpty, hasSoundbites {
                 selectedTab = .soundbites
+            }
+        }
+        .task(id: episode.url) {
+            includeDetectedAdvertisements = await player.detectedAdvertisementsEnabled(for: episode)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .playerChapterDataDidChange).receive(on: DispatchQueue.main)) { _ in
+            chapterDataRevision &+= 1
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .episodeReferencesDidChange)
+                .receive(on: DispatchQueue.main)
+        ) { notification in
+            let changedURL = notification.userInfo?[EpisodeReferenceNotificationKey.episodeURL] as? URL
+            guard PlayerReferenceNotificationPolicy.matches(changedURL: changedURL, episodeURL: episode.url) else { return }
+            chapterDataRevision &+= 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastSettingsDidChange).receive(on: DispatchQueue.main)) { _ in
+            Task { @MainActor in
+                includeDetectedAdvertisements = await player.detectedAdvertisementsEnabled(for: episode)
+                chapterDataRevision &+= 1
             }
         }
     }

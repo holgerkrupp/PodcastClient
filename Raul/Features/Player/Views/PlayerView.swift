@@ -885,6 +885,11 @@ private struct PlayerChaptersTabContent: View {
             return true
         }
 
+        if Player.shared.currentEpisodeURL == episode.url,
+           Player.shared.chapterTimeline.isEmpty == false {
+            return true
+        }
+
         let displayChapters = episode.chaptersForDisplay(from: markers)
         return displayChapters.count > 1 || (displayChapters.first?.start ?? 0) > 0.5
     }

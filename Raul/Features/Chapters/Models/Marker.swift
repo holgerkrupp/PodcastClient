@@ -145,6 +145,13 @@ class Marker: Identifiable, Equatable, Hashable{
         return canonicalTitle == "advertisement" || canonicalTitle.hasPrefix("advertisement:")
     }
 
+    /// Persisted detector/generated advertisement evidence is variant-scoped.
+    /// An unscoped AI advertisement remains editorial metadata and is not
+    /// treated as a detected overlay.
+    @Transient var isDetectedAdvertisementMarker: Bool {
+        isAdvertisementMarker && analysisVariantID != nil
+    }
+
     @Transient var isAdvertisementResumeMarker: Bool {
         guard type == .ai else { return false }
         let canonicalTitle = title

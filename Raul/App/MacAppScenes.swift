@@ -256,7 +256,7 @@ private struct MacMenuBarActionsMenu: View {
     }
 
     private var hasChapters: Bool {
-        player.chapters?.isEmpty == false
+        player.chapterTimeline.isEmpty == false
     }
 
     private func isSelected(_ speed: Float) -> Bool {

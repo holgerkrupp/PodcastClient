@@ -29,7 +29,7 @@ class CarPlayChapterMarkList {
         generation &+= 1
         let requestGeneration = generation
         let loadedChapters = Array(
-            (Player.shared.currentEpisode?.preferredChapters ?? [])
+            Player.shared.chapterTimeline
                 .prefix(max(1, CPListTemplate.maximumItemCount))
         )
         guard loadedChapters.isEmpty == false else {
@@ -38,25 +38,27 @@ class CarPlayChapterMarkList {
         }
 
         var artworkTargets: [(item: CPListItem, request: CarPlayArtworkProvider.Request)] = []
-        let items = loadedChapters.map { chapter in
+        let items = loadedChapters.map { segment in
+            let chapter = segment.sourceMarker
             let item = CPListItem(
-                text: chapter.displayTitle,
-                detailText: chapter.start.map(formattedTime),
+                text: segment.title,
+                detailText: formattedTime(segment.start),
                 image: nil
             )
-            item.userInfo = chapter
-            item.isPlaying = chapter.id == Player.shared.currentChapter?.id
+            item.userInfo = segment.id
+            item.isPlaying = segment.id == Player.shared.currentChapterSegment?.id
             item.handler = { [weak self] _, completion in
                 completion()
                 guard let self else { return }
-                Task { await Player.shared.skipTo(chapter: chapter) }
+                guard let episode = Player.shared.currentEpisode else { return }
+                Task { await Player.shared.skipTo(segment: segment, in: episode) }
                 self.interfaceController.popTemplate(animated: true, completion: nil)
             }
-            if let imageData = chapter.imageData {
+            if let imageData = chapter?.imageData {
                 artworkTargets.append((item, CarPlayArtworkProvider.Request(
                     index: artworkTargets.count, url: nil, data: imageData
                 )))
-            } else if let url = chapter.image {
+            } else if let url = chapter?.image {
                 artworkTargets.append((item, CarPlayArtworkProvider.Request(
                     index: artworkTargets.count, url: url, data: nil
                 )))

@@ -79,7 +79,7 @@ class CarPlayNowPlaying {
         
         var buttons : [CPNowPlayingButton] = []
     
-        let preferredChapters = player.currentEpisode?.preferredChapters ?? []
+        let preferredChapters = player.chapterTimeline
         if preferredChapters.isEmpty == false {
             if let image = CarPlayArtworkProvider.buttonImage(
                 systemName: "list.bullet", displayScale: interfaceController.carTraitCollection.displayScale
@@ -173,18 +173,17 @@ class CarPlayNowPlaying {
         interfaceController.presentTemplate(alert, animated: true, completion: nil)
     }
 
-    private func preferredChapters() -> [Marker] {
-        player.currentEpisode?.preferredChapters ?? []
+    private func preferredChapters() -> [ChapterTimelineSegment] {
+        player.chapterTimeline
     }
 
     private func skipToCurrentPreferredChapterStart() async {
         let chapters = preferredChapters()
-        guard let currentChapter = chapters.last(where: { ($0.start ?? 0) <= player.playPosition }),
-              let start = currentChapter.start else {
+        guard let currentChapter = chapters.last(where: { $0.start <= player.playPosition }) else {
             return
         }
 
-        await player.jumpTo(time: start)
+        await player.jumpTo(time: currentChapter.start)
     }
 
     private func skipToNextPreferredChapter() async {

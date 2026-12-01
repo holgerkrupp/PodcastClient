@@ -161,8 +161,8 @@ struct PlayerChapterControlSlot: View {
         let hasPlaybackChapters = PlayerChapterRowPolicy.hasSelectablePlaybackChapters(
             for: episode.url,
             activeEpisodeURL: player.currentEpisodeURL,
-            chapterCount: player.chapters?.count,
-            firstStart: player.chapters?.first?.start
+            chapterCount: player.chapterTimeline.count,
+            firstStart: player.chapterTimeline.first?.start
         )
         let hasChapterSelectionUI = PlayerChapterRowPolicy.hasChapterSelectionUI(
             availability: contentAvailability,

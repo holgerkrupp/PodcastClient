@@ -259,6 +259,350 @@ enum EpisodeReferenceNotificationKey {
     static let episodeURL = "episodeURL"
 }
 
+enum ChapterTimelineSegmentKind: String, Equatable {
+    case editorial
+    case advertisement
+    case transcriptGap
+}
+
+/// A read-only chapter row. The ID is derived from the source marker and
+/// projected interval so it remains stable when playback progress changes.
+struct ChapterTimelineSegment: Identifiable {
+    let id: String
+    let sourceMarker: Marker?
+    let sourceMarkerID: UUID?
+    let sourceType: MarkerType
+    let kind: ChapterTimelineSegmentKind
+    let title: String
+    let start: TimeInterval
+    let end: TimeInterval?
+    let shouldPlay: Bool
+    let progress: Double
+
+    var isAdvertisement: Bool { kind == .advertisement }
+    var isTranscriptGap: Bool { kind == .transcriptGap }
+}
+
+private enum ChapterTimelineProjection {
+    private struct Interval {
+        let marker: Marker
+        let start: TimeInterval
+        let end: TimeInterval?
+        let kind: ChapterTimelineSegmentKind
+    }
+
+    static func project(
+        markers: [Marker],
+        episodeDuration: TimeInterval?,
+        activeVariantID: String?,
+        preferredType: MarkerType?,
+        includeDetectedAdvertisements: Bool,
+        requireCurrentVariantForDetectedAdvertisements: Bool
+    ) -> [ChapterTimelineSegment] {
+        let eligibleMarkers = markers.filter { marker in
+            guard marker.isDerivedPlaybackMarker,
+                  let markerVariant = marker.analysisVariantID else {
+                return true
+            }
+            return requireCurrentVariantForDetectedAdvertisements
+                ? markerVariant == activeVariantID
+                : true
+        }
+
+        let sourceMarkers = eligibleMarkers
+            .filter { marker in
+                guard marker.type != .soundbite,
+                      marker.type != .bookmark,
+                      marker.type != .transcriptGap,
+                      marker.isAdvertisementResumeMarker == false,
+                      marker.isDetectedAdvertisementMarker == false else {
+                    return false
+                }
+                return preferredType == nil || marker.type == preferredType
+            }
+            .sorted { ($0.start ?? .greatestFiniteMagnitude) < ($1.start ?? .greatestFiniteMagnitude) }
+
+        let selectedSource: [Marker]
+        if preferredType == nil {
+            let preferredOrder: [MarkerType] = [.mp3, .mp4, .podlove, .extracted, .ai]
+            let selectedType = preferredOrder.first { type in
+                sourceMarkers.contains { $0.type == type }
+            }
+            selectedSource = selectedType.map { type in
+                sourceMarkers.filter { $0.type == type }
+            } ?? sourceMarkers
+        } else {
+            selectedSource = sourceMarkers
+        }
+
+        let editorial = selectedSource.indices.compactMap { index -> Interval? in
+            let marker = selectedSource[index]
+            guard let start = finiteStart(of: marker) else { return nil }
+            let nextStart = selectedSource.dropFirst(index + 1).first.flatMap { finiteStart(of: $0) }
+            let explicitEnd = marker.end
+            let end = [explicitEnd, nextStart, episodeDuration]
+                .compactMap { $0 }
+                .filter { $0 > start }
+                .min()
+            return Interval(marker: marker, start: start, end: end, kind: .editorial)
+        }
+
+        let gaps = eligibleMarkers.compactMap { marker -> Interval? in
+            guard marker.type == .transcriptGap,
+                  let start = finiteStart(of: marker),
+                  let end = boundedEnd(of: marker, duration: episodeDuration),
+                  end > start else { return nil }
+            return Interval(marker: marker, start: start, end: end, kind: .transcriptGap)
+        }
+
+        let advertisements = includeDetectedAdvertisements
+            ? normalizedAdvertisements(
+                in: eligibleMarkers,
+                duration: episodeDuration,
+                activeVariantID: activeVariantID,
+                requireCurrentVariant: requireCurrentVariantForDetectedAdvertisements
+            )
+            : []
+
+        var result = projectEditorial(
+            editorial,
+            advertisements: advertisements,
+            duration: episodeDuration
+        )
+        result.append(contentsOf: gaps.map { interval in
+            makeSegment(
+                interval.marker,
+                start: interval.start,
+                end: interval.end,
+                kind: .transcriptGap,
+                title: interval.marker.displayTitle
+            )
+        })
+        let coalesced = coalesceAdjacent(result)
+        var advertisementNumbers: [String: Int] = [:]
+        var nextAdvertisementNumber = 1
+        return coalesced.map { segment in
+            guard segment.isAdvertisement else { return segment }
+            let key = segment.sourceMarkerID?.uuidString ?? segment.id
+            let number = advertisementNumbers[key] ?? {
+                defer { nextAdvertisementNumber += 1 }
+                return nextAdvertisementNumber
+            }()
+            advertisementNumbers[key] = number
+            let advertisementTitle = String(localized: "Advertisement")
+            return ChapterTimelineSegment(
+                id: segment.id,
+                sourceMarker: segment.sourceMarker,
+                sourceMarkerID: segment.sourceMarkerID,
+                sourceType: segment.sourceType,
+                kind: segment.kind,
+                title: "\(advertisementTitle) \(number)",
+                start: segment.start,
+                end: segment.end,
+                shouldPlay: segment.shouldPlay,
+                progress: segment.progress
+            )
+        }.sorted {
+            if $0.start != $1.start { return $0.start < $1.start }
+            if $0.kind != $1.kind { return $0.kind == .advertisement }
+            return $0.id < $1.id
+        }
+    }
+
+    private static func coalesceAdjacent(_ segments: [ChapterTimelineSegment]) -> [ChapterTimelineSegment] {
+        segments.reduce(into: [ChapterTimelineSegment]()) { result, segment in
+            guard let previous = result.last,
+                  previous.kind == segment.kind,
+                  previous.sourceMarkerID == segment.sourceMarkerID,
+                  let previousEnd = previous.end,
+                  abs(previousEnd - segment.start) <= 0.1 else {
+                result.append(segment)
+                return
+            }
+            result[result.index(before: result.endIndex)] = ChapterTimelineSegment(
+                id: previous.id,
+                sourceMarker: previous.sourceMarker,
+                sourceMarkerID: previous.sourceMarkerID,
+                sourceType: previous.sourceType,
+                kind: previous.kind,
+                title: previous.title,
+                start: previous.start,
+                end: segment.end,
+                shouldPlay: previous.shouldPlay,
+                progress: previous.progress
+            )
+        }
+    }
+
+    private static func projectEditorial(
+        _ editorial: [Interval],
+        advertisements: [Interval],
+        duration: TimeInterval?
+    ) -> [ChapterTimelineSegment] {
+        guard editorial.isEmpty == false else {
+            return advertisements.map { ad in
+                makeSegment(
+                    ad.marker,
+                    start: ad.start,
+                    end: ad.end,
+                    kind: .advertisement,
+                    title: ad.marker.displayTitle
+                )
+            }
+        }
+
+        let boundaries = Set(
+            editorial.flatMap { interval -> [TimeInterval] in
+                [interval.start, interval.end].compactMap { $0 }
+            } + advertisements.flatMap { [$0.start, $0.end].compactMap { $0 } }
+        ).sorted()
+
+        var result: [ChapterTimelineSegment] = []
+        var continuationCounts: [String: Int] = [:]
+        for index in boundaries.indices.dropLast() {
+            let start = boundaries[index]
+            let end = boundaries[index + 1]
+            guard end - start > 0.05 else { continue }
+            let midpoint = start + (end - start) / 2
+
+            if let ad = advertisements.first(where: { $0.start <= midpoint && ($0.end ?? .greatestFiniteMagnitude) > midpoint }) {
+                result.append(makeSegment(
+                    ad.marker,
+                    start: start,
+                    end: end,
+                    kind: .advertisement,
+                    title: ad.marker.displayTitle
+                ))
+                continue
+            }
+
+            guard let chapter = editorial.last(where: { interval in
+                interval.start <= midpoint
+                    && (interval.end.map { midpoint < $0 } ?? true)
+            }) else { continue }
+
+            let sourceID = chapter.marker.uuid?.uuidString
+                ?? "\(chapter.marker.title)|\(chapter.start)"
+            let count = continuationCounts[sourceID, default: 0]
+            continuationCounts[sourceID] = count + 1
+            let resumedAfterAdvertisement = advertisements.contains { ad in
+                guard let adEnd = ad.end else { return false }
+                return adEnd <= start
+                    && ad.start < chapter.start
+                    && (chapter.end.map { ad.start < $0 } ?? true)
+            }
+            let title = count == 0 && resumedAfterAdvertisement == false
+                ? chapter.marker.displayTitle
+                : "\(chapter.marker.displayTitle) (\(String(localized: "continued")))"
+            result.append(makeSegment(
+                chapter.marker,
+                start: start,
+                end: end,
+                kind: .editorial,
+                title: title
+            ))
+        }
+
+        // A final unbounded editorial chapter still needs a row when there is
+        // no known duration or ad boundary after it.
+        if let final = editorial.last,
+           final.end == nil,
+           result.contains(where: { $0.sourceMarkerID == final.marker.uuid }) == false {
+            result.append(makeSegment(
+                final.marker,
+                start: final.start,
+                end: duration,
+                kind: .editorial,
+                title: final.marker.displayTitle
+            ))
+        }
+        return result
+    }
+
+    private static func normalizedAdvertisements(
+        in markers: [Marker],
+        duration: TimeInterval?,
+        activeVariantID: String?,
+        requireCurrentVariant: Bool
+    ) -> [Interval] {
+        let candidates = markers.compactMap { marker -> Interval? in
+            guard marker.isDetectedAdvertisementMarker,
+                  (!requireCurrentVariant || marker.analysisVariantID == activeVariantID),
+                  let start = finiteStart(of: marker),
+                  let end = boundedEnd(of: marker, duration: duration),
+                  end - start > 0.05 else { return nil }
+            return Interval(marker: marker, start: start, end: end, kind: .advertisement)
+        }.sorted {
+            if $0.start != $1.start { return $0.start < $1.start }
+            return ($0.end ?? .greatestFiniteMagnitude) < ($1.end ?? .greatestFiniteMagnitude)
+        }
+
+        var merged: [Interval] = []
+        for candidate in candidates {
+            guard let last = merged.last,
+                  candidate.start <= (last.end ?? candidate.start) + 0.1 else {
+                merged.append(candidate)
+                continue
+            }
+            let end = max(last.end ?? candidate.start, candidate.end ?? candidate.start)
+            // A manual skip choice is attached to the persisted marker. If a
+            // rolling probe joins two ranges, retain the opt-out choice even
+            // when the deterministic representative would otherwise change.
+            let primary: Marker
+            if last.marker.shouldPlay != candidate.marker.shouldPlay {
+                primary = last.marker.shouldPlay ? candidate.marker : last.marker
+            } else {
+                primary = (last.start, last.marker.uuid?.uuidString ?? "") <= (candidate.start, candidate.marker.uuid?.uuidString ?? "")
+                    ? last.marker : candidate.marker
+            }
+            merged[merged.index(before: merged.endIndex)] = Interval(
+                marker: primary,
+                start: min(last.start, candidate.start),
+                end: end,
+                kind: .advertisement
+            )
+        }
+        return merged
+    }
+
+    private static func finiteStart(of marker: Marker) -> TimeInterval? {
+        guard let start = marker.start, start.isFinite, start >= 0 else { return nil }
+        return start
+    }
+
+    private static func boundedEnd(of marker: Marker, duration: TimeInterval?) -> TimeInterval? {
+        guard let start = finiteStart(of: marker),
+              let end = marker.verifiedEndTime,
+              end > start else { return nil }
+        guard let duration, duration.isFinite, duration > 0 else { return end }
+        return min(end, duration)
+    }
+
+    private static func makeSegment(
+        _ marker: Marker,
+        start: TimeInterval,
+        end: TimeInterval?,
+        kind: ChapterTimelineSegmentKind,
+        title: String
+    ) -> ChapterTimelineSegment {
+        let normalizedStart = Int((start * 100).rounded())
+        let normalizedEnd = end.map { Int(($0 * 100).rounded()) } ?? -1
+        let markerID = marker.uuid
+        return ChapterTimelineSegment(
+            id: "\(kind.rawValue):\(markerID?.uuidString ?? marker.title):\(normalizedStart):\(normalizedEnd)",
+            sourceMarker: marker,
+            sourceMarkerID: markerID,
+            sourceType: marker.type,
+            kind: kind,
+            title: title,
+            start: start,
+            end: end,
+            shouldPlay: marker.shouldPlay,
+            progress: marker.progress ?? 0
+        )
+    }
+}
+
 @Observable
 class EpisodeDownloadStatus{
      var isDownloading: Bool = false
@@ -495,6 +839,41 @@ class EpisodeDownloadStatus{
         chaptersForDisplay(from: chapters ?? [], preferredType: preferredType)
     }
 
+    /// The immutable value used by chapter UI and playback navigation after
+    /// editorial chapters and confirmed detected advertisements have been
+    /// combined. `sourceMarker` is retained only for an existing marker's
+    /// preference/progress identity; projection never inserts or mutates a
+    /// SwiftData marker.
+    func chapterTimelineForDisplay(
+        from markers: [Marker],
+        preferredType: MarkerType? = nil,
+        includeDetectedAdvertisements: Bool = false,
+        requireCurrentVariantForDetectedAdvertisements: Bool = true
+    ) -> [ChapterTimelineSegment] {
+        ChapterTimelineProjection.project(
+            markers: markers,
+            episodeDuration: duration,
+            activeVariantID: activeAudioVariantID,
+            preferredType: preferredType,
+            includeDetectedAdvertisements: includeDetectedAdvertisements,
+            requireCurrentVariantForDetectedAdvertisements: requireCurrentVariantForDetectedAdvertisements
+        )
+    }
+
+    func chapterTimelineForPlayback(
+        mediaVariantID: String?,
+        includeDetectedAdvertisements: Bool = true
+    ) -> [ChapterTimelineSegment] {
+        ChapterTimelineProjection.project(
+            markers: chapters ?? [],
+            episodeDuration: duration,
+            activeVariantID: mediaVariantID,
+            preferredType: nil,
+            includeDetectedAdvertisements: includeDetectedAdvertisements,
+            requireCurrentVariantForDetectedAdvertisements: true
+        )
+    }
+
     /// Returns the single chapter source that should be shown to listeners.
     ///
     /// Some older stores, and the refreshed-marker query used by the player,
@@ -506,22 +885,21 @@ class EpisodeDownloadStatus{
         // A derived marker is reusable only for the media revision that
         // produced it. Keep unscoped legacy markers visible for review, but do
         // not project a known-stale range into the current chapter list.
-        let activeVariantID = url.map {
-            AudioVariantIdentity.make(episodeURL: $0, mediaURL: localFile ?? $0)
-        }
-        let chapters = markers.filter { marker in
+        let activeVariantID = activeAudioVariantID
+        let variantFilteredMarkers = markers.filter { marker in
             guard marker.isDerivedPlaybackMarker,
                   let markerVariant = marker.analysisVariantID else {
                 return true
             }
             return markerVariant == activeVariantID
         }
+        let chapters = variantFilteredMarkers
         let gapMarkers = chapters.filter { $0.isDerivedPlaybackMarker }
 
         let selectedChapters: [Marker]
         if let preferredType {
-            selectedChapters = markers
-                .filter { $0.type == preferredType }
+            selectedChapters = chapters
+                .filter { $0.type == preferredType && $0.isDerivedPlaybackMarker == false }
         } else {
             // Feed-authored shownote timestamps are deterministic and generally more
             // complete than the locally generated transcript fallback.
@@ -540,6 +918,19 @@ class EpisodeDownloadStatus{
         // Synchronization gap markers supplement the selected chapter source so
         // they remain visible and actionable without replacing publisher chapters.
         return deduplicatedChaptersForDisplay(selectedChapters + gapMarkers).sortedByStartTime()
+    }
+
+    private var activeAudioVariantID: String? {
+        guard let url else { return nil }
+        let mediaURL: URL
+        if let localFile,
+           localFile.isFileURL,
+           FileManager.default.fileExists(atPath: localFile.path) {
+            mediaURL = localFile
+        } else {
+            mediaURL = url
+        }
+        return AudioVariantIdentity.make(episodeURL: url, mediaURL: mediaURL)
     }
 
     /// Playback uses a stricter projection than the review/list projection:

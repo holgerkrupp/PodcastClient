@@ -722,11 +722,11 @@ class Player {
     }
     var upcomingChapterSleepBoundary: Double? {
         ChapterSleepTimerPolicy.boundary(
-            chapterEnd: currentChapter?.end,
-            nextChapterStart: nextChapter?.start,
+            chapterEnd: currentChapterSegment?.end,
+            nextChapterStart: nextChapterSegment?.start,
             episodeDuration: currentEpisode?.duration,
             position: engine.currentTime(),
-            hasChapter: currentChapter != nil || nextChapter != nil
+            hasChapter: currentChapterSegment != nil || nextChapterSegment != nil
         )
     }
     var stopAfterEpisode: Bool = false {
@@ -745,24 +745,19 @@ class Player {
         guard let episodeURL = currentEpisodeURL else { return [] }
         let rawPosition = engine.currentTime()
         let position = rawPosition.isFinite ? max(rawPosition, 0) : max(playPosition, 0)
-        let sortedChapters = (chapters ?? currentEpisode?.preferredChapters ?? [])
-            .compactMap { chapter -> (chapter: Marker, start: Double)? in
-                guard let start = chapter.start, start.isFinite else { return nil }
-                return (chapter, start)
-            }
-            .sorted { $0.start < $1.start }
+        let sortedChapters = chapterTimeline.filter { $0.start.isFinite }
         guard sortedChapters.isEmpty == false else { return [] }
 
         let currentIndex = sortedChapters.lastIndex { $0.start <= position }
         let firstEligibleIndex = currentIndex ?? sortedChapters.startIndex
-        return sortedChapters.indices.compactMap { index in
+        return sortedChapters.indices.compactMap { index -> ChapterSleepTimerOption? in
             guard index >= firstEligibleIndex else { return nil }
             let entry = sortedChapters[index]
             let nextStart = sortedChapters.indices.contains(index + 1)
                 ? sortedChapters[index + 1].start
                 : nil
             guard let boundary = ChapterSleepTimerPolicy.effectiveEnd(
-                chapterEnd: entry.chapter.end,
+                chapterEnd: entry.end,
                 nextChapterStart: nextStart,
                 episodeDuration: currentEpisode?.duration,
                 chapterStart: entry.start
@@ -770,12 +765,13 @@ class Player {
                 return nil
             }
 
-            let title = entry.chapter.displayTitle
-            let id = entry.chapter.uuid?.uuidString
+            let title = entry.title
+            let id = entry.sourceMarkerID
+                .map { "\($0.uuidString):\(entry.id)" }
                 ?? "\(entry.start)|\(title)|\(index)"
             return ChapterSleepTimerOption(
                 id: id,
-                chapterID: entry.chapter.uuid,
+                chapterID: entry.sourceMarkerID,
                 episodeURL: episodeURL,
                 title: title,
                 start: entry.start,
@@ -1119,6 +1115,16 @@ class Player {
     }
     
     var chapterProgress: Double?
+    /// The immutable, projected timeline used by chapter UI and navigation.
+    /// `chapters` remains the source-marker compatibility view for skip rules
+    /// and persisted preferences; projected rows never become SwiftData data.
+    var chapterTimeline: [ChapterTimelineSegment] = [] {
+        didSet {
+            reconcileChapterSleepTarget()
+        }
+    }
+    var currentChapterSegment: ChapterTimelineSegment?
+    var nextChapterSegment: ChapterTimelineSegment?
     var currentChapter: Marker? {
         didSet {
             scheduleCurrentArtworkUpdate()
@@ -2216,14 +2222,21 @@ class Player {
     private func updateChapters() {
         guard let currentEpisode else {
             chapters = []
+            chapterTimeline = []
             chapterSkipPlan = ChapterSkipPlan(entries: [])
             adSkipPlan = AdSkipPlan(segments: [])
             currentChapter = nil
+            currentChapterSegment = nil
             nextChapter = nil
+            nextChapterSegment = nil
             configureChapterBoundaryObserver()
             return
         }
 
+        chapterTimeline = currentEpisode.chapterTimelineForPlayback(
+            mediaVariantID: currentPlaybackVariantID,
+            includeDetectedAdvertisements: adDetectionEnabled
+        )
         chapters = currentEpisode.chaptersForPlayback(
             mediaVariantID: currentPlaybackVariantID,
             includeDetectedAdvertisements: adDetectionEnabled
@@ -2266,24 +2279,23 @@ class Player {
 
     private func rebuildChapterSkipPlan() {
         let playableDuration = currentPlaybackDuration()
-        chapterSkipPlan = ChapterSkipPlan(entries: (chapters ?? []).compactMap { chapter in
-            guard let start = chapter.start else { return nil }
-            let verifiedEnd = chapter.isDerivedPlaybackMarker ? chapter.verifiedEndTime : nil
-            let boundedEnd = verifiedEnd.flatMap { end in
+        chapterSkipPlan = ChapterSkipPlan(entries: chapterTimeline.compactMap { segment in
+            guard segment.start.isFinite, segment.start >= 0 else { return nil }
+            let boundedEnd = segment.end.flatMap { end in
                 guard let playableDuration,
                       playableDuration.isFinite,
                       playableDuration > 0 else {
                     return end
                 }
-                return min(end, playableDuration)
+                return min(max(end, segment.start), playableDuration)
             }
             return ChapterSkipPlan.Entry(
-                id: chapter.uuid,
-                start: start,
-                shouldPlay: chapter.shouldPlay,
+                id: segment.sourceMarkerID,
+                start: segment.start,
+                shouldPlay: segment.shouldPlay,
                 endTime: boundedEnd,
-                isTranscriptGap: chapter.type == .transcriptGap,
-                isDerived: chapter.isDerivedPlaybackMarker
+                isTranscriptGap: segment.isTranscriptGap,
+                isDerived: segment.isAdvertisement || segment.isTranscriptGap
             )
         }, automaticallySkipTranscriptGaps: automaticallySkipTranscriptGapChaptersEnabled)
     }
@@ -2466,6 +2478,9 @@ class Player {
                         .mergeDetectedAdvertisementChapters(for: episodeURL)
                     if didMerge {
                         await self.reapplyAdvertisementChapterSkipRules()
+                        if let refreshedEpisode = await self.fetchEpisode(with: episodeURL) {
+                            self.currentEpisode = refreshedEpisode
+                        }
                         self.updateChapters()
                     }
                 }
@@ -2490,6 +2505,15 @@ class Player {
             return
         }
         await configureAdvertisementDetection(for: episode, episodeURL: episodeURL)
+    }
+
+    /// Chapter lists can be opened for an episode that is not currently
+    /// playing. Resolve its effective podcast setting without coupling the
+    /// list to the player's active episode or automatic-skip state.
+    func detectedAdvertisementsEnabled(for episode: Episode) async -> Bool {
+        await settingsActor?.getAdvertisementDetectionEnabled(
+            for: episode.podcast?.feed
+        ) ?? false
     }
 
     private func requestAdvertisementDetectionIfNeeded(at position: TimeInterval) {
@@ -2632,25 +2656,36 @@ class Player {
     }
     
     private func updateCurrentChapter() -> Bool {
-        guard let chapters, chapters.isEmpty == false else {
+        guard chapterTimeline.isEmpty == false else {
             currentChapter = nil
+            currentChapterSegment = nil
             nextChapter = nil
+            nextChapterSegment = nil
             chapterProgress = nil
             return false
         }
 
-        let playingChapter = chapters.last(where: { ($0.start ?? 0) <= playPosition })
-        nextChapter = chapters.first(where: { ($0.start ?? 0) > playPosition })
+        let playingSegment = chapterTimeline.last(where: { $0.start <= playPosition })
+        let upcomingSegment = chapterTimeline.first(where: { $0.start > playPosition })
+        let playingChapter = playingSegment?.sourceMarker
 
-        guard currentChapter != playingChapter else { return false }
+        guard currentChapterSegment?.id != playingSegment?.id else {
+            nextChapterSegment = upcomingSegment
+            nextChapter = upcomingSegment?.sourceMarker
+            updateChapterProgress()
+            return false
+        }
 
-        if let currentChapter {
-            let progressAtBoundary = chapterProgress(for: currentChapter, at: playPosition)
+        if let currentChapter, let currentChapterSegment {
+            let progressAtBoundary = chapterProgress(for: currentChapterSegment, at: playPosition)
             let progressToSave = max(chapterProgress ?? 0.0, progressAtBoundary)
             saveChapterProgress(chapter: currentChapter, progress: progressToSave)
         }
 
+        currentChapterSegment = playingSegment
         currentChapter = playingChapter
+        nextChapterSegment = upcomingSegment
+        nextChapter = upcomingSegment?.sourceMarker
         chapterProgress = 0.0
         updateChapterProgress()
         return true
@@ -2661,9 +2696,9 @@ class Player {
         snappingToUpcomingBoundary: Bool
     ) -> Double {
         guard snappingToUpcomingBoundary,
-              let chapters,
-              let upcomingStart = chapters
-                .compactMap(\.start)
+              chapterTimeline.isEmpty == false,
+              let upcomingStart = chapterTimeline
+                .map(\.start)
                 .filter({ $0 > position && $0 - position <= chapterBoundaryTolerance })
                 .min() else {
             return position
@@ -2673,8 +2708,8 @@ class Player {
     }
     
     private func updateChapterProgress(){
-        guard let currentChapter = currentChapter else { return }
-        chapterProgress = chapterProgress(for: currentChapter, at: playPosition)
+        guard let currentChapterSegment else { return }
+        chapterProgress = chapterProgress(for: currentChapterSegment, at: playPosition)
     }
     
     private func saveChapterProgress(chapter: Marker, progress: Double){
@@ -2706,12 +2741,11 @@ class Player {
         return min(max(value, 0), 1)
     }
 
-    private func chapterProgress(for chapter: Marker, at position: Double) -> Double {
-        guard let chapterStart = chapter.start else { return 0 }
-
-        let chapterEnd = chapter.end
-            ?? chapters?
-                .compactMap(\.start)
+    private func chapterProgress(for segment: ChapterTimelineSegment, at position: Double) -> Double {
+        let chapterStart = segment.start
+        let chapterEnd = segment.end
+            ?? chapterTimeline
+                .map(\.start)
                 .filter { $0 > chapterStart }
                 .min()
             ?? currentEpisode?.duration
@@ -3274,6 +3308,9 @@ class Player {
         chapterProgress = nil
         nextChapter = nil
         chapters = []
+        chapterTimeline = []
+        currentChapterSegment = nil
+        nextChapterSegment = nil
         advancePlaybackLoadGeneration()
         configureChapterBoundaryObserver()
         engine.removeOutroBoundaryTimeObserver()
@@ -3770,6 +3807,9 @@ class Player {
         chapterProgress = nil
         nextChapter = nil
         chapters = []
+        chapterTimeline = []
+        currentChapterSegment = nil
+        nextChapterSegment = nil
         advancePlaybackLoadGeneration()
         configureChapterBoundaryObserver()
         playPosition = 0
@@ -4933,6 +4973,17 @@ class Player {
             await playEpisode(newEpisode.url, playDirectly: true, startingAt: start)
         }
     }
+
+    func skipTo(segment: ChapterTimelineSegment, in episode: Episode) async {
+        guard segment.start.isFinite else { return }
+        guard episode.url == currentEpisodeURL else {
+            if let episodeURL = episode.url {
+                await playEpisode(episodeURL, playDirectly: true, startingAt: segment.start)
+            }
+            return
+        }
+        await jumpTo(time: segment.start)
+    }
     
     func skipToNextChapter(protectLargeSeek: Bool = true) async {
         if let segment = chapterSkipPlan.segment(at: playPosition),
@@ -4942,9 +4993,9 @@ class Player {
             return
         }
 
-        let nextChapter = chapters?.first(where: { ($0.start ?? 0) > playPosition + 0.5 })
+        let nextChapterSegment = chapterTimeline.first(where: { $0.start > playPosition + 0.5 })
 
-        if let start = nextChapter?.start{
+        if let start = nextChapterSegment?.start {
             if let currentChapter,
                currentChapter.episode?.url == currentEpisodeURL,
                let chapterStart = currentChapter.start,
@@ -4956,32 +5007,31 @@ class Player {
                 ChapterSkipRecognition.shared.recordManuallySkippedChapter(currentChapter)
             }
              await jumpTo(time: start, protectLargeSeek: protectLargeSeek)
-        }else if let end = currentChapter?.end{
+        }else if let end = currentChapterSegment?.end {
             await jumpTo(time: end, protectLargeSeek: protectLargeSeek)
         }
     }
 
     func skipToPreviousChapter(protectLargeSeek: Bool = true) async {
-        let preferredChapters = chapters ?? currentEpisode?.preferredChapters ?? []
-        guard preferredChapters.isEmpty == false else { return }
+        guard chapterTimeline.isEmpty == false else { return }
 
-        guard let targetChapter = preferredChapters.last(where: { chapter in
-            (chapter.start ?? 0) < playPosition - 0.5
-        }) ?? preferredChapters.first else {
+        guard let targetChapter = chapterTimeline.last(where: { segment in
+            segment.start < playPosition - 0.5
+        }) ?? chapterTimeline.first else {
             return
         }
 
         await jumpTo(
-            time: targetChapter.start ?? 0,
+            time: targetChapter.start,
             protectLargeSeek: protectLargeSeek
         )
     }
     
     func skipToChapterStart(protectLargeSeek: Bool = true) async {
-        guard let currentChapter else {
+        guard currentChapterSegment != nil else {
             return
         }
-        if let start = currentChapter.start{
+        if let start = currentChapterSegment?.start {
              await jumpTo(time: start, protectLargeSeek: protectLargeSeek)
         }
     }
@@ -5177,6 +5227,9 @@ class Player {
         chapterProgress = nil
         nextChapter = nil
         chapters = []
+        chapterTimeline = []
+        currentChapterSegment = nil
+        nextChapterSegment = nil
         ruleDerivedAdvertisementChapterIDs.removeAll()
         advancePlaybackLoadGeneration()
         configureChapterBoundaryObserver()

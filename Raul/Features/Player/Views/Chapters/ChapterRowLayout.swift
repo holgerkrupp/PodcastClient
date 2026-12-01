@@ -119,3 +119,61 @@ struct ChapterRowLayout: Identifiable {
         return min(max(progress, 0.0), 1.0)
     }
 }
+
+/// The same one-pass row derivation for the immutable projected timeline.
+/// Unlike `ChapterRowLayout`, its identity includes the projected interval so
+/// two fragments backed by one source marker remain distinct in SwiftUI.
+@available(iOS 17.0, macOS 14.0, *)
+struct ChapterTimelineRowLayout: Identifiable {
+    let segment: ChapterTimelineSegment
+    let isCurrent: Bool
+    let backgroundProgress: Double
+    let isLast: Bool
+
+    var id: String { segment.id }
+
+    static func rows(
+        segments: [ChapterTimelineSegment],
+        playPosition: Double?,
+        hasPlaybackHistory: Bool,
+        episodeDuration: Double?
+    ) -> [ChapterTimelineRowLayout] {
+        guard segments.isEmpty == false else { return [] }
+
+        let currentIndex: Int? = playPosition.flatMap { position in
+            segments.indices.last { index in
+                segments[index].start <= position
+                    && (segments[index].end.map { position < $0 } ?? true)
+            }
+        }
+        let lastIndex = segments.index(before: segments.endIndex)
+
+        return segments.indices.map { index in
+            let segment = segments[index]
+            let progress: Double
+            if index == currentIndex,
+               let playPosition,
+               let end = segment.end,
+               end > segment.start {
+                progress = min(max((playPosition - segment.start) / (end - segment.start), 0), 1)
+            } else if index == currentIndex {
+                progress = 0
+            } else if hasPlaybackHistory {
+                progress = clamped(segment.progress)
+            } else {
+                progress = 0
+            }
+            return ChapterTimelineRowLayout(
+                segment: segment,
+                isCurrent: index == currentIndex,
+                backgroundProgress: progress,
+                isLast: index == lastIndex
+            )
+        }
+    }
+
+    private static func clamped(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(max(value, 0), 1)
+    }
+}

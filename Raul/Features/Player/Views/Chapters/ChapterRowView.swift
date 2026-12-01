@@ -11,19 +11,70 @@ import ESADesignKit
 struct ChapterRowView: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.esaThemePalette) private var themePalette
-    @Bindable var chapter: Marker
+    let chapter: Marker?
+    let timelineSegment: ChapterTimelineSegment?
+    let episode: Episode?
     var isCurrentChapter: Bool? = nil
     var markerLabel: String = "chapter"
     var showsPlayToggle: Bool = true
     var isAutomaticallySkipped: Bool = false
     var player = Player.shared
 
+    init(
+        chapter: Marker,
+        isCurrentChapter: Bool? = nil,
+        markerLabel: String = "chapter",
+        showsPlayToggle: Bool = true,
+        isAutomaticallySkipped: Bool = false,
+        player: Player = Player.shared
+    ) {
+        self.chapter = chapter
+        self.timelineSegment = nil
+        self.episode = chapter.episode
+        self.isCurrentChapter = isCurrentChapter
+        self.markerLabel = markerLabel
+        self.showsPlayToggle = showsPlayToggle
+        self.isAutomaticallySkipped = isAutomaticallySkipped
+        self.player = player
+    }
+
+    init(
+        segment: ChapterTimelineSegment,
+        episode: Episode,
+        isCurrentChapter: Bool = false,
+        markerLabel: String = "chapter",
+        showsPlayToggle: Bool = true,
+        isAutomaticallySkipped: Bool = false,
+        player: Player = Player.shared
+    ) {
+        self.chapter = segment.sourceMarker
+        self.timelineSegment = segment
+        self.episode = episode
+        self.isCurrentChapter = isCurrentChapter
+        self.markerLabel = markerLabel
+        self.showsPlayToggle = showsPlayToggle
+        self.isAutomaticallySkipped = isAutomaticallySkipped
+        self.player = player
+    }
+
     private var resolvedIsCurrentChapter: Bool {
         isCurrentChapter ?? (player.currentChapter == chapter)
     }
 
     private var title: String {
-        chapter.displayTitle
+        timelineSegment?.title ?? chapter?.displayTitle ?? "Chapter"
+    }
+
+    private var start: Double {
+        timelineSegment?.start ?? chapter?.start ?? 0
+    }
+
+    private var end: Double? {
+        timelineSegment?.end ?? chapter?.end
+    }
+
+    private var shouldPlay: Bool {
+        chapter?.shouldPlay ?? true
     }
 
     var body: some View {
@@ -31,7 +82,7 @@ struct ChapterRowView: View {
             HStack {
                
                 
-                if let imagedata = chapter.imageData {
+                if let imagedata = chapter?.imageData {
                     ImageWithData(imagedata)
                     
                         .frame(width: 44, height: 44)
@@ -50,20 +101,20 @@ struct ChapterRowView: View {
                             Label("Current chapter", systemImage: "speaker.wave.2.fill")
                                 .font(.caption2.weight(.semibold))
                                 .esaForeground(.secondary)
-                        } else if chapter.shouldPlay == false {
+                        } else if shouldPlay == false {
                             Label("Will be skipped", systemImage: "forward.fill")
                                 .font(.caption2.weight(.semibold))
                                 .esaForeground(.secondary)
                         }
                     }
                     HStack {
-                        Text(Duration.seconds(chapter.duration ?? 0.0).formatted(.units(width: .narrow)))
+                        Text(Duration.seconds(max(0, (end ?? start) - start)).formatted(.units(width: .narrow)))
                             .font(.footnote)
                             .monospacedDigit()
                         
                         Spacer()
                         
-                        if let url = chapter.link {
+                        if let url = chapter?.link {
                             Link(destination: url) {
                                 Image(systemName: "link")
                                     .foregroundStyle(.accent)
@@ -75,10 +126,10 @@ struct ChapterRowView: View {
                         }
                     }
                     HStack {
-                        Text(Duration.seconds(chapter.start ?? 0.0).formatted(.units(width: .narrow)))
+                        Text(Duration.seconds(start).formatted(.units(width: .narrow)))
                        
                         Text(" - ")
-                        Text(Duration.seconds(chapter.end ?? 0.0).formatted(.units(width: .narrow)))
+                        Text(Duration.seconds(end ?? start).formatted(.units(width: .narrow)))
                             
                     }
                         .font(.footnote)
@@ -87,9 +138,11 @@ struct ChapterRowView: View {
                 }
                 if showsPlayToggle {
                     Toggle("Play chapter", isOn: Binding(
-                        get: { chapter.shouldPlay },
+                        get: { shouldPlay },
                         set: { newValue in
-                            player.chapterPlaybackPreferenceChanged(chapter, shouldPlay: newValue)
+                            if let chapter {
+                                player.chapterPlaybackPreferenceChanged(chapter, shouldPlay: newValue)
+                            }
                         }
                     ))
                     .toggleStyle(SkipChapter())
@@ -102,21 +155,29 @@ struct ChapterRowView: View {
             .padding(.horizontal)
             .onTapGesture {
                 Task{
-                    await player.skipTo(chapter: chapter)
+                    if let timelineSegment, let episode {
+                        await player.skipTo(segment: timelineSegment, in: episode)
+                    } else if let chapter {
+                        await player.skipTo(chapter: chapter)
+                    }
                 }
             }
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Double tap to jump playback to this \(markerLabel)")
             .accessibilityInputLabels([Text("Play \(markerLabel) \(title)"), Text("Jump to \(markerLabel) \(title)")])
             .accessibilityLabel("\(markerLabel.capitalized) \(title)")
-            .accessibilityValue(isAutomaticallySkipped ? "Will be skipped automatically" : (showsPlayToggle ? (chapter.shouldPlay ? "Enabled" : "Skipped") : ""))
+            .accessibilityValue(isAutomaticallySkipped ? "Will be skipped automatically" : (showsPlayToggle ? (shouldPlay ? "Enabled" : "Skipped") : ""))
             .accessibilityAction {
                 Task {
-                    await player.skipTo(chapter: chapter)
+                    if let timelineSegment, let episode {
+                        await player.skipTo(segment: timelineSegment, in: episode)
+                    } else if let chapter {
+                        await player.skipTo(chapter: chapter)
+                    }
                 }
             }
             .foregroundStyle(
-                chapter.shouldPlay == false || isAutomaticallySkipped
+                shouldPlay == false || isAutomaticallySkipped
                     ? themePalette.secondaryForeground
                     : resolvedIsCurrentChapter ? (themePalette.accent ?? Color.accentColor) : themePalette.primaryForeground
             )

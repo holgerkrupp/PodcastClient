@@ -255,6 +255,7 @@ private struct PlayerPlaybackTimelineView: View {
                     markers: $player.chapters,
                     allowTouch: globalSettings.first?.enableInAppSlider ?? true,
                     chapterTimelineDuration: player.currentEpisode?.duration,
+                    chapterTimeline: player.chapterTimeline,
                     adSegments: player.showDetectedAdvertisements ? player.adSegments : [],
                     onEditingChanged: { isEditing, progress in
                         if isEditing {

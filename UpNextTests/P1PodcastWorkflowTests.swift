@@ -83,7 +83,7 @@ final class P1PodcastWorkflowTests: XCTestCase {
         XCTAssertEqual(filter.referencedCollectionIDs, Set<String>())
         try filter.validateRuleTree()
 
-        let encoded = JSONEncoder().encode(filter)
+        let encoded = try JSONEncoder().encode(filter)
         let compatibility = try JSONSerialization.jsonObject(with: encoded, options: []) as? [String: Any]
         XCTAssertEqual(compatibility?["matchMode"] as? String, "all")
         XCTAssertEqual(compatibility?["requireDownloaded"] as? Bool, false)

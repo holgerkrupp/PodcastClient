@@ -18,6 +18,7 @@ struct PlayerProgressSliderView: View {
     @Binding var markers: [Marker]?
     @State var allowTouch: Bool = true
     var chapterTimelineDuration: Double?
+    var chapterTimeline: [ChapterTimelineSegment] = []
     var adSegments: [AdSegment] = []
     var onEditingChanged: ((Bool, Double) -> Void)?
     
@@ -168,6 +169,9 @@ struct PlayerProgressSliderView: View {
         let progress = max(min((value - sliderRange.lowerBound) / max(sliderRange.upperBound - sliderRange.lowerBound, 0.0001), 1), 0)
         let timelineValue = (chapterTimelineDuration ?? 0) * value
         let time = Duration.seconds(max(timelineValue, 0)).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
+        if let chapter = chapterTimeline.last(where: { $0.start <= timelineValue }) {
+            return "\(time), \(chapter.title), \(progress.formatted(.percent.precision(.fractionLength(0))))"
+        }
         if let chapter = markers?.filter({ $0.type != .bookmark && $0.shouldPlay }).compactMap({ marker -> (Double, String)? in
             guard let start = marker.start, start <= timelineValue else { return nil }
             return (start, marker.title)
@@ -178,16 +182,30 @@ struct PlayerProgressSliderView: View {
     }
 
     private func snappedValue(_ proposedValue: Double) -> Double {
-        guard let duration = chapterTimelineDuration, duration > 0,
-              let chapters = markers else { return proposedValue }
+        guard let duration = chapterTimelineDuration, duration > 0 else { return proposedValue }
         let timelineValue = proposedValue * duration
-        guard let nearest = Self.chapterSnapTarget(
-            proposedValue: timelineValue,
-            duration: duration,
-            range: (sliderRange.lowerBound * duration)...(sliderRange.upperBound * duration),
-            markers: chapters,
-            tolerance: min(8, duration * 0.01)
-        ) else {
+        let range = (sliderRange.lowerBound * duration)...(sliderRange.upperBound * duration)
+        let nearest: Double?
+        if chapterTimeline.isEmpty == false {
+            nearest = Self.chapterSnapTarget(
+                proposedValue: timelineValue,
+                duration: duration,
+                range: range,
+                segments: chapterTimeline,
+                tolerance: min(8, duration * 0.01)
+            )
+        } else if let chapters = markers {
+            nearest = Self.chapterSnapTarget(
+                proposedValue: timelineValue,
+                duration: duration,
+                range: range,
+                markers: chapters,
+                tolerance: min(8, duration * 0.01)
+            )
+        } else {
+            nearest = nil
+        }
+        guard let nearest else {
             lastSnappedChapter = nil
             return proposedValue
         }
@@ -219,6 +237,23 @@ struct PlayerProgressSliderView: View {
             .flatMap { abs($0 - proposedValue) <= tolerance ? $0 : nil }
     }
 
+    static func chapterSnapTarget(
+        proposedValue: Double,
+        duration: Double,
+        range: ClosedRange<Double>,
+        segments: [ChapterTimelineSegment],
+        tolerance: Double
+    ) -> Double? {
+        guard proposedValue.isFinite, duration.isFinite, duration > 0,
+              tolerance.isFinite, tolerance >= 0 else { return nil }
+        return segments
+            .filter { $0.shouldPlay }
+            .map(\.start)
+            .filter { $0.isFinite && $0 >= range.lowerBound && $0 <= range.upperBound }
+            .min { abs($0 - proposedValue) < abs($1 - proposedValue) }
+            .flatMap { abs($0 - proposedValue) <= tolerance ? $0 : nil }
+    }
+
     private func chapterMarkerPositions(width: CGFloat) -> [CGFloat] {
         Self.chapterMarkerPositions(
             width: width,
@@ -229,6 +264,12 @@ struct PlayerProgressSliderView: View {
 
     private func chapterMarkerDescriptors(width: CGFloat) -> [(position: CGFloat, type: MarkerType, shouldPlay: Bool)] {
         guard width > 0, let duration = chapterTimelineDuration, duration > 0 else { return [] }
+        if chapterTimeline.isEmpty == false {
+            return chapterTimeline.compactMap { segment in
+                guard segment.start > 0, segment.start < duration else { return nil }
+                return (width * CGFloat(segment.start / duration), segment.sourceType, segment.shouldPlay)
+            }
+        }
         return (markers ?? []).compactMap { marker in
             guard let start = marker.start, start > 0, start < duration else { return nil }
             return (width * CGFloat(start / duration), marker.type, marker.shouldPlay)
@@ -239,9 +280,12 @@ struct PlayerProgressSliderView: View {
         guard width > 0,
               let duration = chapterTimelineDuration,
               duration > 0 else { return [] }
-        return adSegments.compactMap { segment in
-            guard let end = segment.end, end > segment.start else { return nil }
-            let startX = width * CGFloat(min(max(segment.start / duration, 0), 1))
+        let ranges = chapterTimeline.isEmpty
+            ? adSegments.map { ($0.start, $0.end) }
+            : chapterTimeline.filter(\.isAdvertisement).map { ($0.start, $0.end) }
+        return ranges.compactMap { range in
+            guard let end = range.1, end > range.0 else { return nil }
+            let startX = width * CGFloat(min(max(range.0 / duration, 0), 1))
             let endX = width * CGFloat(min(max(end / duration, 0), 1))
             guard endX > startX else { return nil }
             return CGRect(x: startX, y: 0, width: endX - startX, height: 1)

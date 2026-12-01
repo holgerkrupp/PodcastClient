@@ -72,10 +72,13 @@ struct PlayerChapterView: View {
                                 
                             } label: {
                                 VStack{
-                                    Text(player.currentChapter?.displayTitle ?? "unknown current Chapter")
+                                    Text(player.currentChapterSegment?.title
+                                         ?? player.currentChapter?.displayTitle
+                                         ?? "unknown current Chapter")
                                         .esaForeground(.primary)
                                         .minimumScaleFactor(0.5)
-                                    if let remaining = player.currentChapter?.remainingTime {
+                                    if let end = player.currentChapterSegment?.end {
+                                        let remaining = max(0, end - player.playPosition)
                                         Text(Duration.seconds(remaining).formatted(.units(width: .narrow)))
                                             .font(.caption)
                                             .monospacedDigit()

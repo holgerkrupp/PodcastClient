@@ -662,6 +662,156 @@ final class EpisodeChapterIngestionTests: XCTestCase {
         XCTAssertNil(chapters[1].endTime)
         XCTAssertNil(chapters[1].end)
     }
+
+    func testChapterTimelineOverlaysDetectedAdsOnEveryEditorialSource() {
+        for source in [MarkerType.mp3, .mp4, .podlove, .extracted, .ai] {
+            let episodeURL = URL(string: "https://example.com/\(source.rawValue).mp3")!
+            let episode = Episode(title: "Timeline", url: episodeURL, duration: 300)
+            let first = Marker(start: 0, title: "Intro", type: source, duration: 120)
+            let second = Marker(start: 120, title: "Topic", type: source, duration: 180)
+            let advertisement = Marker(start: 60, title: "Advertisement", type: .ai, duration: 30)
+            advertisement.analysisVariantID = AudioVariantIdentity.make(
+                episodeURL: episodeURL,
+                mediaURL: episodeURL
+            )
+            episode.chapters = [first, second, advertisement]
+
+            let timeline = episode.chapterTimelineForDisplay(
+                from: episode.chapters ?? [],
+                includeDetectedAdvertisements: true
+            )
+
+            XCTAssertTrue(timeline.filter { $0.kind == .editorial }.allSatisfy { $0.sourceType == source })
+            XCTAssertEqual(timeline.filter(\.isAdvertisement).map(\.start), [60])
+            XCTAssertEqual(timeline.filter(\.isAdvertisement).compactMap(\.end), [90])
+        }
+    }
+
+    func testChapterTimelineSplitsCrossChapterAdAndMergesOverlaps() {
+        let episodeURL = URL(string: "https://example.com/cross-chapter.mp3")!
+        let episode = Episode(title: "Cross chapter", url: episodeURL, duration: 300)
+        let first = Marker(start: 0, title: "A", type: .podlove, duration: 120)
+        let second = Marker(start: 120, title: "B", type: .podlove, duration: 120)
+        let variant = AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: episodeURL)
+        let ads = [(90, 130), (125, 150), (90, 130)].map { start, end in
+            let marker = Marker(start: start, title: "Advertisement", type: .ai, duration: end - start)
+            marker.analysisVariantID = variant
+            return marker
+        }
+        episode.chapters = [first, second] + ads
+
+        let timeline = episode.chapterTimelineForDisplay(
+            from: episode.chapters ?? [],
+            includeDetectedAdvertisements: true
+        )
+
+        XCTAssertEqual(timeline.map(\.kind), [.editorial, .advertisement, .editorial])
+        XCTAssertEqual(timeline.map(\.start), [0, 90, 150])
+        XCTAssertEqual(timeline.compactMap(\.end), [90, 150, 240])
+        XCTAssertTrue(timeline[2].title.contains("continued"))
+        XCTAssertEqual(timeline.filter(\.isAdvertisement).count, 1)
+
+        let boundaryEpisode = Episode(
+            title: "Boundary",
+            url: URL(string: "https://example.com/boundary.mp3")!,
+            duration: 60
+        )
+        let boundaryFirst = Marker(start: 0, title: "Before", type: .podlove, duration: 30)
+        let boundarySecond = Marker(start: 30, title: "After", type: .podlove, duration: 30)
+        let boundaryAd = Marker(start: 30, title: "Advertisement", type: .ai, duration: 10)
+        boundaryAd.analysisVariantID = AudioVariantIdentity.make(
+            episodeURL: boundaryEpisode.url!,
+            mediaURL: boundaryEpisode.url!
+        )
+        boundaryEpisode.chapters = [boundaryFirst, boundarySecond, boundaryAd]
+        let boundaryTimeline = boundaryEpisode.chapterTimelineForDisplay(
+            from: boundaryEpisode.chapters ?? [],
+            includeDetectedAdvertisements: true
+        )
+        XCTAssertEqual(boundaryTimeline.filter(\.isAdvertisement).count, 1)
+        XCTAssertEqual(boundaryTimeline.filter(\.isAdvertisement).first?.start, 30)
+        XCTAssertEqual(boundaryTimeline.filter(\.isAdvertisement).first?.end, 40)
+    }
+
+    func testChapterTimelineKeepsBoundariesGapsAndStableIDsWithoutMutatingSource() {
+        let episodeURL = URL(string: "https://example.com/stability.mp3")!
+        let episode = Episode(title: "Stability", url: episodeURL)
+        let source = Marker(start: 0, title: "Topic", type: .extracted)
+        let gap = Marker(start: 20, title: "Likely ad break", type: .transcriptGap, duration: 10)
+        let variant = AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: episodeURL)
+        let validAd = Marker(start: 30, title: "Advertisement", type: .ai, duration: 20)
+        validAd.analysisVariantID = variant
+        let staleAd = Marker(start: 60, title: "Advertisement", type: .ai, duration: 20)
+        staleAd.analysisVariantID = "old-media"
+        let malformedAd = Marker(start: 90, title: "Advertisement", type: .ai, duration: 0)
+        malformedAd.analysisVariantID = variant
+        episode.chapters = [source, gap, validAd, staleAd, malformedAd]
+        let originalEnd = validAd.endTime
+
+        let enabled = episode.chapterTimelineForDisplay(
+            from: episode.chapters ?? [],
+            includeDetectedAdvertisements: true
+        )
+        let repeated = episode.chapterTimelineForDisplay(
+            from: episode.chapters ?? [],
+            includeDetectedAdvertisements: true
+        )
+        let disabled = episode.chapterTimelineForDisplay(
+            from: episode.chapters ?? [],
+            includeDetectedAdvertisements: false
+        )
+
+        XCTAssertEqual(enabled.map(\.id), repeated.map(\.id))
+        XCTAssertEqual(enabled.filter(\.isAdvertisement).map(\.start), [30])
+        XCTAssertEqual(enabled.filter(\.isTranscriptGap).map(\.start), [20])
+        XCTAssertEqual(enabled.filter(\.isTranscriptGap).compactMap(\.end), [30])
+        XCTAssertTrue(disabled.contains { $0.kind == .editorial && $0.title == "Topic" })
+        XCTAssertFalse(disabled.contains { $0.isAdvertisement })
+        XCTAssertEqual(validAd.endTime, originalEnd)
+    }
+
+    func testAdvertisementMaterializationUnionsRangesAndUsesSelectedSourceBoundary() async throws {
+        let fixture = try makeFixture()
+        let episodeURL = URL(string: "https://example.com/materialized.mp3")!
+        let episode = try makeEpisode(
+            in: fixture.context,
+            podcast: fixture.podcast,
+            url: episodeURL,
+            source: .feedDownload
+        )
+        let selectedFirst = Marker(start: 0, title: "Selected", type: .mp3, duration: 200)
+        let selectedSecond = Marker(start: 200, title: "Later", type: .mp3, duration: 200)
+        let nonSelectedBoundary = Marker(start: 140, title: "Feed boundary", type: .podlove)
+        let existing = Marker(start: 60, title: "Advertisement", type: .ai, duration: 40)
+        existing.shouldPlay = false
+        let variant = AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: episode.localFile ?? episodeURL)
+        existing.analysisVariantID = variant
+        episode.chapters = [selectedFirst, selectedSecond, nonSelectedBoundary, existing]
+        [selectedFirst, selectedSecond, nonSelectedBoundary, existing].forEach { $0.episode = episode }
+        try fixture.context.save()
+
+        let segments = [
+            AdSegment(start: 60, end: 100, confidence: 0.9, evidence: [], state: .confirmed, episodeIdentity: episodeURL.absoluteString),
+            AdSegment(start: 90, end: 140, confidence: 0.9, evidence: [], state: .confirmed, episodeIdentity: episodeURL.absoluteString),
+            AdSegment(start: 60, end: 100, confidence: 0.9, evidence: [], state: .confirmed, episodeIdentity: episodeURL.absoluteString)
+        ]
+        let didChange = await EpisodeActor(modelContainer: fixture.container)
+            .materializeDetectedAdvertisementChapters(
+                for: episodeURL,
+                segments: segments,
+                audioVariantID: variant
+            )
+
+        XCTAssertTrue(didChange)
+        let reloaded = try fetchEpisode(in: fixture.container, url: episodeURL)
+        let ads = reloaded.chapters?.filter(\.isDetectedAdvertisementMarker) ?? []
+        XCTAssertEqual(ads.count, 1)
+        XCTAssertEqual(ads.first?.start, 60)
+        XCTAssertEqual(ads.first?.end, 140)
+        XCTAssertFalse(ads.first?.shouldPlay ?? true)
+        XCTAssertEqual(reloaded.chapters?.filter(\.isAdvertisementResumeMarker).map(\.start), [140])
+        XCTAssertTrue(reloaded.chapters?.contains { $0.title == "Feed boundary" } == true)
+    }
 }
 
 private extension EpisodeChapterIngestionTests {
