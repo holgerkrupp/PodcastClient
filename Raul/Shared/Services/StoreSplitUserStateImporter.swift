@@ -1255,10 +1255,13 @@ actor StoreSplitUserStateImporter {
                     continue
                 }
                 let localPlaylistID = playlist.id.uuidString
-                let identityKey = stableIdentityKey(
+                let portableIdentityKey = stableIdentityKey(
                     feedURL: record.feedURL,
                     episodeID: record.episodeID
                 )
+                let identityKey = episodesByIdentity[portableIdentityKey].map {
+                    PlaylistMembershipResolver.identityKey(for: $0)
+                } ?? portableIdentityKey
                 let decision = membership.resolvePlaylistEntry(
                     playlistKey: localPlaylistID,
                     identityKey: identityKey,
@@ -1304,7 +1307,7 @@ actor StoreSplitUserStateImporter {
                 }
                 activeRemoteIdentitiesByPlaylistID[localPlaylistID, default: []]
                     .insert(identityKey)
-                guard let episode = episodesByIdentity[identityKey] else {
+                guard let episode = episodesByIdentity[portableIdentityKey] else {
                     appendMissingPlaylistFeed(record.feedURL, to: &result)
                     missing.append(.init(stream: .playlistEntries, sourceRecordID: record.id,
                                          feedURL: record.feedURL, episodeID: record.episodeID,
@@ -1424,10 +1427,13 @@ actor StoreSplitUserStateImporter {
             var missing: [StoreSplitMissingEpisodeReference] = []
 
             for record in freshEntries {
-                let identityKey = stableIdentityKey(
+                let portableIdentityKey = stableIdentityKey(
                     feedURL: record.feedURL,
                     episodeID: record.episodeID
                 )
+                let identityKey = episodesByIdentity[portableIdentityKey].map {
+                    PlaylistMembershipResolver.identityKey(for: $0)
+                } ?? portableIdentityKey
                 let decision = membership.resolveQueueEntry(
                     identityKey: identityKey,
                     updatedAt: record.updatedAt,
@@ -1448,7 +1454,7 @@ actor StoreSplitUserStateImporter {
 
                 activeRemoteIdentitiesByPlaylistID[localPlaylistID, default: []]
                     .insert(identityKey)
-                guard let episode = episodesByIdentity[identityKey] else {
+                guard let episode = episodesByIdentity[portableIdentityKey] else {
                     appendMissingPlaylistFeed(record.feedURL, to: &result)
                     missing.append(.init(stream: .queueEntries, sourceRecordID: record.id,
                                          feedURL: record.feedURL, episodeID: record.episodeID,
@@ -2316,20 +2322,23 @@ actor StoreSplitUserStateImporter {
             }
         }
 
-        cacheResolvedEpisodes(
-            fetchEpisodesMatchingGUIDs(Array(Set(guidCandidates))),
-            expectedKeys: unresolvedKeys
-        )
-        cacheResolvedEpisodes(
-            fetchEpisodesMatchingURLs(Array(Set(enclosureCandidates))),
-            expectedKeys: unresolvedKeys
-        )
-        cacheResolvedEpisodes(
-            fetchEpisodesMatchingLinks(Array(Set(linkCandidates))),
-            expectedKeys: unresolvedKeys
-        )
+        let candidates = fetchEpisodesMatchingGUIDs(Array(Set(guidCandidates)))
+            + fetchEpisodesMatchingURLs(Array(Set(enclosureCandidates)))
+            + fetchEpisodesMatchingLinks(Array(Set(linkCandidates)))
+        cacheResolvedEpisodes(candidates, expectedKeys: unresolvedKeys)
 
-        let stillUnresolved = unresolvedKeys.filter { resolvedEpisodeIDsByIdentity[$0] == nil }
+        var stillUnresolved = unresolvedKeys.filter { resolvedEpisodeIDsByIdentity[$0] == nil }
+        guard stillUnresolved.isEmpty == false else { return }
+
+        // Exact matches keep playback-only imports off the podcast index. Only
+        // misses need the existing subscription/profile aliases, which may map
+        // an old endpoint's portable keys to the current canonical podcast.
+        if podcastIndexBuilt == false { await buildPodcastIndex() }
+        cacheResolvedEpisodes(
+            candidates, expectedKeys: stillUnresolved,
+            aliases: episodeIdentityAliases(for: stillUnresolved)
+        )
+        stillUnresolved = stillUnresolved.filter { resolvedEpisodeIDsByIdentity[$0] == nil }
         guard stillUnresolved.isEmpty == false else { return }
 
         // Scan each feed for its own keys only. Handing every feed the whole
@@ -2399,7 +2408,8 @@ actor StoreSplitUserStateImporter {
 
     private func cacheResolvedEpisodes(
         _ episodes: [Episode],
-        expectedKeys: Set<String>
+        expectedKeys: Set<String>,
+        aliases: [PersistentIdentifier: [String: [String]]] = [:]
     ) {
         for episode in episodes {
             let identity = episode.stableEpisodeIdentity
@@ -2407,9 +2417,32 @@ actor StoreSplitUserStateImporter {
                 feedURL: identity.feedURL,
                 episodeID: identity.episodeID
             )
-            guard expectedKeys.contains(key) else { continue }
-            resolvedEpisodeIDsByIdentity[key] = episode.persistentModelID
+            if expectedKeys.contains(key) {
+                resolvedEpisodeIDsByIdentity[key] = episode.persistentModelID
+            }
+            if let podcastID = episode.podcast?.persistentModelID {
+                for alias in aliases[podcastID]?[identity.episodeID] ?? [] {
+                    resolvedEpisodeIDsByIdentity[alias] = episode.persistentModelID
+                }
+            }
         }
+    }
+
+    /// Portable episode IDs remain scoped to their canonical podcast. A bare
+    /// GUID shared by two shows never proves that an endpoint was replaced.
+    private func episodeIdentityAliases(
+        for expectedKeys: Set<String>
+    ) -> [PersistentIdentifier: [String: [String]]] {
+        var aliases: [PersistentIdentifier: [String: [String]]] = [:]
+        for key in expectedKeys {
+            guard let identity = decodeStableIdentityKey(key),
+                  let feedURL = URL(string: identity.feedURL),
+                  let podcastID = feedURL.podcastFeedComparisonKeys.lazy.compactMap({
+                      self.podcastsByComparisonKey[$0]
+                  }).first else { continue }
+            aliases[podcastID, default: [:]][identity.episodeID, default: []].append(key)
+        }
+        return aliases
     }
 
     private func resolveEpisodesByScanningFeed(
@@ -2419,7 +2452,7 @@ actor StoreSplitUserStateImporter {
         if podcastIndexBuilt == false { await buildPodcastIndex() }
         guard let podcastID = podcastsByComparisonKey[normalizedFeedURL],
               let podcast = indexedPodcast(podcastID),
-              let feed = podcast.feed else {
+              podcast.feed != nil else {
             return
         }
 #if DEBUG
@@ -2439,6 +2472,7 @@ actor StoreSplitUserStateImporter {
         // the expensive part is the walk, and a later page asking about a
         // different episode of the same feed must not pay for it again.
         var remaining = expectedKeys
+        let aliases = episodeIdentityAliases(for: expectedKeys)[podcastID] ?? [:]
         var offset = 0
         let startedAt = Date()
         let cpuStartedAt = SystemProcessCPUTimeSource().sample().cpuTime
@@ -2456,7 +2490,7 @@ actor StoreSplitUserStateImporter {
             await awaitIdleWindow()
             let reachedEnd = autoreleasepool { () -> Bool in
                 var descriptor = FetchDescriptor<Episode>(
-                    predicate: #Predicate<Episode> { $0.podcast?.feed == feed },
+                    predicate: #Predicate<Episode> { $0.podcast?.persistentModelID == podcastID },
                     // Offset paging over an unordered fetch can repeat or skip
                     // rows between pages. A missed episode now sticks as an
                     // unresolvable identity for the rest of the run, so the
@@ -2487,6 +2521,10 @@ actor StoreSplitUserStateImporter {
                     )
                     resolvedEpisodeIDsByIdentity[key] = episode.persistentModelID
                     remaining.remove(key)
+                    for alias in aliases[identity.episodeID] ?? [] {
+                        resolvedEpisodeIDsByIdentity[alias] = episode.persistentModelID
+                        remaining.remove(alias)
+                    }
                 }
 
                 offset += batch.count

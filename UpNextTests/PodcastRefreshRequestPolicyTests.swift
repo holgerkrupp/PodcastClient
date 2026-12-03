@@ -2,6 +2,67 @@ import XCTest
 @testable import UpNext
 
 final class PodcastRefreshRequestPolicyTests: XCTestCase {
+    func testOnlyDurablyCommittedSummaryCompletesImportWork() {
+        XCTAssertEqual(PodcastUpdateSummary(didUpdateFeed: true, newEpisodeCount: 1).outcome, .committed)
+        XCTAssertEqual(PodcastUpdateSummary(didUpdateFeed: true, newEpisodeCount: 1, isPartial: true).outcome, .partial)
+        XCTAssertEqual(PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0).outcome, .skipped)
+        XCTAssertEqual(PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                            outcome: .unchanged, skipReason: "http_304").outcome, .unchanged)
+    }
+
+    func testRepairIntentCannotJoinAnOrdinaryManualGET() {
+        let manual = FeedRefreshCoordinator.Intent(requiresGET: true, visible: true,
+                                                    resolvesMissingDurations: true, processesNewEpisodes: true,
+                                                    deadline: nil)
+        let repair = FeedRefreshCoordinator.Intent(requiresGET: true, visible: false,
+                                                    resolvesMissingDurations: false, processesNewEpisodes: true,
+                                                    deadline: nil, reconciliationKey: "canonical-candidate")
+        XCTAssertFalse(manual.satisfies(repair), "A manual request must not discard a discovery seed")
+        XCTAssertTrue(repair.satisfies(repair))
+        let regular = FeedRefreshCoordinator.Intent(requiresGET: false, visible: false,
+                                                     resolvesMissingDurations: false, processesNewEpisodes: false,
+                                                     deadline: nil)
+        XCTAssertTrue(repair.satisfies(regular))
+    }
+
+    func testReconciliationThrottleIsBoundedAndPerIdentity() async {
+        let coordinator = FeedRefreshCoordinator()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = await coordinator.beginReconciliation(key: "one", now: now)
+        let repeated = await coordinator.beginReconciliation(key: "one", now: now.addingTimeInterval(30))
+        let unrelated = await coordinator.beginReconciliation(key: "two", now: now.addingTimeInterval(30))
+        let due = await coordinator.beginReconciliation(key: "one", now: now.addingTimeInterval(600))
+        XCTAssertTrue(first)
+        XCTAssertFalse(repeated)
+        XCTAssertTrue(unrelated)
+        XCTAssertTrue(due)
+    }
+
+    private struct DeadlineTransport: PodcastHTTPTransport {
+        func data(for request: URLRequest, profile: PodcastAccessProfile?,
+                  resolver: PodcastAccessResolver) async throws -> (Data, URLResponse) {
+            try await Task.sleep(for: .seconds(5))
+            return (Data("<rss><channel><title>Fixture</title></channel></rss>".utf8),
+                    HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        }
+    }
+
+    func testNetworkPreparationDeadlineCancelsInFlightPage() async throws {
+        let started = ContinuousClock.now
+        do {
+            _ = try await PodcastRefreshNetworkPreparer.preparePages(
+                from: URL(string: "https://deadline-\(UUID().uuidString).example.invalid/feed.xml")!,
+                knownEpisodeIdentifiers: KnownPodcastEpisodeIdentifiers(), profile: nil,
+                firstPage: nil, startingAt: nil,
+                client: PodcastHTTPClient(transport: DeadlineTransport()),
+                deadline: Date().addingTimeInterval(0.05)
+            )
+            XCTFail("The deadline must cancel the page request")
+        } catch is CancellationError {
+            XCTAssertLessThan(started.duration(to: .now), .seconds(2))
+        }
+    }
+
     func testForegroundRefreshDefaultsToFourWorkersWithSerialRollback() {
         let key = "PodcastRefreshNetworkConcurrency"
         let previousValue = UserDefaults.standard.object(forKey: key)

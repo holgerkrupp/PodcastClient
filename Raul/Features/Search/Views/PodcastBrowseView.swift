@@ -13,6 +13,8 @@ final class PodcastBrowseViewModel: ObservableObject {
     @Published var playingEpisodeID: String?
     @Published var errorMessage: String?
     @Published var pageLoadFailed = false
+    @Published private(set) var subscriptionMatch: PodcastDiscoverySubscriptionMatch?
+    @Published var requiresConfirmedReplacement = false
 
     private let modelContainer: ModelContainer
     private var initialPageLoaded = false
@@ -21,16 +23,36 @@ final class PodcastBrowseViewModel: ObservableObject {
     private var requestGeneration = 0
     private var activePageDownload: Task<PodcastFeedDocument, Error>?
 
-    init(feed: PodcastFeed, modelContainer: ModelContainer) {
+    init(
+        feed: PodcastFeed,
+        modelContainer: ModelContainer,
+        subscriptionMatch: PodcastDiscoverySubscriptionMatch? = nil
+    ) {
         self.podcastFeed = feed
         self.modelContainer = modelContainer
+        self.subscriptionMatch = subscriptionMatch
     }
 
     func loadInitialPageIfNeeded() async {
         guard initialPageLoaded == false else { return }
         initialPageLoaded = true
+        let generation = requestGeneration
         await refreshSubscriptionStatus()
-        await loadPage(from: podcastFeed.url, isInitialLoad: true)
+        guard generation == requestGeneration, Task.isCancelled == false else {
+            if generation == requestGeneration { initialPageLoaded = false }
+            return
+        }
+        if let seed = podcastFeed.initialImportSeed,
+           let url = podcastFeed.url, seed.matches(url) {
+            // Endpoint resolution already fetched and decoded this document.
+            // Reuse it for both browse and the canonical subscription repair.
+            isLoading = true
+            defer { if generation == requestGeneration { isLoading = false } }
+            await applyPage(seed.page, requestedURL: url, isInitialLoad: true,
+                            retainedEpisodes: [], generation: generation)
+        } else {
+            await loadPage(from: podcastFeed.url, isInitialLoad: true)
+        }
     }
 
     func reload() async {
@@ -43,20 +65,64 @@ final class PodcastBrowseViewModel: ObservableObject {
         episodePager.reset()
         errorMessage = nil
         pageLoadFailed = false
+        podcastFeed.initialImportSeed = nil
         await refreshSubscriptionStatus()
         await loadInitialPageIfNeeded()
     }
 
-    /// The discovery hint is advisory; persisted feed identity is authoritative.
+    /// Resolve only the selected detail's candidates. Search-result rows never
+    /// own persistence scans or network requests.
     func refreshSubscriptionStatus() async {
-        guard let feedURL = podcastFeed.url else {
+        let generation = requestGeneration
+        if subscriptionMatch == nil {
+            subscriptionMatch = localSubscriptionMatch()
+        }
+        let feedURL = subscriptionMatch?.storedFeedURL ?? podcastFeed.url
+        guard let feedURL else {
             isSubscribed = false
             return
         }
-        isSubscribed = await PodcastSubscriptionPersistence.isSubscribed(
+        let subscribed = await PodcastSubscriptionPersistence.isSubscribed(
             feedURL: feedURL,
             legacyContainer: modelContainer
         )
+        guard generation == requestGeneration, Task.isCancelled == false else { return }
+        isSubscribed = subscribed && (subscriptionMatch?.evidence.isVerified ?? true)
+        if !subscribed { subscriptionMatch = nil }
+    }
+
+    private func localSubscriptionMatch() -> PodcastDiscoverySubscriptionMatch? {
+        let context = ModelContext(modelContainer)
+        var candidates: [Podcast] = []
+        var seen = Set<PersistentIdentifier>()
+        let feedURLs = [podcastFeed.url].compactMap { $0 } + podcastFeed.alternativeFeeds.map(\.url)
+        for url in feedURLs {
+            for key in url.podcastFeedComparisonKeys {
+                guard let candidateURL = URL(string: key) else { continue }
+                var descriptor = FetchDescriptor<Podcast>(predicate: #Predicate { $0.feed == candidateURL })
+                descriptor.fetchLimit = 2
+                for podcast in (try? context.fetch(descriptor)) ?? [] where podcast.isSubscribed {
+                    if seen.insert(podcast.persistentModelID).inserted { candidates.append(podcast) }
+                }
+            }
+        }
+        if let title = podcastFeed.title {
+            var descriptor = FetchDescriptor<Podcast>(predicate: #Predicate { $0.title == title })
+            descriptor.fetchLimit = 2
+            for podcast in (try? context.fetch(descriptor)) ?? [] where podcast.isSubscribed {
+                if seen.insert(podcast.persistentModelID).inserted { candidates.append(podcast) }
+            }
+        }
+        let lookup = PodcastDiscoverySubscriptionLookup(podcasts: candidates)
+        return lookup.existingPodcast(for: podcastFeed, context: context)
+            .flatMap { podcastFeed.discoverySubscriptionMatch(for: $0, context: context) }
+    }
+
+    func confirmedReplacementDidSave() async {
+        requiresConfirmedReplacement = false
+        subscriptionMatch = nil
+        await refreshSubscriptionStatus()
+        await reload()
     }
 
     func retryPageLoad() async {
@@ -83,6 +149,10 @@ final class PodcastBrowseViewModel: ObservableObject {
     func queue(_ episode: PodcastEpisodeDraft, to position: Playlist.Position) async -> Bool {
         guard isLoading == false else { return false }
         errorMessage = nil
+        guard canonicalFeedAllowsMaterialization else {
+            errorMessage = "Review the replacement feed before adding its episodes to your library."
+            return false
+        }
         do {
             try await SubscriptionManager(modelContainer: modelContainer).queueBrowseEpisode(
                 episode,
@@ -125,12 +195,21 @@ final class PodcastBrowseViewModel: ObservableObject {
     }
 
     func prepareEpisodeForAction(_ episode: PodcastEpisodeDraft) async throws -> URL {
-        try await SubscriptionManager(modelContainer: modelContainer)
+        guard canonicalFeedAllowsMaterialization else {
+            throw PodcastFeedEndpointRecoveryError.identityCouldNotBeVerified
+        }
+        return try await SubscriptionManager(modelContainer: modelContainer)
             .prepareBrowseEpisodeForPlayback(episode, from: podcastFeed)
     }
 
     func subscribe() async -> Bool {
         guard isSubscribing == false else { return false }
+        if subscriptionMatch != nil {
+            if isSubscribed { return true }
+            requiresConfirmedReplacement = true
+            errorMessage = "A saved podcast may match this catalogue. Review its feed URL before subscribing again."
+            return false
+        }
         guard podcastFeed.url != nil else {
             errorMessage = "This podcast does not expose a feed URL."
             return false
@@ -169,8 +248,8 @@ final class PodcastBrowseViewModel: ObservableObject {
             url: alternativeFeed.url,
             title: alternativeFeed.title,
             source: podcastFeed.source,
-            accessCredential: podcastFeed.accessCredential,
-            accessKind: podcastFeed.accessKind,
+            accessCredential: sharesCredentialOrigin(alternativeFeed.url, podcastFeed.url) ? podcastFeed.accessCredential : nil,
+            accessKind: sharesCredentialOrigin(alternativeFeed.url, podcastFeed.url) ? podcastFeed.accessKind : nil,
             fetchMetadataIfNeeded: false
         )
         podcastFeed = replacementFeed
@@ -209,7 +288,9 @@ final class PodcastBrowseViewModel: ObservableObject {
             if generation == requestGeneration {
                 isLoading = false
                 isLoadingMore = false
-                activePageDownload = nil
+                // Initial-page reconciliation can outlive a later page load.
+                // Do not discard that later download's cancellation handle.
+                if !isInitialLoad || !isLoadingMore { activePageDownload = nil }
             }
         }
         let downloadSignpostID = PodcastDiscoverySignposts.begin("Browse Feed Download")
@@ -218,7 +299,12 @@ final class PodcastBrowseViewModel: ObservableObject {
                 try await PodcastParser.downloadFeed(from: url, profile: accessProfile)
             }
             activePageDownload = downloadTask
-            let document = try await downloadTask.value
+            let document = try await withTaskCancellationHandler {
+                try await downloadTask.value
+            } onCancel: {
+                downloadTask.cancel()
+            }
+            try Task.checkCancellation()
             PodcastDiscoverySignposts.end("Browse Feed Download", id: downloadSignpostID)
             guard generation == requestGeneration else { return }
             await loadPage(
@@ -231,6 +317,10 @@ final class PodcastBrowseViewModel: ObservableObject {
         } catch {
             PodcastDiscoverySignposts.end("Browse Feed Download", id: downloadSignpostID)
             guard generation == requestGeneration else { return }
+            if error is CancellationError || Task.isCancelled {
+                if isInitialLoad { initialPageLoaded = false }
+                return
+            }
             errorMessage = error.localizedDescription
             pageLoadFailed = true
         }
@@ -249,35 +339,8 @@ final class PodcastBrowseViewModel: ObservableObject {
             // already-decoded drafts instead of reparsing from the beginning.
             let page = try await PodcastParser.parsePage(from: document)
             PodcastDiscoverySignposts.end("Browse Feed Parse", id: parseSignpostID, count: page.episodes.count)
-            guard generation == requestGeneration else { return }
-
-            if isInitialLoad {
-                let mergedFeed = page.feed
-                mergedFeed.source = podcastFeed.source ?? mergedFeed.source
-                mergedFeed.subtitle = podcastFeed.subtitle ?? mergedFeed.subtitle
-                mergedFeed.title = mergedFeed.title ?? podcastFeed.title
-                mergedFeed.description = mergedFeed.description ?? podcastFeed.description
-                mergedFeed.artist = mergedFeed.artist ?? podcastFeed.artist
-                mergedFeed.artworkURL = mergedFeed.artworkURL ?? podcastFeed.artworkURL
-                mergedFeed.lastRelease = mergedFeed.lastRelease ?? podcastFeed.lastRelease
-                mergedFeed.accessCredential = podcastFeed.accessCredential
-                mergedFeed.accessKind = podcastFeed.accessKind
-                podcastFeed = mergedFeed
-            }
-            let refreshedBatch = episodePager.appendPage(
-                page.episodes,
-                requestedURL: requestedURL,
-                nextPageURL: page.nextPageURL
-            )
-            if isInitialLoad, retainedEpisodes.isEmpty == false {
-                var refreshedIDs = Set(refreshedBatch.map(\.id))
-                episodes = refreshedBatch + retainedEpisodes.filter { refreshedIDs.insert($0.id).inserted }
-                displayedEpisodeIDs = Set(episodes.map(\.id))
-            } else {
-                appendUnique(refreshedBatch)
-            }
-            errorMessage = nil
-            pageLoadFailed = false
+            await applyPage(page, requestedURL: requestedURL, isInitialLoad: isInitialLoad,
+                            retainedEpisodes: retainedEpisodes, generation: generation)
         } catch {
             PodcastDiscoverySignposts.end("Browse Feed Parse", id: parseSignpostID)
             guard generation == requestGeneration else { return }
@@ -286,13 +349,139 @@ final class PodcastBrowseViewModel: ObservableObject {
         }
     }
 
+    private func applyPage(
+        _ page: PodcastFeedPage,
+        requestedURL: URL,
+        isInitialLoad: Bool,
+        retainedEpisodes: [PodcastEpisodeDraft],
+        generation: Int
+    ) async {
+        guard generation == requestGeneration, Task.isCancelled == false else { return }
+        if isInitialLoad {
+            let mergedFeed = page.feed
+            mergedFeed.apply(parsedFeed: page.parsedFeed, fallbackURL: requestedURL)
+            mergedFeed.source = podcastFeed.source ?? mergedFeed.source
+            mergedFeed.subtitle = podcastFeed.subtitle ?? mergedFeed.subtitle
+            mergedFeed.title = mergedFeed.title ?? podcastFeed.title
+            mergedFeed.description = mergedFeed.description ?? podcastFeed.description
+            mergedFeed.artist = mergedFeed.artist ?? podcastFeed.artist
+            mergedFeed.artworkURL = mergedFeed.artworkURL ?? podcastFeed.artworkURL
+            mergedFeed.lastRelease = mergedFeed.lastRelease ?? podcastFeed.lastRelease
+            mergedFeed.accessCredential = podcastFeed.accessCredential
+            mergedFeed.accessKind = podcastFeed.accessKind
+            podcastFeed = mergedFeed
+        }
+        let refreshedBatch = episodePager.appendPage(
+            page.episodes,
+            requestedURL: requestedURL,
+            nextPageURL: page.nextPageURL
+        )
+        if isInitialLoad, retainedEpisodes.isEmpty == false {
+            var refreshedIDs = Set(refreshedBatch.map(\.id))
+            episodes = refreshedBatch + retainedEpisodes.filter { refreshedIDs.insert($0.id).inserted }
+            displayedEpisodeIDs = Set(episodes.map(\.id))
+        } else {
+            appendUnique(refreshedBatch)
+        }
+        errorMessage = nil
+        pageLoadFailed = false
+        if isInitialLoad {
+            podcastFeed.initialImportSeed = PodcastFeedImportSeed(page: page, sourceURL: podcastFeed.url ?? requestedURL)
+            // Browsing and playback remain available while the canonical
+            // library repair waits for networking or the shared writer.
+            isLoading = false
+            activePageDownload = nil
+            await refreshSubscriptionStatus()
+            guard generation == requestGeneration, Task.isCancelled == false else { return }
+            await reconcileSubscription(page: page, requestedURL: requestedURL, generation: generation)
+        }
+    }
+
+    private func reconcileSubscription(page: PodcastFeedPage, requestedURL: URL, generation: Int) async {
+        guard let match = subscriptionMatch else { return }
+        let candidateURL = page.feed.url ?? requestedURL
+        do {
+            let importSeed = PodcastFeedImportSeed(page: page, sourceURL: candidateURL)
+            let preparation = Task.detached(priority: .utility) {
+                try Task.checkCancellation()
+                return try PreparedPodcastFeedSeed(importSeed)
+            }
+            let seed = try await withTaskCancellationHandler {
+                try await preparation.value
+            } onCancel: {
+                preparation.cancel()
+            }
+            try Task.checkCancellation()
+            let container = modelContainer
+            // Construct the SwiftData actor off the UI executor as well as
+            // running the import there; its context must not bind to main.
+            let reconciliation = Task.detached(priority: .utility) {
+                try await PodcastModelActor(modelContainer: container).reconcileDiscoveredFeed(
+                    podcastID: match.podcastID, candidateURL: candidateURL, initialPage: seed
+                )
+            }
+            _ = try await withTaskCancellationHandler {
+                try await reconciliation.value
+            } onCancel: {
+                reconciliation.cancel()
+            }
+            guard generation == requestGeneration, Task.isCancelled == false else { return }
+            let context = ModelContext(modelContainer)
+            if let podcast: Podcast = context.existingModel(for: match.podcastID),
+               let storedFeedURL = podcast.feed,
+               storedFeedURL.podcastFeedComparisonKeys.isDisjoint(with: candidateURL.podcastFeedComparisonKeys) == false {
+                subscriptionMatch = PodcastDiscoverySubscriptionMatch(
+                    podcastID: match.podcastID, storedFeedURL: storedFeedURL, evidence: .feedURL
+                )
+                requiresConfirmedReplacement = false
+                await refreshSubscriptionStatus()
+            }
+        } catch PodcastFeedEndpointRecoveryError.identityCouldNotBeVerified {
+            guard generation == requestGeneration, Task.isCancelled == false else { return }
+            requiresConfirmedReplacement = true
+            isSubscribed = false
+            errorMessage = "This catalogue may use a different feed. Review the replacement before changing your saved podcast."
+        } catch is CancellationError {
+            // Leaving discovery must not produce a warning or alter identity.
+        } catch {
+            guard generation == requestGeneration, Task.isCancelled == false else { return }
+            errorMessage = "The catalogue is available, but its episodes could not be added to your saved podcast yet. Try refreshing again."
+        }
+    }
+
     private func appendUnique(_ newEpisodes: [PodcastEpisodeDraft]) {
         episodes.append(contentsOf: newEpisodes.filter { displayedEpisodeIDs.insert($0.id).inserted })
     }
 
+    private var canonicalFeedAllowsMaterialization: Bool {
+        guard requiresConfirmedReplacement == false else { return false }
+        guard let match = subscriptionMatch else { return true }
+        guard let storedURL = match.storedFeedURL, let candidateURL = podcastFeed.url else { return false }
+        return storedURL.podcastFeedComparisonKeys.isDisjoint(with: candidateURL.podcastFeedComparisonKeys) == false
+    }
+
+    private func sharesCredentialOrigin(_ candidateURL: URL, _ sourceURL: URL?) -> Bool {
+        guard let sourceURL else { return false }
+        return candidateURL.host?.lowercased() == sourceURL.host?.lowercased()
+            && candidateURL.scheme?.lowercased() == sourceURL.scheme?.lowercased()
+            && candidateURL.port == sourceURL.port
+    }
+
     private var accessProfile: PodcastAccessProfile? {
-        guard let credential = podcastFeed.accessCredential,
-              let feedURL = podcastFeed.url else { return nil }
+        guard let feedURL = podcastFeed.url else { return nil }
+        guard let credential = podcastFeed.accessCredential else {
+            // Reuse a stored access profile only for its own endpoint. The
+            // transport applies its existing redirect credential protections.
+            guard let match = subscriptionMatch,
+                  let storedURL = match.storedFeedURL,
+                  sharesCredentialOrigin(feedURL, storedURL),
+                  storedURL.podcastFeedComparisonKeys.isDisjoint(with: feedURL.podcastFeedComparisonKeys) == false else {
+                return nil
+            }
+            let context = ModelContext(modelContainer)
+            guard let podcast: Podcast = context.existingModel(for: match.podcastID) else { return nil }
+            return storedPodcastAccessProfile(for: podcast)
+        }
         let kind = podcastFeed.accessKind ?? {
             switch credential {
             case .privateURL: return PodcastAccessKind.privateURL
@@ -315,18 +504,35 @@ struct PodcastBrowseView: View {
     @StateObject private var viewModel: PodcastBrowseViewModel
     @Query(filter: PodcastSettingsView.defaultSettingsFilter) private var defaultSettings: [PodcastSettings]
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showsFeedRepair = false
+    private let modelContainer: ModelContainer
 
-    init(feed: PodcastFeed, modelContainer: ModelContainer) {
-        _viewModel = StateObject(wrappedValue: PodcastBrowseViewModel(feed: feed, modelContainer: modelContainer))
+    init(
+        feed: PodcastFeed,
+        modelContainer: ModelContainer,
+        subscriptionMatch: PodcastDiscoverySubscriptionMatch? = nil
+    ) {
+        self.modelContainer = modelContainer
+        _viewModel = StateObject(wrappedValue: PodcastBrowseViewModel(
+            feed: feed, modelContainer: modelContainer, subscriptionMatch: subscriptionMatch
+        ))
     }
 
     var body: some View {
         List {
-            if let errorMessage = viewModel.errorMessage {
+            if viewModel.errorMessage != nil || viewModel.requiresConfirmedReplacement {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(errorMessage)
-                        .font(.footnote)
-                        .esaForeground(.secondary)
+                    if let errorMessage = viewModel.errorMessage {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .esaForeground(.secondary)
+                    }
+                    if viewModel.requiresConfirmedReplacement {
+                        Button("Repair Feed URL", systemImage: "link.badge.plus") {
+                            showsFeedRepair = true
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     if viewModel.pageLoadFailed {
                         Button("Retry loading episodes") {
                             Task { await viewModel.retryPageLoad() }
@@ -437,6 +643,17 @@ struct PodcastBrowseView: View {
         }
         .refreshable {
             await viewModel.reload()
+        }
+        .sheet(isPresented: $showsFeedRepair) {
+            if let match = viewModel.subscriptionMatch {
+                FeedURLRepairSheet(
+                    podcastID: match.podcastID,
+                    currentURL: match.storedFeedURL,
+                    modelContainer: modelContainer,
+                    initialCandidateURL: viewModel.podcastFeed.url,
+                    didSave: { Task { await viewModel.confirmedReplacementDidSave() } }
+                )
+            }
         }
         .ESAFullBackground(image: viewModel.podcastFeed.artworkURL)
     }

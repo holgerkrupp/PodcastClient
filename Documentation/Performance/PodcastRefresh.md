@@ -30,6 +30,7 @@ Profiles used by the automated suite are:
 | Profile | Behavior covered |
 | --- | --- |
 | `fast`, `slow-head`, `slow-get` | Baseline, delayed HEAD, delayed GET, and cancellation timing |
+| `slow-continuation` | Fixed delayed body for checkpoint cancellation, independent of server timing settings |
 | `unchanged` | Stale/unchanged HEAD that should avoid a GET |
 | `head-unsupported` | HEAD 405 followed by GET; later conditional GET 304 |
 | `changed` | A body whose description changes on each GET |
@@ -41,6 +42,7 @@ Profiles used by the automated suite are:
 | `malformed`, `server-error` | Parse and HTTP failure paths |
 | `redirect-301`, `redirect-302`, `redirect-307`, `redirect-308` | Redirect to `/fast/<number>`; the stored feed URL must not change |
 | `gone`, `missing` | 410 and 404; the subscription stays with a feed-health status |
+| `trailer-only`, `recovered-catalogue` | Valid old/new endpoints with overlapping episode identity; durable retry after an injected migration-save failure |
 
 The fixture server is local and deterministic, but it is still an HTTP server:
 the app's per-origin limit of two requests can affect wall time when four
@@ -231,6 +233,45 @@ may use a committed ETag/Last-Modified validator for a bounded period; a valid
 304 leaves the last successful parse time unchanged. Manual single and due
 release requests use an unconditional GET.
 
-The refresh changes covered here are internal performance/correctness work;
-they do not change user-facing controls or guide navigation, so no in-app User
-Guide topic is required for this test-only documentation update.
+## Catalogue reconciliation (#538)
+
+Opening a discovery detail carries the matched local podcast identity and the
+strength of the match. Search-result rows do not fetch feeds. The detail reuses
+its validated first page, compares stable episode identities with the canonical
+subscription, and requests a coalesced repair only for missing episodes. A
+different endpoint must overlap known playable episode identities; title or
+website similarity alone offers the existing confirmed feed-replacement flow.
+
+Repairs and pending import retries bypass advisory HEAD, conditional GET and
+the first-known-episode boundary, which cannot discover gaps below a pinned or
+reordered item. Ordinary refresh retains its HEAD/ETag and early-stop behavior.
+Reconciliation is throttled per canonical podcast/candidate, uses existing
+refresh/mutation/writer gates and has a bounded execution window. Feed parsing
+and graph writes stay off the main actor. No additional library-wide discovery
+scan or per-result network operation is introduced.
+
+A committed graph import, partial import, unchanged HTTP check, skipped request,
+deferred request and failure have separate diagnostic outcomes. An unchanged
+HEAD/304 does not complete pending import work. Verified replacement retains
+the existing local graph and links both endpoint keys through the existing
+non-secret UserState profile aliases, preserving records stored under the old
+key. Feed Information exposes the redacted endpoint, latest local episode,
+attempt/check/import timestamps, outcome and pending retry status in release
+builds. User Guide topics `subscribe`, `refresh` and `feed-information` explain
+this behavior; real-device evidence remains separate from fixture tests.
+
+Validation on 3 December 2026: Xcode 27.2 (27B52), Swift 6, Debug, iPhone 18 Pro
+simulator/iOS 27.2, `main` working tree based on `b5b30377`. The consolidated
+run covered 215 cases; corrective reruns passed 115 and then 44 cases. Across
+the final outcomes of 217 distinct cases, 215 passed and two credential-reinstall
+phases were explicitly skipped (they require the reinstall script). Guide
+validation resolved all 90 related links across 30 unique topics. The final
+5,000-episode fixture measured 6,848 ms initial import, 211 ms ordinary
+known-catalogue body refresh and 894 ms manual gap repair. These single-run
+simulator timings describe scaling, not a physical-device baseline. The
+exact-5,000 cap is now complete; overflow stays partial and retryable. Device,
+signed reinstall and fixture-screenshot checks are tracked in #402.
+
+The original profiling changes above were internal performance/correctness
+work. The later catalogue-reconciliation behavior and diagnostics are covered
+by the in-app User Guide updates described in the #538 section.

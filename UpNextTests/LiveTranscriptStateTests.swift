@@ -37,7 +37,7 @@ final class LiveTranscriptStateTests: XCTestCase {
             let saved = try await actor.append(episodeURL: episodeURL, fingerprint: "media", windows: [
                 .init(coverage: .init(start: 0, end: 7), cues: [cue])
             ])
-            XCTAssertTrue(saved)
+            XCTAssertEqual(saved, .saved)
         }
         let reopened = try ModelContainerManager.makeLegacyContainer(storageURL: storeURL)
         let state = try await LiveTranscriptStoreActor(modelContainer: reopened).load(episodeURL: episodeURL)
@@ -76,5 +76,16 @@ final class LiveTranscriptStateTests: XCTestCase {
         let state = try await LiveTranscriptStoreActor(modelContainer: reopened).load(episodeURL: episodeURL)
         XCTAssertEqual(state?.cues.map(\.text), ["Saved"])
         XCTAssertEqual(state?.coverage, [.init(start: 0, end: 7)])
+    }
+
+    func testAppendMatchesRevisionsWithinTolerance() {
+        var state = LiveTranscriptState(mediaFingerprint: "m")
+        let first = LiveTranscriptState.Cue(id: UUID(), text: "a", start: 1, end: 2, spans: [])
+        let other = LiveTranscriptState.Cue(id: UUID(), text: "b", start: 3, end: 4, spans: [])
+        state.append(cues: [first, other], coverage: .init(start: 0, end: 7))
+        let revision = LiveTranscriptState.Cue(id: UUID(), text: "a2", start: 1.1, end: 2.1, spans: [])
+        state.append(cues: [revision], coverage: .init(start: 0, end: 7))
+        XCTAssertEqual(state.cues.map(\.text), ["a2", "b"])
+        XCTAssertEqual(state.cues.first?.id, first.id)
     }
 }

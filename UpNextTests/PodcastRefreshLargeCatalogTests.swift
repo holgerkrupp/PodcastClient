@@ -73,11 +73,15 @@ final class PodcastRefreshLargeCatalogTests: XCTestCase {
             let readContext = ModelContext(container)
             XCTAssertEqual(try readContext.fetchCount(FetchDescriptor<Episode>()), episodeCount)
 
-            // Every parsed episode is known: the import is trimmed to nothing,
-            // so this is GET + parse + known-identity collection.
+            // A due release still fetches the body, while retaining ordinary
+            // first-known stopping. Manual single refresh now repairs gaps.
+            start = ContinuousClock.now
+            _ = try await worker.updatePodcastWithSummary(feed, policy: .dueRelease, silent: true)
+            let knownRefresh = milliseconds(start)
+
             start = ContinuousClock.now
             _ = try await worker.updatePodcastWithSummary(feed, policy: .manualSingle, silent: true)
-            let knownRefresh = milliseconds(start)
+            let manualRepair = milliseconds(start)
 
             // Untrimmed import: every parsed item goes through the bounded
             // GUID/URL lookup and matches an existing row.
@@ -135,12 +139,13 @@ final class PodcastRefreshLargeCatalogTests: XCTestCase {
             print(String(
                 format: "PodcastRefreshLargeCatalog episodes=%d initial_import_ms=%.1f "
                     + "initial_import_with_feed_durations_ms=%.1f "
-                    + "known_refresh_ms=%.1f full_match_import_ms=%.1f "
+                    + "known_refresh_ms=%.1f manual_repair_ms=%.1f full_match_import_ms=%.1f "
                     + "identity_relationship_ms=%.1f identity_fetch_ms=%.1f",
                 episodeCount,
                 initialImport,
                 initialImportWithDurations,
                 knownRefresh,
+                manualRepair,
                 fullMatchImport,
                 relationshipTraversal,
                 scopedFetch

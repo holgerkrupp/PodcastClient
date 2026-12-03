@@ -73,7 +73,11 @@ struct SubscribeToPodcastView: View {
                 }
 
                 if showsBrowseNavigationLink, newPodcastFeed.url != nil, deadFeedStatus == nil {
-                    NavigationLink(destination: PodcastBrowseView(feed: newPodcastFeed, modelContainer: modelContext.container)) {
+                    NavigationLink(destination: PodcastBrowseView(
+                        feed: newPodcastFeed,
+                        modelContainer: modelContext.container,
+                        subscriptionMatch: existingPodcast.flatMap { newPodcastFeed.discoverySubscriptionMatch(for: $0, context: modelContext) }
+                    )) {
                         EmptyView()
                     }
                     .opacity(0)
@@ -155,7 +159,8 @@ struct SubscribeToPodcastView: View {
                         NavigationLink {
                             PodcastBrowseView(
                                 feed: PodcastFeed(url: alternativeFeed.url, title: alternativeFeed.title),
-                                modelContainer: modelContext.container
+                                modelContainer: modelContext.container,
+                                subscriptionMatch: existingPodcast.flatMap { newPodcastFeed.discoverySubscriptionMatch(for: $0, context: modelContext) }
                             )
                         } label: {
                             Label(alternativeFeed.displayTitle, systemImage: "dot.radiowaves.left.and.right")

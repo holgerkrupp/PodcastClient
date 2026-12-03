@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import XCTest
 @testable import UpNext
 
@@ -56,4 +57,52 @@ final class PodcastEpisodeImportRetryQueueTests: XCTestCase {
             .pendingResumeURL(for: feed)
         XCTAssertNil(afterRemoval)
     }
+    @MainActor
+    func testSkippedMissingSubscriptionDoesNotCompletePendingImport() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "PodcastRetryQueueTests/\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try ModelContainerManager.makeLegacyContainer(
+            storageURL: directory.appendingPathComponent("SharedDatabase.sqlite")
+        )
+        let feed = URL(string: "https://example.invalid/missing-subscription.xml")!
+        let queue = PodcastEpisodeImportRetryQueue(storageURL: directory.appendingPathComponent("retries.json"))
+        await queue.enqueue(feedURL: feed)
+        await queue.processDue(modelContainer: container, force: true)
+        let pending = await queue.hasPendingImport(for: feed)
+        XCTAssertTrue(pending, "A skipped HTTP/import operation cannot complete durable import work")
+        let diagnostic = await queue.diagnosticSummary(for: feed)
+        XCTAssertTrue(diagnostic?.contains("1") == true)
+        XCTAssertFalse(diagnostic?.contains("example.invalid") == true)
+        await queue.removeAll()
+    }
+
+    func testAuthenticationPauseAndCheckpointDiagnosticsArePrivate() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "PodcastRetryQueueTests/\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let queue = PodcastEpisodeImportRetryQueue(storageURL: directory.appendingPathComponent("retries.json"))
+        let feed = URL(string: "https://example.com/feed.xml?token=fixture-secret")!
+        await queue.enqueue(feedURL: feed, error: PodcastParserError.couldNotLoad(feed, statusCode: 401))
+        let diagnostic = await queue.diagnosticSummary(for: feed)
+        XCTAssertNotNil(diagnostic)
+        XCTAssertFalse(diagnostic?.contains("fixture-secret") == true)
+        let pending = await queue.hasPendingImport(for: feed)
+        XCTAssertTrue(pending)
+    }
+
+    func testCancelledAttemptDoesNotErasePendingContinuation() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: "PodcastRetryQueueTests/\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let queue = PodcastEpisodeImportRetryQueue(storageURL: directory.appendingPathComponent("retries.json"))
+        let feed = URL(string: "https://example.com/feed.xml")!
+        let continuation = URL(string: "https://example.com/feed.xml?page=2")!
+        await queue.checkpoint(feedURL: feed, resumeURL: continuation)
+        await queue.enqueue(feedURL: feed, error: CancellationError())
+        let saved = await queue.pendingResumeURL(for: feed)
+        XCTAssertEqual(saved, continuation)
+    }
+
 }

@@ -28,14 +28,21 @@ actor LiveTranscriptStoreActor {
         return byID.values.sorted { $0.start < $1.start }.map(LiveTranscriptController.source(for:))
     }
 
-    func append(episodeURL: URL, fingerprint: String, windows: [LiveTranscriptState.FinalWindow]) throws -> Bool {
+    enum AppendOutcome: Sendable, Equatable {
+        case saved
+        /// The episode was deleted or its media changed. Retrying can never
+        /// succeed, so callers must retire the windows instead of requeueing.
+        case stale
+    }
+
+    func append(episodeURL: URL, fingerprint: String, windows: [LiveTranscriptState.FinalWindow]) throws -> AppendOutcome {
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.url == episodeURL })
         descriptor.fetchLimit = 1
-        guard let episode = try modelContext.fetch(descriptor).first else { return false }
+        guard let episode = try modelContext.fetch(descriptor).first else { return .stale }
         var state: LiveTranscriptState
         if let data = episode.liveTranscriptData {
             state = try JSONDecoder().decode(LiveTranscriptState.self, from: data)
-            guard state.mediaFingerprint == fingerprint else { return false }
+            guard state.mediaFingerprint == fingerprint else { return .stale }
         } else {
             state = LiveTranscriptState(mediaFingerprint: fingerprint)
         }
@@ -43,7 +50,7 @@ actor LiveTranscriptStoreActor {
         episode.liveTranscriptData = try JSONEncoder().encode(state)
         try modelContext.save()
         episode.refresh.toggle()
-        return true
+        return .saved
     }
 }
 
@@ -113,10 +120,11 @@ final class LiveTranscriptController {
     @ObservationIgnored private var cachedStateData: Data?
     @ObservationIgnored private var cachedState: LiveTranscriptState?
     private struct PendingSave {
+        let id = UUID()
         let store: LiveTranscriptStoreActor
         let episodeURL: URL
         let fingerprint: String
-        let windows: [LiveTranscriptState.FinalWindow]
+        var windows: [LiveTranscriptState.FinalWindow]
     }
     private struct FileSignature: Equatable {
         let size: Int
@@ -411,6 +419,8 @@ final class LiveTranscriptController {
         tentativeCues = []
         coverage = []
         cachedLines.removeAll()
+        cachedStateData = nil
+        cachedState = nil
         phase = .idle
     }
 
@@ -500,14 +510,27 @@ final class LiveTranscriptController {
                 guard !Task.isCancelled else { break }
                 guard let first = pendingSaves.first else { break }
                 do {
-                    if try await first.store.append(episodeURL: first.episodeURL, fingerprint: first.fingerprint, windows: first.windows) {
-                        pendingSaves.removeFirst()
-                        pendingSaveEpisodeURL = pendingSaves.first?.episodeURL
-                        if !pendingSaves.isEmpty { continue }
-                        break
+                    let outcome = try await first.store.append(episodeURL: first.episodeURL, fingerprint: first.fingerprint, windows: first.windows)
+                    // `.stale` is terminal (deleted episode / changed media):
+                    // retire it so it cannot block entries behind it (#539).
+                    // Entries may have been merged or discarded while awaiting.
+                    if let index = pendingSaves.firstIndex(where: { $0.id == first.id }) {
+                        pendingSaves.remove(at: index)
                     }
+                    if outcome == .stale {
+                        AppDiagnostics.log("live_transcript_retry_retired reason=stale pending=\(pendingSaves.count)")
+                    }
+                    pendingSaveEpisodeURL = pendingSaves.first?.episodeURL
+                    if !pendingSaves.isEmpty { continue }
+                    break
                 } catch {
                     AppDiagnostics.log("live_transcript_retry_failed phase=retry pending=\(pendingSaves.count)")
+                    // Retryable I/O failure: let other episodes go first
+                    // instead of head-of-line blocking behind this one.
+                    if pendingSaves.count > 1, let index = pendingSaves.firstIndex(where: { $0.id == first.id }) {
+                        pendingSaves.append(pendingSaves.remove(at: index))
+                        pendingSaveEpisodeURL = pendingSaves.first?.episodeURL
+                    }
                 }
             }
         }
@@ -516,7 +539,13 @@ final class LiveTranscriptController {
     private func enqueueRetry(store: LiveTranscriptStoreActor, episodeURL: URL,
                               fingerprint: String, windows: [LiveTranscriptState.FinalWindow]) {
         guard !windows.isEmpty else { return }
-        pendingSaves.append(PendingSave(store: store, episodeURL: episodeURL, fingerprint: fingerprint, windows: windows))
+        // Coalesce per episode/media so repeated failures cannot grow the
+        // queue entry count; windows are kept, never dropped.
+        if let index = pendingSaves.firstIndex(where: { $0.episodeURL == episodeURL && $0.fingerprint == fingerprint }) {
+            pendingSaves[index].windows.append(contentsOf: windows)
+        } else {
+            pendingSaves.append(PendingSave(store: store, episodeURL: episodeURL, fingerprint: fingerprint, windows: windows))
+        }
         pendingSaveEpisodeURL = pendingSaves.first?.episodeURL
         retryPendingSaves()
     }
@@ -658,7 +687,12 @@ final class LiveTranscriptController {
                 cursor = end
                 if pending.count >= 3 {
                     do {
-                        guard try await store.append(episodeURL: episodeURL, fingerprint: mediaFingerprint, windows: pending) else { break }
+                        guard try await store.append(episodeURL: episodeURL, fingerprint: mediaFingerprint, windows: pending) == .saved else {
+                            // Stale: the episode or media is gone; nothing valid to keep.
+                            pending.removeAll()
+                            markUnavailable(token: token, reason: .mediaChanged)
+                            break
+                        }
                         pending.removeAll()
                     } catch {
                         enqueueRetry(store: store, episodeURL: episodeURL, fingerprint: mediaFingerprint, windows: pending)
@@ -674,9 +708,8 @@ final class LiveTranscriptController {
         }
         if !pending.isEmpty, let sessionFingerprint {
             do {
-                if try await store.append(episodeURL: episodeURL, fingerprint: sessionFingerprint, windows: pending) == false {
-                    enqueueRetry(store: store, episodeURL: episodeURL, fingerprint: sessionFingerprint, windows: pending)
-                }
+                // A stale outcome is terminal; requeueing it would only block the retry queue.
+                _ = try await store.append(episodeURL: episodeURL, fingerprint: sessionFingerprint, windows: pending)
             } catch {
                 AppDiagnostics.log("live_transcript_save_failed phase=finalize pending=\(pending.count)")
                 enqueueRetry(store: store, episodeURL: episodeURL, fingerprint: sessionFingerprint, windows: pending)

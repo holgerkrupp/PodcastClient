@@ -6,6 +6,24 @@
 //
 
 import Foundation
+import SwiftData
+
+/// Discovery hints are not interchangeable with verified subscription identity.
+enum PodcastDiscoveryMatchEvidence: Int, Sendable, Equatable {
+    case title = 0
+    case website = 1
+    case episode = 2
+    case alternativeFeed = 3
+    case feedURL = 4
+
+    var isVerified: Bool { rawValue >= Self.episode.rawValue }
+}
+
+struct PodcastDiscoverySubscriptionMatch: Sendable, Equatable {
+    let podcastID: PersistentIdentifier
+    let storedFeedURL: URL?
+    let evidence: PodcastDiscoveryMatchEvidence
+}
 
 @Observable
 class PodcastFeed: Hashable, @unchecked Sendable {
@@ -305,34 +323,54 @@ class PodcastFeed: Hashable, @unchecked Sendable {
         optionalTags = feed.optionalTags ?? optionalTags
     }
 
-    func matchesExistingPodcast(_ podcast: Podcast) -> Bool {
+    func discoveryMatchEvidence(for podcast: Podcast) -> PodcastDiscoveryMatchEvidence? {
         if let url, podcast.matchesFeedURL(url) {
-            return true
+            return .feedURL
         }
-
         if alternativeFeeds.contains(where: { podcast.matchesFeedURL($0.url) }) {
-            return true
+            return .alternativeFeed
         }
-
         if let link, podcast.matchesWebURL(link) {
-            return true
+            return .website
         }
-
         if let podcastLink = podcast.link, podcastLink.matchesPodcastWebURL(link) {
-            return true
+            return .website
         }
-
         if let titleKey = title?.podcastTitleComparisonKey,
            titleKey == podcast.title.podcastTitleComparisonKey {
-            return true
+            return .title
         }
+        return nil
+    }
 
-        if let importedLastEpisodeURL,
-           podcast.episodes?.contains(where: { $0.url == importedLastEpisodeURL }) == true {
-            return true
+    func discoverySubscriptionMatch(
+        for podcast: Podcast,
+        context: ModelContext? = nil
+    ) -> PodcastDiscoverySubscriptionMatch? {
+        var evidence = discoveryMatchEvidence(for: podcast)
+        // Imported identity is the rare targeted slow path. Never fault a
+        // podcast's entire episode relationship on a discovery result row.
+        if evidence?.isVerified != true, let context, let importedLastEpisodeURL {
+            var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.url == importedLastEpisodeURL })
+            descriptor.fetchLimit = 1
+            if let episode = try? context.fetch(descriptor).first,
+               episode.podcast?.persistentModelID == podcast.persistentModelID {
+                evidence = .episode
+            }
         }
+        guard let evidence else { return nil }
+        return PodcastDiscoverySubscriptionMatch(
+            podcastID: podcast.persistentModelID,
+            storedFeedURL: podcast.feed,
+            evidence: evidence
+        )
+    }
 
-        return false
+    func matchesExistingPodcast(_ podcast: Podcast) -> Bool {
+        if discoveryMatchEvidence(for: podcast) != nil { return true }
+        return importedLastEpisodeURL.map { url in
+            podcast.episodes?.contains(where: { $0.url == url }) == true
+        } ?? false
     }
 
 }

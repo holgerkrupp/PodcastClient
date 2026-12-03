@@ -500,6 +500,15 @@ class PodcastParser:NSObject, XMLParserDelegate{
             parser.abortParsing()
             return
         }
+        // Reaching the cap is not evidence that the document was truncated.
+        // Stop only when another item starts, so an exactly full single-page
+        // catalogue can finish normally and clear its completed import retry.
+        if (qName ?? elementName) == "item",
+           let maximumEpisodeCount, episodesArray.count >= maximumEpisodeCount {
+            didHitEpisodeLimit = true
+            parser.abortParsing()
+            return
+        }
        // // print("\(qName ?? "") - \(namespaceURI) - \(elementName)")
         currentValue = ""
         currentElement = qName ?? elementName
@@ -772,11 +781,6 @@ class PodcastParser:NSObject, XMLParserDelegate{
                     enclosureArray.removeAll()
                     externalFilesArray.removeAll()
                     
-                    if let maximumEpisodeCount, episodesArray.count >= maximumEpisodeCount {
-                        didHitEpisodeLimit = true
-                        parser.abortParsing()
-                        return
-                    }
                      
                 case "psc:chapters":
                     // list of chapters is finished
@@ -1268,7 +1272,8 @@ extension PodcastParser {
             // Always append episodes
             let remaining = max(0, episodeLimit - allEpisodes.count)
             allEpisodes.append(contentsOf: page.episodes.prefix(remaining).map(\.rawEpisodeData))
-            if page.isPartial {
+            let pageWasTruncated = page.isPartial || page.episodes.count > remaining
+            if pageWasTruncated {
                 stoppedAtLimit = true
                 // RFC 5005 page links are the only safe durable checkpoint. If
                 // the current page exceeded the cap, continue at its next page
@@ -1276,7 +1281,7 @@ extension PodcastParser {
                 resumeURL = page.nextPageURL
             }
             // Advance to next page if present
-            if page.isPartial {
+            if pageWasTruncated {
                 nextURL = nil
             } else if page.didStopAtKnownEpisode {
                 stoppedAtKnownEpisode = true

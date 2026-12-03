@@ -157,15 +157,24 @@ struct PodcastBulkRefreshError: LocalizedError {
     }
 }
 
+enum PodcastRefreshOutcome: String, Sendable {
+    case committed, partial, unchanged, skipped, deferred, failed
+}
+
 struct PodcastUpdateSummary: Sendable {
     let didUpdateFeed: Bool
     let newEpisodeCount: Int
     let isPartial: Bool
+    let outcome: PodcastRefreshOutcome
+    let skipReason: String?
 
-    init(didUpdateFeed: Bool, newEpisodeCount: Int, isPartial: Bool = false) {
+    init(didUpdateFeed: Bool, newEpisodeCount: Int, isPartial: Bool = false,
+         outcome: PodcastRefreshOutcome? = nil, skipReason: String? = nil) {
         self.didUpdateFeed = didUpdateFeed
         self.newEpisodeCount = newEpisodeCount
         self.isPartial = isPartial
+        self.outcome = outcome ?? (isPartial ? .partial : didUpdateFeed ? .committed : .skipped)
+        self.skipReason = skipReason
     }
 }
 
@@ -555,18 +564,16 @@ actor PodcastModelActor {
             episodeURL: URL?
         ) -> Episode? {
             if let identifier {
-                let candidates = byGUID[identifier] ?? []
-                // Match the previous per-identity fetch(...).first behavior.
-                // The batch fetch preserves its store order, so duplicate
-                // global GUIDs keep the same deterministic winner instead of
-                // being converted into a new episode.
+                let candidates = (byGUID[identifier] ?? []).filter { $0.podcast == nil }
+                // Only restore orphaned rows. A GUID shared by two shows is
+                // not permission to move another subscription's episode.
                 if let first = candidates.first {
                     return first
                 }
             }
 
             if let episodeURL {
-                let candidates = byURL[episodeURL] ?? []
+                let candidates = (byURL[episodeURL] ?? []).filter { $0.podcast == nil }
                 if let first = candidates.first {
                     return first
                 }
@@ -716,7 +723,8 @@ actor PodcastModelActor {
         for podcast: Podcast,
         from oldURL: URL,
         to validatedEndpoint: URL,
-        accessProfile: PodcastAccessProfile?
+        accessProfile: PodcastAccessProfile?,
+        commitImmediately: Bool = true
     ) async throws {
         let shouldRedactEndpoint = accessProfile.map { $0.kind != .publicFeed } ?? false
         let persistedEndpoint = (shouldRedactEndpoint || validatedEndpoint.isLikelyPrivatePodcastURL)
@@ -727,7 +735,7 @@ actor PodcastModelActor {
         let existingDescriptor = FetchDescriptor<Podcast>(
             predicate: #Predicate<Podcast> { $0.feed == persistedEndpoint }
         )
-        if let existingPodcast = try? modelContext.fetch(existingDescriptor).first,
+        if let existingPodcast = try modelContext.fetch(existingDescriptor).first,
            existingPodcast.persistentModelID != podcast.persistentModelID {
             throw PodcastFeedSwitchError.feedAlreadyExists
         }
@@ -755,13 +763,16 @@ actor PodcastModelActor {
             metadata.credentialState = .available
             metadata.authenticationRetryAfter = nil
         }
-        modelContext.saveIfNeeded()
-
-        await SubscriptionManifestSync.publishCurrentSubscriptions(modelContainer: modelContainer)
-        CrashBreadcrumbs.shared.record(
-            "feed_endpoint_recovered",
-            details: "method=validated_endpoint identity=episode_identifiers migration=success"
-        )
+        if commitImmediately {
+            try modelContext.commitChangesIfNeeded()
+            await SubscriptionManifestSync.publishCurrentSubscriptions(modelContainer: modelContainer)
+        }
+        if commitImmediately {
+            CrashBreadcrumbs.shared.record(
+                "feed_endpoint_recovered",
+            details: "method=validated_endpoint identity=episode_identifiers migration=validated"
+            )
+        }
     }
 
     private func candidateAccessProfile(
@@ -773,7 +784,9 @@ actor PodcastModelActor {
         // Credentials are never sent to another origin while validating a
         // suggested replacement. Same-origin path changes remain supported.
         guard oldURL.host?.caseInsensitiveCompare(candidateURL.host ?? "") == .orderedSame,
-              oldURL.scheme?.caseInsensitiveCompare(candidateURL.scheme ?? "") == .orderedSame else {
+              oldURL.scheme?.caseInsensitiveCompare(candidateURL.scheme ?? "") == .orderedSame,
+              (oldURL.port ?? (oldURL.scheme?.lowercased() == "https" ? 443 : 80))
+                == (candidateURL.port ?? (candidateURL.scheme?.lowercased() == "https" ? 443 : 80)) else {
             return nil
         }
         return profile
@@ -789,16 +802,19 @@ actor PodcastModelActor {
         }
         let oldProfile = accessProfile(for: podcast.metaData, feedURL: oldURL)
         let profile = candidateAccessProfile(oldProfile, oldURL: oldURL, candidateURL: candidateURL)
-        let resolvedFeed = try await PodcastFeedResolver.resolveExistingEndpoint(
-            from: candidateURL,
-            profile: profile
+        let resolvedFeed = try await PodcastFeedResolver.resolvePreparedExistingEndpoint(
+            from: candidateURL, profile: profile
         )
-        let endpoint = resolvedFeed.url ?? candidateURL
-        let parsedFeed = try await PodcastParser.fetchAllPages(
-            from: endpoint,
-            knownEpisodeIdentifiers: KnownPodcastEpisodeIdentifiers(),
-            profile: profile
+        let endpoint = resolvedFeed.url
+        let prepared = try await PodcastRefreshNetworkPreparer.preparePages(
+            from: endpoint, knownEpisodeIdentifiers: KnownPodcastEpisodeIdentifiers(),
+            profile: profile, firstPage: resolvedFeed.firstPage, startingAt: nil,
+            client: PodcastHTTPClient()
         )
+        guard !prepared.isPartial else {
+            throw PodcastFeedEndpointRecoveryError.feedCouldNotBeValidated
+        }
+        let parsedFeed = try prepared.feed.importDictionary
         let matchesExistingEpisodes = recoveredEndpointMatchesExistingPodcast(
             parsedFeed,
             knownEpisodeIdentifiers: knownEpisodeIdentifiers(for: podcast)
@@ -806,7 +822,7 @@ actor PodcastModelActor {
         if requiresExistingIdentity, endpoint != oldURL, matchesExistingEpisodes == false {
             throw PodcastFeedEndpointRecoveryError.identityCouldNotBeVerified
         }
-        let title = (parsedFeed["title"] as? String) ?? resolvedFeed.title ?? "Podcast feed"
+        let title = (parsedFeed["title"] as? String) ?? "Podcast feed"
         let episodeCount = (parsedFeed["episodes"] as? [[String: Any]])?.count ?? 0
         return (
             PodcastFeedReplacementPreview(
@@ -839,7 +855,8 @@ actor PodcastModelActor {
         _ podcastID: PersistentIdentifier,
         candidateURL: URL,
         allowUnverifiedIdentity: Bool = false,
-        progress: SubscriptionProgressHandler? = nil
+        progress: SubscriptionProgressHandler? = nil,
+        userStateContainer: ModelContainer? = nil
     ) async throws {
         guard let oldURL = modelContext.existingModel(for: podcastID)?.feed else { return }
         try await PodcastMutationCoordinator.shared.withExclusive(feedURL: oldURL) {
@@ -847,7 +864,7 @@ actor PodcastModelActor {
                 podcastID,
                 candidateURL: candidateURL,
                 allowUnverifiedIdentity: allowUnverifiedIdentity,
-                progress: progress
+                progress: progress, userStateContainer: userStateContainer
             )
         }
     }
@@ -856,7 +873,8 @@ actor PodcastModelActor {
         _ podcastID: PersistentIdentifier,
         candidateURL: URL,
         allowUnverifiedIdentity: Bool,
-        progress: SubscriptionProgressHandler?
+        progress: SubscriptionProgressHandler?,
+        userStateContainer: ModelContainer?
     ) async throws {
         guard let podcast: Podcast = modelContext.existingModel(for: podcastID),
               let oldURL = podcast.feed else { return }
@@ -865,22 +883,309 @@ actor PodcastModelActor {
             candidateURL: candidateURL,
             requiresExistingIdentity: allowUnverifiedIdentity == false
         )
-        guard let freshPodcast: Podcast = modelContext.existingModel(for: podcastID) else { return }
-        try await commitValidatedFeedEndpoint(
-            for: freshPodcast,
-            from: oldURL,
-            to: validation.endpoint,
-            accessProfile: validation.profile
+        let migrationProfile = validation.profile ?? PodcastAccessProfile.make(for: oldURL, kind: .publicFeed)
+        let subscriptionDate = podcast.metaData?.subscriptionDate
+        applyAccessProfile(migrationProfile, to: ensureMetadata(for: podcast))
+        try modelContext.commitChangesIfNeeded()
+        _ = try await PodcastSubscriptionPersistence.linkValidatedFeedReplacement(
+            from: oldURL, to: validation.endpoint, profile: migrationProfile,
+            subscriptionDate: subscriptionDate, userStateContainer: userStateContainer
         )
+        let recoveryState = await preparedRecoveryUserStateContainer(userStateContainer)
+        let gate = PodcastFeedCommitCoordinator.shared
+        try await gate.acquire()
+        let importResult: PodcastEpisodeImportResult
+        do {
+            try Task.checkCancellation()
+            guard let freshPodcast: Podcast = modelContext.existingModel(for: podcastID),
+                  freshPodcast.feed == oldURL else {
+                await gate.release()
+                return
+            }
+            try await commitValidatedFeedEndpoint(
+                for: freshPodcast, from: oldURL, to: validation.endpoint,
+                accessProfile: migrationProfile, commitImmediately: false
+            )
+            importResult = try await updateDetails(
+                freshPodcast, fullPodcast: validation.parsedFeed, silent: true,
+                resolveExistingMissingDurations: false,
+                processNewEpisodesDuringSilentRefresh: true, progress: progress,
+                writerAlreadyHeld: true, deferAutomaticDownloadPolicy: true, deferCommit: true,
+                recoveryUserStateContainer: recoveryState, previousFeedURL: oldURL
+            )
+            if let metadata = freshPodcast.metaData {
+                await updateLastRefresh(for: metadata.persistentModelID)
+                recordFeedRefreshSuccess(metadataID: metadata.persistentModelID)
+            }
+            try modelContext.commitChangesIfNeeded()
+            await gate.release()
+        } catch {
+            modelContext.rollback()
+            await gate.release()
+            await PodcastEpisodeImportRetryQueue.shared.enqueue(feedURL: oldURL, error: error)
+            throw error
+        }
+        await SubscriptionManifestSync.publishCurrentSubscriptions(modelContainer: modelContainer)
+        await PodcastHTTPValidatorStore.shared.invalidate(for: oldURL, profile: migrationProfile)
         await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: oldURL)
-        guard let committedPodcast: Podcast = modelContext.existingModel(for: podcastID) else { return }
-        let importResult = try await updateDetails(
-            committedPodcast,
-            fullPodcast: validation.parsedFeed,
-            silent: true,
-            progress: progress
+        await publishFeedImportInvalidations(newEpisodeCount: importResult.newEpisodeCount, feed: validation.endpoint)
+        await processCommittedNewEpisodes(importResult.postCreationEpisodeURLs, sendNotifications: true)
+        if importResult.feedDataChanged {
+            await EpisodeActor(modelContainer: modelContainer).applyAutomaticDownloadPolicy(for: validation.endpoint)
+        }
+    }
+
+    func retryValidatedFeedReplacement(
+        feedURL: URL,
+        candidateURL: URL,
+        userStateContainer: ModelContainer? = nil
+    ) async throws -> PodcastUpdateSummary {
+        guard let podcast = await fetchPodcast(byFeed: feedURL), podcast.isSubscribed else {
+            return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                        skipReason: "subscription_unavailable")
+        }
+        let oldProfile = accessProfile(for: podcast.metaData, feedURL: podcast.feed)
+        if let oldProfile, oldProfile.kind != .publicFeed,
+           candidateAccessProfile(oldProfile, oldURL: podcast.feed ?? feedURL, candidateURL: candidateURL) == nil {
+            throw PodcastFeedEndpointRecoveryError.identityCouldNotBeVerified
+        }
+        let podcastID = podcast.persistentModelID
+        try await replacePodcastFeed(
+            podcastID, candidateURL: candidateURL, allowUnverifiedIdentity: false,
+            userStateContainer: userStateContainer
         )
-        await fillMissingDurations(importResult.missingDurationEpisodes)
+        return PodcastUpdateSummary(didUpdateFeed: true, newEpisodeCount: 0)
+    }
+
+    /// Reconcile catalogue evidence fetched by an opened discovery detail. No
+    /// search-result row starts network work. The subscribed row stays canonical.
+    func reconcileDiscoveredFeed(
+        podcastID: PersistentIdentifier,
+        candidateURL: URL,
+        initialPage: PreparedPodcastFeedSeed,
+        userStateContainer: ModelContainer? = nil,
+        beforeCommit: @escaping @Sendable () throws -> Void = {}
+    ) async throws -> PodcastUpdateSummary {
+        guard let podcast: Podcast = modelContext.existingModel(for: podcastID),
+              podcast.isSubscribed, let feedURL = podcast.feed else {
+            return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                        skipReason: "subscription_unavailable")
+        }
+        let scope = accessProfile(for: podcast.metaData, feedURL: feedURL)?.id
+        let evidenceKey = String(describing: podcastID) + "|"
+            + PodcastFeedIdentity.normalizedFeedURLString(candidateURL)
+        let summary: PodcastUpdateSummary
+        do {
+            summary = try await FeedRefreshCoordinator.shared.run(
+                feedURL: feedURL,
+                profileScope: scope,
+                intent: .init(requiresGET: true, visible: false,
+                              resolvesMissingDurations: false, processesNewEpisodes: true,
+                              deadline: nil, reconciliationKey: evidenceKey)
+            ) {
+                try await PodcastMutationCoordinator.shared.withExclusive(feedURL: feedURL) {
+                    try await self.performReconcileDiscoveredFeed(
+                        podcastID: podcastID, expectedFeedURL: feedURL,
+                        candidateURL: candidateURL, initialPage: initialPage,
+                        evidenceKey: evidenceKey, userStateContainer: userStateContainer, beforeCommit: beforeCommit
+                    )
+                }
+            }
+        } catch {
+            let currentFeed = modelContext.existingModel(for: podcastID)?.feed ?? feedURL
+            await PodcastHTTPValidatorStore.shared.recordRefreshOutcome(
+                for: currentFeed, profile: nil,
+                outcome: error is CancellationError ? "deferred" : "failed",
+                skipReason: error is CancellationError ? "cancelled" : "reconciliation_failed"
+            )
+            throw error
+        }
+        let currentFeed = modelContext.existingModel(for: podcastID)?.feed ?? feedURL
+        await PodcastHTTPValidatorStore.shared.recordRefreshOutcome(
+            for: currentFeed, profile: nil, outcome: summary.outcome.rawValue, skipReason: summary.skipReason
+        )
+        return summary
+    }
+
+    private func performReconcileDiscoveredFeed(
+        podcastID: PersistentIdentifier,
+        expectedFeedURL: URL,
+        candidateURL: URL,
+        initialPage: PreparedPodcastFeedSeed,
+        evidenceKey: String,
+        userStateContainer: ModelContainer?,
+        beforeCommit: @Sendable () throws -> Void
+    ) async throws -> PodcastUpdateSummary {
+        try Task.checkCancellation()
+        guard PodcastFeedIdentity.normalizedFeedURLString(initialPage.sourceURL)
+                == PodcastFeedIdentity.normalizedFeedURLString(candidateURL),
+              !initialPage.didStopAtKnownEpisode else {
+            throw PodcastFeedEndpointRecoveryError.feedCouldNotBeValidated
+        }
+        guard let podcast: Podcast = modelContext.existingModel(for: podcastID),
+              podcast.isSubscribed, podcast.feed == expectedFeedURL else {
+            return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                        skipReason: "subscription_changed")
+        }
+        let parsedPage = try initialPage.feed.importDictionary
+        let known = knownEpisodeIdentifiers(for: podcast)
+        let drafts = (parsedPage["episodes"] as? [[String: Any]] ?? [])
+            .compactMap(PodcastEpisodeDraft.init(episodeData:))
+        let hasMissingEpisode = drafts.contains { draft in
+            !(draft.guid.map { known.guids.contains($0) } ?? false)
+                && !known.urls.contains(draft.episodeURL.absoluteString)
+        }
+        guard hasMissingEpisode else {
+            return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                        skipReason: "catalogue_matches")
+        }
+        let endpointChanged = PodcastFeedIdentity.normalizedFeedURLString(expectedFeedURL)
+            != PodcastFeedIdentity.normalizedFeedURLString(candidateURL)
+        let oldProfile = accessProfile(for: podcast.metaData, feedURL: expectedFeedURL)
+        let profile = candidateAccessProfile(oldProfile, oldURL: expectedFeedURL, candidateURL: candidateURL)
+        let protectedFeed = oldProfile.map { $0.kind != .publicFeed } ?? expectedFeedURL.isLikelyPrivatePodcastURL
+        if endpointChanged {
+            guard recoveredEndpointMatchesExistingPodcast(parsedPage, knownEpisodeIdentifiers: known),
+                  !(oldProfile.map { $0.kind != .publicFeed } ?? false) || profile != nil else {
+                throw PodcastFeedEndpointRecoveryError.identityCouldNotBeVerified
+            }
+        }
+        guard await FeedRefreshCoordinator.shared.beginReconciliation(key: evidenceKey) else {
+            return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                        outcome: .deferred, skipReason: "reconciliation_throttled")
+        }
+        let migrationProfile = profile ?? PodcastAccessProfile.make(for: expectedFeedURL, kind: .publicFeed)
+        let subscriptionDate = podcast.metaData?.subscriptionDate
+        let deadline = Date().addingTimeInterval(30)
+        do {
+            // Empty known IDs deliberately disable first-known termination: the
+            // evidence may be a gap below an existing trailer or a reordered item.
+            let prepared = try await PodcastRefreshNetworkPreparer.preparePages(
+                from: candidateURL, knownEpisodeIdentifiers: KnownPodcastEpisodeIdentifiers(),
+                // A sanitized endpoint does not establish which account
+                // produced a discovery seed. Re-fetch protected feeds using
+                // the canonical subscription profile before trusting content.
+                profile: profile, firstPage: protectedFeed ? nil : initialPage, startingAt: nil,
+                client: PodcastHTTPClient(), deadline: deadline
+            )
+            try checkRefreshDeadline(deadline)
+            let importedFeed = try prepared.feed.importDictionary
+            if protectedFeed {
+                if endpointChanged,
+                   !recoveredEndpointMatchesExistingPodcast(importedFeed, knownEpisodeIdentifiers: known) {
+                    throw PodcastFeedEndpointRecoveryError.identityCouldNotBeVerified
+                }
+                let authoritativeDrafts = (importedFeed["episodes"] as? [[String: Any]] ?? [])
+                    .compactMap(PodcastEpisodeDraft.init(episodeData:))
+                guard authoritativeDrafts.contains(where: { draft in
+                    !(draft.guid.map { known.guids.contains($0) } ?? false)
+                        && !known.urls.contains(draft.episodeURL.absoluteString)
+                }) else {
+                    return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                                skipReason: "catalogue_matches")
+                }
+            }
+            if endpointChanged {
+                // Persist a harmless stable alias on the old local record
+                // first. If either following store commit fails, both old and
+                // new portable identities still resolve to that same record.
+                guard let current: Podcast = modelContext.existingModel(for: podcastID),
+                      current.feed == expectedFeedURL, current.isSubscribed else {
+                    return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                                skipReason: "subscription_changed")
+                }
+                applyAccessProfile(migrationProfile, to: ensureMetadata(for: current))
+                try modelContext.commitChangesIfNeeded()
+                _ = try await PodcastSubscriptionPersistence.linkValidatedFeedReplacement(
+                    from: expectedFeedURL, to: candidateURL, profile: migrationProfile,
+                    subscriptionDate: subscriptionDate, userStateContainer: userStateContainer
+                )
+            }
+            let recoveryState = await preparedRecoveryUserStateContainer(userStateContainer)
+            let coordinator = PodcastFeedCommitCoordinator.shared
+            try await coordinator.acquire()
+            let result: PodcastEpisodeImportResult
+            do {
+                try checkRefreshDeadline(deadline)
+                guard let current: Podcast = modelContext.existingModel(for: podcastID),
+                      current.isSubscribed, current.feed == expectedFeedURL else {
+                    await coordinator.release()
+                    return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                                skipReason: "subscription_changed")
+                }
+                if endpointChanged {
+                    try await commitValidatedFeedEndpoint(
+                        for: current, from: expectedFeedURL, to: candidateURL,
+                        accessProfile: migrationProfile, commitImmediately: false
+                    )
+                }
+                result = try await updateDetails(
+                    current, fullPodcast: importedFeed, silent: true,
+                    resolveExistingMissingDurations: false,
+                    processNewEpisodesDuringSilentRefresh: true, deadline: deadline,
+                    writerAlreadyHeld: true, deferAutomaticDownloadPolicy: true, deferCommit: true,
+                    recoveryUserStateContainer: recoveryState, previousFeedURL: expectedFeedURL
+                )
+                if let metadata = current.metaData {
+                    metadata.feedUpdateCheckDate = Date()
+                    metadata.lastSuccessfulFeedCheckAt = metadata.feedUpdateCheckDate
+                    metadata.feedUpdated = !prepared.isPartial
+                    if prepared.isPartial {
+                        metadata.lastFeedFailureDate = Date()
+                        metadata.lastFeedFailureMessage = "Episode import is incomplete and needs to resume."
+                    } else {
+                        await updateLastRefresh(for: metadata.persistentModelID)
+                        recordFeedRefreshSuccess(metadataID: metadata.persistentModelID)
+                    }
+                }
+                try beforeCommit()
+                try modelContext.commitChangesIfNeeded()
+                await coordinator.release()
+            } catch {
+                modelContext.rollback()
+                await coordinator.release()
+                throw error
+            }
+            let committedFeed = modelContext.existingModel(for: podcastID)?.feed ?? expectedFeedURL
+            if endpointChanged {
+                await SubscriptionManifestSync.publishCurrentSubscriptions(modelContainer: modelContainer)
+                await PodcastHTTPValidatorStore.shared.invalidate(for: expectedFeedURL, profile: oldProfile)
+            }
+            if prepared.isPartial {
+                await PodcastHTTPValidatorStore.shared.invalidate(for: committedFeed, profile: profile)
+                await PodcastEpisodeImportRetryQueue.shared.enqueue(
+                    feedURL: committedFeed,
+                    resumeURL: (importedFeed["resumeURL"] as? String).flatMap(URL.init(string:))
+                )
+                if endpointChanged {
+                    await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: expectedFeedURL)
+                }
+            } else {
+                await PodcastHTTPValidatorStore.shared.commit(for: committedFeed, profile: profile)
+                await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: expectedFeedURL)
+                if endpointChanged { await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: committedFeed) }
+            }
+            await publishFeedImportInvalidations(newEpisodeCount: result.newEpisodeCount, feed: committedFeed)
+            await processCommittedNewEpisodes(result.postCreationEpisodeURLs, sendNotifications: true)
+            if result.feedDataChanged {
+                await EpisodeActor(modelContainer: modelContainer).applyAutomaticDownloadPolicy(for: committedFeed)
+            }
+            return PodcastUpdateSummary(didUpdateFeed: true, newEpisodeCount: result.newEpisodeCount,
+                                        isPartial: prepared.isPartial)
+        } catch {
+            if !(error is CancellationError) {
+                await PodcastEpisodeImportRetryQueue.shared.enqueue(
+                    feedURL: modelContext.existingModel(for: podcastID)?.feed ?? expectedFeedURL, error: error,
+                    replacementURL: endpointChanged ? candidateURL : nil
+                )
+            }
+            throw error
+        }
+    }
+
+    private func preparedRecoveryUserStateContainer(_ supplied: ModelContainer? = nil) async -> ModelContainer? {
+        if let supplied { return supplied }
+        return await MainActor.run { ModelContainerManager.shared.preparedUserStateContainer }
     }
 
     private func reportProgress(
@@ -1053,7 +1358,20 @@ actor PodcastModelActor {
         let lastSuccessfulCheck = metadata?.lastSuccessfulFeedCheckAt
             ?? metadata?.lastRefresh
 
-        return PodcastFeedInformationLocalMetadata(
+        let feedURL = podcast.feed
+        let latestEpisodeDate = (podcast.episodes ?? []).compactMap(\.publishDate).max()
+        let protectedFeed = metadata?.accessProfileID != nil
+            && metadata?.accessKindRawValue != PodcastAccessKind.publicFeed.rawValue
+            || feedURL?.isLikelyPrivatePodcastURL == true
+        var storedEndpoint = feedURL?.redactedPodcastURLString
+        if protectedFeed, let feedURL {
+            var components = URLComponents()
+            components.scheme = feedURL.scheme
+            components.host = feedURL.host
+            components.port = feedURL.port
+            storedEndpoint = (components.string ?? "") + "/<redacted-path>"
+        }
+        var result = PodcastFeedInformationLocalMetadata(
             title: podcast.title,
             artworkURL: podcast.imageURL,
             publisherLastBuildDate: podcast.lastBuildDate,
@@ -1069,6 +1387,13 @@ actor PodcastModelActor {
             nextPredictedRefreshEndDate: metadata?.nextPredictedRefreshEndDate,
             predictionUpdatedAt: metadata?.releasePredictionUpdatedAt
         )
+        result.storedEndpoint = storedEndpoint
+        result.latestLocalEpisodeDate = latestEpisodeDate
+        if let feedURL {
+            result.refreshOutcome = await PodcastHTTPValidatorStore.shared.refreshOutcome(for: feedURL, profile: nil)
+            result.pendingImportSummary = await PodcastEpisodeImportRetryQueue.shared.diagnosticSummary(for: feedURL)
+        }
+        return result
     }
     
     private func linkEpisodeToPodcast(
@@ -1575,7 +1900,7 @@ actor PodcastModelActor {
         var databaseDuration: Duration = .zero
         var refreshStage = "snapshot"
 
-        func logRefreshResult(_ result: String) {
+        func logRefreshResult(_ result: String) async {
             let totalDuration = refreshStartedAt.duration(to: .now)
             Self.logRefresh(
                 "feed=\(podcastFeed.redactedPodcastURLString) "
@@ -1590,20 +1915,29 @@ actor PodcastModelActor {
             )
             let outcome: String
             if result.contains("cancelled") {
-                outcome = "cancelled"
+                outcome = "deferred"
             } else if result.hasPrefix("not-modified") {
                 outcome = "unchanged"
             } else if result.contains("failed") {
                 outcome = "failed"
+            } else if result == "partial" {
+                outcome = "partial"
             } else {
-                outcome = "completed"
+                outcome = "committed"
             }
+            await PodcastHTTPValidatorStore.shared.recordRefreshOutcome(
+                for: podcastFeed, profile: nil, outcome: outcome,
+                skipReason: result == "not-modified" ? "unchanged_head" : result == "not-modified-304" ? "http_304" : result.contains("cancelled") ? "cancelled" : nil
+            )
             CrashBreadcrumbs.shared.record(
                 "podcast_refresh_stage_timing",
                 details: "outcome=\(outcome),status_ms=\(Self.milliseconds(statusDuration)),endpoint_ms=\(Self.milliseconds(endpointResolutionDuration)),get_parse_ms=\(Self.milliseconds(downloadAndParseDuration)),persistence_downstream_ms=\(Self.milliseconds(databaseDuration)),total_ms=\(Self.milliseconds(totalDuration))"
             )
         }
 
+        await PodcastHTTPValidatorStore.shared.recordRefreshOutcome(
+            for: podcastFeed, profile: nil, outcome: "skipped", skipReason: "subscription_or_access_unavailable"
+        )
         try checkRefreshDeadline(deadline)
         let snapshot: PodcastRefreshSnapshot
         do {
@@ -1685,10 +2019,11 @@ actor PodcastModelActor {
         await reportProgress(SubscriptionProgressUpdate(0.12, "Checking feed status"), using: progress)
         try checkRefreshDeadline(deadline)
         var headWasInconclusive = false
+        let hasPendingImport = await PodcastEpisodeImportRetryQueue.shared.hasPendingImport(for: feedURL)
 
         // Probe the saved endpoint before downloading or parsing its body.
         // A successful unchanged HEAD should end this refresh without a GET.
-        if policy.performHEAD, startingAt == nil, initialPage?.matches(feedURL) != true {
+        if policy.performHEAD, !hasPendingImport, startingAt == nil, initialPage?.matches(feedURL) != true {
             refreshStage = "status_check"
             let statusSignpostID = OSSignpostID(log: Self.refreshSignpostLog)
             os_signpost(.begin, log: Self.refreshSignpostLog, name: "Podcast refresh HEAD", signpostID: statusSignpostID)
@@ -1713,35 +2048,49 @@ actor PodcastModelActor {
                     }
                 }
                 if let metaIDRef {
-                    recordFeedRefreshSuccess(metadataID: metaIDRef)
+                    if let metadata: PodcastMetaData = modelContext.existingModel(for: metaIDRef) {
+                        metadata.lastSuccessfulFeedCheckAt = Date()
+                    }
                     if let freshPodcast: Podcast = modelContext.existingModel(for: podcastIDRef) {
                         PodcastReleasePredictor.updateCachedPrediction(for: freshPodcast, after: Date())
                     }
                     modelContext.saveIfNeeded()
                 }
                 await reportProgress(SubscriptionProgressUpdate(1.0, "Feed already up to date"), using: progress)
-                await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: feedURL)
-                logRefreshResult("not-modified")
-                return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0)
+                await logRefreshResult("not-modified")
+                return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                            outcome: .unchanged, skipReason: "unchanged_head")
             }
             modelContext.saveIfNeeded()
         }
         try checkRefreshDeadline(deadline)
 
+        let recoveryState: ModelContainer?
+        if hasPendingImport || (!policy.performHEAD && policy.forceGETRegardlessOfHEAD) {
+            recoveryState = await preparedRecoveryUserStateContainer()
+        } else {
+            recoveryState = nil
+        }
+
         // Only materialize the episode relationship once this refresh is
         // known to need a body. Most unchanged bulk-refresh candidates return
         // from the HEAD path above without touching their episode history.
-        let knownEpisodeIdentifiers: KnownPodcastEpisodeIdentifiers
+        let existingEpisodeIdentifiers: KnownPodcastEpisodeIdentifiers
         if let podcast: Podcast = modelContext.existingModel(for: podcastIDRef) {
-            knownEpisodeIdentifiers = self.knownEpisodeIdentifiers(for: podcast)
+            existingEpisodeIdentifiers = self.knownEpisodeIdentifiers(for: podcast)
         } else {
-            knownEpisodeIdentifiers = KnownPodcastEpisodeIdentifiers()
+            existingEpisodeIdentifiers = KnownPodcastEpisodeIdentifiers()
         }
-        let existingEpisodeIdentifiers = knownEpisodeIdentifiers
+        // Identity verification still sees the complete local history while a
+        // repair parser must continue past known items to fill catalogue gaps.
+        let repairsCatalogue = !policy.performHEAD && policy.forceGETRegardlessOfHEAD
+        let knownEpisodeIdentifiers = hasPendingImport || repairsCatalogue
+            ? KnownPodcastEpisodeIdentifiers() : existingEpisodeIdentifiers
 
         refreshStage = "endpoint_resolution"
 
         let conditionalValidator = policy.performHEAD
+            && !hasPendingImport
             && policy.forceGETRegardlessOfHEAD == false
             && hasTimeSensitiveLiveItem == false
             && headWasInconclusive
@@ -1812,11 +2161,11 @@ actor PodcastModelActor {
                         currentPodcast.message = nil
                         PodcastReleasePredictor.updateCachedPrediction(for: currentPodcast, after: Date())
                     }
-                    recordFeedRefreshSuccess(metadataID: metaIDRef)
                     modelContext.saveIfNeeded()
                     await reportProgress(SubscriptionProgressUpdate(1.0, "Feed already up to date"), using: progress)
-                    logRefreshResult("not-modified-304")
-                    return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0)
+                    await logRefreshResult("not-modified-304")
+                    return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0,
+                                                outcome: .unchanged, skipReason: "http_304")
                 }
                 let primaryError = error as NSError
                 Self.logRefresh(
@@ -1865,7 +2214,7 @@ actor PodcastModelActor {
                     using: progress
                 )
                 let failure = error as NSError
-                logRefreshResult(
+                await logRefreshResult(
                     error is CancellationError
                         ? "cancelled"
                         : "endpoint-resolution-failed error_domain=\(failure.domain) error_code=\(failure.code)"
@@ -1931,13 +2280,14 @@ actor PodcastModelActor {
                         processNewEpisodesDuringSilentRefresh: false,
                         deadline: deadline,
                         writerAlreadyHeld: true,
-                        deferAutomaticDownloadPolicy: true,
+                        deferAutomaticDownloadPolicy: true, deferCommit: true,
+                        recoveryUserStateContainer: recoveryState, previousFeedURL: feedURL,
                     )
                     initialPageNewEpisodeCount = seedImportResult.newEpisodeCount
                     initialPageFeedDataChanged = seedImportResult.feedDataChanged
                     newestImportedPublishDate = seedImportResult.newestImportedPublishDate
                     let seedPostCreationURLs = seedImportResult.postCreationEpisodeURLs
-                    modelContext.saveIfNeeded()
+                    try modelContext.commitChangesIfNeeded()
                     await commitCoordinator.release()
                     await fillMissingDurations(seedImportResult.missingDurationEpisodes, deadline: deadline)
                     await publishFeedImportInvalidations(
@@ -1949,6 +2299,7 @@ actor PodcastModelActor {
                         sendNotifications: silent != true || processNewEpisodesDuringSilentRefresh
                     )
                 } catch {
+                    modelContext.rollback()
                     await commitCoordinator.release()
                     throw error
                 }
@@ -1973,7 +2324,7 @@ actor PodcastModelActor {
                     profile: resolvedAccessProfile,
                     firstPage: startingAt == nil ? resolvedInitialPage : nil,
                     startingAt: startingAt,
-                    client: feedClient
+                    client: feedClient, deadline: deadline
                 )
                 os_signpost(.end, log: Self.refreshSignpostLog, name: "Podcast refresh GET and parse", signpostID: parseSignpostID)
             } catch {
@@ -2059,7 +2410,8 @@ actor PodcastModelActor {
                     deadline: deadline,
                     progress: progress,
                     writerAlreadyHeld: true,
-                    deferAutomaticDownloadPolicy: true,
+                    deferAutomaticDownloadPolicy: true, deferCommit: true,
+                    recoveryUserStateContainer: recoveryState, previousFeedURL: feedURL
                 )
                 os_signpost(.end, log: Self.refreshSignpostLog, name: "Podcast refresh store commit", signpostID: writeSignpostID)
             } catch {
@@ -2113,15 +2465,14 @@ actor PodcastModelActor {
                         resumeURL: resumeURL
                     )
                 } else {
-                    // Cyclic pages have no safe continuation URL. Keep the
-                    // imported episodes and expose manual retry without
-                    // scheduling the same known cycle repeatedly.
-                    await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: feedURL)
+                    // A partial body without a safe continuation is still
+                    // unfinished work. Retry the original endpoint with the
+                    // existing bounded backoff instead of trusting validators.
+                    await PodcastEpisodeImportRetryQueue.shared.enqueue(feedURL: feedURL)
                 }
             } else {
                 recordFeedRefreshSuccess(metadataID: finalMeta.persistentModelID)
                 await updateLastRefresh(for: finalMeta.persistentModelID)
-                await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: feedURL)
             }
             let predictionDate = Date()
             PodcastReleasePredictor.updateCachedPrediction(
@@ -2130,7 +2481,10 @@ actor PodcastModelActor {
                 newestCommittedPublishDate: newestImportedPublishDate,
                 forceRecompute: true
             )
-            modelContext.saveIfNeeded()
+            try modelContext.commitChangesIfNeeded()
+            if !importIsPartial {
+                await PodcastEpisodeImportRetryQueue.shared.remove(feedURL: feedURL)
+            }
             writerHeld = false
             await commitCoordinator.release()
             await fillMissingDurations(importResult.missingDurationEpisodes, deadline: deadline)
@@ -2154,7 +2508,7 @@ actor PodcastModelActor {
                 SubscriptionProgressUpdate(1.0, importIsPartial ? "Subscribed — import needs retry" : "Subscription complete"),
                 using: progress
             )
-            logRefreshResult(importIsPartial ? "partial" : "updated")
+            await logRefreshResult(importIsPartial ? "partial" : "updated")
 
             return PodcastUpdateSummary(
                 didUpdateFeed: true,
@@ -2162,6 +2516,7 @@ actor PodcastModelActor {
                 isPartial: importIsPartial
             )
         } catch is CancellationError {
+            modelContext.rollback()
             if silent != true {
                 if let cancelledMeta: PodcastMetaData = modelContext.existingModel(for: metaIDRef) {
                     cancelledMeta.isUpdating = false
@@ -2173,9 +2528,10 @@ actor PodcastModelActor {
                 modelContext.saveIfNeeded()
             }
             await reportProgress(SubscriptionProgressUpdate(1.0, "Refresh paused"), using: progress)
-            logRefreshResult("cancelled")
+            await logRefreshResult("cancelled")
             throw CancellationError()
         } catch {
+            modelContext.rollback()
             let nsError = error as NSError
             print(
                 "Podcast refresh failed for \(feedURL.redactedPodcastURLString):",
@@ -2212,7 +2568,7 @@ actor PodcastModelActor {
                 SubscriptionProgressUpdate(1.0, "Refresh failed — \(Self.safeFeedFailureDescription(error))"),
                 using: progress
             )
-            logRefreshResult("failed error_domain=\(nsError.domain) error_code=\(nsError.code)")
+            await logRefreshResult("failed error_domain=\(nsError.domain) error_code=\(nsError.code)")
             throw error
         }
     }
@@ -2259,13 +2615,14 @@ actor PodcastModelActor {
     }
 
     private func publishFeedImportInvalidations(newEpisodeCount: Int, feed: URL) async {
-        guard newEpisodeCount > 0 else { return }
+        let podcastID = await fetchPodcast(byFeed: feed)?.persistentModelID
         await InboxChangeBroadcaster.notifyInboxDidChange()
         await PodcastFeedImportInvalidationBroadcaster.notify()
         await MainActor.run {
             NotificationCenter.default.post(
                 name: .podcastFeedImportDidCommit,
-                object: feed
+                object: feed,
+                userInfo: podcastID.map { ["podcastID": $0] }
             )
         }
     }
@@ -2279,7 +2636,10 @@ actor PodcastModelActor {
         deadline: Date? = nil,
         progress: SubscriptionProgressHandler? = nil,
         writerAlreadyHeld: Bool = false,
-        deferAutomaticDownloadPolicy: Bool = false
+        deferAutomaticDownloadPolicy: Bool = false,
+        deferCommit: Bool = false,
+        recoveryUserStateContainer: ModelContainer? = nil,
+        previousFeedURL: URL? = nil
     ) async throws -> PodcastEpisodeImportResult {
         let commitCoordinator = PodcastFeedCommitCoordinator.shared
         if writerAlreadyHeld == false {
@@ -2307,8 +2667,11 @@ actor PodcastModelActor {
             os_signpost(.end, log: Self.refreshSignpostLog, name: "Podcast updateDetails", signpostID: detailsSignpostID)
         }
         print("updateDetails for \(podcast.title)")
+        var didFinish = false
+        defer { if !didFinish { modelContext.rollback() } }
         var importResult = PodcastEpisodeImportResult()
         var feedDataChanged = false
+        let recoveryStateContext = recoveryUserStateContainer.map { ModelContext($0) }
 
         podcast.title = fullPodcast["title"] as? String ?? ""
         podcast.author = fullPodcast["itunes:author"] as? String
@@ -2405,7 +2768,6 @@ actor PodcastModelActor {
             let progressStep = max(1, episodesData.count / 100)
             let podcastTitle = podcast.title.trimmingCharacters(in: .whitespacesAndNewlines)
             let progressPodcastTitle = podcastTitle.isEmpty ? "podcast" : podcastTitle
-            var unsavedSilentEpisodeChanges = 0
             // Silence controls UI and notification behavior. It must not
             // change classification. The persisted subscription date applies
             // equally to first imports, pagination, retries and later refreshes.
@@ -2445,10 +2807,8 @@ actor PodcastModelActor {
             var globalCacheMisses = 0
 
             for (index, episodeData) in episodesData.enumerated() {
-                // Once the writer starts a feed graph commit, finish it before
-                // yielding. A deadline midway through this array would leave
-                // a saved prefix; first-known-episode stopping on the next run
-                // could then hide the uncommitted suffix.
+                // Commit the feed graph as one transaction. Failure must not
+                // leave a saved prefix that masks the rest on a known-item retry.
                 if index == 0 || index % progressStep == 0 || index == episodesData.count - 1 {
                     let episodeProgress = 0.7 + (Double(index) / Double(totalEpisodes)) * 0.25
                     await reportProgress(
@@ -2484,18 +2844,12 @@ actor PodcastModelActor {
                     if let url = existingEpisode.url {
                         existingEpisodesByURL[url] = existingEpisode
                     }
-                    if silent == true {
-                        unsavedSilentEpisodeChanges += 1
-                    } else if resolveExistingMissingDurations {
+                    if silent != true, resolveExistingMissingDurations {
                         await fillMissingRemoteMP3DurationIfNeeded(
                             episodeID: existingEpisode.persistentModelID,
                             episodeURL: existingEpisode.url,
                             currentDuration: existingEpisode.duration
                         )
-                    }
-                    if silent == true, unsavedSilentEpisodeChanges >= 25 {
-                        modelContext.saveIfNeeded()
-                        unsavedSilentEpisodeChanges = 0
                     }
                     continue
                 }
@@ -2511,16 +2865,13 @@ actor PodcastModelActor {
                     linkEpisodeToPodcast(
                         relinkedEpisode,
                         to: podcast,
-                        savesImmediately: silent != true
+                        savesImmediately: false
                     )
                     refreshFeedExternalFiles(
                         for: relinkedEpisode,
                         from: episodeData,
-                        savesImmediately: silent != true
+                        savesImmediately: false
                     )
-                    if silent == true {
-                        unsavedSilentEpisodeChanges += 1
-                    }
                     if let publishDate = relinkedEpisode.publishDate {
                         importResult.newestImportedPublishDate = max(
                             importResult.newestImportedPublishDate ?? .distantPast,
@@ -2543,10 +2894,6 @@ actor PodcastModelActor {
                         )
                     }
 
-                    if silent == true, unsavedSilentEpisodeChanges >= 25 {
-                        modelContext.saveIfNeeded()
-                        unsavedSilentEpisodeChanges = 0
-                    }
                     continue
                 }
 
@@ -2579,7 +2926,12 @@ actor PodcastModelActor {
                     publishDate: episode.publishDate,
                     subscriptionDate: episode.podcast?.metaData?.subscriptionDate
                 )
-                if StoreRuntimeProjection.isLibraryBackfillPending,
+                if let recoveryStateContext {
+                    try StoreSplitCompatibilityProjectionService.applySyncedState(
+                        to: episode, previousFeedURL: previousFeedURL,
+                        userState: recoveryStateContext
+                    )
+                } else if StoreRuntimeProjection.isLibraryBackfillPending,
                    let userState = StoreRuntimeProjection.fillUserStateContainer {
                     StoreSplitCompatibilityProjectionService.applySyncedState(
                         to: episode,
@@ -2593,7 +2945,12 @@ actor PodcastModelActor {
                     importResult.missingDurationEpisodes.append(episode.persistentModelID)
                 }
 
-                if shouldProcessNewEpisodes {
+                let alreadyConsumed = episode.metaData?.isArchived == true
+                    || episode.metaData?.isHistory == true || episode.metaData?.completionDate != nil
+                    || episode.isPlayed
+                if alreadyConsumed {
+                    episode.metaData?.setInboxMembership(false)
+                } else if shouldProcessNewEpisodes {
                     // An episode this old that only now shows up in a feed is not
                     // news, even if it postdates a long-standing subscription.
                     let isLongPublished = episode.publishDate.map {
@@ -2603,22 +2960,16 @@ actor PodcastModelActor {
                         || StoreRuntimeProjection.isLibraryBackfillPending {
                         print("episode is old")
                         suppressFromInbox(episode, reason: .backCatalogImport)
-                        modelContext.saveIfNeeded()
+
                     } else {
                         print("episode is new")
                         if let episodeURL = episode.url {
                             importResult.postCreationEpisodeURLs.append(episodeURL)
-                            modelContext.saveIfNeeded()
+
                         }
                     }
                 } else {
                     suppressFromInbox(episode, reason: .backCatalogImport)
-                    unsavedSilentEpisodeChanges += 1
-
-                    if unsavedSilentEpisodeChanges >= 25 {
-                        modelContext.saveIfNeeded()
-                        unsavedSilentEpisodeChanges = 0
-                    }
                 }
             }
 
@@ -2636,13 +2987,10 @@ actor PodcastModelActor {
                 )
             }
 
-            if silent == true, unsavedSilentEpisodeChanges > 0 {
-                modelContext.saveIfNeeded()
-            }
-
             await reportProgress(SubscriptionProgressUpdate(0.96, "Finalizing library updates"), using: progress)
 
-            if feedDataChanged, deferAutomaticDownloadPolicy == false, Task.isCancelled == false,
+            if !deferCommit { try modelContext.commitChangesIfNeeded() }
+            if feedDataChanged, !deferCommit, deferAutomaticDownloadPolicy == false, Task.isCancelled == false,
                deadline.map({ Date() < $0 }) ?? true,
                let podcastFeed = podcast.feed {
                 await EpisodeActor(modelContainer: modelContainer).applyAutomaticDownloadPolicy(for: podcastFeed)
@@ -2651,7 +2999,9 @@ actor PodcastModelActor {
 
         // Feed parsing updates the durable library directly; persist even when
         // no new episodes were inserted so metadata-only refreshes are durable.
-        modelContext.saveIfNeeded()
+
+        if !deferCommit { try modelContext.commitChangesIfNeeded() }
+        didFinish = true
         importResult.feedDataChanged = feedDataChanged
 
         return importResult

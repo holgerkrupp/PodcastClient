@@ -19,6 +19,10 @@ struct PodcastFeedInformationLocalMetadata: Sendable, Equatable {
     let nextPredictedRefreshStartDate: Date?
     let nextPredictedRefreshEndDate: Date?
     let predictionUpdatedAt: Date?
+    var storedEndpoint: String? = nil
+    var latestLocalEpisodeDate: Date? = nil
+    var refreshOutcome: String? = nil
+    var pendingImportSummary: String? = nil
 }
 
 /// Value-only sheet state. Prediction remains the existing
@@ -105,6 +109,22 @@ struct PodcastFeedInformationSheet: View {
                 }
 
                 SectionCard(title: "Feed activity", systemImage: "antenna.radiowaves.left.and.right") {
+                    if let endpoint = snapshot.local.storedEndpoint {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Stored endpoint")
+                            Text(endpoint)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    FeedInformationDateRow(
+                        title: "Latest local episode",
+                        date: snapshot.local.latestLocalEpisodeDate,
+                        placeholder: "No dated episode stored",
+                        detail: "Before search, sort, and played or archived filters"
+                    )
                     FeedInformationDateRow(
                         title: "Publisher update",
                         date: snapshot.local.publisherLastBuildDate,
@@ -129,6 +149,24 @@ struct PodcastFeedInformationSheet: View {
                         placeholder: "No check recorded",
                         detail: nil
                     )
+                    if let outcome = snapshot.local.refreshOutcome {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Refresh outcome")
+                            Text(outcome)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    if let retry = snapshot.local.pendingImportSummary {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Pending episode import")
+                            Text(retry)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
 
                 if snapshot.local.lastFailureDate != nil || snapshot.local.lastFailureMessage != nil {

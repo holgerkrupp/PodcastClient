@@ -3,6 +3,51 @@ import XCTest
 @testable import UpNext
 
 final class PodcastParserPaginationTests: XCTestCase {
+    func testExactEpisodeCapIsCompleteAndOnlyOverflowIsPartial() async throws {
+        let cap = 5_000
+        let url = URL(string: "https://example.invalid/large-catalogue.xml")!
+        for count in [cap, cap + 1] {
+            let items = (0..<count).map { index in
+                "<item><guid>episode-\(index)</guid><title>Fixture \(index)</title>"
+                    + "<enclosure url=\"https://media.example.invalid/\(index).mp3\" type=\"audio/mpeg\" /></item>"
+            }.joined()
+            let document = PodcastFeedDocument(
+                data: Data("<rss><channel><title>Fixture</title>\(items)</channel></rss>".utf8),
+                sourceURL: url
+            )
+
+            let page = try await PodcastParser.parsePage(from: document, maximumEpisodes: cap)
+
+            XCTAssertEqual(page.episodes.count, cap)
+            XCTAssertEqual(page.isPartial, count > cap,
+                           "An exactly full catalogue must not schedule an endless full-import retry")
+            XCTAssertFalse(page.didStopAtKnownEpisode)
+            XCTAssertEqual(page.episodes.last?.guid, "episode-4999")
+        }
+    }
+
+    func testAlreadyParsedSeedOverflowRemainsPartialAtAggregationCap() async throws {
+        let url = URL(string: "https://example.invalid/prepared-catalogue.xml")!
+        for count in [2, 3] {
+            let items = (0..<count).map { index in
+                "<item><guid>seed-\(index)</guid><title>Fixture \(index)</title>"
+                    + "<enclosure url=\"https://media.example.invalid/\(index).mp3\" type=\"audio/mpeg\" /></item>"
+            }.joined()
+            let page = try await PodcastParser.parsePage(from: PodcastFeedDocument(
+                data: Data("<rss><channel><title>Fixture</title>\(items)</channel></rss>".utf8),
+                sourceURL: url
+            ))
+            let result = try await PodcastParser.fetchAllPages(
+                from: url, firstPage: PodcastFeedImportSeed(page: page, sourceURL: url),
+                maximumEpisodes: 2
+            )
+
+            XCTAssertEqual((result["episodes"] as? [[String: Any]])?.count, 2)
+            XCTAssertEqual(result["isPartial"] as? Bool ?? false, count > 2)
+            XCTAssertNil(result["resumeURL"], "A clipped single page has no safe continuation URL")
+        }
+    }
+
     func testValidatedRefreshSeedOnlyImportsEpisodesBeforeFirstKnownEpisode() {
         let feed: [String: Any] = [
             "title": "Logbuch:Netzpolitik",

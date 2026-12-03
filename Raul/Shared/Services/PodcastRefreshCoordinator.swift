@@ -49,8 +49,29 @@ enum PodcastRefreshNetworkPreparer {
         profile: PodcastAccessProfile?,
         firstPage: PreparedPodcastFeedSeed?,
         startingAt: URL?,
-        client: PodcastHTTPClient
+        client: PodcastHTTPClient,
+        deadline: Date? = nil
     ) async throws -> Outcome {
+        if let deadline {
+            try Task.checkCancellation()
+            guard deadline > Date() else { throw CancellationError() }
+            return try await withThrowingTaskGroup(of: Outcome.self) { group in
+                group.addTask {
+                    try await preparePages(
+                        from: url, knownEpisodeIdentifiers: knownEpisodeIdentifiers,
+                        profile: profile, firstPage: firstPage, startingAt: startingAt,
+                        client: client
+                    )
+                }
+                group.addTask {
+                    try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow)))
+                    throw CancellationError()
+                }
+                defer { group.cancelAll() }
+                guard let result = try await group.next() else { throw CancellationError() }
+                return result
+            }
+        }
         let feed = try await PodcastParser.prepareAllPages(
             from: url,
             knownEpisodeIdentifiers: knownEpisodeIdentifiers,
@@ -349,8 +370,11 @@ actor FeedRefreshCoordinator {
         let processesNewEpisodes: Bool
         let deadline: Date?
 
+        var reconciliationKey: String? = nil
+
         func satisfies(_ requested: Intent) -> Bool {
-            (!requested.requiresGET || requiresGET)
+            (requested.reconciliationKey == nil || reconciliationKey == requested.reconciliationKey)
+                && (!requested.requiresGET || requiresGET)
                 && (!requested.visible || visible)
                 && (!requested.resolvesMissingDurations || resolvesMissingDurations)
                 && (!requested.processesNewEpisodes || processesNewEpisodes)
@@ -372,6 +396,16 @@ actor FeedRefreshCoordinator {
     }
 
     private var flights: [String: Flight] = [:]
+    private var reconciliationAttempts: [String: Date] = [:]
+
+    /// Check inside the mutation lock, after confirming missing stable identities.
+    func beginReconciliation(key: String, now: Date = Date()) -> Bool {
+        reconciliationAttempts = reconciliationAttempts.filter { now.timeIntervalSince($0.value) < 600 }
+        guard reconciliationAttempts[key] == nil else { return false }
+        reconciliationAttempts[key] = now
+        return true
+    }
+
     private var isPausedForFullReset = false
 
     func pauseForFullReset() async {

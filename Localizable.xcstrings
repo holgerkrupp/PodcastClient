@@ -4227,6 +4227,9 @@
         }
       }
     },
+    "Attempt %lld" : {
+
+    },
     "Audio & Speed" : {
       "localizations" : {
         "de" : {
@@ -13769,6 +13772,9 @@
         }
       }
     },
+    "More pages pending" : {
+
+    },
     "More playback actions" : {
       "localizations" : {
         "de" : {
@@ -17241,6 +17247,9 @@
         }
       }
     },
+    "Pending episode import" : {
+
+    },
     "People" : {
       "localizations" : {
         "de" : {
@@ -20544,6 +20553,9 @@
         }
       }
     },
+    "Refresh outcome" : {
+
+    },
     "Refresh paths work differently" : {
       "localizations" : {
         "de" : {
@@ -22547,6 +22559,9 @@
           }
         }
       }
+    },
+    "Scheduled retry" : {
+
     },
     "Scope" : {
       "localizations" : {
@@ -25844,6 +25859,9 @@
           }
         }
       }
+    },
+    "Stored endpoint" : {
+
     },
     "Stored Files" : {
       "localizations" : {
@@ -29848,6 +29866,9 @@
       }
     },
     "Waiting for a network connection." : {
+
+    },
+    "Waiting for authentication" : {
 
     },
     "Waiting for download" : {

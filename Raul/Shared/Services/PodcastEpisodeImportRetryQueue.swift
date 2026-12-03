@@ -20,6 +20,7 @@ actor PodcastEpisodeImportRetryQueue {
         var nextAttemptAt: Date
         var authenticationRequired: Bool
         var resumeURL: String?
+        var replacementURL: String?
     }
 
     private var jobs: [String: Job] = [:]
@@ -40,12 +41,16 @@ actor PodcastEpisodeImportRetryQueue {
         feedURL: URL,
         error: Error? = nil,
         retryAfter: Date? = nil,
-        resumeURL: URL? = nil
+        resumeURL: URL? = nil,
+        replacementURL: URL? = nil
     ) async {
         await loadIfNeeded()
         let outcome = Self.disposition(for: error)
         let key = PodcastFeedIdentity.normalizedFeedURLString(feedURL)
-        guard outcome != .permanent, outcome != .cancelled else {
+        // Cancellation is not evidence that previously committed retry work
+        // has completed; keep its checkpoint and backoff intact.
+        guard outcome != .cancelled else { return }
+        guard outcome != .permanent else {
             jobs[key] = nil
             await save()
             return
@@ -73,7 +78,8 @@ actor PodcastEpisodeImportRetryQueue {
             attempts: attempts,
             nextAttemptAt: nextAttempt,
             authenticationRequired: pausedForAuthentication,
-            resumeURL: resumeURL?.podcastNonSecretContinuationURL.absoluteString ?? previous?.resumeURL
+            resumeURL: resumeURL?.podcastNonSecretContinuationURL.absoluteString ?? previous?.resumeURL,
+            replacementURL: replacementURL.map(PodcastFeedIdentity.normalizedFeedURLString) ?? previous?.replacementURL
         )
         await save()
         scheduleNextAttempt()
@@ -81,6 +87,22 @@ actor PodcastEpisodeImportRetryQueue {
             "podcast_episode_import_retry_scheduled",
             details: "attempt=\(attempts) auth_required=\(pausedForAuthentication)"
         )
+    }
+
+    func hasPendingImport(for feedURL: URL) async -> Bool {
+        await loadIfNeeded()
+        return jobs[PodcastFeedIdentity.normalizedFeedURLString(feedURL)] != nil
+    }
+
+    func diagnosticSummary(for feedURL: URL) async -> String? {
+        await loadIfNeeded()
+        guard let job = jobs[PodcastFeedIdentity.normalizedFeedURLString(feedURL)] else { return nil }
+        var parts = [String(localized: "Attempt \(job.attempts)")]
+        parts.append(job.authenticationRequired
+            ? String(localized: "Waiting for authentication")
+            : String(localized: "Scheduled retry"))
+        if job.resumeURL != nil { parts.append(String(localized: "More pages pending")) }
+        return parts.joined(separator: " · ")
     }
 
     func remove(feedURL: URL) async {
@@ -100,7 +122,8 @@ actor PodcastEpisodeImportRetryQueue {
             attempts: previous?.attempts ?? 0,
             nextAttemptAt: previous?.nextAttemptAt ?? Date().addingTimeInterval(Self.backoffSeconds(attempt: 1)),
             authenticationRequired: previous?.authenticationRequired ?? false,
-            resumeURL: resumeURL.podcastNonSecretContinuationURL.absoluteString
+            resumeURL: resumeURL.podcastNonSecretContinuationURL.absoluteString,
+            replacementURL: previous?.replacementURL
         )
         await save()
         scheduleNextAttempt()
@@ -135,7 +158,8 @@ actor PodcastEpisodeImportRetryQueue {
         await processDue(modelContainer: modelContainer, force: true)
     }
 
-    func processDue(modelContainer: ModelContainer, force: Bool = false) async {
+    func processDue(modelContainer: ModelContainer, force: Bool = false,
+                    userStateContainer: ModelContainer? = nil) async {
         await loadIfNeeded()
         self.modelContainer = modelContainer
         guard isProcessing == false else { return }
@@ -153,22 +177,44 @@ actor PodcastEpisodeImportRetryQueue {
                 continue
             }
             do {
-                let summary = try await PodcastModelActor(modelContainer: modelContainer)
-                    .updatePodcastWithSummary(
+                let actor = PodcastModelActor(modelContainer: modelContainer)
+                let summary: PodcastUpdateSummary
+                if let replacement = job.replacementURL.flatMap(URL.init(string:)) {
+                    summary = try await actor.retryValidatedFeedReplacement(
+                        feedURL: feedURL, candidateURL: replacement,
+                        userStateContainer: userStateContainer
+                    )
+                } else {
+                    summary = try await actor.updatePodcastWithSummary(
                         feedURL,
+                        policy: .forceFullFetch,
                         silent: true,
+                        processNewEpisodesDuringSilentRefresh: true,
                         startingAt: job.resumeURL.flatMap(URL.init(string:))
                     )
-                if summary.isPartial == false {
+                }
+                if summary.outcome == .committed {
                     jobs[job.id] = nil
+                } else if summary.outcome == .skipped || summary.outcome == .deferred {
+                    // A usable HTTP/body import has not happened. Preserve the
+                    // job without repeatedly scheduling an already-due timer.
+                    if var pending = jobs[job.id] {
+                        pending.nextAttemptAt = Date().addingTimeInterval(Self.backoffSeconds(attempt: pending.attempts))
+                        jobs[job.id] = pending
+                    }
                 }
             } catch is CancellationError {
-                continue
+                if var pending = jobs[job.id] {
+                    pending.nextAttemptAt = max(pending.nextAttemptAt, Date().addingTimeInterval(Self.backoffSeconds(attempt: pending.attempts)))
+                    jobs[job.id] = pending
+                }
             } catch {
                 // updatePodcastWithSummary classifies and persists its failure.
                 // Keep the record as-is if it was not classifiable here.
                 if Self.disposition(for: error) == .permanent {
                     jobs[job.id] = nil
+                } else if job.replacementURL != nil {
+                    await enqueue(feedURL: feedURL, error: error)
                 }
             }
             await save()
@@ -258,6 +304,8 @@ actor PodcastEpisodeImportRetryQueue {
                 return
             }
             guard Task.isCancelled == false else { return }
+            self.scheduledRetryTask = nil
+            self.scheduledRetryDate = nil
             await self.processDue(modelContainer: modelContainer)
         }
     }

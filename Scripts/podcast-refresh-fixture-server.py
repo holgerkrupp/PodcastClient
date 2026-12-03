@@ -5,7 +5,7 @@ Run, for example:
     python3 Scripts/podcast-refresh-fixture-server.py --feeds 100
 
 Endpoints are /<profile>/<feed-number>. Profiles include fast, slow-head,
-slow-get, unchanged, head-unsupported, malformed, paged, private, large,
+slow-get, slow-continuation, unchanged, head-unsupported, malformed, paged, private, large,
 large-history, dynamic, changed, stale-last-modified, rate-limited,
 server-error, redirect-301, redirect-302, redirect-307, redirect-308 (each
 redirects to /fast/<feed-number> with the same query), gone (410) and
@@ -28,6 +28,11 @@ from urllib.parse import parse_qs, urlparse
 def rss_document(
     profile: str, feed_number: str, page: int, episodes: int, revision: int = 1, durations: bool = False
 ) -> bytes:
+    # A still-valid obsolete endpoint and its verified replacement share one
+    # retained trailer identity; no live directory service is needed to repair it.
+    if profile in {"trailer-only", "recovered-catalogue"}:
+        episodes = 1 if profile == "trailer-only" else 2
+        profile = "catalogue-recovery"
     start = (page - 1) * episodes
     items = []
     for number in range(start, start + episodes):
@@ -164,6 +169,10 @@ class FixtureHandler(BaseHTTPRequestHandler):
             delay = float(query.get("delay", [str(self.server.delay)])[0])
             if (profile == "slow-head" and not include_body) or (profile == "slow-get" and include_body):
                 time.sleep(max(0.0, delay))
+            if profile == "slow-continuation" and include_body:
+                # Retry checkpoints deliberately retain pagination only, so a
+                # cancellation fixture cannot depend on a stripped delay query.
+                time.sleep(0.5)
             body_profile = "large" if profile in {"large", "large-history"} else profile
             durations = query.get("durations", ["0"])[0] == "1"
             body = rss_document(body_profile, feed_number, page, episodes, revision or 1, durations)
@@ -214,7 +223,7 @@ def main() -> None:
         "malformed", "paged", "private", "large", "large-history", "dynamic", "changed",
         "stale-last-modified", "rate-limited", "server-error",
         "redirect-301", "redirect-302", "redirect-307", "redirect-308",
-        "gone", "missing",
+        "gone", "missing", "trailer-only", "recovered-catalogue", "slow-continuation",
     }
     server = ThreadingHTTPServer((args.host, args.port), FixtureHandler)
     server.profiles = profiles

@@ -1180,6 +1180,48 @@ enum PodcastRangeRequestError: Error, Sendable, Equatable {
 actor PodcastHTTPValidatorStore {
     static let shared = PodcastHTTPValidatorStore()
 
+    private struct RefreshActivity: Codable {
+        let outcome: String
+        let skipReason: String?
+    }
+
+    /// Separate from validators: a successful HTTP check is not proof that
+    /// episode import committed, and invalidating an ETag must not erase why.
+    func recordRefreshOutcome(
+        for url: URL,
+        profile: PodcastAccessProfile?,
+        outcome: String,
+        skipReason: String? = nil
+    ) {
+        guard ["committed", "partial", "unchanged", "skipped", "deferred", "failed"].contains(outcome) else { return }
+        // Only value-only reason codes belong here, never server messages or
+        // URLs. Keys are already hashed and scoped to the access profile.
+        let safeReason = skipReason.flatMap { reason in
+            reason.utf8.count <= 80 && reason.utf8.allSatisfy {
+                (97...122).contains($0) || (48...57).contains($0) || $0 == 95
+            } ? reason : nil
+        }
+        let value = RefreshActivity(outcome: outcome, skipReason: safeReason)
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: key(for: url, profile: profile) + ".activity")
+    }
+
+    func refreshOutcome(for url: URL, profile: PodcastAccessProfile?) -> String? {
+        guard let data = UserDefaults.standard.data(forKey: key(for: url, profile: profile) + ".activity"),
+              let value = try? JSONDecoder().decode(RefreshActivity.self, from: data) else { return nil }
+        let label: String
+        switch value.outcome {
+        case "committed": label = "Feed imported"
+        case "partial": label = "Import incomplete"
+        case "unchanged": label = "HTTP check unchanged"
+        case "skipped": label = "Refresh skipped"
+        case "deferred": label = "Refresh deferred"
+        default: label = "Refresh failed"
+        }
+        guard let reason = value.skipReason else { return label }
+        return label + " — " + reason.replacingOccurrences(of: "_", with: " ")
+    }
+
     struct Validator: Codable, Sendable {
         let etag: String?
         let lastModified: String?

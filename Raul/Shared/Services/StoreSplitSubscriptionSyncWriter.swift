@@ -98,6 +98,34 @@ enum PodcastSubscriptionPersistence {
         try await StoreSplitSubscriptionSyncWriter(modelContainer: userStateContainer)
             .linkPreviousFeedURL(previousFeedURL, to: profile)
     }
+
+    /// Retains both feed keys as aliases. Episode state and playlist entries
+    /// already synchronized under the previous key remain authoritative.
+    static func linkValidatedFeedReplacement(
+        from previousURL: URL,
+        to endpoint: URL,
+        profile: PodcastAccessProfile?,
+        subscriptionDate: Date? = nil,
+        userStateContainer: ModelContainer? = nil
+    ) async throws -> PodcastAccessProfile {
+        let container: ModelContainer
+        if let userStateContainer {
+            container = userStateContainer
+        } else {
+            await ModelContainerManager.shared.prepareSplitStores()
+            guard let prepared = await MainActor.run(body: {
+                ModelContainerManager.shared.preparedUserStateContainer
+            }) else {
+                throw PodcastSubscriptionMutationError.authoritativeStoreUnavailable
+            }
+            container = prepared
+        }
+        return try await StoreSplitSubscriptionSyncWriter(modelContainer: container)
+            .linkValidatedFeedReplacement(
+                from: previousURL, to: endpoint, profile: profile,
+                subscriptionDate: subscriptionDate
+            )
+    }
 }
 
 func storedPodcastAccessProfile(for podcast: Podcast) -> PodcastAccessProfile? {
@@ -137,6 +165,78 @@ actor StoreSplitSubscriptionSyncWriter {
         let isSubscribed: Bool
         let didChange: Bool
         let committedAt: Date
+    }
+
+    /// The caller has validated the endpoint against the existing catalogue.
+    /// Keep a shared non-secret profile reference rather than rewriting every
+    /// feed-keyed playback, bookmark, history, preference and playlist record.
+    func linkValidatedFeedReplacement(
+        from previousURL: URL,
+        to endpoint: URL,
+        profile: PodcastAccessProfile?,
+        subscriptionDate: Date? = nil,
+        at date: Date = .now
+    ) throws -> PodcastAccessProfile {
+        let previousKey = PodcastFeedIdentity.normalizedFeedURLString(previousURL)
+        let nextKey = PodcastFeedIdentity.normalizedFeedURLString(endpoint)
+        do {
+            var oldQuery = FetchDescriptor<SubscriptionSync>(predicate: #Predicate { $0.id == previousKey })
+            oldQuery.fetchLimit = 1
+            var nextQuery = FetchDescriptor<SubscriptionSync>(predicate: #Predicate { $0.id == nextKey })
+            nextQuery.fetchLimit = 1
+            let previous = try modelContext.fetch(oldQuery).first
+            let next = try modelContext.fetch(nextQuery).first
+            for record in [previous, next].compactMap({ $0 }) {
+                guard record.isSubscribed, record.unsubscribedAt == nil else {
+                    throw PodcastSubscriptionMutationError.supersededByNewerState
+                }
+            }
+            let profileID = profile?.id ?? previous?.accessProfileID
+                ?? PodcastAccessProfile.make(for: previousURL, kind: .publicFeed).id
+            if let previousProfile = previous?.accessProfileID, previousProfile != profileID {
+                throw PodcastSubscriptionMutationError.supersededByNewerState
+            }
+            if let nextProfile = next?.accessProfileID, nextProfile != profileID {
+                throw PodcastFeedSwitchError.feedAlreadyExists
+            }
+            let replacement = PodcastAccessProfile(
+                id: profileID,
+                kind: profile?.kind
+                    ?? previous?.accessKindRawValue.flatMap(PodcastAccessKind.init(rawValue:))
+                    ?? .publicFeed,
+                resourceURL: endpoint,
+                providerID: profile?.providerID
+                    ?? previous?.accessProviderID.flatMap(PremiumPodcastProviderID.init(rawValue:))
+            )
+            let originalDate = previous?.subscribedAt ?? subscriptionDate ?? date
+            let old = previous ?? SubscriptionSync(
+                feedURL: previousKey, subscribedAt: originalDate, updatedAt: .distantPast
+            )
+            let current = next ?? (previousKey == nextKey ? old : SubscriptionSync(
+                feedURL: nextKey, subscribedAt: originalDate, updatedAt: .distantPast
+            ))
+            if previous == nil { modelContext.insert(old) }
+            if next == nil, current !== old { modelContext.insert(current) }
+            let changedAt = max(date, max(old.updatedAt, current.updatedAt))
+            for row in [old, current] {
+                row.accessProfileID = replacement.id
+                row.accessKindRawValue = replacement.kind.rawValue
+                row.accessProviderID = replacement.providerID?.rawValue
+                row.sourceDeviceID = ListeningDeviceIdentity.current().id
+            }
+            // The replacement wins on a new device; old records remain valid
+            // aliases without reviving an unsubscribe tombstone.
+            old.updatedAt = changedAt
+            current.updatedAt = changedAt.addingTimeInterval(0.001)
+            current.subscribedAt = originalDate
+            current.titleOverride = old.titleOverride ?? current.titleOverride
+            current.displaySettingsRawValue = old.displaySettingsRawValue ?? current.displaySettingsRawValue
+            try modelContext.save()
+            return replacement
+        } catch {
+            modelContext.rollback()
+            throw error
+        }
     }
 
     func setSubscribed(

@@ -545,6 +545,34 @@ enum StoreSplitCompatibilityProjectionService {
         descriptor.fetchLimit = 1
         guard let state = try? userState.fetch(descriptor).first,
               let metadata = episode.metaData else { return }
+        applySyncedState(state, to: metadata)
+    }
+
+    /// Gap repair may recreate a library row whose portable history already
+    /// exists. Read only this episode's keys, including its validated old feed
+    /// identity, before deciding whether it is genuinely new to the user.
+    static func applySyncedState(
+        to episode: Episode,
+        previousFeedURL: URL?,
+        userState: ModelContext
+    ) throws {
+        let identity = episode.stableEpisodeIdentity
+        var keys = [identity.key]
+        if let previousFeedURL {
+            keys.append(StableIdentityKey.make(
+                PodcastFeedIdentity.normalizedFeedURLString(previousFeedURL), identity.episodeID
+            ))
+        }
+        let descriptor = FetchDescriptor<EpisodeStateSync>(
+            predicate: #Predicate { keys.contains($0.id) },
+            sortBy: [SortDescriptor(\EpisodeStateSync.updatedAt, order: .reverse)]
+        )
+        guard let state = try userState.fetch(descriptor).first,
+              let metadata = episode.metaData else { return }
+        applySyncedState(state, to: metadata)
+    }
+
+    private static func applySyncedState(_ state: EpisodeStateSync, to metadata: EpisodeMetaData) {
         metadata.playPosition = max(0, state.playPosition)
         metadata.maxPlayposition = max(state.maxPlayPosition, state.playPosition)
         metadata.stateUpdatedAt = state.updatedAt
@@ -555,6 +583,8 @@ enum StoreSplitCompatibilityProjectionService {
         metadata.wasSkipped = state.wasSkipped
         metadata.isArchived = state.isArchived
         metadata.isHistory = state.isPlayed
+        metadata.isSavedForLater = state.isSavedForLater
+        metadata.isFavorite = state.isFavorite
         if state.isArchived || state.isPlayed { metadata.isInbox = false }
         if state.isArchived {
             metadata.status = .archived

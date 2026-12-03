@@ -104,13 +104,6 @@ struct PodcastDetailView: View {
         Array(filteredEpisodes.prefix(filteredEpisodeDisplayLimit))
     }
 
-    private var needsInitialFeedImport: Bool {
-        displayedIsSubscribed
-            && podcast.feed != nil
-            && podcast.metaData?.lastRefresh == nil
-            && podcastHasEpisodes == false
-    }
-
     private var displayedIsSubscribed: Bool {
         confirmedSubscriptionState ?? podcast.isSubscribed
     }
@@ -561,6 +554,15 @@ struct PodcastDetailView: View {
             filteredEpisodeDisplayLimit = Self.episodePageSize
             applyEpisodeFilters()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastFeedImportDidCommit)) { notification in
+            guard PodcastDetailRecoveryPolicy.matchesImport(
+                podcastID: podcast.persistentModelID,
+                feedURL: podcast.feed,
+                importedPodcastID: notification.userInfo?["podcastID"] as? PersistentIdentifier,
+                importedFeedURL: notification.object as? URL
+            ) else { return }
+            applyEpisodeFilters()
+        }
         .task(id: podcast.stablePodcastIdentityKey) {
             let service = TranscriptSearchActor(modelContainer: modelContext.container)
             do {
@@ -995,10 +997,44 @@ struct PodcastDetailView: View {
 
     private func refreshEpisodesIfNeeded() async {
         guard hasAttemptedInitialFeedImport == false else { return }
-        guard needsInitialFeedImport else { return }
-
+        guard displayedIsSubscribed, let feed = podcast.feed else { return }
+        let pendingImport = await PodcastEpisodeImportRetryQueue.shared.hasPendingImport(for: feed)
+        guard Task.isCancelled == false else { return }
+        let metadata = podcast.metaData
+        guard PodcastDetailRecoveryPolicy.shouldRefresh(
+            lastParsedFeedDate: metadata?.lastRefresh,
+            lastCheckAttemptDate: metadata?.feedUpdateCheckDate,
+            hasEpisodes: podcastHasEpisodes,
+            hasPendingImport: pendingImport,
+            hadImportFailure: needsEpisodeImportRetry,
+            authenticationRetryAfter: metadata?.authenticationRetryAfter
+        ) else { return }
         hasAttemptedInitialFeedImport = true
-        await refreshEpisodes()
+        // Recovery uses the same refresh and writer coordinators as manual
+        // and background work. Keep navigation/playback usable and leave
+        // recoverable failures to the existing feed status and retry queue.
+        do {
+            let container = modelContext.container
+            let recovery = Task.detached(priority: .utility) {
+                try await PodcastModelActor(modelContainer: container).updatePodcastWithSummary(
+                    feed,
+                    policy: .forceFullFetch,
+                    silent: true,
+                    resolveExistingMissingDurations: false,
+                    processNewEpisodesDuringSilentRefresh: true,
+                    deadline: Date().addingTimeInterval(30)
+                )
+            }
+            _ = try await withTaskCancellationHandler {
+                try await recovery.value
+            } onCancel: {
+                recovery.cancel()
+            }
+            guard Task.isCancelled == false else { return }
+            applyEpisodeFilters()
+        } catch {
+            // The refresh actor records a redacted failure and durable retry.
+        }
     }
 
     private func toggleSubscriptionStatus() async {
@@ -1146,7 +1182,41 @@ private struct PodcastAbandonedFeedCard: View {
     }
 }
 
-private struct FeedURLRepairSheet: View {
+/// Local evidence controls recovery; simply opening a detail page is not a
+/// reason to fetch a recently checked catalogue again.
+enum PodcastDetailRecoveryPolicy {
+    static func shouldRefresh(
+        lastParsedFeedDate: Date?,
+        lastCheckAttemptDate: Date?,
+        hasEpisodes: Bool,
+        hasPendingImport: Bool,
+        hadImportFailure: Bool,
+        authenticationRetryAfter: Date?,
+        now: Date = Date()
+    ) -> Bool {
+        if let authenticationRetryAfter, authenticationRetryAfter > now { return false }
+        if let lastCheckAttemptDate,
+           now.timeIntervalSince(lastCheckAttemptDate) < 30 * 60 { return false }
+        if hasPendingImport || hadImportFailure { return true }
+        if hasEpisodes == false { return true }
+        guard let lastParsedFeedDate else { return true }
+        return now.timeIntervalSince(lastParsedFeedDate) >= 24 * 60 * 60
+    }
+
+    static func matchesImport(
+        podcastID: PersistentIdentifier,
+        feedURL: URL?,
+        importedPodcastID: PersistentIdentifier?,
+        importedFeedURL: URL?
+    ) -> Bool {
+        if let importedPodcastID { return importedPodcastID == podcastID }
+        guard let feedURL, let importedFeedURL else { return false }
+        return PodcastFeedIdentity.normalizedFeedURLString(feedURL)
+            == PodcastFeedIdentity.normalizedFeedURLString(importedFeedURL)
+    }
+}
+
+struct FeedURLRepairSheet: View {
     let podcastID: PersistentIdentifier
     let currentURL: URL?
     let modelContainer: ModelContainer
@@ -1159,6 +1229,20 @@ private struct FeedURLRepairSheet: View {
     @State private var isSaving = false
     @State private var errorMessage: String?
     @State private var showIdentityWarning = false
+
+    init(
+        podcastID: PersistentIdentifier,
+        currentURL: URL?,
+        modelContainer: ModelContainer,
+        initialCandidateURL: URL? = nil,
+        didSave: @escaping () -> Void
+    ) {
+        self.podcastID = podcastID
+        self.currentURL = currentURL
+        self.modelContainer = modelContainer
+        self.didSave = didSave
+        _candidate = State(initialValue: initialCandidateURL?.absoluteString ?? "")
+    }
 
     var body: some View {
         NavigationStack {

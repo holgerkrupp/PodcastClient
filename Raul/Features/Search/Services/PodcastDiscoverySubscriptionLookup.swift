@@ -71,10 +71,18 @@ struct PodcastDiscoverySubscriptionLookup {
         if let titleKey = feed.title?.podcastTitleComparisonKey {
             candidates.formUnion(titleMatches[titleKey] ?? [])
         }
-        // Preserve the existing first-match behavior when title or identity
-        // matches are ambiguous. The source array is in SwiftData query order.
-        for index in candidates.sorted() where feed.matchesExistingPodcast(podcasts[index]) {
-            return podcasts[index]
+        // A weak title/website candidate must never hide an exact endpoint.
+        // Equal evidence retains the existing deterministic source ordering.
+        var bestMatch: (podcast: Podcast, evidence: PodcastDiscoveryMatchEvidence)?
+        for index in candidates.sorted() {
+            let podcast = podcasts[index]
+            guard let evidence = feed.discoveryMatchEvidence(for: podcast) else { continue }
+            if bestMatch == nil || evidence.rawValue > bestMatch!.evidence.rawValue {
+                bestMatch = (podcast, evidence)
+            }
+        }
+        if let bestMatch, bestMatch.evidence.isVerified {
+            return bestMatch.podcast
         }
 
         // Last-episode identity is deliberately a targeted slow path. Do not
@@ -87,7 +95,7 @@ struct PodcastDiscoverySubscriptionLookup {
                 return episode.podcast
             }
         }
-        return nil
+        return bestMatch?.podcast
     }
 }
 

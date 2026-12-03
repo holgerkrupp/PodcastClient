@@ -38,13 +38,29 @@ struct LiveTranscriptState: Codable, Sendable {
             && cue.start >= interval.start - 0.05 && cue.end <= interval.end + 0.15 {
             // Revisions for the same timed range replace in place. Unmatched
             // older speech is retained rather than inferred to be deleted.
-            if let index = cues.firstIndex(where: { abs($0.start - cue.start) < 0.3 && abs($0.end - cue.end) < 0.3 }) {
+            if let index = matchingIndex(for: cue) {
                 cues[index] = Cue(id: cues[index].id, text: cue.text, start: cue.start, end: cue.end, spans: cue.spans)
             } else {
                 cues.append(cue)
             }
         }
         cues.sort { $0.start < $1.start }
+    }
+
+    /// `cues` is start-sorted, so only cues within 0.3s of `cue.start` can match:
+    /// binary-search the window instead of scanning every cue per insert.
+    private func matchingIndex(for cue: Cue) -> Int? {
+        var low = 0, high = cues.count
+        while low < high {
+            let mid = (low + high) / 2
+            if cues[mid].start < cue.start - 0.3 { low = mid + 1 } else { high = mid }
+        }
+        var index = low
+        while index < cues.count, cues[index].start < cue.start + 0.3 {
+            if abs(cues[index].end - cue.end) < 0.3 { return index }
+            index += 1
+        }
+        return nil
     }
 
     func contains(_ time: TimeInterval) -> Bool {
