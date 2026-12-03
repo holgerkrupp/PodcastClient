@@ -2276,25 +2276,20 @@ actor EpisodeActor {
 
     func maintainChapterImageStorage() async -> ChapterImageMaintenanceResult {
         let upNextEpisodeURLs = await currentUpNextEpisodeURLs()
-        guard let episodes = try? modelContext.fetch(FetchDescriptor<Episode>()) else {
-            return ChapterImageMaintenanceResult()
-        }
-
         var result = ChapterImageMaintenanceResult()
-
-        for episode in episodes {
-            guard let episodeURL = episode.url else { continue }
-
-            if upNextEpisodeURLs.contains(episodeURL) {
-                result.restoredImageCount += await restoreFullSizeChapterImages(for: episodeURL)
-            } else {
-                let optimized = optimizeStoredChapterImages(for: episode)
-                result.optimizedImageCount += optimized.count
-                result.optimizedBytesSaved += optimized.bytesSaved
-            }
+        do {
+            result = try optimizeStoredChapterImages(excluding: upNextEpisodeURLs)
+        } catch {
+            AppDiagnostics.log("Chapter image compaction failed")
+            CrashBreadcrumbs.shared.record("chapter_image_compaction_failed")
         }
 
-        modelContext.saveIfNeeded()
+        // Only value identities cross restoration's network/file awaits. Keeping
+        // a fetched episode array here can leave chapter faults pointing at rows
+        // replaced or deleted while restoration is suspended.
+        for episodeURL in upNextEpisodeURLs {
+            result.restoredImageCount += await restoreFullSizeChapterImages(for: episodeURL)
+        }
         return result
     }
 
@@ -2617,31 +2612,36 @@ actor EpisodeActor {
         }
     }
 
-    private func optimizeStoredChapterImages(for episode: Episode) -> (count: Int, bytesSaved: Int64) {
-        guard let chapters = episode.chapters, !chapters.isEmpty else {
-            return (0, 0)
-        }
-
-        var optimizedImageCount = 0
-        var optimizedBytesSaved: Int64 = 0
+    private func optimizeStoredChapterImages(excluding upNextEpisodeURLs: Set<URL>) throws -> ChapterImageMaintenanceResult {
+        // A short-lived context and a direct chapter fetch avoid stale to-many
+        // relationship faults in the actor's previously loaded episode graph.
+        // This entire read/modify/save phase must remain synchronous.
+        let context = ModelContext(modelContainer)
+        context.autosaveEnabled = false
+        let chapters = try context.fetch(FetchDescriptor<Marker>())
+        var result = ChapterImageMaintenanceResult()
+        var refreshedEpisodeIDs = Set<PersistentIdentifier>()
 
         for chapter in chapters {
-            guard let currentData = chapter.imageData,
+            guard let episode = chapter.episode,
+                  let episodeURL = episode.url,
+                  !upNextEpisodeURLs.contains(episodeURL),
+                  let currentData = chapter.imageData,
                   let downscaledData = downscaledChapterImageData(from: currentData),
                   downscaledData.count < currentData.count else {
                 continue
             }
 
             chapter.imageData = downscaledData
-            optimizedImageCount += 1
-            optimizedBytesSaved += Int64(currentData.count - downscaledData.count)
+            result.optimizedImageCount += 1
+            result.optimizedBytesSaved += Int64(currentData.count - downscaledData.count)
+            if refreshedEpisodeIDs.insert(episode.persistentModelID).inserted {
+                episode.refresh.toggle()
+            }
         }
 
-        if optimizedImageCount > 0 {
-            episode.refresh.toggle()
-        }
-
-        return (optimizedImageCount, optimizedBytesSaved)
+        try context.commitChangesIfNeeded()
+        return result
     }
 
     private func downscaledChapterImageData(from data: Data) -> Data? {
