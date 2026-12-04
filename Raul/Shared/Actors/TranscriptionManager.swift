@@ -130,15 +130,22 @@ actor TranscriptionManager {
 
     /// Clip-only recognition shares the existing analyzer turn and never saves
     /// its results as an episode transcript.
-    func transcribeClip(audioURL: URL, language: String?, tentativeHandler: (@Sendable (AITranscripts.TimedResult) async -> Void)? = nil, usesTimeCodedInput: Bool = false) async throws -> [AITranscripts.TimedResult]? {
+    /// - Parameter throwsSetupFailure: Throw ``AITranscripts/SetupFailure``
+    ///   instead of returning nil, so callers can tell unreadable audio from a
+    ///   missing language model.
+    func transcribeClip(audioURL: URL, language: String?, tentativeHandler: (@Sendable (AITranscripts.TimedResult) async -> Void)? = nil, usesTimeCodedInput: Bool = false, diagnosticPurpose: String = "clip", throwsSetupFailure: Bool = false) async throws -> [AITranscripts.TimedResult]? {
         let ticket = URL(string: "upnext-clip-transcription://\(UUID().uuidString)")!
         let queue = transcriptionQueue
         return try await withTaskCancellationHandler {
             await queue.waitForClip(ticket)
             defer { Task { await queue.finish(ticket) } }
             try Task.checkCancellation()
-            let transcriber = await AITranscripts(url: audioURL, language: language, diagnosticPurpose: "clip", tentativeHandler: tentativeHandler, usesTimeCodedInput: usesTimeCodedInput)
-            return try await transcriber.transcribe()
+            let transcriber = await AITranscripts(url: audioURL, language: language, diagnosticPurpose: diagnosticPurpose, tentativeHandler: tentativeHandler, usesTimeCodedInput: usesTimeCodedInput)
+            let results = try await transcriber.transcribe()
+            if results == nil, throwsSetupFailure {
+                throw transcriber.setupFailure ?? .modelUnavailable
+            }
+            return results
         } onCancel: {
             Task { await queue.cancelClip(ticket) }
         }

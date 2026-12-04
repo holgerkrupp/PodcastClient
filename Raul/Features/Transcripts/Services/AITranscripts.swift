@@ -33,6 +33,13 @@ class AITranscripts {
         let text: String
         let timedSpans: [TranscriptTimedSpan]
     }
+    /// Why `transcribe()` returned nil before any audio reached the analyzer.
+    /// Lets live transcription report an accurate reason instead of guessing.
+    enum SetupFailure: String, Error, Sendable {
+        case unreadableAudio = "unreadable_audio"
+        case unsupportedLocale = "unsupported_locale"
+        case modelUnavailable = "model_unavailable"
+    }
     private static let ioLogger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "PodcastClient", category: "TranscriptionIO")
     /// Controls input throttling (duty-cycling) while feeding audio to the analyzer.
     /// Automatic/background runs pause between chunks so the Speech XPC's rolling CPU
@@ -106,6 +113,8 @@ class AITranscripts {
 
     //MARK: OUTPUT
     var transcript: [SFTranscriptionSegment] = []
+    /// Set whenever `transcribe()` returns nil.
+    private(set) var setupFailure: SetupFailure?
 
     // Cached async lookup — each Speech framework query is an XPC round-trip, and the
     // old code re-fetched installed locales several times per job.
@@ -244,8 +253,9 @@ class AITranscripts {
         await reportProgress(0.02, status: "Preparing audio…")
        
         guard let audioFile = try? AVAudioFile(forReading: url) else {
-             print("could not load audio file")
-            return nil }
+            setupFailure = .unreadableAudio
+            return nil
+        }
 
         let audioDuration = transcriptionDuration(for: audioFile)
         let sourceBytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -258,6 +268,7 @@ class AITranscripts {
         let locale = self.language
         guard await supported(locale: locale) else {
             AppDiagnostics.log("transcription_language_unavailable requested=\(locale.identifier(.bcp47)) resolved=\(locale.identifier(.bcp47)) model_installed=false failure=unsupported_locale")
+            setupFailure = .unsupportedLocale
             return nil
         }
         // Request only what the VTT output consumes: final results with audio time ranges
@@ -274,14 +285,18 @@ class AITranscripts {
         if allowModelDownload {
             do {
                 try await ensureModel(transcriber: transcriber, locale: locale)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
-                print(error)
                 let installed = await installed(locale: locale)
-                AppDiagnostics.log("transcription_language_unavailable requested=\(locale.identifier(.bcp47)) resolved=\(locale.identifier(.bcp47)) model_installed=\(installed) failure=speech_model_unavailable")
+                let nsError = error as NSError
+                AppDiagnostics.log("transcription_language_unavailable requested=\(locale.identifier(.bcp47)) resolved=\(locale.identifier(.bcp47)) model_installed=\(installed) failure=speech_model_unavailable error_domain=\(nsError.domain) error_code=\(nsError.code)")
+                setupFailure = .modelUnavailable
                 return nil
             }
         } else if await installed(locale: locale) == false {
             AppDiagnostics.log("transcription_language_unavailable requested=\(locale.identifier(.bcp47)) resolved=\(locale.identifier(.bcp47)) model_installed=false failure=speech_model_unavailable")
+            setupFailure = .modelUnavailable
             return nil
         }
         try Task.checkCancellation()
@@ -292,6 +307,7 @@ class AITranscripts {
         AppDiagnostics.log("transcription_language_model requested=\(locale.identifier(.bcp47)) resolved=\(locale.identifier(.bcp47)) model_installed=\(isInstalled) failure=none")
         guard isInstalled else {
             AppDiagnostics.log("transcription_language_unavailable requested=\(locale.identifier(.bcp47)) resolved=\(locale.identifier(.bcp47)) model_installed=false failure=speech_model_unavailable")
+            setupFailure = .modelUnavailable
             return nil
         }
         try Task.checkCancellation()
@@ -606,10 +622,10 @@ class AITranscripts {
             if let cachedInstalledLocaleIDs {
                 installedIDs = cachedInstalledLocaleIDs
             } else {
-                installedIDs = Set(await SpeechTranscriber.installedLocales.map { $0.identifier(.bcp47) })
+                installedIDs = Set(await SpeechTranscriber.installedLocales.map(Self.normalizedLocaleID))
                 cachedInstalledLocaleIDs = installedIDs
             }
-            return installedIDs.contains(locale.identifier(.bcp47))
+            return installedIDs.contains(Self.normalizedLocaleID(locale))
         }
 
     func downloadIfNeeded(for module: SpeechTranscriber) async throws {
@@ -620,6 +636,11 @@ class AITranscripts {
                 cachedInstalledLocaleIDs = nil
             }
         }
+
+    /// `en_US`, `en-us` and `en-US` name the same installed model.
+    private static func normalizedLocaleID(_ locale: Locale) -> String {
+        locale.identifier(.bcp47).replacing("_", with: "-").lowercased()
+    }
 
     private func transcriptionDuration(for audioFile: AVAudioFile) -> Double {
         let sampleRate = audioFile.processingFormat.sampleRate

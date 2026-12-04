@@ -28,6 +28,37 @@ actor LiveTranscriptStoreActor {
         return byID.values.sorted { $0.start < $1.start }.map(LiveTranscriptController.source(for:))
     }
 
+    enum SessionStart: String, Sendable {
+        case fresh, resumed
+        /// Saved captions belonged to a different download (redownload, DAI).
+        case retiredStale = "retired_stale"
+        /// Saved captions could not be decoded.
+        case retiredCorrupt = "retired_corrupt"
+    }
+
+    /// Loads the saved partial captions for this exact media, or atomically
+    /// replaces obsolete/corrupt ones with an empty state for `fingerprint`.
+    /// The replacement carries the new fingerprint, so a queued save from the
+    /// old media is rejected as stale instead of overwriting it.
+    func beginSession(episodeURL: URL, fingerprint: String) throws -> (state: LiveTranscriptState, outcome: SessionStart) {
+        var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.url == episodeURL })
+        descriptor.fetchLimit = 1
+        let fresh = LiveTranscriptState(mediaFingerprint: fingerprint)
+        guard let episode = try modelContext.fetch(descriptor).first,
+              let data = episode.liveTranscriptData else { return (fresh, .fresh) }
+        let outcome: SessionStart
+        if let saved = try? JSONDecoder().decode(LiveTranscriptState.self, from: data) {
+            if saved.mediaFingerprint == fingerprint { return (saved, .resumed) }
+            outcome = .retiredStale
+        } else {
+            outcome = .retiredCorrupt
+        }
+        episode.liveTranscriptData = try JSONEncoder().encode(fresh)
+        try modelContext.save()
+        episode.refresh.toggle()
+        return (fresh, outcome)
+    }
+
     enum AppendOutcome: Sendable, Equatable {
         case saved
         /// The episode was deleted or its media changed. Retrying can never
@@ -66,6 +97,8 @@ final class LiveTranscriptController {
     enum Phase: Equatable { case idle, preparing, catchingUp, following, unavailable }
     enum UnavailableReason: Equatable {
         case notDownloaded
+        case notCurrentEpisode
+        case unsupportedMedia
         case playbackMediaMismatch
         case fullTranscriptionInProgress
         case unsupportedLocale
@@ -74,10 +107,14 @@ final class LiveTranscriptController {
         case mediaChanged
         case analysisFailed
 
-        var message: String {
+        var message: LocalizedStringResource {
             switch self {
             case .notDownloaded:
                 "Download this episode to transcribe as you listen."
+            case .notCurrentEpisode:
+                "Play this episode to transcribe as you listen."
+            case .unsupportedMedia:
+                "Live transcription is available for downloaded audio episodes."
             case .playbackMediaMismatch:
                 "Playback is still using the streamed version. Restart from the downloaded copy to transcribe live."
             case .fullTranscriptionInProgress:
@@ -92,6 +129,22 @@ final class LiveTranscriptController {
                 "The downloaded media changed during transcription. Try again."
             case .analysisFailed:
                 "Live transcription could not analyze this media. Try again."
+            }
+        }
+
+        /// Privacy-safe diagnostics category.
+        var category: String {
+            switch self {
+            case .notDownloaded: "not_downloaded"
+            case .notCurrentEpisode: "not_current_episode"
+            case .unsupportedMedia: "unsupported_media"
+            case .playbackMediaMismatch: "playback_media_mismatch"
+            case .fullTranscriptionInProgress: "full_transcription_running"
+            case .unsupportedLocale: "unsupported_locale"
+            case .speechModelUnavailable: "speech_model_unavailable"
+            case .invalidAudioFormat: "invalid_audio_format"
+            case .mediaChanged: "media_changed"
+            case .analysisFailed: "analysis_failed"
             }
         }
     }
@@ -345,39 +398,44 @@ final class LiveTranscriptController {
     private func start(episode: Episode, container: ModelContainer, automatic: Bool) async {
         if !automatic, userStoppedEpisodeURL == episode.url { userStoppedEpisodeURL = nil }
         retryPendingSaves()
+        // One generation per start: a newer start or a stop that lands while
+        // this one awaits the player wins, and this one returns quietly.
+        stop()
+        let token = generation
         guard let episodeURL = episode.url else {
-            unavailableReason = .notDownloaded
-            phase = .unavailable
+            fail(.notDownloaded)
             return
         }
+        self.episodeURL = episodeURL
         guard let media = episode.localFile,
               FileManager.default.fileExists(atPath: media.path) else {
-            self.episodeURL = episodeURL
-            unavailableReason = .notDownloaded
-            phase = .unavailable
+            fail(.notDownloaded)
+            return
+        }
+        guard Player.shared.currentEpisodeURL == episodeURL else {
+            fail(.notCurrentEpisode)
+            return
+        }
+        // Player eligibility excludes video and alternate media; say so
+        // instead of blaming a streamed copy.
+        guard !episode.isVideo, !Player.shared.currentPlaybackIsVideo else {
+            fail(.unsupportedMedia)
             return
         }
         if EpisodeAIGenerationCoordinator.shared.isRunning(for: episodeURL) {
-            self.episodeURL = episodeURL
-            unavailableReason = .fullTranscriptionInProgress
-            phase = .unavailable
+            fail(.fullTranscriptionInProgress)
             return
         }
-        stop()
-        self.episodeURL = episodeURL
         phase = .preparing
-        unavailableReason = nil
         // A download can finish while the player is still using its streamed
         // item. Reuse the player's state-preserving replacement path so timed
         // captions always match the media the listener hears.
         await Player.shared.switchCurrentEpisodeToDownloadedCopyIfNeeded()
+        guard generation == token else { return }
         guard Player.shared.isPlayingLocalTranscriptMedia(episodeURL: episodeURL, localMediaURL: media) else {
-            self.episodeURL = episodeURL
-            unavailableReason = .playbackMediaMismatch
-            phase = .unavailable
+            fail(Player.shared.currentEpisodeURL == episodeURL ? .playbackMediaMismatch : .notCurrentEpisode)
             return
         }
-        self.episodeURL = episodeURL
         self.mediaURL = media
         self.language = episode.podcast?.language
         self.container = container
@@ -385,8 +443,6 @@ final class LiveTranscriptController {
             store = LiveTranscriptStoreActor(modelContainer: container)
             storeContainerID = ObjectIdentifier(container)
         }
-        phase = .preparing
-        unavailableReason = nil
         let player = Player.shared.videoPlayer
         observedPlayer = player
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
@@ -395,6 +451,13 @@ final class LiveTranscriptController {
         startedAutomatically = automatic
         if !automatic, !Player.shared.isPlaying { Player.shared.play() }
         restart()
+    }
+
+    /// Reports a start that could not begin; no worker is running yet.
+    private func fail(_ reason: UnavailableReason) {
+        AppDiagnostics.log("live_transcript_unavailable stage=start reason=\(reason.category)")
+        unavailableReason = reason
+        phase = .unavailable
     }
 
     func stop() {
@@ -442,9 +505,13 @@ final class LiveTranscriptController {
     }
 
     private func playbackChanged(_ time: TimeInterval) {
-        guard phase != .idle, phase != .unavailable else { return }
-        guard let episodeURL, let mediaURL,
-              Player.shared.isPlayingLocalTranscriptMedia(episodeURL: episodeURL, localMediaURL: mediaURL),
+        guard phase != .idle, phase != .unavailable, let episodeURL, let mediaURL else { return }
+        guard Player.shared.currentEpisodeURL == episodeURL else {
+            // The listener moved on; this session simply ends.
+            stop()
+            return
+        }
+        guard Player.shared.isPlayingLocalTranscriptMedia(episodeURL: episodeURL, localMediaURL: mediaURL),
               observedPlayer === Player.shared.videoPlayer else {
             markUnavailable(token: generation, reason: .playbackMediaMismatch)
             return
@@ -492,13 +559,32 @@ final class LiveTranscriptController {
         return 14 * min(3, max(1, rate))
     }
 
+    /// Ends the session owned by `token`: invalidates its generation so a
+    /// worker suspended in Speech can no longer publish captions or phases,
+    /// cancels it, and keeps already finalized windows (the worker saves them
+    /// on its way out).
     private func markUnavailable(token: UUID, reason: UnavailableReason = .analysisFailed) {
         guard generation == token else { return }
+        generation = UUID()
+        seekRestartTask?.cancel()
+        seekRestartTask = nil
+        drainingWorker = worker ?? drainingWorker
+        worker?.cancel()
+        worker = nil
         if let observer, let observedPlayer { observedPlayer.removeTimeObserver(observer) }
         observer = nil
         observedPlayer = nil
+        tentativeCues = []
+        AppDiagnostics.log("live_transcript_unavailable stage=session reason=\(reason.category)")
         unavailableReason = reason
         phase = .unavailable
+    }
+
+    /// Phase updates from a worker that may have been superseded while it
+    /// awaited Speech or the store.
+    private func setPhase(_ newPhase: Phase, token: UUID) {
+        guard generation == token, phase != newPhase else { return }
+        phase = newPhase
     }
 
     func retryPendingSaves() {
@@ -550,21 +636,41 @@ final class LiveTranscriptController {
         retryPendingSaves()
     }
 
+    /// Consecutive windows that may fail (and be skipped without coverage)
+    /// before the session reports a failure.
+    nonisolated static let maximumConsecutiveWindowFailures = 3
+
+    /// Privacy-safe per-session counters, logged once when the session ends.
+    private struct SessionStats {
+        var windows = 0
+        var failedWindows = 0
+        var blankResults = 0
+        var rejectedResults = 0
+        var fileInputFallbacks = 0
+        var startOutcome = "none"
+        var lastFailure = "none"
+    }
+
     private func run(token: UUID) async {
         guard let episodeURL, let mediaURL, let container, let store else { return }
         let actor = EpisodeActor(modelContainer: container)
         var pending: [LiveTranscriptState.FinalWindow] = []
         var sessionFingerprint: String?
+        var stats = SessionStats()
+        var stage = "eligibility"
         do {
             let initialSignature: FileSignature
             do {
+                stage = "open_media"
                 initialSignature = try Self.fileSignature(mediaURL)
                 _ = try AVAudioFile(forReading: mediaURL)
             } catch {
+                stats.lastFailure = "open_media"
                 markUnavailable(token: token, reason: .invalidAudioFormat)
-                return
+                throw CancellationError()
             }
             let mediaFingerprint: String
+            stage = "fingerprint"
             if let fingerprint, fingerprintSignature == initialSignature { mediaFingerprint = fingerprint } else {
                 let hashTask = Task.detached(priority: .utility) { try TranscriptMediaFingerprint.make(for: mediaURL) }
                 mediaFingerprint = try await withTaskCancellationHandler { try await hashTask.value } onCancel: { hashTask.cancel() }
@@ -575,18 +681,24 @@ final class LiveTranscriptController {
             }
             guard try Self.fileSignature(mediaURL) == initialSignature else {
                 markUnavailable(token: token, reason: .mediaChanged)
-                return
+                throw CancellationError()
             }
             sessionFingerprint = mediaFingerprint
-            let saved = try await store.load(episodeURL: episodeURL)
-            guard saved == nil || saved?.mediaFingerprint == mediaFingerprint else {
-                markUnavailable(token: token, reason: .mediaChanged)
-                return
+            // Saved captions from an earlier download or an unreadable state
+            // are retired here instead of locking the episode out (#460).
+            stage = "load_partial"
+            let begun = try await store.beginSession(episodeURL: episodeURL, fingerprint: mediaFingerprint)
+            stats.startOutcome = begun.outcome.rawValue
+            if begun.outcome == .retiredStale || begun.outcome == .retiredCorrupt {
+                AppDiagnostics.log("live_transcript_partial_retired reason=\(begun.outcome.rawValue)")
+                await discardPendingSaves(for: episodeURL)
             }
-            var state = saved ?? LiveTranscriptState(mediaFingerprint: mediaFingerprint)
+            guard generation == token else { return }
+            var state = begun.state
             cues = state.cues
             coverage = state.coverage
             let isVideo = Player.shared.currentPlaybackIsVideo
+            stage = "duration"
             let duration: TimeInterval
             if isVideo {
                 duration = try await AVURLAsset(url: mediaURL).load(.duration).seconds
@@ -596,9 +708,19 @@ final class LiveTranscriptController {
             guard duration.isFinite, duration > 0 else { throw TranscriptAudioSnippetError.invalidFormat }
             let initialTime = Player.shared.videoPlayer.currentTime().seconds
             var cursor = initialTime.isFinite ? max(0, floor(initialTime / 7) * 7) : 0
+            var consecutiveFailures = 0
+            var retriedModelSetup = false
+            // Live windows feed timestamped buffers first; once that route
+            // fails and the plain file route works, the session sticks to it.
+            var prefersTimeCodedInput = true
+            var lastTranscriptCheck: ContinuousClock.Instant?
             while !Task.isCancelled && generation == token {
                 guard Player.shared.isPlayingLocalTranscriptMedia(episodeURL: episodeURL, localMediaURL: mediaURL) else {
-                    markUnavailable(token: token, reason: .playbackMediaMismatch)
+                    if Player.shared.currentEpisodeURL == episodeURL {
+                        markUnavailable(token: token, reason: .playbackMediaMismatch)
+                    } else if generation == token {
+                        stop()
+                    }
                     break
                 }
                 guard try Self.fileSignature(mediaURL) == initialSignature else {
@@ -610,9 +732,14 @@ final class LiveTranscriptController {
                     try await Task.sleep(for: .seconds(5))
                     continue
                 }
-                if await actor.hasTranscript(for: episodeURL) {
-                    if generation == token { stop() }
-                    break
+                // A stored transcript ends the session; checking every few
+                // seconds is enough and keeps the idle loop off SwiftData.
+                if lastTranscriptCheck.map({ ContinuousClock.now - $0 >= .seconds(5) }) ?? true {
+                    lastTranscriptCheck = .now
+                    if await actor.hasTranscript(for: episodeURL) {
+                        if generation == token { stop() }
+                        break
+                    }
                 }
                 let playhead = Player.shared.videoPlayer.currentTime().seconds
                 guard playhead.isFinite else { try await Task.sleep(for: .milliseconds(300)); continue }
@@ -628,7 +755,7 @@ final class LiveTranscriptController {
                 let lookahead = Self.lookahead(playbackRate: Player.shared.playbackRate)
                 if cursor < playhead - 14 { cursor = max(0, floor(playhead / 7) * 7) }
                 if cursor > playhead + lookahead || cursor >= duration {
-                    phase = .following
+                    setPhase(.following, token: token)
                     try await Task.sleep(for: .milliseconds(400))
                     continue
                 }
@@ -636,24 +763,84 @@ final class LiveTranscriptController {
                     cursor = covered.end
                     continue
                 }
-                phase = .catchingUp
+                setPhase(.catchingUp, token: token)
                 let center = min(cursor + 3.5, max(0, duration - 3.5))
                 let snippet: TranscriptAudioSampler.Snippet
-                if isVideo {
-                    snippet = try await Self.extractVideoAudioWindow(mediaURL: mediaURL, start: max(0, center - min(7, duration) / 2), duration: min(7, duration))
-                } else {
-                    snippet = try await Task.detached(priority: .utility) {
-                        try TranscriptAudioSampler.writeSnippet(from: mediaURL, centeredAt: center, duration: min(7, duration))
-                    }.value
+                do {
+                    stage = "sampling"
+                    if isVideo {
+                        snippet = try await Self.extractVideoAudioWindow(mediaURL: mediaURL, start: max(0, center - min(7, duration) / 2), duration: min(7, duration))
+                    } else {
+                        snippet = try await Task.detached(priority: .utility) {
+                            try TranscriptAudioSampler.writeSnippet(from: mediaURL, centeredAt: center, duration: min(7, duration))
+                        }.value
+                    }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    // One unreadable window is skipped; repeated ones mean the
+                    // file itself cannot be decoded.
+                    stats.failedWindows += 1
+                    stats.lastFailure = "sampling"
+                    consecutiveFailures += 1
+                    AppDiagnostics.log("live_transcript_window_failed stage=sampling consecutive=\(consecutiveFailures)")
+                    if consecutiveFailures >= Self.maximumConsecutiveWindowFailures {
+                        markUnavailable(token: token, reason: .invalidAudioFormat)
+                        break
+                    }
+                    cursor += 7
+                    continue
                 }
                 defer { try? FileManager.default.removeItem(at: snippet.url.deletingLastPathComponent()) }
                 let snippetStart = snippet.startTime
-                guard let results = try await TranscriptionManager.shared.transcribeClip(audioURL: snippet.url, language: language, tentativeHandler: { [weak self] result in
-                    await self?.updateTentative(result, offset: snippetStart, token: token)
-                }, usesTimeCodedInput: true) else {
-                    let supported = await AITranscripts.supportedSpeechLocale(for: language) != nil
-                    markUnavailable(token: token, reason: supported ? .speechModelUnavailable : .unsupportedLocale)
-                    break
+                let windowDuration = min(snippet.duration ?? 7, 7, max(0, duration - snippetStart))
+                var normalized: WindowCues?
+                var failure = "none"
+                stage = "recognition"
+                for timeCoded in prefersTimeCodedInput ? [true, false] : [false] {
+                    do {
+                        let results = try await TranscriptionManager.shared.transcribeClip(
+                            audioURL: snippet.url, language: language,
+                            tentativeHandler: { [weak self] result in
+                                await self?.updateTentative(result, offset: snippetStart, token: token)
+                            },
+                            usesTimeCodedInput: timeCoded,
+                            diagnosticPurpose: "live",
+                            throwsSetupFailure: true
+                        ) ?? []
+                        try Task.checkCancellation()
+                        guard generation == token else { break }
+                        let candidate = Self.windowCues(from: results, windowStart: snippetStart, windowDuration: windowDuration)
+                        stats.blankResults += candidate.blank
+                        stats.rejectedResults += candidate.rejected
+                        if candidate.cues.isEmpty, candidate.rejected > 0 {
+                            // Speech heard something but every timing was unusable:
+                            // try the other input route, never record coverage.
+                            failure = "all_results_rejected"
+                            continue
+                        }
+                        if !timeCoded, prefersTimeCodedInput {
+                            prefersTimeCodedInput = false
+                            stats.fileInputFallbacks += 1
+                            AppDiagnostics.log("live_transcript_input_fallback adopted=file_sequence after=\(failure)")
+                        }
+                        normalized = candidate
+                        break
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch AITranscripts.SetupFailure.modelUnavailable where !retriedModelSetup {
+                        // Model setup can fail transiently (asset daemon busy,
+                        // download hiccup): skip this window and try once more.
+                        retriedModelSetup = true
+                        failure = "model_setup"
+                        break
+                    } catch let setup as AITranscripts.SetupFailure {
+                        throw setup
+                    } catch {
+                        let nsError = error as NSError
+                        failure = "analyzer"
+                        AppDiagnostics.log("live_transcript_window_attempt_failed stage=analyzer input=\(timeCoded ? "time_coded" : "file_sequence") error_domain=\(nsError.domain) error_code=\(nsError.code)")
+                    }
                 }
                 try Task.checkCancellation()
                 guard generation == token else { break }
@@ -661,31 +848,34 @@ final class LiveTranscriptController {
                     markUnavailable(token: token, reason: .mediaChanged)
                     break
                 }
-                let end = min(duration, snippet.startTime + 7)
-                let finalCues = results.compactMap { result -> LiveTranscriptState.Cue? in
-                    let start = snippet.startTime + result.range.start.seconds
-                    let finish = snippet.startTime + result.range.end.seconds
-                    guard start.isFinite, finish.isFinite, finish > start, !result.text.isEmpty,
-                          start >= snippet.startTime - 0.05, finish <= end + 0.15 else { return nil }
-                    return LiveTranscriptState.Cue(id: UUID(), text: result.text, start: start, end: finish,
-                        spans: result.timedSpans.map {
-                            TranscriptTimedSpan(location: $0.location, length: $0.length,
-                                startTime: snippet.startTime + $0.startTime, endTime: snippet.startTime + $0.endTime,
-                                cueLevel: $0.cueLevel)
-                        })
+                let end = snippetStart + windowDuration
+                guard let normalized else {
+                    // Skip this window without claiming coverage; a later seek
+                    // back into it retries. Only repeated failures end the session.
+                    tentativeCues.removeAll { $0.start < end && $0.end > snippetStart }
+                    stats.failedWindows += 1
+                    stats.lastFailure = failure
+                    consecutiveFailures += 1
+                    AppDiagnostics.log("live_transcript_window_failed stage=\(failure) consecutive=\(consecutiveFailures)")
+                    if consecutiveFailures >= Self.maximumConsecutiveWindowFailures {
+                        markUnavailable(token: token, reason: .analysisFailed)
+                        break
+                    }
+                    cursor = max(cursor + 1, end)
+                    try await Task.sleep(for: .seconds(1))
+                    continue
                 }
-                guard finalCues.count == results.count else {
-                    markUnavailable(token: token, reason: .analysisFailed)
-                    break
-                }
-                let window = LiveTranscriptState.FinalWindow(coverage: .init(start: snippet.startTime, end: end), cues: finalCues)
-                tentativeCues.removeAll { $0.start < end && $0.end > snippet.startTime }
-                state.append(cues: finalCues, coverage: window.coverage)
+                consecutiveFailures = 0
+                stats.windows += 1
+                let window = LiveTranscriptState.FinalWindow(coverage: .init(start: snippetStart, end: end), cues: normalized.cues)
+                tentativeCues.removeAll { $0.start < end && $0.end > snippetStart }
+                state.append(cues: normalized.cues, coverage: window.coverage)
                 pending.append(window)
                 cues = state.cues
                 coverage = state.coverage
-                cursor = end
+                cursor = max(cursor + 1, end)
                 if pending.count >= 3 {
+                    stage = "save"
                     do {
                         guard try await store.append(episodeURL: episodeURL, fingerprint: mediaFingerprint, windows: pending) == .saved else {
                             // Stale: the episode or media is gone; nothing valid to keep.
@@ -701,11 +891,23 @@ final class LiveTranscriptController {
                 }
             }
         } catch is CancellationError {
+        } catch let setup as AITranscripts.SetupFailure {
+            stats.lastFailure = setup.rawValue
+            switch setup {
+            case .unreadableAudio: markUnavailable(token: token, reason: .invalidAudioFormat)
+            case .unsupportedLocale: markUnavailable(token: token, reason: .unsupportedLocale)
+            case .modelUnavailable: markUnavailable(token: token, reason: .speechModelUnavailable)
+            }
         } catch is TranscriptAudioSnippetError {
+            stats.lastFailure = stage
             markUnavailable(token: token, reason: .invalidAudioFormat)
         } catch {
+            let nsError = error as NSError
+            stats.lastFailure = stage
+            AppDiagnostics.log("live_transcript_failed stage=\(stage) error_domain=\(nsError.domain) error_code=\(nsError.code)")
             markUnavailable(token: token, reason: .analysisFailed)
         }
+        AppDiagnostics.log("live_transcript_session_ended start=\(stats.startOutcome) windows=\(stats.windows) failed_windows=\(stats.failedWindows) blank_results=\(stats.blankResults) rejected_results=\(stats.rejectedResults) file_fallbacks=\(stats.fileInputFallbacks) last_failure=\(stats.lastFailure)")
         if !pending.isEmpty, let sessionFingerprint {
             do {
                 // A stale outcome is terminal; requeueing it would only block the retry queue.
@@ -715,6 +917,65 @@ final class LiveTranscriptController {
                 enqueueRetry(store: store, episodeURL: episodeURL, fingerprint: sessionFingerprint, windows: pending)
             }
         }
+    }
+
+    struct WindowCues: Sendable, Equatable {
+        var cues: [LiveTranscriptState.Cue] = []
+        /// Final results with no visible text (silence, end of window).
+        var blank = 0
+        /// Results with text whose timing could not be placed in the window.
+        var rejected = 0
+    }
+
+    /// Turns one window's final results into absolute cues. Blank results are
+    /// ignored, small rounding at the window edges is clamped (the sampler
+    /// rounds the start frame and the analyzer may pad its last result), and a
+    /// result with unusable timing is dropped on its own instead of failing
+    /// the whole window. Word timing that cannot be trusted falls back to the
+    /// cue interval rather than being invented.
+    nonisolated static func windowCues(
+        from results: [AITranscripts.TimedResult],
+        windowStart: TimeInterval,
+        windowDuration: TimeInterval,
+        tolerance: TimeInterval = 0.5
+    ) -> WindowCues {
+        var output = WindowCues()
+        guard windowStart.isFinite, windowDuration.isFinite, windowDuration > 0 else {
+            output.rejected = results.count
+            return output
+        }
+        for result in results {
+            guard !result.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                output.blank += 1
+                continue
+            }
+            let rawStart = result.range.start.seconds
+            let rawEnd = result.range.end.seconds
+            guard rawStart.isFinite, rawEnd.isFinite,
+                  rawStart >= -tolerance, rawEnd <= windowDuration + tolerance else {
+                output.rejected += 1
+                continue
+            }
+            let start = max(0, rawStart)
+            let end = min(windowDuration, rawEnd)
+            guard end > start else {
+                output.rejected += 1
+                continue
+            }
+            let spansAreValid = result.timedSpans.allSatisfy {
+                $0.startTime.isFinite && $0.endTime.isFinite && $0.endTime >= $0.startTime
+                    && $0.startTime >= rawStart - 0.05 && $0.endTime <= rawEnd + 0.05
+            }
+            let spans = spansAreValid ? result.timedSpans.map {
+                TranscriptTimedSpan(location: $0.location, length: $0.length,
+                    startTime: windowStart + min(max($0.startTime, start), end),
+                    endTime: windowStart + min(max($0.endTime, start), end),
+                    cueLevel: $0.cueLevel)
+            } : []
+            output.cues.append(LiveTranscriptState.Cue(id: UUID(), text: result.text,
+                start: windowStart + start, end: windowStart + end, spans: spans))
+        }
+        return output
     }
 
     private static func fileSignature(_ url: URL) throws -> FileSignature {

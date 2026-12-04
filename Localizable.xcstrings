@@ -10100,6 +10100,16 @@
         }
       }
     },
+    "Full transcription is already in progress for this episode." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diese Episode läuft bereits eine vollständige Transkription."
+          }
+        }
+      }
+    },
     "Gap chapters are added only after multiple confident matches identify inserted audio. They may be ads or other audio absent from the publisher transcript." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12663,6 +12673,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Podcasts en direct"
+          }
+        }
+      }
+    },
+    "Live transcription could not analyze this media. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Datei konnte nicht während des Hörens transkribiert werden. Versuche es erneut."
+          }
+        }
+      }
+    },
+    "Live transcription is available for downloaded audio episodes." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Während des Hörens transkribieren ist für heruntergeladene Audio-Episoden verfügbar."
+          }
+        }
+      }
+    },
+    "Live transcription is not available for this episode language on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Während des Hörens transkribieren ist für die Sprache dieser Episode auf diesem Gerät nicht verfügbar."
           }
         }
       }
@@ -17962,6 +18002,16 @@
         }
       }
     },
+    "Play this episode to transcribe as you listen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spiele diese Episode ab, um während des Hörens zu transkribieren."
+          }
+        }
+      }
+    },
     "Play Up Next" : {
       "localizations" : {
         "de" : {
@@ -18118,6 +18168,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les données de lecture ont été récupérées sur cet appareil. iCloud est peut-être encore en cours de synchronisation."
+          }
+        }
+      }
+    },
+    "Playback is still using the streamed version. Restart from the downloaded copy to transcribe live." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Wiedergabe nutzt noch die gestreamte Version. Starte die heruntergeladene Kopie neu, um während des Hörens zu transkribieren."
           }
         }
       }
@@ -26720,6 +26780,16 @@
         }
       }
     },
+    "The downloaded media changed during transcription. Try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die heruntergeladene Datei hat sich während der Transkription geändert. Versuche es erneut."
+          }
+        }
+      }
+    },
     "The draft is still available. Check storage or sync status, then try Save again." : {
 
     },
@@ -26988,6 +27058,16 @@
         }
       }
     },
+    "The speech model is unavailable. Check the language model download and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Sprachmodell ist nicht verfügbar. Prüfe den Download des Sprachmodells und versuche es erneut."
+          }
+        }
+      }
+    },
     "The total duration of the generated clip in seconds." : {
       "localizations" : {
         "de" : {
@@ -27233,6 +27313,16 @@
     },
     "This device is %@ over budget. A preview can show which unprotected files are eligible for cleanup." : {
 
+    },
+    "This downloaded media format cannot be transcribed." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses heruntergeladene Medienformat kann nicht transkribiert werden."
+          }
+        }
+      }
     },
     "This episode cannot be downloaded by Up Next." : {
       "localizations" : {

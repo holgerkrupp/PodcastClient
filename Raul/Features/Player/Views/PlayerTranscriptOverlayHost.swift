@@ -86,6 +86,12 @@ struct PlayerTranscriptOverlayHost: View {
                 // check so a paused initial overlay can request its first
                 // verified window without waiting for a position tick.
                 presenter.playheadMoved(to: player.playPosition)
+                presenter.liveEligibilityMayHaveChanged()
+            }
+            .onChange(of: player.isPlaying) { _, isPlaying in
+                // An overlay opened while paused skipped its automatic start;
+                // starting playback is the usual moment it becomes eligible.
+                if isPlaying { presenter.liveEligibilityMayHaveChanged() }
             }
     }
 
@@ -265,7 +271,7 @@ final class InlineTranscriptPresenter {
     @ObservationIgnored private var session = 0
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var contentSignpost: OSSignpostID?
-    @ObservationIgnored private var requestLiveStart: (@MainActor () async -> Void)?
+    @ObservationIgnored private var requestLiveStart: (@MainActor () async -> LiveTranscriptController.AutomaticStartSkip?)?
     @ObservationIgnored private var liveStartTask: Task<Void, Never>?
     @ObservationIgnored private var timingIdentity: TimingIdentity?
     /// The canonical document behind `.document` captions; nil for live/partial.
@@ -282,13 +288,15 @@ final class InlineTranscriptPresenter {
 
     /// Phase A is the caller's frame: state is `.preparing` and nothing else
     /// runs synchronously. Phase B (loading) starts after a yield.
-    /// - Parameter requestLiveStart: Called at most once per show, after the
-    ///   first load finds no stored transcript and no running live session.
+    /// - Parameter requestLiveStart: Called after the first load finds no
+    ///   stored transcript and no running live session, and again when
+    ///   eligibility may have changed (playback started), until it starts or
+    ///   returns a skip that cannot change while this overlay is shown.
     func show(
         episodeURL: URL?,
         container: ModelContainer,
         timingIdentity: TimingIdentity? = nil,
-        requestLiveStart: (@MainActor () async -> Void)? = nil
+        requestLiveStart: (@MainActor () async -> LiveTranscriptController.AutomaticStartSkip?)? = nil
     ) {
         stop()
         self.episodeURL = episodeURL
@@ -508,12 +516,32 @@ final class InlineTranscriptPresenter {
     /// overlay; the controller re-checks eligibility and deduplicates.
     private func requestLiveStartIfNeeded(session: Int) {
         guard let request = requestLiveStart, liveStartTask == nil else { return }
-        requestLiveStart = nil
         liveStartTask = Task { @MainActor [weak self] in
             guard let self, session == self.session else { return }
             PlayerOpeningPerformance.event("Transcript overlay live auto-start requested")
-            await request()
+            let skip = await request()
+            guard session == self.session else { return }
+            self.liveStartTask = nil
+            if Self.isFinal(skip) { self.requestLiveStart = nil }
         }
+    }
+
+    /// Skips that a play/resume or finished download can turn into a start
+    /// keep the request; the rest end it for this overlay.
+    private static func isFinal(_ skip: LiveTranscriptController.AutomaticStartSkip?) -> Bool {
+        switch skip {
+        case nil, .stoppedByUser, .hasTranscript, .unsupportedLocale, .alreadyActive: true
+        case .notCurrentEpisode, .notPlaying, .notInteractive, .lowPower, .thermal,
+             .inFlight, .notDownloaded, .fullTranscriptionRunning: false
+        }
+    }
+
+    /// Re-requests the automatic start after a keyed eligibility change, only
+    /// while this overlay still shows no stored transcript or live captions.
+    func liveEligibilityMayHaveChanged() {
+        guard hasLoaded, kind != .document, kind != .live, let episodeURL,
+              !live.isActive(episodeURL: episodeURL) else { return }
+        requestLiveStartIfNeeded(session: session)
     }
 
     // MARK: Live

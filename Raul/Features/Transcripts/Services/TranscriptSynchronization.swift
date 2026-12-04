@@ -1737,7 +1737,9 @@ enum TranscriptAudioSampler {
             var conversionError: NSError?
             let status = converter.convert(to: converted, error: &conversionError) { _, inputStatus in
                 guard didSupplyInput == false else {
-                    inputStatus.pointee = .noDataNow
+                    // One-shot conversion: end of stream drains the resampler's
+                    // buffered tail instead of silently dropping it.
+                    inputStatus.pointee = .endOfStream
                     return nil
                 }
                 didSupplyInput = true
@@ -1745,7 +1747,7 @@ enum TranscriptAudioSampler {
                 return buffer
             }
             if let conversionError { throw conversionError }
-            guard status != .error else { throw TranscriptAudioSnippetError.invalidFormat }
+            guard status != .error, converted.frameLength > 0 else { throw TranscriptAudioSnippetError.invalidFormat }
             let output = try AVAudioFile(
                 forWriting: sampleURL,
                 settings: [

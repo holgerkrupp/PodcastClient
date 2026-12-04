@@ -4111,6 +4111,7 @@ class Player {
             self.configureOutroBoundaryObserver()
             self.currentPlaybackSource = replacement.source
             self.currentPlaybackUsesAlternateMedia = replacement.usesAlternateMedia
+            self.updateTranscriptPlaybackMetadata(for: episode, playback: replacement)
             self.playPosition = position
             self.currentEpisode?.metaData?.playPosition = position
             self.cacheCurrentPlaybackState()

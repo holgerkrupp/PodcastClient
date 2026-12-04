@@ -685,7 +685,7 @@ final class InlineTranscriptOverlayTests: XCTestCase {
     func testPresenterWithoutEpisodeShowsMissingStatusImmediately() throws {
         let presenter = InlineTranscriptPresenter()
         var requested = false
-        presenter.show(episodeURL: nil, container: try libraryContainer()) { requested = true }
+        presenter.show(episodeURL: nil, container: try libraryContainer()) { requested = true; return nil }
         XCTAssertEqual(presenter.state, .status(.noTranscript))
         XCTAssertFalse(requested, "no episode never requests live transcription")
         presenter.stop()
@@ -703,7 +703,7 @@ final class InlineTranscriptOverlayTests: XCTestCase {
 
         let presenter = InlineTranscriptPresenter()
         var requested = false
-        presenter.show(episodeURL: url, container: try libraryContainer()) { requested = true }
+        presenter.show(episodeURL: url, container: try libraryContainer()) { requested = true; return nil }
         guard case .caption(let snapshot) = presenter.state else {
             presenter.stop()
             return XCTFail("expected cached captions on the first frame")
