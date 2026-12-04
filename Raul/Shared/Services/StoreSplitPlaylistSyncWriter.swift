@@ -79,10 +79,11 @@ extension Playlist {
             guard seenEpisodeIdentities.insert(identity.key).inserted else {
                 return nil
             }
+            // A missing date must never look newer than a removal (#542).
             return StoreSplitPlaylistEntrySnapshot(
                 identity: identity,
                 sortIndex: seenEpisodeIdentities.count - 1,
-                addedAt: entry.dateAdded ?? .now
+                addedAt: entry.dateAdded ?? .distantPast
             )
         }
         return StoreSplitPlaylistSnapshot(
@@ -136,7 +137,7 @@ enum StoreSplitPlaylistSnapshotBuilder {
             return StoreSplitPlaylistEntrySnapshot(
                 identity: identity,
                 sortIndex: seen.count - 1,
-                addedAt: entry.dateAdded ?? .now
+                addedAt: entry.dateAdded ?? .distantPast
             )
         }
         let configuredSyncID = playlist.syncID?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -339,6 +340,25 @@ struct StoreSplitPlaylistTransaction {
             fetchedQueueEntries,
             id: \.id
         )
+        let includesQueue = snapshot.title == Playlist.defaultQueueTitle
+        guard authoritative else {
+            // Ordinary publishes come from one device's local projection,
+            // which may be missing members it has not restored yet. Merge the
+            // local sequence into the stored membership and touch only the
+            // entries this device actually changed (#542).
+            mergeEntries(
+                snapshot,
+                playlistEntries: &existingEntries,
+                queueEntries: &existingQueueEntries,
+                includesQueue: includesQueue,
+                date: date,
+                deviceID: deviceID
+            )
+            try save()
+            committed = true
+            return
+        }
+
         var activeEntryIDs = Set<String>()
         var activeQueueIDs = Set<String>()
         for entrySnapshot in snapshot.entries {
@@ -483,6 +503,283 @@ struct StoreSplitPlaylistTransaction {
         guard isDeleted || deletedAt != nil else { return false }
         guard let deletedAt else { return false }
         return snapshotAddedAt <= deletedAt
+    }
+
+    /// The winning stored record for one episode across both streams.
+    private struct StoredMember {
+        let feedURL: String
+        let episodeID: String
+        let sortIndex: Int
+        let addedAt: Date
+        let updatedAt: Date
+        let isDeleted: Bool
+        let deletedAt: Date?
+
+        var isActive: Bool { isDeleted == false && deletedAt == nil }
+    }
+
+    /// Merges a device's local playlist sequence into the stored membership
+    /// (#542). The stored records stay the authority:
+    ///
+    /// - Members the snapshot does not show are kept where they are; a local
+    ///   projection can lag behind (episodes not restored yet), so absence is
+    ///   never a removal. Removals arrive only as explicit tombstones.
+    /// - Local entries that already sit in stored order are left untouched:
+    ///   no new timestamp, so they cannot beat newer remote records.
+    /// - Only new, revived or moved entries are written. They take free
+    ///   sort indices between their stored neighbours; the playlist is
+    ///   renumbered (rows whose index changes) only when there is no room.
+    /// - Removals and remote writes newer than this snapshot win.
+    private func mergeEntries(
+        _ snapshot: StoreSplitPlaylistSnapshot,
+        playlistEntries: inout [String: PlaylistEntrySync],
+        queueEntries: inout [String: QueueEntrySync],
+        includesQueue: Bool,
+        date: Date,
+        deviceID: String
+    ) {
+        // 1. Effective stored record per episode, as PlaylistMembershipResolver
+        //    picks it: newest wins, the queue stream wins ties.
+        var stored: [String: StoredMember] = [:]
+        func consider(_ member: StoredMember, isQueue: Bool) {
+            let key = PlaylistMembershipResolver.identityKey(
+                feedURL: member.feedURL, episodeID: member.episodeID
+            )
+            if let current = stored[key],
+               member.updatedAt < current.updatedAt
+                || (member.updatedAt == current.updatedAt && isQueue == false) {
+                return
+            }
+            stored[key] = member
+        }
+        for entry in playlistEntries.values {
+            consider(StoredMember(
+                feedURL: entry.feedURL, episodeID: entry.episodeID,
+                sortIndex: entry.sortIndex, addedAt: entry.addedAt,
+                updatedAt: entry.updatedAt, isDeleted: entry.isDeleted,
+                deletedAt: entry.deletedAt
+            ), isQueue: false)
+        }
+        if includesQueue {
+            for entry in queueEntries.values {
+                consider(StoredMember(
+                    feedURL: entry.feedURL, episodeID: entry.episodeID,
+                    sortIndex: entry.sortIndex, addedAt: entry.addedAt,
+                    updatedAt: entry.updatedAt, isDeleted: entry.isDeleted,
+                    deletedAt: entry.deletedAt
+                ), isQueue: true)
+            }
+        }
+
+        // 2. Stored order of the active members, including ones this device
+        //    cannot show yet.
+        let storedOrder = stored.filter { $0.value.isActive }
+            .sorted { lhs, rhs in
+                if lhs.value.sortIndex != rhs.value.sortIndex {
+                    return lhs.value.sortIndex < rhs.value.sortIndex
+                }
+                if lhs.value.addedAt != rhs.value.addedAt {
+                    return lhs.value.addedAt < rhs.value.addedAt
+                }
+                return lhs.key < rhs.key
+            }
+            .map(\.key)
+        let rank = Dictionary(uniqueKeysWithValues: storedOrder.enumerated().map { ($1, $0) })
+
+        // 3. The local sequence, minus entries a removal or a newer write owns.
+        var local: [(key: String, entry: StoreSplitPlaylistEntrySnapshot)] = []
+        var fixed = Set<String>()
+        var seen = Set<String>()
+        for entry in snapshot.entries {
+            let key = PlaylistMembershipResolver.identityKey(
+                feedURL: entry.identity.feedURL, episodeID: entry.identity.episodeID
+            )
+            guard seen.insert(key).inserted else { continue }
+            if let member = stored[key] {
+                if member.isActive == false {
+                    if member.updatedAt > date { continue }
+                    if shouldPreserveTombstone(
+                        isDeleted: member.isDeleted,
+                        deletedAt: member.deletedAt,
+                        snapshotAddedAt: entry.addedAt
+                    ) { continue }
+                } else if member.updatedAt > date {
+                    // Another device moved it after this snapshot was taken.
+                    fixed.insert(key)
+                }
+            }
+            local.append((key, entry))
+        }
+
+        // 4. Local entries already in stored relative order stay untouched.
+        let ranked = local.compactMap { item in rank[item.key].map { (item.key, $0) } }
+        for index in Self.longestIncreasingRun(ranked.map(\.1)) {
+            fixed.insert(ranked[index].0)
+        }
+
+        // 5. Merged order: stored members that stay put, then each changed
+        //    local entry right after its local predecessor.
+        let localKeys = Set(local.map(\.key))
+        var merged = storedOrder.filter { fixed.contains($0) || localKeys.contains($0) == false }
+        var previous: String?
+        for (key, _) in local {
+            if fixed.contains(key) {
+                previous = key
+                continue
+            }
+            let position = previous.flatMap { merged.firstIndex(of: $0).map { $0 + 1 } } ?? 0
+            merged.insert(key, at: position)
+            previous = key
+        }
+        let fixedKeys = fixed
+        let isFixed: (String) -> Bool = { fixedKeys.contains($0) || localKeys.contains($0) == false }
+
+        // 6. Sort indices.
+        let targets = Self.sortIndices(
+            for: merged,
+            storedIndex: { stored[$0]?.sortIndex },
+            isFixed: isFixed
+        )
+
+        // 7. Write only what changed.
+        let localEntries = Dictionary(local.map { ($0.key, $0.entry) }, uniquingKeysWith: { first, _ in first })
+        for (key, target) in zip(merged, targets) {
+            let member = stored[key]
+            let changed = isFixed(key) == false
+            guard changed || member?.sortIndex != target else { continue }
+            let feedURL: String
+            let episodeID: String
+            let addedAt: Date
+            if changed, let entry = localEntries[key] {
+                feedURL = entry.identity.feedURL
+                episodeID = entry.identity.episodeID
+                if let member, member.isActive {
+                    addedAt = max(member.addedAt, entry.addedAt)
+                } else {
+                    addedAt = entry.addedAt
+                }
+            } else if let member {
+                feedURL = member.feedURL
+                episodeID = member.episodeID
+                addedAt = member.addedAt
+            } else {
+                continue
+            }
+
+            let entryID = StableIdentityKey.make(snapshot.id, feedURL, episodeID)
+            if let entry = playlistEntries[entryID] {
+                entry.sortIndex = target
+                entry.addedAt = addedAt
+                entry.isDeleted = false
+                entry.deletedAt = nil
+                entry.updatedAt = date
+                entry.sourceDeviceID = deviceID
+            } else {
+                let entry = PlaylistEntrySync(
+                    playlistID: snapshot.id,
+                    feedURL: feedURL,
+                    episodeID: episodeID,
+                    sortIndex: target,
+                    addedAt: addedAt,
+                    updatedAt: date,
+                    sourceDeviceID: deviceID
+                )
+                modelContext.insert(entry)
+                playlistEntries[entryID] = entry
+            }
+
+            guard includesQueue else { continue }
+            let queueID = StableIdentityKey.make(feedURL, episodeID)
+            if let queueEntry = queueEntries[queueID] {
+                queueEntry.sortIndex = target
+                queueEntry.addedAt = addedAt
+                queueEntry.isDeleted = false
+                queueEntry.deletedAt = nil
+                queueEntry.updatedAt = date
+                queueEntry.sourceDeviceID = deviceID
+            } else {
+                let queueEntry = QueueEntrySync(
+                    feedURL: feedURL,
+                    episodeID: episodeID,
+                    sortIndex: target,
+                    addedAt: addedAt,
+                    updatedAt: date,
+                    sourceDeviceID: deviceID
+                )
+                modelContext.insert(queueEntry)
+                queueEntries[queueID] = queueEntry
+            }
+        }
+    }
+
+    /// Sort indices for `merged`: fixed members keep their stored index and
+    /// runs of changed members take free slots between them. Falls back to
+    /// 0...n-1 when the fixed indices leave no room.
+    static func sortIndices(
+        for merged: [String],
+        storedIndex: (String) -> Int?,
+        isFixed: (String) -> Bool
+    ) -> [Int] {
+        var result = [Int](repeating: 0, count: merged.count)
+        var lastFixed: Int?
+        var index = 0
+        var fits = true
+        while index < merged.count, fits {
+            if isFixed(merged[index]), let value = storedIndex(merged[index]) {
+                if let lastFixed, value <= lastFixed { fits = false; break }
+                result[index] = value
+                lastFixed = value
+                index += 1
+                continue
+            }
+            var end = index
+            while end < merged.count,
+                  isFixed(merged[end]) == false || storedIndex(merged[end]) == nil {
+                end += 1
+            }
+            let count = end - index
+            let upper = end < merged.count ? storedIndex(merged[end]) : nil
+            let start: Int
+            switch (lastFixed, upper) {
+            case (nil, nil):
+                start = 0
+            case (let lower?, nil):
+                start = lower + 1
+            case (nil, let upper?):
+                start = upper - count
+            case (let lower?, let upper?):
+                guard upper - lower - 1 >= count else { fits = false; continue }
+                start = lower + 1
+            }
+            for offset in 0..<count { result[index + offset] = start + offset }
+            lastFixed = start + count - 1
+            index = end
+        }
+        return fits ? result : Array(merged.indices)
+    }
+
+    /// Indices into `values` of one longest strictly increasing subsequence.
+    static func longestIncreasingRun(_ values: [Int]) -> [Int] {
+        guard values.isEmpty == false else { return [] }
+        var tails: [Int] = []          // indices into values
+        var previous = [Int](repeating: -1, count: values.count)
+        for (index, value) in values.enumerated() {
+            var low = 0
+            var high = tails.count
+            while low < high {
+                let mid = (low + high) / 2
+                if values[tails[mid]] < value { low = mid + 1 } else { high = mid }
+            }
+            if low > 0 { previous[index] = tails[low - 1] }
+            if low == tails.count { tails.append(index) } else { tails[low] = index }
+        }
+        var result: [Int] = []
+        var cursor = tails.last ?? -1
+        while cursor >= 0 {
+            result.append(cursor)
+            cursor = previous[cursor]
+        }
+        return result.reversed()
     }
 
     private func consolidateEntries<Model: PersistentModel>(

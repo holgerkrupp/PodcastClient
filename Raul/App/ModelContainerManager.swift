@@ -4067,6 +4067,10 @@ class ModelContainerManager: ObservableObject {
                 cacheContainer: cache,
                 authoritativePlaylists: false,
                 projectListeningHistoryToLegacy: false,
+                // Membership is small and bounded; a late tombstone or
+                // reorder must not wait until the user stops listening, or
+                // the visible queue stays divergent all session (#542).
+                continuesDuringPlayback: true,
                 changedStreams: [.playlists]
             )
         }

@@ -11,6 +11,10 @@ final class PlaylistRestoreStatusModel {
     private(set) var facts = PlaylistRestoreFacts()
     private(set) var isRetrying = false
     private(set) var hasLoaded = false
+    /// One automatic re-projection per status lifetime when UserState names
+    /// episodes this library has but the playlist does not show (#542).
+    private var reprojectionAttempted = false
+    private var isReprojecting = false
 
     func refresh(playlistSyncID: String, isDefaultQueue: Bool, resolvedCount: Int) async {
         let manager = ModelContainerManager.shared
@@ -34,9 +38,13 @@ final class PlaylistRestoreStatusModel {
         // The facts count the local playlist themselves; the caller's
         // projection count only covers a not-yet-prepared library.
         let resolved = facts.readFailed ? resolvedCount : facts.resolvedCount
+        if facts.locallyAvailableCount > 0, reprojectionAttempted == false {
+            isReprojecting = true
+        }
         readiness = .derive(.init(
             referenceCount: facts.readFailed ? resolved : facts.referenceCount,
             resolvedCount: resolved,
+            unprojectedCount: facts.readFailed ? 0 : facts.locallyAvailableCount,
             cloudReferenceCount: StoreSplitPlaylistPresenceStore
                 .cloudReferenceCount(forDefaultQueue: isDefaultQueue),
             awaitingInitialImport: manager.requiresInitialCloudImport,
@@ -45,11 +53,19 @@ final class PlaylistRestoreStatusModel {
             loginFeedCount: facts.loginFeedCount,
             failedFeedCount: facts.failedFeedCount,
             inFlightFeedCount: facts.unresolvedFeedKeys.intersection(monitor.inFlightFeedKeys).count,
-            isHydrating: monitor.isHydrating || isRetrying,
+            isHydrating: monitor.isHydrating || isRetrying || isReprojecting,
             isOffline: monitor.isOffline,
             readFailed: facts.readFailed && resolved == 0
         ))
         hasLoaded = true
+
+        if isReprojecting, reprojectionAttempted == false {
+            reprojectionAttempted = true
+            await manager.reconcileSplitRuntimePlaylists()
+            isReprojecting = false
+            guard Task.isCancelled == false else { return }
+            await refresh(playlistSyncID: playlistSyncID, isDefaultQueue: isDefaultQueue, resolvedCount: resolvedCount)
+        }
     }
 
     /// Re-runs hydration for this playlist's pending feeds, then re-projects.

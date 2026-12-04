@@ -433,7 +433,8 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
         let feed = URL(string: "https://example.com/feed.xml")!
         // a, b are queued here; c was removed elsewhere; f is in the library
-        // but not queued (a local removal not exported yet).
+        // and effective in UserState but missing from the local queue: the
+        // queue does not match UserState yet, so it is not complete (#542).
         _ = try makeQueueLibrary(library, feed: feed, guids: ["a", "b", "c", "f"], queued: 2)
         let context = userState.mainContext
         let aliasID = UUID().uuidString
@@ -483,17 +484,27 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
             userState: userState
         )
         XCTAssertEqual(facts.resolvedCount, 2)
-        XCTAssertEqual(facts.referenceCount, 2, "stale aliases, tombstones and spellings must not inflate the total")
+        XCTAssertEqual(facts.referenceCount, 3, "stale aliases, tombstones and spellings must not inflate the total")
         XCTAssertEqual(facts.locallyAvailableCount, 1)
+        XCTAssertEqual(facts.localOnlyCount, 0)
         XCTAssertTrue(facts.retryFeeds.isEmpty, "an established local queue needs no feed work")
         XCTAssertTrue(facts.unresolvedFeedKeys.isEmpty)
         XCTAssertEqual(
             PlaylistRestoreReadiness.derive(.init(
                 referenceCount: facts.referenceCount,
                 resolvedCount: facts.resolvedCount,
+                unprojectedCount: facts.locallyAvailableCount,
                 isHydrating: true
             )),
-            .complete
+            .restoring(resolved: 2, total: 3)
+        )
+        XCTAssertEqual(
+            PlaylistRestoreReadiness.derive(.init(
+                referenceCount: facts.referenceCount,
+                resolvedCount: facts.resolvedCount,
+                unprojectedCount: facts.locallyAvailableCount
+            )),
+            .partial(resolved: 2, total: 3, blocker: .waiting)
         )
     }
 
