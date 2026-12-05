@@ -140,11 +140,17 @@ final class Podcast: Identifiable {
 
     init(from feedData: PodcastFeed) {
             let sourceFeedURL = feedData.url
-            let storesCredential = feedData.accessKind.map { $0 != .publicFeed } ?? false
-            let storedFeedURL = sourceFeedURL.map {
-                (storesCredential || $0.isLikelyPrivatePodcastURL)
-                    ? $0.podcastNonSecretURL
-                    : $0
+            let storedFeedURL: URL? = sourceFeedURL.map {
+                // A typed Basic/Bearer credential keeps ordinary query
+                // parameters in the stored identity (same rule as
+                // discovery); a tokenized private URL never stores its query.
+                if let credential = feedData.accessCredential {
+                    return PodcastTransientAccess.requestURL(for: $0, kind: credential.accessKind)
+                }
+                if let kind = feedData.accessKind, kind != .publicFeed {
+                    return PodcastTransientAccess.requestURL(for: $0, kind: kind)
+                }
+                return $0.isLikelyPrivatePodcastURL ? $0.podcastNonSecretURL : $0
             }
             self.feed = storedFeedURL
             self.title = feedData.title ?? storedFeedURL?.absoluteString.removingPercentEncoding ?? "New Podcast"
@@ -162,8 +168,11 @@ final class Podcast: Identifiable {
             self.settings = PodcastSettings()
             if let sourceFeedURL {
                 if let accessCredential = feedData.accessCredential {
-                    let kind = feedData.accessKind ?? .privateURL
-                    let profile = PodcastAccessProfile.make(for: sourceFeedURL, kind: kind)
+                    // The typed credential is authoritative for the profile
+                    // kind, so the persisted metadata always describes the
+                    // Keychain entry that refresh will read.
+                    let kind = accessCredential.accessKind
+                    let profile = PodcastAccessProfile.make(for: storedFeedURL ?? sourceFeedURL, kind: kind)
                     metaData?.accessProfileID = profile.id
                     metaData?.accessKindRawValue = kind.rawValue
                     metaData?.accessProviderID = profile.providerID?.rawValue
@@ -175,7 +184,7 @@ final class Podcast: Identifiable {
                         // not claim that the credential is usable when secure
                         // storage is unavailable (for example during a
                         // locked/fresh-device bootstrap).
-                        metaData?.credentialState = .missing
+                        metaData?.credentialState = .storageUnavailable
                     }
                 } else {
                     configurePrivateAccess(for: sourceFeedURL, metadata: metaData)
@@ -204,7 +213,7 @@ final class Podcast: Identifiable {
             // Never turn a failed secure-store write into an apparently
             // authenticated subscription. The feed remains subscribed and
             // can be re-authorized later without losing its stable identity.
-            metadata.credentialState = .missing
+            metadata.credentialState = .storageUnavailable
         }
     }
     

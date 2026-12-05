@@ -78,6 +78,48 @@ enum PodcastDownloadCompletionPolicy {
     }
 }
 
+/// Builds the request for an episode enclosure. Credentials only ever go to
+/// the profile's own origin (or an explicitly approved provider host). An
+/// enclosure hosted elsewhere, such as a public CDN, is fetched without
+/// credentials, as streaming does, instead of failing the download. A missing
+/// or unreadable credential for a protected same-origin enclosure still fails,
+/// so a protected file is never silently requested unauthenticated.
+enum PodcastDownloadRequestBuilder {
+    static func request(
+        for url: URL,
+        profile: PodcastAccessProfile?,
+        resolver: PodcastAccessResolver
+    ) throws -> URLRequest {
+        do {
+            return try resolver.request(for: url, profile: profile)
+        } catch PodcastAccessError.unauthorizedResource {
+            return try resolver.request(for: url, profile: nil)
+        }
+    }
+}
+
+extension Episode {
+    /// The committed access profile of the episode's podcast. Manual
+    /// downloads and retries must authenticate through it, like automatic
+    /// downloads and streaming do. Nil for public podcasts.
+    var downloadAccessProfile: PodcastAccessProfile? {
+        guard let metadata = podcast?.metaData,
+              let id = metadata.accessProfileID,
+              let rawKind = metadata.accessKindRawValue,
+              let kind = PodcastAccessKind(rawValue: rawKind),
+              kind != .publicFeed,
+              let feedURL = podcast?.feed else {
+            return nil
+        }
+        return PodcastAccessProfile(
+            id: id,
+            kind: kind,
+            resourceURL: feedURL,
+            providerID: metadata.accessProviderID.flatMap(PremiumPodcastProviderID.init(rawValue:))
+        )
+    }
+}
+
 /// Truthful result for an automatic handoff. A `DownloadItem` can exist even
 /// when request construction failed, so automatic callers must use this value
 /// instead of treating a non-nil item as proof that URLSession owns a task.
@@ -305,7 +347,11 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         
         let request: URLRequest
         do {
-            request = try accessResolver.request(for: url, profile: resolvedProfile)
+            request = try PodcastDownloadRequestBuilder.request(
+                for: url,
+                profile: resolvedProfile,
+                resolver: accessResolver
+            )
         } catch {
             downloads[url] = nil
             destinations[url] = nil
@@ -485,7 +531,7 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
         let protectionEnabled = networkTrackingProtectionEnabled ?? PodcastNetworkPrivacyPolicy.isEnabled
         let profile = profiles[url] ?? profiles[authorizationKeyURL(for: url)]
         if profile != nil,
-           (try? accessResolver.request(for: url, profile: profile)) == nil {
+           (try? PodcastDownloadRequestBuilder.request(for: url, profile: profile, resolver: accessResolver)) == nil {
             // Never fall back to old resume data without rebuilding an
             // authorized request: resume data can contain stale auth headers.
             return
@@ -501,7 +547,11 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
 
         let task: URLSessionDownloadTask
         if let profile,
-           var request = try? accessResolver.request(for: url, profile: profile) {
+           var request = try? PodcastDownloadRequestBuilder.request(
+            for: url,
+            profile: profile,
+            resolver: accessResolver
+           ) {
             // Resume data contains the old request headers. Rebuild the task
             // with the current Keychain credential after a re-authentication
             // so a rotated token/password is used safely.

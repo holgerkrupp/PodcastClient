@@ -219,7 +219,7 @@ struct PodcastSearchView: View {
     }
 
     private func cancelAuth() {
-        viewModel.shouldPromptForBasicAuth = false
+        viewModel.cancelAuthentication()
         authUsername = ""
         authPassword = ""
         authBearerToken = ""

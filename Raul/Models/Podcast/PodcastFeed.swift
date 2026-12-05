@@ -374,3 +374,13 @@ class PodcastFeed: Hashable, @unchecked Sendable {
     }
 
 }
+
+extension PodcastFeed {
+    /// In-memory access context for an uncommitted onboarding credential.
+    /// Nil for public feeds. Its profile has the same identity as the profile
+    /// later committed for the subscription.
+    var transientAccess: PodcastTransientAccess? {
+        guard let accessCredential, let url else { return nil }
+        return PodcastTransientAccess(url: url, credential: accessCredential)
+    }
+}

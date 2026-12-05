@@ -645,7 +645,11 @@ struct PodcastDetailView: View {
         }
         .sheet(isPresented: $showAuthenticationEditor) {
             PodcastAccessEditorView(podcast: podcast) {
-                Task { await refreshEpisodes() }
+                // The editor runs the credential repair refresh itself and
+                // calls back again when the full catalogue has been imported.
+                errorMessage = nil
+                filteredEpisodeDisplayLimit = Self.episodePageSize
+                applyEpisodeFilters()
             }
         }
 #if DEBUG
@@ -928,7 +932,9 @@ struct PodcastDetailView: View {
                                 feedURL: feed,
                                 result: summary.didUpdateFeed
                                     ? .refreshed(newEpisodeCount: summary.newEpisodeCount)
-                                    : .feedNotUpdated
+                                    : summary.requiresCredentialRepair
+                                        ? .failed("credentials \(summary.credentialState?.rawValue ?? "unavailable")")
+                                        : .feedNotUpdated
                             )
                         ]
                     )
@@ -936,6 +942,11 @@ struct PodcastDetailView: View {
 #endif
                 podcast.message = nil
                 await MainActor.run {
+                    if let state = summary.credentialState, summary.requiresCredentialRepair {
+                        // A protected feed was not requested; offer repair
+                        // instead of a silent "feed not updated".
+                        errorMessage = Self.credentialRepairMessage(for: state)
+                    }
                     filteredEpisodeDisplayLimit = Self.episodePageSize
                     applyEpisodeFilters()
                 }
@@ -970,7 +981,26 @@ struct PodcastDetailView: View {
         }
     }
 
+    private static func credentialRepairMessage(for state: PodcastCredentialState) -> String {
+        switch state {
+        case .storageUnavailable:
+            return String(localized: "Up Next can't access this device's saved credentials. Unlock the device, then choose Retry credential access.")
+        case .needsLogin, .expired, .revoked:
+            return String(localized: "The saved credentials were rejected. Choose Sign in again to update access.")
+        case .missing, .available, .unsupported:
+            return String(localized: "The credentials for this podcast are missing on this device. Choose Enter credentials to restore access.")
+        }
+    }
+
     private static func userFacingRefreshError(_ error: Error) -> String {
+        if let storeError = error as? PodcastCredentialStoreError {
+            return storeError == .invalidData
+                ? credentialRepairMessage(for: .missing)
+                : credentialRepairMessage(for: .storageUnavailable)
+        }
+        if case PodcastAccessError.credentialMissing = error {
+            return credentialRepairMessage(for: .missing)
+        }
         if case PodcastFeedResolverError.authenticationRequired = error {
             return String(localized: "This podcast requires authentication. Choose Enter credentials or Sign in again to update access.")
         }

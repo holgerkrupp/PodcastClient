@@ -294,9 +294,15 @@ final class PodcastBrowseViewModel: ObservableObject {
             }
         }
         let downloadSignpostID = PodcastDiscoverySignposts.begin("Browse Feed Download")
+        // An uncommitted credential is only reachable through the feed's
+        // transient in-memory client; the shared client reads the production
+        // store and would fail with missing credentials.
+        let transientAccess = podcastFeed.transientAccess
+        let profile = transientAccess?.profile ?? storedAccessProfile
+        let client = transientAccess?.client ?? .shared
         do {
             let downloadTask = Task {
-                try await PodcastParser.downloadFeed(from: url, profile: accessProfile)
+                try await PodcastParser.downloadFeed(from: url, profile: profile, client: client)
             }
             activePageDownload = downloadTask
             let document = try await withTaskCancellationHandler {
@@ -369,6 +375,12 @@ final class PodcastBrowseViewModel: ObservableObject {
             mergedFeed.lastRelease = mergedFeed.lastRelease ?? podcastFeed.lastRelease
             mergedFeed.accessCredential = podcastFeed.accessCredential
             mergedFeed.accessKind = podcastFeed.accessKind
+            if podcastFeed.accessCredential != nil, let resolvedURL = podcastFeed.url {
+                // Keep the credential-free endpoint whose profile identity was
+                // validated; a redirected/authorized response URL must not
+                // become the subscription identity or carry a private query.
+                mergedFeed.url = resolvedURL
+            }
             podcastFeed = mergedFeed
         }
         let refreshedBatch = episodePager.appendPage(
@@ -467,29 +479,21 @@ final class PodcastBrowseViewModel: ObservableObject {
             && candidateURL.port == sourceURL.port
     }
 
-    private var accessProfile: PodcastAccessProfile? {
-        guard let feedURL = podcastFeed.url else { return nil }
-        guard let credential = podcastFeed.accessCredential else {
-            // Reuse a stored access profile only for its own endpoint. The
-            // transport applies its existing redirect credential protections.
-            guard let match = subscriptionMatch,
-                  let storedURL = match.storedFeedURL,
-                  sharesCredentialOrigin(feedURL, storedURL),
-                  storedURL.podcastFeedComparisonKeys.isDisjoint(with: feedURL.podcastFeedComparisonKeys) == false else {
-                return nil
-            }
-            let context = ModelContext(modelContainer)
-            guard let podcast: Podcast = context.existingModel(for: match.podcastID) else { return nil }
-            return storedPodcastAccessProfile(for: podcast)
+    /// The stored profile of a matched subscription, for feeds without an
+    /// uncommitted credential of their own.
+    private var storedAccessProfile: PodcastAccessProfile? {
+        guard podcastFeed.accessCredential == nil, let feedURL = podcastFeed.url else { return nil }
+        // Reuse a stored access profile only for its own endpoint. The
+        // transport applies its existing redirect credential protections.
+        guard let match = subscriptionMatch,
+              let storedURL = match.storedFeedURL,
+              sharesCredentialOrigin(feedURL, storedURL),
+              storedURL.podcastFeedComparisonKeys.isDisjoint(with: feedURL.podcastFeedComparisonKeys) == false else {
+            return nil
         }
-        let kind = podcastFeed.accessKind ?? {
-            switch credential {
-            case .privateURL: return PodcastAccessKind.privateURL
-            case .httpBasic: return PodcastAccessKind.httpBasic
-            case .bearerToken: return PodcastAccessKind.bearerToken
-            }
-        }()
-        return PodcastAccessProfile.make(for: feedURL, kind: kind)
+        let context = ModelContext(modelContainer)
+        guard let podcast: Podcast = context.existingModel(for: match.podcastID) else { return nil }
+        return storedPodcastAccessProfile(for: podcast)
     }
 }
 

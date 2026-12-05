@@ -158,10 +158,13 @@ final class EpisodeDownloadPresentationStore {
         entry.isStarting = true
         let destination = episode.localFile
         let protectionEnabled = PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)
+        let profile = episode.downloadAccessProfile
         Task {
             let result = await DownloadManager.shared.download(
                 from: url,
+                
                 saveTo: destination,
+                profile: profile,
                 networkTrackingProtectionEnabled: protectionEnabled
             )
             guard entry.operationID == operationID, entry.isRemoving == false else { return }
@@ -181,12 +184,16 @@ final class EpisodeDownloadPresentationStore {
         entry.isStarting = true
         let destination = episode.localFile
         let protectionEnabled = PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)
+        let profile = episode.downloadAccessProfile
+
         Task {
             await DownloadManager.shared.cancelDownload(for: url)
             apply(nil, for: url)
             let result = await DownloadManager.shared.download(
                 from: url,
                 saveTo: destination,
+                profile: profile,
+
                 networkTrackingProtectionEnabled: protectionEnabled
             )
             guard entry.operationID == operationID, entry.isRemoving == false else { return }

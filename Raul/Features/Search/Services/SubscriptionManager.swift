@@ -327,6 +327,14 @@ actor SubscriptionManager:NSObject{
     }
     
 
+    enum PrivateFeedCredentialCommitError: LocalizedError {
+        case storageUnavailable
+
+        var errorDescription: String? {
+            String(localized: "Up Next couldn’t save this podcast’s credentials in secure storage on this device. Unlock your device and try again.")
+        }
+    }
+
     enum SubscribeError: Error {
         case existing, parsing, loadfeed
         
@@ -353,7 +361,19 @@ actor SubscriptionManager:NSObject{
         knownSubscriptionStatus: Bool? = nil,
         progress: SubscriptionProgressHandler? = nil
     ) async throws -> PersistentIdentifier {
-        guard let url = podcastFeed.url else {
+        // URL user-info is the same typed HTTP Basic credential as the form
+        // path, so both reach the same profile identity and commit flow.
+        if podcastFeed.accessCredential == nil,
+           let sourceURL = podcastFeed.url,
+           let embedded = PodcastTransientAccess.embeddedBasicCredential(in: sourceURL) {
+            podcastFeed.accessCredential = embedded.credential
+            podcastFeed.accessKind = .httpBasic
+            podcastFeed.url = embedded.url
+        }
+        // The uncommitted credential lives only in this in-memory context
+        // until a real authenticated GET and parse has succeeded.
+        let transientAccess = podcastFeed.transientAccess
+        guard let url = transientAccess?.requestURL ?? podcastFeed.url else {
             throw SubscribeError.loadfeed
         }
 
@@ -371,7 +391,9 @@ actor SubscriptionManager:NSObject{
             wasSubscribed = false
         }
 
-        if subscribe, wasSubscribed,
+        // A new credential for an already subscribed podcast is a repair or
+        // rotation; it must reach the in-place repair below, not be dropped.
+        if subscribe, wasSubscribed, transientAccess == nil,
            let existing = fetchPodcast(by: url),
            existing.metaData?.lastRefresh != nil {
             await MainActor.run {
@@ -383,19 +405,7 @@ actor SubscriptionManager:NSObject{
             return existing.persistentModelID
         }
 
-        let accessProfile: PodcastAccessProfile? = {
-            guard let credential = podcastFeed.accessCredential else {
-                return nil
-            }
-            let kind = podcastFeed.accessKind ?? {
-                switch credential {
-                case .privateURL: return PodcastAccessKind.privateURL
-                case .httpBasic: return PodcastAccessKind.httpBasic
-                case .bearerToken: return PodcastAccessKind.bearerToken
-                }
-            }()
-            return PodcastAccessProfile.make(for: url, kind: kind)
-        }()
+        let accessProfile = transientAccess?.profile
 
         if subscribe, feedWasValidated == false {
             if let progress {
@@ -405,10 +415,13 @@ actor SubscriptionManager:NSObject{
             // optional and does not affect whether the feed can be subscribed.
             let validatedFeed = try await PodcastFeedResolver.resolveExistingEndpoint(
                 from: url,
-                profile: accessProfile
+                profile: accessProfile,
+                client: transientAccess?.client ?? .shared
             )
             podcastFeed.initialImportSeed = validatedFeed.initialImportSeed
-            if let resolvedURL = validatedFeed.url {
+            // A credentialed feed keeps the credential-free endpoint whose
+            // profile was validated; it is the committed profile identity.
+            if transientAccess == nil, let resolvedURL = validatedFeed.url {
                 podcastFeed.url = resolvedURL
             }
         }
@@ -418,30 +431,45 @@ actor SubscriptionManager:NSObject{
         // Keep ordinary public query parameters in the stored feed identity.
         // Only a private/authenticated flow treats the URL query as sensitive
         // credential material.
-        let safeURL = accessProfile == nil && url.isLikelyPrivatePodcastURL == false
-            ? url
-            : url.podcastNonSecretURL
+        // The transient request URL is already credential-free and keeps
+        // ordinary query parameters for Basic/Bearer feeds.
+        let safeURL = transientAccess == nil && url.isLikelyPrivatePodcastURL
+            ? url.podcastNonSecretURL
+            : url
         let existingPodcast = fetchPodcast(by: safeURL)
         let hadLocalPodcast = existingPodcast != nil
+        var repairedCredential = false
         do {
             let podcast: Podcast
             if let existingPodcast {
                 podcast = existingPodcast
                 applyFeedPreview(podcastFeed, to: existingPodcast)
 
-                if let accessProfile, let credential = podcastFeed.accessCredential {
-                    try PodcastCredentialStoreProvider.current.save(credential, for: accessProfile)
-                    existingPodcast.feed = accessProfile.resourceURL
+                if let transientAccess {
+                    // Validated above (or by the caller's resolver); commit
+                    // in place without touching episodes or user state. A
+                    // failed write leaves the previous credential untouched.
+                    try commitValidatedCredential(transientAccess)
+                    if existingPodcast.feed == nil || existingPodcast.feed?.isLikelyPrivatePodcastURL == true {
+                        existingPodcast.feed = transientAccess.requestURL
+                    }
                     let metadata = ensureMetadata(for: existingPodcast)
-                    metadata.accessProfileID = accessProfile.id
-                    metadata.accessKindRawValue = accessProfile.kind.rawValue
-                    metadata.accessProviderID = accessProfile.providerID?.rawValue
+                    metadata.accessProfileID = transientAccess.profile.id
+                    metadata.accessKindRawValue = transientAccess.profile.kind.rawValue
+                    metadata.accessProviderID = transientAccess.profile.providerID?.rawValue
                     metadata.credentialState = .available
                     metadata.authenticationRetryAfter = nil
+                    repairedCredential = true
                 }
 
                 _ = ensureMetadata(for: existingPodcast)
             } else {
+                if let transientAccess {
+                    // Commit before creating the model so a secure-store
+                    // failure never produces an apparently authenticated
+                    // subscription.
+                    try commitValidatedCredential(transientAccess)
+                }
                 let newPodcast = Podcast(from: podcastFeed)
                 let metadata = newPodcast.metaData ?? PodcastMetaData()
                 newPodcast.metaData = metadata
@@ -491,6 +519,16 @@ actor SubscriptionManager:NSObject{
             }
 
             if let feed = podcast.feed {
+                if subscribe, repairedCredential {
+                    // Replaces the ordinary import: the repair hook clears
+                    // auth backoff/validators and imports the full catalogue.
+                    await MainActor.run {
+                        podcastFeed.isImportingEpisodes = true
+                        podcastFeed.importNeedsRetry = false
+                    }
+                    scheduleCredentialRepair(feedURL: feed, podcastFeed: podcastFeed)
+                    return podcast.persistentModelID
+                }
                 if subscribe {
                     let needsImport = subscriptionResult?.didChange == true
                         || ((wasSubscribed == false || hadLocalPodcast == false)
@@ -546,6 +584,40 @@ actor SubscriptionManager:NSObject{
                 details: "feed=\(url.redactedPodcastURLString)"
             )
             throw error
+        }
+    }
+
+    /// Saves an already validated onboarding credential to the production
+    /// store. Storage failures surface as a localized, recoverable error.
+    private func commitValidatedCredential(_ access: PodcastTransientAccess) throws {
+        do {
+            try PodcastCredentialStoreProvider.current.save(access.credential, for: access.profile)
+        } catch {
+            CrashBreadcrumbs.shared.record(
+                "subscription_credential_save_failed",
+                details: "kind=\(access.profile.kind.rawValue)"
+            )
+            throw PrivateFeedCredentialCommitError.storageUnavailable
+        }
+    }
+
+    /// A repaired or rotated credential re-imports the full catalogue so
+    /// items missed while only a restricted catalogue was served appear.
+    private nonisolated func scheduleCredentialRepair(feedURL: URL, podcastFeed: PodcastFeed) {
+        let container = modelContainer
+        Task.detached(priority: .utility) {
+            let succeeded: Bool
+            do {
+                _ = try await PodcastModelActor(modelContainer: container)
+                    .completeCredentialRepair(feedURL: feedURL)
+                succeeded = true
+            } catch {
+                succeeded = false
+            }
+            await MainActor.run {
+                podcastFeed.isImportingEpisodes = false
+                podcastFeed.importNeedsRetry = succeeded == false
+            }
         }
     }
 

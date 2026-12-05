@@ -28,6 +28,7 @@
       }
     },
     "-%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -114,6 +115,7 @@
       }
     },
     "%@ · %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -156,6 +158,7 @@
       }
     },
     "%@ · setup %@ at %@ · import %@ at %@ · latest export %@ (event %@, %@–%@) · last successful export %@ · last failed export at %@ (event %@) · failed exports in retained history %@ · retry hint %@ seconds · failure categories %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1748,6 +1751,7 @@
       }
     },
     "%lld next" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -2464,6 +2468,7 @@
       }
     },
     "Add" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2608,6 +2613,7 @@
       }
     },
     "Add Bookmark" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2911,6 +2917,7 @@
       }
     },
     "Add to End" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3479,6 +3486,7 @@
       }
     },
     "Aggregate monitor attribution=unknown · errors=%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3823,6 +3831,7 @@
 
     },
     "App %@ (%@) · %@ · %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4010,6 +4019,7 @@
       }
     },
     "Archive" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4282,6 +4292,12 @@
         }
       }
     },
+    "Authentication failed. Please check the token." : {
+
+    },
+    "Authentication failed. Please check your credentials." : {
+
+    },
     "Authentication method" : {
       "localizations" : {
         "de" : {
@@ -4299,6 +4315,7 @@
       }
     },
     "Authentication required" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5805,6 +5822,7 @@
       }
     },
     "Choose an episode from the playlist below." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6899,6 +6917,7 @@
       }
     },
     "Create and delete playlists, and set their downloads and icons" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9151,6 +9170,7 @@
       }
     },
     "Error details unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9412,6 +9432,9 @@
           }
         }
       }
+    },
+    "Failed to reach URL." : {
+
     },
     "Favorite" : {
       "localizations" : {
@@ -9778,6 +9801,7 @@
       }
     },
     "Fix Authentication" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10862,6 +10886,7 @@
       }
     },
     "Hide Menu Bar Player" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11189,6 +11214,7 @@
       }
     },
     "Import complete" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11763,6 +11789,7 @@
 
     },
     "Keep playback controls and the selected playlist available from the macOS menu bar." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13305,6 +13332,7 @@
       }
     },
     "Match text" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13469,6 +13497,7 @@
       }
     },
     "Menu Bar Player" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13485,6 +13514,7 @@
       }
     },
     "Menu bar player unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13565,6 +13595,7 @@
       }
     },
     "Migration: version=%d, phase=%@, progress=%@, pending=%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13816,6 +13847,7 @@
 
     },
     "More playback actions" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14223,6 +14255,7 @@
       }
     },
     "Network=%@, iCloud account=%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14809,6 +14842,7 @@
       }
     },
     "No import event observed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15533,6 +15567,7 @@
       }
     },
     "Not Subscribed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15597,6 +15632,7 @@
       }
     },
     "Nothing Playing" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -15623,6 +15659,7 @@
       }
     },
     "Nothing Up Next" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16545,6 +16582,7 @@
       }
     },
     "Open Up Next" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21153,6 +21191,7 @@
       }
     },
     "Remove from Inbox" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21347,6 +21386,7 @@
       }
     },
     "Removes the transcript panel below the artwork" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21363,6 +21403,7 @@
       }
     },
     "Removes the transcript panel from the artwork" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22224,6 +22265,7 @@
 
     },
     "Review per-store sync status and capture a local support report." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22505,6 +22547,7 @@
       }
     },
     "Saved custom settings are inactive" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23447,6 +23490,7 @@
       }
     },
     "Share Export" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23575,6 +23619,7 @@
       }
     },
     "Sharing Unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23806,6 +23851,7 @@
       }
     },
     "Show menu bar player" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24188,6 +24234,7 @@
       }
     },
     "Shows the transcript panel below the artwork" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24204,6 +24251,7 @@
       }
     },
     "Shows the transcript panel over the artwork" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25008,6 +25056,7 @@
       }
     },
     "Snapshot %d · %@ · %d seconds since app session start" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25156,6 +25205,7 @@
       }
     },
     "Source" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -25940,6 +25990,7 @@
       }
     },
     "Stores: runtime=%@, legacy=%@, user state=%@, cache=%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26656,6 +26707,9 @@
         }
       }
     },
+    "The access token was rejected. Enter a current token." : {
+
+    },
     "The bookmark could not be removed. Check storage and try again." : {
       "localizations" : {
         "de" : {
@@ -26727,6 +26781,12 @@
 
     },
     "The chosen playlist is hidden, deleted or a smart playlist. New episodes go to Up Next until you choose another playlist." : {
+
+    },
+    "The credentials for this podcast are missing on this device. Choose Enter credentials to restore access." : {
+
+    },
+    "The credentials for this podcast are missing on this device. Enter them again to receive new episodes." : {
 
     },
     "The current episode has no chapters." : {
@@ -26843,6 +26903,7 @@
       }
     },
     "The menu bar player includes play and pause, skipping, chapter navigation, bookmarks, playback speed, and shortcuts to the player and app windows." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26859,6 +26920,7 @@
       }
     },
     "The menu bar player is temporarily disabled on this macOS version to prevent a launch loop." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26945,6 +27007,9 @@
         }
       }
     },
+    "The podcast server could not be reached. Check your connection and try again. Your credentials were not changed." : {
+
+    },
     "The podcast server is temporarily unavailable. Try again later." : {
       "localizations" : {
         "de" : {
@@ -26960,6 +27025,9 @@
           }
         }
       }
+    },
+    "The podcast server rejected the saved credentials. Sign in again to receive new episodes." : {
+
     },
     "The podcast was subscribed, but its library entry is not ready yet." : {
       "localizations" : {
@@ -27430,6 +27498,9 @@
         }
       }
     },
+    "This feed requires HTTP Basic credentials." : {
+
+    },
     "This happens once and saves progress as it goes. You can leave Up Next and resume when you return." : {
       "localizations" : {
         "de" : {
@@ -27473,6 +27544,7 @@
       }
     },
     "This item cannot be shared on macOS yet." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -27505,6 +27577,7 @@
       }
     },
     "This playlist has no later episodes." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -27787,6 +27860,9 @@
           }
         }
       }
+    },
+    "This server requires a bearer token." : {
+
     },
     "This settings scope does not currently skip any chapters automatically." : {
       "localizations" : {
@@ -28326,6 +28402,7 @@
       }
     },
     "Transcript gaps" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28501,6 +28578,7 @@
       }
     },
     "Transcription" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28732,6 +28810,7 @@
       }
     },
     "Unarchive" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -29076,6 +29155,9 @@
         }
       }
     },
+    "Up Next can't access this device's saved credentials. Unlock the device, then choose Retry credential access." : {
+
+    },
     "Up Next could not access persistent storage. Startup did not reset or replace a store. Keep Up Next installed and try again when storage is available." : {
       "localizations" : {
         "de" : {
@@ -29123,6 +29205,9 @@
           }
         }
       }
+    },
+    "Up Next couldn’t save this podcast’s credentials in secure storage on this device. Unlock your device and try again." : {
+
     },
     "Up Next Data Recovery Diagnostics" : {
       "localizations" : {
@@ -29192,6 +29277,7 @@
       }
     },
     "Up Next is starting" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30627,6 +30713,7 @@
       }
     },
     "Your podcast credentials could not be accessed on this device." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30641,6 +30728,9 @@
           }
         }
       }
+    },
+    "Your podcast credentials could not be accessed on this device. Unlock the device and try again." : {
+
     },
     "Your saved episodes appear here when iCloud delivers them to this device." : {
 

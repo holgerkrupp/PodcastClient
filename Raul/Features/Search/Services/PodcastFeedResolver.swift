@@ -76,6 +76,13 @@ enum PodcastFeedResolver {
 
         switch input {
         case .remote(let candidates):
+            if let candidate = candidates.first,
+               let embedded = PodcastTransientAccess.embeddedBasicCredential(in: candidate) {
+                return try await resolveEmbeddedBasic(
+                    embedded,
+                    allowAuthenticationPrompt: allowAuthenticationPrompt
+                )
+            }
             return try await resolveRemote(
                 candidates: candidates,
                 allowAuthenticationPrompt: allowAuthenticationPrompt,
@@ -113,66 +120,72 @@ enum PodcastFeedResolver {
         )
     }
 
-    /// Resolves a feed with a credential that has not yet been persisted. This
-    /// keeps Bearer tokens out of URLs while still allowing the same parser and
-    /// redirect policy to be used during onboarding.
+    /// Resolves a feed with a credential that has not yet been persisted. The
+    /// credential lives only in the feed's in-memory transient access context,
+    /// so discovery, preview, reload and subscription validation authenticate
+    /// identically without writing to the production credential store.
     static func resolve(
         url: URL,
-        credential: PodcastCredential
+        credential: PodcastCredential,
+        transport: any PodcastHTTPTransport = URLSessionPodcastHTTPTransport()
     ) async throws -> PodcastFeedResolution {
         let input = try unwrapIncomingURL(url)
-        guard case .remote(let candidates) = input else {
+        guard case .remote(let candidates) = input, let candidate = candidates.first else {
             throw PodcastFeedResolverError.unsupportedURL
         }
 
-        let kind: PodcastAccessKind
-        switch credential {
-        case .privateURL: kind = .privateURL
-        case .httpBasic: kind = .httpBasic
-        case .bearerToken: kind = .bearerToken
-        }
-        let requestURL = requestBaseURL(for: candidates[0], kind: kind)
-        let profile = PodcastAccessProfile.make(for: requestURL, kind: kind)
-        let store = InMemoryPodcastCredentialStore()
-        try store.save(credential, for: profile)
-        let client = PodcastHTTPClient(
-            resolver: PodcastAccessResolver(credentialStore: store)
-        )
+        let access = PodcastTransientAccess(url: candidate, credential: credential, transport: transport)
         let feed = try await resolveRemote(
-            requestURL,
+            access.requestURL,
             visited: [],
-            client: client,
-            profile: profile
+            client: access.client,
+            profile: access.profile
         )
         feed.accessCredential = credential
-        feed.accessKind = kind
-        feed.url = requestURL
+        feed.accessKind = access.profile.kind
+        feed.url = access.requestURL
         return .podcast(feed)
     }
 
-    /// The explicit private-feed entry point treats the pasted URL as a
-    /// credential even when its provider uses an unknown query parameter name.
-    /// This keeps arbitrary private-RSS formats safe without classifying every
-    /// ordinary public feed query as a secret.
-    static func resolvePrivateURL(_ url: URL) async throws -> PodcastFeedResolution {
-        try await resolve(url: url, credential: .privateURL(url))
+    /// The explicit private-feed entry point expresses privacy intent, not an
+    /// authentication mechanism: URL user-info becomes typed HTTP Basic, a URL
+    /// with any query (including unknown parameter names) is a tokenized
+    /// private URL, and a clean URL resolves normally so a Basic/Bearer
+    /// challenge can still prompt for credentials.
+    static func resolvePrivateURL(
+        _ url: URL,
+        allowAuthenticationPrompt: Bool = true
+    ) async throws -> PodcastFeedResolution {
+        if let embedded = PodcastTransientAccess.embeddedBasicCredential(in: url) {
+            return try await resolveEmbeddedBasic(embedded, allowAuthenticationPrompt: allowAuthenticationPrompt)
+        }
+        let hasQuery = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .percentEncodedQuery?.isEmpty == false
+        if hasQuery {
+            return try await resolve(url: url, credential: .privateURL(url))
+        }
+        return try await resolve(url: url, allowAuthenticationPrompt: allowAuthenticationPrompt)
     }
 
     /// Header credentials must not change ordinary feed query parameters (for
     /// example `?format=rss`). A tokenized private URL is different: its query
     /// is the credential and is supplied by the private-URL credential itself.
     static func requestBaseURL(for url: URL, kind: PodcastAccessKind) -> URL {
-        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return kind == .privateURL ? url.podcastNonSecretURL : url
-        }
+        PodcastTransientAccess.requestURL(for: url, kind: kind)
+    }
 
-        components.user = nil
-        components.password = nil
-        components.fragment = nil
-        if kind == .privateURL {
-            components.query = nil
+    /// Embedded URL user-info is a typed HTTP Basic credential with the same
+    /// profile identity as the credential form; wrong credentials fall back
+    /// to the form instead of an opaque failure.
+    private static func resolveEmbeddedBasic(
+        _ embedded: (url: URL, credential: PodcastCredential),
+        allowAuthenticationPrompt: Bool
+    ) async throws -> PodcastFeedResolution {
+        do {
+            return try await resolve(url: embedded.url, credential: embedded.credential)
+        } catch PodcastFeedResolverError.authenticationRequired(let protectedURL) where allowAuthenticationPrompt {
+            return .requiresBasicAuth(protectedURL)
         }
-        return components.url ?? url
     }
 }
 

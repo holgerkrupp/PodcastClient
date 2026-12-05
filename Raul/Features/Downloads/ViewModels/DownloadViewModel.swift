@@ -46,9 +46,11 @@ final class DownloadViewModel: ObservableObject {
     private func beginDownload(for episode: Episode) async {
         guard let url = episode.url else { return }
         let protectionEnabled = PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)
+        let profile = episode.downloadAccessProfile
         let result = await DownloadManager.shared.download(
             from: url,
             saveTo: episode.localFile,
+            profile: profile,
             networkTrackingProtectionEnabled: protectionEnabled
         )
         setItem(result)

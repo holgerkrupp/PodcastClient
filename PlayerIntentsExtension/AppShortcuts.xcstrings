@@ -2,6 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "${applicationName} bookmark this" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12,6 +13,7 @@
       }
     },
     "${applicationName} go back" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -22,6 +24,7 @@
       }
     },
     "${applicationName} resume" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -32,6 +35,7 @@
       }
     },
     "${applicationName} skip ahead" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -42,6 +46,7 @@
       }
     },
     "Add a bookmark in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -52,6 +57,7 @@
       }
     },
     "Bookmark the current position in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -88,6 +94,7 @@
       }
     },
     "Bookmark this moment in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -98,6 +105,7 @@
       }
     },
     "Catch up on ${podcast} in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -108,6 +116,7 @@
       }
     },
     "Check for new episodes in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -118,6 +127,7 @@
       }
     },
     "Continue listening in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -128,6 +138,7 @@
       }
     },
     "Fast forward in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -138,6 +149,7 @@
       }
     },
     "Go back in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -148,6 +160,7 @@
       }
     },
     "Jump ahead in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -158,6 +171,7 @@
       }
     },
     "Jump back in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -168,6 +182,7 @@
       }
     },
     "Keep playing in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -178,6 +193,7 @@
       }
     },
     "Listen to ${episode} in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -188,6 +204,7 @@
       }
     },
     "Mark this spot in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -219,6 +236,7 @@
       }
     },
     "Play ${podcast} in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -229,6 +247,7 @@
       }
     },
     "Play last episode in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -239,6 +258,7 @@
       }
     },
     "Play my podcasts in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -249,6 +269,7 @@
       }
     },
     "Play my queue in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -281,6 +302,7 @@
       }
     },
     "Play the newest episode of ${podcast} in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -337,6 +359,7 @@
       }
     },
     "Refresh podcasts in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -347,6 +370,7 @@
       }
     },
     "Remember this in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -380,6 +404,7 @@
       }
     },
     "Rewind in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -390,6 +415,7 @@
       }
     },
     "Save a bookmark in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -422,6 +448,7 @@
       }
     },
     "Skip ahead in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -479,6 +506,7 @@
       }
     },
     "Sleep timer in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -489,6 +517,7 @@
       }
     },
     "Start ${episode} in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -499,6 +528,7 @@
       }
     },
     "Start a sleep timer in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -509,6 +539,7 @@
       }
     },
     "Start listening in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -519,6 +550,7 @@
       }
     },
     "Start my queue in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -529,6 +561,7 @@
       }
     },
     "Start Up Next in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -539,6 +572,7 @@
       }
     },
     "Stop playing later in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -549,6 +583,7 @@
       }
     },
     "Update my podcasts in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -579,6 +614,7 @@
       }
     },
     "What did they say in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -589,6 +625,7 @@
       }
     },
     "What's playing in ${applicationName}" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {

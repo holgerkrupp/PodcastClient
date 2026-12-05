@@ -1915,3 +1915,83 @@ extension URL {
         return effectivePort(self) == effectivePort(other)
     }
 }
+
+/// The in-memory access context for a feed whose credential has not been
+/// committed yet (discovery, preview, reload, pagination and subscription
+/// validation). The credential lives only in a private in-memory store, and
+/// the profile has the same identity as the profile that is later committed
+/// to the production credential store, so validation and the durable
+/// subscription authenticate identically.
+struct PodcastTransientAccess: Sendable {
+    let credential: PodcastCredential
+    let profile: PodcastAccessProfile
+    /// Credential-free request URL. Ordinary query parameters are kept for
+    /// header credentials; a private-URL credential supplies its own query.
+    let requestURL: URL
+    let client: PodcastHTTPClient
+
+    init(
+        url: URL,
+        credential: PodcastCredential,
+        transport: any PodcastHTTPTransport = URLSessionPodcastHTTPTransport()
+    ) {
+        let kind = credential.accessKind
+        let requestURL = Self.requestURL(for: url, kind: kind)
+        let profile = PodcastAccessProfile.make(for: requestURL, kind: kind)
+        let store = InMemoryPodcastCredentialStore()
+        // The in-memory store cannot fail.
+        try? store.save(credential, for: profile)
+        self.credential = credential
+        self.profile = profile
+        self.requestURL = requestURL
+        self.client = PodcastHTTPClient(
+            resolver: PodcastAccessResolver(credentialStore: store),
+            transport: transport
+        )
+    }
+
+    /// Extracts URL user-info as a typed, percent-decoded HTTP Basic
+    /// credential and returns the URL without it. Returns nil when the URL
+    /// carries no user-info.
+    static func embeddedBasicCredential(in url: URL) -> (url: URL, credential: PodcastCredential)? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.user != nil || components.password != nil else {
+            return nil
+        }
+        // URLComponents.user/password are already percent-decoded once.
+        let credential = PodcastCredential.httpBasic(
+            username: components.user ?? "",
+            password: components.password ?? ""
+        )
+        components.user = nil
+        components.password = nil
+        return (components.url ?? url.podcastNonSecretURL, credential)
+    }
+
+    /// Header credentials must not change ordinary feed query parameters (for
+    /// example `?format=rss`). A tokenized private URL is different: its query
+    /// is the credential and is supplied by the private-URL credential itself.
+    static func requestURL(for url: URL, kind: PodcastAccessKind) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return kind == .privateURL ? url.podcastNonSecretURL : url
+        }
+
+        components.user = nil
+        components.password = nil
+        components.fragment = nil
+        if kind == .privateURL {
+            components.query = nil
+        }
+        return components.url ?? url
+    }
+}
+
+extension PodcastCredential {
+    var accessKind: PodcastAccessKind {
+        switch self {
+        case .privateURL: .privateURL
+        case .httpBasic: .httpBasic
+        case .bearerToken: .bearerToken
+        }
+    }
+}

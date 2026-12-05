@@ -3048,6 +3048,10 @@ struct PodcastAccessEditorView: View {
             )
         } ?? madeProfile
         let previousFeed = podcast.feed
+        // Basic/Bearer keep ordinary query parameters (for example
+        // `?format=rss`) in the stored identity, matching onboarding; a
+        // tokenized private URL never stores its query.
+        let storedFeed = PodcastTransientAccess.requestURL(for: sourceURL, kind: kind)
         Task {
             do {
                 let validated = try await PodcastFeedResolver.resolve(url: sourceURL, credential: credential)
@@ -3068,11 +3072,11 @@ struct PodcastAccessEditorView: View {
                 do {
                     if podcast.isSubscribed {
                         _ = try await PodcastSubscriptionPersistence.upsertAccessProfile(
-                            for: profile.resourceURL ?? sourceURL,
+                            for: storedFeed,
                             profile: profile
                         )
                         if let previousFeed,
-                           let newFeed = profile.resourceURL,
+                           let newFeed = Optional(storedFeed),
                            previousFeed.podcastFeedComparisonKeys
                                .isDisjoint(with: newFeed.podcastFeedComparisonKeys) {
                             // Best effort: the new URL's record is already saved.
@@ -3082,7 +3086,7 @@ struct PodcastAccessEditorView: View {
                             )
                         }
                     }
-                    podcast.feed = profile.resourceURL
+                    podcast.feed = storedFeed
                     podcast.metaData?.accessProfileID = profile.id
                     podcast.metaData?.accessKindRawValue = kind.rawValue
                     podcast.metaData?.accessProviderID = profile.providerID?.rawValue
@@ -3091,11 +3095,22 @@ struct PodcastAccessEditorView: View {
                     podcast.metaData?.lastFeedFailureStatusCode = nil
                     podcast.metaData?.lastFeedFailureMessage = nil
                     modelContext.saveIfNeeded()
+                    let container = modelContext.container
                     Task {
-                        await SubscriptionManifestSync.publishCurrentSubscriptions(modelContainer: modelContext.container)
+                        await SubscriptionManifestSync.publishCurrentSubscriptions(modelContainer: container)
                     }
                     onSave()
                     dismiss()
+                    if podcast.isSubscribed {
+                        // Re-fetch the complete catalogue with the validated
+                        // credential so episodes missed while access was broken
+                        // are imported. This unstructured task outlives the
+                        // dismissed sheet; onSave runs again once it finishes.
+                        let repairFeed = storedFeed
+                        _ = try? await PodcastModelActor(modelContainer: container)
+                            .completeCredentialRepair(feedURL: repairFeed)
+                        onSave()
+                    }
                 } catch {
                     if let previousCredential {
                         try? resolver.save(previousCredential, for: profile)
@@ -3109,6 +3124,12 @@ struct PodcastAccessEditorView: View {
                     errorMessage = String(localized: "This feed does not match the subscribed podcast.")
                 } else if case PodcastFeedResolverError.authenticationRequired = error {
                     errorMessage = String(localized: "The saved credentials were rejected. Check the username and password.")
+                } else if case PodcastFeedResolverError.bearerAuthenticationRequired = error {
+                    errorMessage = String(localized: "The access token was rejected. Enter a current token.")
+                } else if case PodcastFeedResolverError.httpStatus(_, let status, _) = error, status == 401 || status == 403 {
+                    errorMessage = String(localized: "The saved credentials were rejected. Check the username and password.")
+                } else if error is URLError {
+                    errorMessage = String(localized: "The podcast server could not be reached. Check your connection and try again. Your credentials were not changed.")
                 } else if case PodcastParserError.couldNotLoad(_, let status, _) = error, status == 401 {
                     errorMessage = String(localized: "The saved credentials were rejected. Check the username and password.")
                 } else if case PodcastCredentialStoreError.unavailable = error {

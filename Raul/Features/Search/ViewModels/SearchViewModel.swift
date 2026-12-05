@@ -166,7 +166,22 @@ class PodcastSearchViewModel: ObservableObject {
         return "Could not load a podcast from this URL."
     }
     
-    /// Accepts credentials, rebuilds URL with user:pass@host, retries, and continues to resolve feed.
+    /// Dismisses the credential form. The typed credential only ever lived in
+    /// the in-flight transient resolver, so nothing is written or removed.
+    func cancelAuthentication() {
+        searchGeneration &+= 1
+        searchTask?.cancel()
+        searchTask = nil
+        shouldPromptForBasicAuth = false
+        shouldPromptForBearerToken = false
+        pendingURLForAuth = nil
+        authErrorMessage = nil
+        isLoading = false
+    }
+
+    /// Resolves the protected feed with a typed credential held only in a
+    /// transient in-memory context (never the production credential store).
+    /// The credential travels on the returned feed until the user subscribes.
     func submitBasicAuth(username: String, password: String) {
         guard let baseURL = pendingURLForAuth else { return }
         searchGeneration &+= 1
@@ -194,22 +209,24 @@ class PodcastSearchViewModel: ObservableObject {
                     self.isLoading = false
                     self.pendingURLForAuth = nil
                 case .requiresBasicAuth:
-                    self.authErrorMessage = "Authentication failed. Please check your credentials."
+                    self.authErrorMessage = String(localized: "Authentication failed. Please check your credentials.")
                     self.isLoading = false
                     self.shouldPromptForBasicAuth = true
                 case .requiresBearerToken:
-                    self.authErrorMessage = "This server requires a bearer token."
+                    self.authErrorMessage = String(localized: "This server requires a bearer token.")
                     self.isLoading = false
                     self.shouldPromptForBearerToken = true
                 }
             } catch PodcastFeedResolverError.authenticationRequired {
                 guard generation == self.searchGeneration, self.searchText == searchedText else { return }
-                self.authErrorMessage = "Authentication failed. Please check your credentials."
+                self.authErrorMessage = String(localized: "Authentication failed. Please check your credentials.")
                 self.isLoading = false
                 self.shouldPromptForBasicAuth = true
+            } catch is CancellationError {
+                return
             } catch {
                 guard generation == self.searchGeneration, self.searchText == searchedText else { return }
-                self.authErrorMessage = "Failed to reach URL."
+                self.authErrorMessage = String(localized: "Failed to reach URL.")
                 self.isLoading = false
             }
         }
@@ -238,17 +255,17 @@ class PodcastSearchViewModel: ObservableObject {
                     self.pendingURLForAuth = nil
                     self.isLoading = false
                 case .requiresBasicAuth:
-                    self.authErrorMessage = "This feed requires HTTP Basic credentials."
+                    self.authErrorMessage = String(localized: "This feed requires HTTP Basic credentials.")
                     self.shouldPromptForBasicAuth = true
                     self.isLoading = false
                 case .requiresBearerToken:
-                    self.authErrorMessage = "Authentication failed. Please check the token."
+                    self.authErrorMessage = String(localized: "Authentication failed. Please check the token.")
                     self.shouldPromptForBearerToken = true
                     self.isLoading = false
                 }
             } catch {
                 guard generation == self.searchGeneration, self.searchText == searchedText else { return }
-                self.authErrorMessage = "Authentication failed. Please check the token."
+                self.authErrorMessage = String(localized: "Authentication failed. Please check the token.")
                 self.shouldPromptForBearerToken = true
                 self.isLoading = false
             }

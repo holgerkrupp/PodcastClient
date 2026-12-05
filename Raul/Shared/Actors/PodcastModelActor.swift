@@ -167,14 +167,37 @@ struct PodcastUpdateSummary: Sendable {
     let isPartial: Bool
     let outcome: PodcastRefreshOutcome
     let skipReason: String?
+    /// Set when a protected feed was not requested because its credential is
+    /// missing, unreadable or awaiting sign-in. Callers present a repair
+    /// action instead of reporting an ordinary "not updated" result.
+    let credentialState: PodcastCredentialState?
 
     init(didUpdateFeed: Bool, newEpisodeCount: Int, isPartial: Bool = false,
-         outcome: PodcastRefreshOutcome? = nil, skipReason: String? = nil) {
+         outcome: PodcastRefreshOutcome? = nil, skipReason: String? = nil,
+         credentialState: PodcastCredentialState? = nil) {
         self.didUpdateFeed = didUpdateFeed
         self.newEpisodeCount = newEpisodeCount
         self.isPartial = isPartial
         self.outcome = outcome ?? (isPartial ? .partial : didUpdateFeed ? .committed : .skipped)
         self.skipReason = skipReason
+        self.credentialState = credentialState
+    }
+
+    var requiresCredentialRepair: Bool {
+        credentialState.map { $0 != .available && $0 != .unsupported } ?? false
+    }
+
+    static let credentialsUnavailableSkipReason = "credentials_unavailable"
+    static let authenticationBackoffSkipReason = "authentication_backoff"
+
+    static func credentialRepairRequired(_ state: PodcastCredentialState, skipReason: String) -> PodcastUpdateSummary {
+        PodcastUpdateSummary(
+            didUpdateFeed: false,
+            newEpisodeCount: 0,
+            outcome: .skipped,
+            skipReason: skipReason,
+            credentialState: state
+        )
     }
 }
 
@@ -361,32 +384,45 @@ actor PodcastModelActor {
         let resolver = PodcastAccessResolver()
 
         if let metadata,
-           let id = metadata.accessProfileID,
            let rawKind = metadata.accessKindRawValue,
            let kind = PodcastAccessKind(rawValue: rawKind) {
-            let profile = PodcastAccessProfile(
-                id: id,
-                kind: kind,
-                resourceURL: feedURL,
-                providerID: providerID
-            )
-
-            // Some early private-feed records retained a canonicalized feed
-            // URL but lost their access metadata. If the stored identifier no
-            // longer locates a Basic credential, recover the bounded legacy
-            // identifier (for example /feed/plus versus /feed/plus/) before
-            // declaring the subscription unauthenticated.
-            if kind != .httpBasic || resolver.credentialState(for: profile) == .available {
-                return profile
+            guard kind != .publicFeed else {
+                return metadata.accessProfileID.map {
+                    PodcastAccessProfile(id: $0, kind: kind, resourceURL: feedURL, providerID: providerID)
+                }
             }
-            if let recovered = resolver.recoverLegacyHTTPBasicProfile(
-                for: feedURL,
-                providerID: providerID
-            ) {
+
+            let stored = metadata.accessProfileID.map {
+                PodcastAccessProfile(id: $0, kind: kind, resourceURL: feedURL, providerID: providerID)
+            }
+            // A readable (or temporarily unreadable) entry under the stored
+            // identifier stays authoritative; never replace a valid profile.
+            if let stored, resolver.credentialState(for: stored) != .missing {
+                return stored
+            }
+
+            // The metadata says the feed is protected but the identifier is
+            // absent or no longer locates a Keychain entry. Try the
+            // deterministic identifier for the current credential-free
+            // endpoint, then the bounded legacy Basic identifiers.
+            let deterministic = PodcastAccessProfile.make(for: feedURL, kind: kind, providerID: providerID)
+            if deterministic.id != stored?.id,
+               resolver.credentialState(for: deterministic) == .available {
+                applyAccessProfile(deterministic, to: metadata)
+                return deterministic
+            }
+            if kind == .httpBasic,
+               let recovered = resolver.recoverLegacyHTTPBasicProfile(
+                   for: feedURL,
+                   providerID: providerID
+               ) {
                 applyAccessProfile(recovered, to: metadata)
                 return recovered
             }
-            return profile
+            // Still return a protected profile: the refresh gate must report
+            // the missing credential instead of sending an unauthenticated
+            // request whose response could be a restricted catalogue.
+            return stored ?? deterministic
         }
 
         // A metadata row can be absent on pre-private-feed installations.
@@ -403,6 +439,43 @@ actor PodcastModelActor {
             applyAccessProfile(recovered, to: metadata)
         }
         return recovered
+    }
+
+    /// Single credential gate for every feed request path (manual, bulk,
+    /// predicted, background, retry and bootstrap). Returns `nil` when the
+    /// request may proceed, otherwise records the actionable state and returns
+    /// it. A protected profile is never downgraded to an unauthenticated fetch.
+    private func blockedCredentialState(
+        for profile: PodcastAccessProfile?,
+        metadataID: PersistentIdentifier?
+    ) -> PodcastCredentialState? {
+        guard let profile, profile.kind != .publicFeed else { return nil }
+        let state = PodcastAccessResolver().credentialState(for: profile)
+        guard state != .available else { return nil }
+        CrashBreadcrumbs.shared.record(
+            "podcast_refresh_credential_blocked",
+            details: "kind=\(profile.kind.rawValue),store=\(state == .storageUnavailable ? "unavailable" : "miss")"
+        )
+        if let metadataID,
+           let metadata: PodcastMetaData = modelContext.existingModel(for: metadataID) {
+            metadata.credentialState = state
+            metadata.authenticationRetryAfter = nil
+            metadata.lastFeedFailureStatusCode = nil
+            metadata.lastFeedFailureMessage = Self.credentialFailureMessage(for: state)
+        }
+        modelContext.saveIfNeeded()
+        return state
+    }
+
+    static func credentialFailureMessage(for state: PodcastCredentialState) -> String {
+        switch state {
+        case .storageUnavailable:
+            return String(localized: "Your podcast credentials could not be accessed on this device. Unlock the device and try again.")
+        case .needsLogin, .expired, .revoked:
+            return String(localized: "The podcast server rejected the saved credentials. Sign in again to receive new episodes.")
+        case .missing, .available, .unsupported:
+            return String(localized: "The credentials for this podcast are missing on this device. Enter them again to receive new episodes.")
+        }
     }
 
     private func applyAccessProfile(
@@ -436,22 +509,38 @@ actor PodcastModelActor {
         let kind: PodcastAccessKind = feedURL.user != nil || feedURL.password != nil
             ? .httpBasic
             : .privateURL
+        // Endpoint reconciliation and legacy migration must not replace a
+        // profile that already locates a usable credential.
+        if let existingKind = metadata.accessKindRawValue.flatMap(PodcastAccessKind.init(rawValue:)),
+           existingKind != .publicFeed,
+           let existingID = metadata.accessProfileID,
+           PodcastAccessResolver().credentialState(
+               for: PodcastAccessProfile(id: existingID, kind: existingKind, resourceURL: feedURL.podcastNonSecretURL)
+           ) == .available {
+            return
+        }
         let profile = PodcastAccessProfile.make(for: feedURL, kind: kind)
+        let credential: PodcastCredential
+        if kind == .httpBasic {
+            let basic = feedURL.podcastBasicCredential
+            credential = .httpBasic(username: basic.username, password: basic.password)
+        } else {
+            credential = .privateURL(feedURL)
+        }
         metadata.accessProfileID = profile.id
         metadata.accessKindRawValue = profile.kind.rawValue
         metadata.accessProviderID = profile.providerID?.rawValue
-        metadata.credentialState = .available
-        switch kind {
-        case .privateURL:
-            try? PodcastCredentialStoreProvider.current.save(.privateURL(feedURL), for: profile)
-        case .httpBasic:
-            let credential = feedURL.podcastBasicCredential
-            try? PodcastCredentialStoreProvider.current.save(
-                .httpBasic(username: credential.username, password: credential.password),
-                for: profile
+        do {
+            try PodcastCredentialStoreProvider.current.save(credential, for: profile)
+            metadata.credentialState = .available
+        } catch {
+            // Keep the protected profile so refresh reports a repair state
+            // instead of fetching without credentials.
+            metadata.credentialState = .storageUnavailable
+            CrashBreadcrumbs.shared.record(
+                "podcast_access_credential_save_failed",
+                details: "kind=\(kind.rawValue)"
             )
-        case .publicFeed, .bearerToken:
-            break
         }
     }
 
@@ -1652,21 +1741,8 @@ actor PodcastModelActor {
 
         let accessProfile = accessProfile(for: podcast.metaData, feedURL: feedURL)
 
-        if let accessProfile {
-            let state = PodcastAccessResolver().credentialState(for: accessProfile)
-            guard state == .available else {
-                if let metaIDRef,
-                   let metadata: PodcastMetaData = modelContext.existingModel(for: metaIDRef) {
-                    metadata.credentialState = state
-                    metadata.authenticationRetryAfter = nil
-                    metadata.lastFeedFailureStatusCode = nil
-                    metadata.lastFeedFailureMessage = state == .storageUnavailable
-                        ? String(localized: "Your podcast credentials could not be accessed on this device.")
-                        : PodcastAccessError.credentialMissing(accessProfile.id).localizedDescription
-                }
-                modelContext.saveIfNeeded()
-                return false
-            }
+        if blockedCredentialState(for: accessProfile, metadataID: metaIDRef) != nil {
+            return false
         }
 
         // Manifest/store-split restore can call bootstrap again after a
@@ -1844,6 +1920,48 @@ actor PodcastModelActor {
         )
     }
 
+    /// Called after a validated credential was saved and the podcast's access
+    /// metadata updated (by SubscriptionManager or the settings/detail repair
+    /// UI). Clears authentication backoff and the feed's HTTP conditional
+    /// validators, marks the credential available, then runs a full-catalogue
+    /// refresh that does not stop at already-known episodes, so items missed
+    /// while only a restricted catalogue was served are imported. Existing
+    /// episodes and user state are preserved by the ordinary import path.
+    func completeCredentialRepair(feedURL: URL) async throws -> PodcastUpdateSummary {
+        guard let podcast = await fetchPodcast(byFeed: feedURL),
+              let storedFeed = podcast.feed else {
+            return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0)
+        }
+        let metadata = ensureMetadata(for: podcast)
+        let profile = accessProfile(for: metadata, feedURL: storedFeed)
+        if let state = blockedCredentialState(for: profile, metadataID: metadata.persistentModelID) {
+            return .credentialRepairRequired(
+                state,
+                skipReason: PodcastUpdateSummary.credentialsUnavailableSkipReason
+            )
+        }
+
+        metadata.credentialState = .available
+        metadata.authenticationRetryAfter = nil
+        metadata.lastFeedFailureStatusCode = nil
+        metadata.lastFeedFailureMessage = nil
+        metadata.feedUpdated = nil
+        modelContext.saveIfNeeded()
+
+        // Validators recorded for either the current credential or an earlier
+        // unauthenticated fetch must not turn the repair into a 304.
+        await PodcastHTTPValidatorStore.shared.invalidate(for: storedFeed, profile: profile)
+        await PodcastHTTPValidatorStore.shared.invalidate(for: storedFeed, profile: nil)
+        CrashBreadcrumbs.shared.record(
+            "podcast_credential_repair_refresh",
+            details: "kind=\(profile?.kind.rawValue ?? "none")"
+        )
+
+        // `.forceFullFetch` skips HEAD/conditional requests and repairs the
+        // catalogue: known episode identifiers do not end the import.
+        return try await updatePodcastWithSummary(storedFeed, policy: .forceFullFetch)
+    }
+
     private func preparedCacheContainerForHistoricalCleanup() async -> ModelContainer? {
         let migrationStillNeedsCache = await MainActor.run {
             ModelContainerManager.shared.shouldWriteHistoricalCacheForMigration
@@ -1959,28 +2077,21 @@ actor PodcastModelActor {
             }
 
             let profile = accessProfile(for: podcast.metaData, feedURL: feedURL)
-            if let profile {
-                let state = PodcastAccessResolver().credentialState(for: profile)
-                guard state == .available else {
-                    if let metadataID,
-                       let metadata: PodcastMetaData = modelContext.existingModel(for: metadataID) {
-                        metadata.credentialState = state
-                        metadata.authenticationRetryAfter = nil
-                        metadata.lastFeedFailureStatusCode = nil
-                        metadata.lastFeedFailureMessage = state == .storageUnavailable
-                            ? String(localized: "Your podcast credentials could not be accessed on this device.")
-                            : PodcastAccessError.credentialMissing(profile.id).localizedDescription
-                    }
-                    modelContext.saveIfNeeded()
-                    return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0)
-                }
+            if let state = blockedCredentialState(for: profile, metadataID: metadataID) {
+                return .credentialRepairRequired(
+                    state,
+                    skipReason: PodcastUpdateSummary.credentialsUnavailableSkipReason
+                )
             }
             if policy.forceGETRegardlessOfHEAD == false,
                let metadataID,
                let metadata: PodcastMetaData = modelContext.existingModel(for: metadataID),
                let retryAfter = metadata.authenticationRetryAfter,
                retryAfter > Date() {
-                return PodcastUpdateSummary(didUpdateFeed: false, newEpisodeCount: 0)
+                return .credentialRepairRequired(
+                    metadata.credentialState == .available ? .needsLogin : metadata.credentialState,
+                    skipReason: PodcastUpdateSummary.authenticationBackoffSkipReason
+                )
             }
 
             let liveVerificationHorizon = Date().addingTimeInterval(24 * 60 * 60)
@@ -2449,6 +2560,9 @@ actor PodcastModelActor {
             CrashBreadcrumbs.shared.record(
                 "feed_refresh_import_completed",
                 details: "new_episodes=\(totalNewEpisodeCount),partial=\(importIsPartial)"
+                    + ",profile=\(accessProfile?.kind.rawValue ?? "none")"
+                    + ",parsed_items=\((fullPodcast["episodes"] as? [[String: Any]])?.count ?? 0)"
+                    + ",import_items=\((importPodcast["episodes"] as? [[String: Any]])?.count ?? 0)"
             )
             if importIsPartial {
                 finalMeta.feedUpdated = false
