@@ -46,6 +46,12 @@ final class PlaylistAutoDownloadIntentStore: @unchecked Sendable {
         defaults.set(intents, forKey: Self.key)
     }
 
+    func token(for playlistID: UUID) -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedIntents()[playlistID.uuidString]
+    }
+
     func pendingPlaylistIDs() -> Set<UUID> {
         lock.lock()
         defer { lock.unlock() }
@@ -88,24 +94,38 @@ final class PlaylistAutoDownloadIntentStore: @unchecked Sendable {
 /// policy) stays the only thing that removes a downloaded file.
 @ModelActor
 actor PlaylistAutoDownloadService {
-    private func log(_ message: String) async {
-        await MainActor.run {
-            AppDiagnostics.log("[AutoDL] \(message)")
-        }
+    /// Why a read could not produce a trustworthy answer. Always retryable.
+    private struct TransientReadError: Error {
+        let reason: String
     }
 
-    private func playlist(id: UUID) -> Playlist? {
+    private enum SelectionState {
+        case missing
+        case disabled
+        case smartPlaylist
+        case ready(limit: Int?, urls: [URL], entryCount: Int, unresolvedEpisodes: Int)
+    }
+
+    private func log(_ message: String) async {
+        await PlaylistAutoDownloadLog.log(message)
+    }
+
+    private func playlist(id: UUID) throws -> Playlist? {
         var descriptor = FetchDescriptor<Playlist>(
             predicate: #Predicate<Playlist> { $0.id == id }
         )
         descriptor.fetchLimit = 1
-        return try? modelContext.fetch(descriptor).first
+        do {
+            return try modelContext.fetch(descriptor).first
+        } catch {
+            throw TransientReadError(reason: "transient-playlist-read")
+        }
     }
 
     /// Entries are read through their own fetch rather than through
     /// `playlist.items`, so an invalidated relationship object cannot trap while
     /// another context is writing the playlist. See `PlaylistModelActor`.
-    private func orderedEntries(in playlistID: UUID) -> [PlaylistEntry] {
+    private func orderedEntries(in playlistID: UUID) throws -> [PlaylistEntry] {
         let descriptor = FetchDescriptor<PlaylistEntry>(
             predicate: #Predicate<PlaylistEntry> { entry in
                 entry.playlist?.id == playlistID
@@ -115,57 +135,93 @@ actor PlaylistAutoDownloadService {
                 SortDescriptor(\PlaylistEntry.dateAdded, order: .forward)
             ]
         )
-        return (try? modelContext.fetch(descriptor)) ?? []
+        do {
+            return try modelContext.fetch(descriptor)
+        } catch {
+            throw TransientReadError(reason: "transient-entries-read")
+        }
     }
 
-    private func autoDownloadPlaylistIDs() -> [UUID] {
+    private func autoDownloadPlaylistIDs() throws -> [UUID] {
         let descriptor = FetchDescriptor<Playlist>(
             predicate: #Predicate<Playlist> { $0.autoDownloadEnabled == true }
         )
-        return ((try? modelContext.fetch(descriptor)) ?? [])
-            .filter { $0.isSmartPlaylist == false }
-            .map(\.id)
+        do {
+            return try modelContext.fetch(descriptor)
+                .filter { $0.isSmartPlaylist == false }
+                .map(\.id)
+        } catch {
+            throw TransientReadError(reason: "transient-playlists-read")
+        }
     }
 
     /// Whether any playlist would need the network gate re-checked once Wi-Fi
-    /// comes back.
+    /// comes back. A failed read answers true so recovery is not skipped.
     func hasPlaylistsWithAutoDownload() -> Bool {
-        autoDownloadPlaylistIDs().isEmpty == false
+        guard let ids = try? autoDownloadPlaylistIDs() else { return true }
+        return ids.isEmpty == false
     }
 
-    func applyPolicyToAllPlaylists(force: Bool = false) async {
-        let playlistIDs = autoDownloadPlaylistIDs()
+    func applyPolicyToAllPlaylists(
+        force: Bool = false,
+        excluding excluded: Set<UUID> = [],
+        origin: String = "apply-all"
+    ) async {
+        let allIDs: [UUID]
+        do {
+            allIDs = try autoDownloadPlaylistIDs()
+        } catch {
+            await log("origin=\(origin) apply-all read-failed retry=scheduled")
+            await PlaylistAutoDownloadRuntime.current.drain.scheduleSweepRetry(
+                modelContainer: modelContainer,
+                origin: origin
+            )
+            return
+        }
+        let playlistIDs = allIDs.filter { excluded.contains($0) == false }
         guard playlistIDs.isEmpty == false else { return }
 
-        await log("playlist-policy/apply-all count=\(playlistIDs.count) force=\(force)")
+        await log("origin=\(origin) apply-all count=\(playlistIDs.count) excluded=\(excluded.count) force=\(force)")
         for playlistID in playlistIDs {
-            _ = await applyPolicy(for: playlistID, force: force)
+            _ = await applyPolicy(for: playlistID, force: force, origin: origin)
         }
     }
 
-    /// The episodes this playlist's policy would fetch, in playlist order.
-    ///
-    /// Split out of `applyPolicy` so the selection rule stays verifiable without
-    /// a network round trip. Returns nothing for a playlist whose policy is off.
-    func pendingDownloadURLs(for playlistID: UUID) -> [URL] {
-        guard let playlist = playlist(id: playlistID),
-              playlist.autoDownloadEnabled,
-              playlist.isSmartPlaylist == false else {
-            return []
-        }
+    private func selection(for playlistID: UUID) throws -> SelectionState {
+        guard let playlist = try playlist(id: playlistID) else { return .missing }
+        guard playlist.autoDownloadEnabled else { return .disabled }
+        guard playlist.isSmartPlaylist == false else { return .smartPlaylist }
 
-        let orderedEpisodes = orderedEntries(in: playlistID).compactMap(\.episode)
-        let targetEpisodes = playlist.resolvedAutoDownloadEpisodeLimit
-            .map { Array(orderedEpisodes.prefix($0)) } ?? orderedEpisodes
+        let limit = playlist.resolvedAutoDownloadEpisodeLimit
+        let entries = try orderedEntries(in: playlistID)
+
+        // Walk in playlist order; entries whose episode relationship is not
+        // resolved yet are counted so the caller can retry rather than
+        // acknowledge work it could not see.
+        var targetEpisodes: [Episode] = []
+        var unresolved = 0
+        for entry in entries {
+            if let limit, targetEpisodes.count >= limit { break }
+            if let episode = entry.episode {
+                targetEpisodes.append(episode)
+            } else {
+                unresolved += 1
+            }
+        }
 
         let globalTitle = "de.holgerkrupp.podbay.queue"
         var globalDescriptor = FetchDescriptor<PodcastSettings>(
             predicate: #Predicate<PodcastSettings> { $0.title == globalTitle }
         )
         globalDescriptor.fetchLimit = 1
-        let globalSettings = try? modelContext.fetch(globalDescriptor).first
+        let globalSettings: PodcastSettings?
+        do {
+            globalSettings = try modelContext.fetch(globalDescriptor).first
+        } catch {
+            throw TransientReadError(reason: "transient-settings-read")
+        }
 
-        return targetEpisodes.compactMap { episode -> URL? in
+        let urls = targetEpisodes.compactMap { episode -> URL? in
             guard let episodeURL = episode.url else { return nil }
             // A sideloaded file has no remote to fetch, and anything already on
             // disk is nothing to re-fetch.
@@ -181,110 +237,198 @@ actor PlaylistAutoDownloadService {
             }
             return episodeURL
         }
+        return .ready(limit: limit, urls: urls, entryCount: entries.count, unresolvedEpisodes: unresolved)
     }
 
-    func applyPolicy(for playlistID: UUID, force: Bool = false) async -> PlaylistAutoDownloadPolicyResult {
-        let throttle = PlaylistAutoDownloadThrottle.shared
+    /// The episodes this playlist's policy would fetch, in playlist order.
+    ///
+    /// Split out of `applyPolicy` so the selection rule stays verifiable without
+    /// a network round trip. Returns nothing for a playlist whose policy is off
+    /// (or when the read fails; `applyPolicy` treats that as retryable instead).
+    func pendingDownloadURLs(for playlistID: UUID) -> [URL] {
+        guard case .ready(_, let urls, _, _)? = try? selection(for: playlistID) else { return [] }
+        return urls
+    }
 
-        switch await throttle.begin(playlistID: playlistID, force: force) {
+    func applyPolicy(
+        for playlistID: UUID,
+        force: Bool = false,
+        origin: String = "direct"
+    ) async -> PlaylistAutoDownloadPolicyResult {
+        let runtime = PlaylistAutoDownloadRuntime.current
+        let id = PlaylistAutoDownloadLog.shortID(playlistID)
+        let generation = PlaylistAutoDownloadLog.generation(runtime.store.token(for: playlistID))
+
+        switch await runtime.throttle.begin(playlistID: playlistID, force: force) {
         case .run:
             break
-        case .skip(let reason):
-            await log("playlist-policy/skip playlist=\(playlistID.uuidString) reason=\(reason)")
+        case .skip(let reason, let retryAfter):
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) throttled reason=\(reason) force=\(force)")
+            if let retryAfter {
+                // Cooldown: one coalesced trailing pass when it expires.
+                await runtime.drain.scheduleTrailing(
+                    playlistID: playlistID,
+                    after: retryAfter,
+                    modelContainer: modelContainer,
+                    reason: reason
+                )
+            }
+            // In-flight: the running pass reports back through
+            // `throttle.finish`, which schedules the trailing pass.
             return .deferred(reason: reason)
         }
-        defer {
-            Task {
-                await throttle.finish(playlistID: playlistID)
-            }
+
+        let result = await runPolicy(playlistID: playlistID, origin: origin, id: id, generation: generation)
+
+        // Awaited inline (not in a detached task) so a caller that re-enters
+        // right after this pass cannot observe a stale in-flight flag.
+        let blockedWhileRunning = await runtime.throttle.finish(playlistID: playlistID)
+        if blockedWhileRunning {
+            await runtime.drain.scheduleTrailing(
+                playlistID: playlistID,
+                after: 0,
+                modelContainer: modelContainer,
+                reason: "was-blocked-in-flight"
+            )
+        }
+        return result
+    }
+
+    private func runPolicy(
+        playlistID: UUID,
+        origin: String,
+        id: String,
+        generation: String
+    ) async -> PlaylistAutoDownloadPolicyResult {
+        let state: SelectionState
+        do {
+            state = try selection(for: playlistID)
+        } catch let error as TransientReadError {
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) read-failed reason=\(error.reason)")
+            return .deferred(reason: error.reason)
+        } catch {
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) read-failed reason=transient-unknown")
+            return .deferred(reason: "transient-unknown")
         }
 
-        guard let playlist = playlist(id: playlistID) else {
-            await log("playlist-policy/skip playlist=\(playlistID.uuidString) reason=playlist-not-found")
+        let limit: Int?
+        let pendingEpisodeURLs: [URL]
+        let unresolved: Int
+        switch state {
+        case .missing:
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) complete reason=playlist-not-found")
             return .completed
-        }
-        guard playlist.autoDownloadEnabled else {
-            await log("playlist-policy/skip playlist=\(playlistID.uuidString) reason=disabled")
+        case .disabled:
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) complete reason=disabled enabled=false")
             return .completed
-        }
-        // Smart playlists resolve their contents by scanning every episode, which
-        // is far too heavy to run on every playlist mutation.
-        guard playlist.isSmartPlaylist == false else {
-            await log("playlist-policy/skip playlist=\(playlistID.uuidString) reason=smart-playlist")
+        case .smartPlaylist:
+            // Smart playlists resolve their contents by scanning every episode,
+            // which is far too heavy to run on every playlist mutation.
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) complete reason=smart-playlist")
             return .completed
-        }
-
-        let playlistTitle = playlist.displayTitle
-        let pendingEpisodeURLs = pendingDownloadURLs(for: playlistID)
-
-        await log(
-            "playlist-policy/config playlist=\(playlistTitle) limit=\(playlist.resolvedAutoDownloadEpisodeLimit.map(String.init) ?? "none") pending=\(pendingEpisodeURLs.count)"
-        )
-
-        guard pendingEpisodeURLs.isEmpty == false else {
-            await log("playlist-policy/done playlist=\(playlistTitle) reason=nothing-to-download")
-            return .completed
-        }
-
-        let networkMode = await PodcastSettingsModelActor(modelContainer: modelContainer)
-            .globalAutoDownloadNetworkMode()
-        guard await AutoDownloadNetworkGate.canScheduleDownloads(for: networkMode) else {
+        case .ready(let readyLimit, let urls, let entryCount, let unresolvedEpisodes):
+            limit = readyLimit
+            pendingEpisodeURLs = urls
+            unresolved = unresolvedEpisodes
             await log(
-                "playlist-policy/defer playlist=\(playlistTitle) pending=\(pendingEpisodeURLs.count) reason=network-gate network=\(networkMode.rawValue)"
+                "origin=\(origin) playlist=\(id) gen=\(generation) enabled=true limit=\(limit.map(String.init) ?? "all") entries=\(entryCount) eligible=\(urls.count) unresolved=\(unresolvedEpisodes)"
             )
-            return .deferred(reason: "network-gate")
         }
 
-        let episodeActor = EpisodeActor(modelContainer: modelContainer)
         var deferredReasons: [String] = []
-        for episodeURL in pendingEpisodeURLs {
-            await log("playlist-policy/download playlist=\(playlistTitle) episode=\(episodeURL.redactedPodcastURLString)")
-            let outcome = await episodeActor.download(
-                episodeURL: episodeURL,
-                networkMode: networkMode
-            )
-            switch outcome {
-            case .deferred(let reason), .failed(let reason):
-                deferredReasons.append(reason)
-            case .alreadyAvailable, .alreadyScheduled, .scheduled:
-                break
+        if pendingEpisodeURLs.isEmpty == false {
+            let networkMode = await PodcastSettingsModelActor(modelContainer: modelContainer)
+                .globalAutoDownloadNetworkMode()
+            guard await AutoDownloadNetworkGate.canScheduleDownloads(for: networkMode) else {
+                await log(
+                    "origin=\(origin) playlist=\(id) gen=\(generation) deferred reason=network-gate network=\(networkMode.rawValue) eligible=\(pendingEpisodeURLs.count) retry=on-network-recovery"
+                )
+                return .deferred(reason: "network-gate")
             }
+
+            let episodeActor = EpisodeActor(modelContainer: modelContainer)
+            for episodeURL in pendingEpisodeURLs {
+                let outcome = await episodeActor.download(
+                    episodeURL: episodeURL,
+                    networkMode: networkMode
+                )
+                switch outcome {
+                case .deferred(let reason), .failed(let reason):
+                    deferredReasons.append(reason)
+                case .alreadyAvailable, .alreadyScheduled, .scheduled:
+                    break
+                }
+            }
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) registered=\(pendingEpisodeURLs.count - deferredReasons.count) deferred=\(deferredReasons.count)")
+        } else {
+            await log("origin=\(origin) playlist=\(id) gen=\(generation) nothing-to-download")
         }
 
-        await log("playlist-policy/done playlist=\(playlistTitle) started=\(pendingEpisodeURLs.count - deferredReasons.count) deferred=\(deferredReasons.count)")
         if let reason = deferredReasons.first {
             return .deferred(reason: reason)
+        }
+        if unresolved > 0 {
+            return .deferred(reason: "transient-unresolved-episodes")
         }
         return .completed
     }
 }
 
+/// Redacted `[AutoDL]` logging helpers. Playlist IDs are shortened and no feed
+/// or episode URLs are ever included.
+enum PlaylistAutoDownloadLog {
+    static func log(_ message: String) async {
+        await MainActor.run {
+            AppDiagnostics.log("[AutoDL] \(message)")
+        }
+    }
+
+    static func shortID(_ id: UUID) -> String {
+        String(id.uuidString.prefix(8))
+    }
+
+    static func generation(_ token: String?) -> String {
+        token.map { String($0.prefix(6)) } ?? "none"
+    }
+}
+
+enum PlaylistAutoDownloadThrottleDecision: Sendable, Equatable {
+    case run
+    /// `retryAfter` is set for a cooldown (a timer should fire then); it is nil
+    /// for an in-flight skip (the running pass wakes the trailing edge).
+    case skip(reason: String, retryAfter: TimeInterval?)
+}
+
 /// Playlists change far more often than feeds do — every queue insert, removal
 /// and reorder is a reason to re-check — so the policy is rate limited the same
-/// way the per-podcast policy is.
+/// way the per-podcast policy is. The in-flight guard applies to `force` too.
 actor PlaylistAutoDownloadThrottle {
     static let shared = PlaylistAutoDownloadThrottle()
 
-    private let minimumInterval: TimeInterval = 60
+    private let minimumInterval: TimeInterval
+    private let clock: @Sendable () -> Date
     private var lastStartedAtByPlaylist: [UUID: Date] = [:]
     private var inFlightPlaylists = Set<UUID>()
+    private var blockedWhileInFlight = Set<UUID>()
 
-    private init() {}
+    init(minimumInterval: TimeInterval = 60, clock: @escaping @Sendable () -> Date = { Date() }) {
+        self.minimumInterval = minimumInterval
+        self.clock = clock
+    }
 
-    func begin(
-        playlistID: UUID,
-        force: Bool,
-        now: Date = Date()
-    ) -> AutoDownloadPolicyThrottleDecision {
+    func begin(playlistID: UUID, force: Bool) -> PlaylistAutoDownloadThrottleDecision {
+        let now = clock()
         if inFlightPlaylists.contains(playlistID) {
-            return .skip(reason: "already-in-flight")
+            blockedWhileInFlight.insert(playlistID)
+            return .skip(reason: "already-in-flight", retryAfter: nil)
         }
 
         if force == false,
            let lastStartedAt = lastStartedAtByPlaylist[playlistID] {
             let elapsed = now.timeIntervalSince(lastStartedAt)
             if elapsed < minimumInterval {
-                return .skip(reason: "cooldown-\(Int(minimumInterval - elapsed))s-remaining")
+                let remaining = minimumInterval - elapsed
+                return .skip(reason: "cooldown-\(Int(remaining.rounded(.up)))s-remaining", retryAfter: remaining)
             }
         }
 
@@ -293,8 +437,245 @@ actor PlaylistAutoDownloadThrottle {
         return .run
     }
 
-    func finish(playlistID: UUID) {
+    /// Returns whether another request was turned away while this pass ran.
+    @discardableResult
+    func finish(playlistID: UUID) -> Bool {
         inFlightPlaylists.remove(playlistID)
+        return blockedWhileInFlight.remove(playlistID) != nil
+    }
+}
+
+/// Dirty-state scheduler on top of the persisted intent generation.
+///
+/// - One drain per playlist at a time; requests that arrive meanwhile coalesce
+///   into a single re-run against fresh membership.
+/// - A newer intent generation observed after an evaluation triggers another
+///   evaluation before the token is acknowledged.
+/// - Cooldown / in-flight / transient-read skips get exactly one coalesced
+///   trailing timer per playlist. Network-gate and other permanent results are
+///   never retried here (network recovery and launch/foreground drains own them).
+actor PlaylistAutoDownloadDrain {
+    static let transientReasonPrefix = "transient-"
+
+    private let store: PlaylistAutoDownloadIntentStore
+    private let sleep: @Sendable (TimeInterval) async -> Void
+    private let clock: @Sendable () -> Date
+    private let transientRetryBase: TimeInterval
+    private let maxTransientAttempts: Int
+    private let maxPassesPerDrain = 8
+
+    private var running = Set<UUID>()
+    private var rerun = Set<UUID>()
+    private var trailing: [UUID: (fireAt: Date, task: Task<Void, Never>)] = [:]
+    private var transientAttempts: [UUID: Int] = [:]
+    private var sweepRetry: Task<Void, Never>?
+
+    init(
+        store: PlaylistAutoDownloadIntentStore,
+        transientRetryBase: TimeInterval = 15,
+        maxTransientAttempts: Int = 5,
+        clock: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (TimeInterval) async -> Void = { seconds in
+            try? await Task.sleep(for: .seconds(max(0, seconds)))
+        }
+    ) {
+        self.store = store
+        self.transientRetryBase = transientRetryBase
+        self.maxTransientAttempts = maxTransientAttempts
+        self.clock = clock
+        self.sleep = sleep
+    }
+
+    /// Test hook: whether any drain or trailing timer is outstanding.
+    func isIdle() -> Bool {
+        running.isEmpty && trailing.isEmpty && sweepRetry == nil
+    }
+
+    /// Evaluates a playlist, repeating while the intent generation keeps
+    /// changing, and acknowledges only the token that was actually evaluated.
+    func drain(
+        playlistID: UUID,
+        modelContainer: ModelContainer,
+        force: Bool,
+        origin: String
+    ) async {
+        let id = PlaylistAutoDownloadLog.shortID(playlistID)
+        if running.contains(playlistID) {
+            rerun.insert(playlistID)
+            await PlaylistAutoDownloadLog.log("origin=\(origin) playlist=\(id) coalesced reason=drain-running")
+            return
+        }
+        running.insert(playlistID)
+        var passForce = force
+        var passes = 0
+
+        repeat {
+            rerun.remove(playlistID)
+            passes += 1
+            let token = store.token(for: playlistID)
+            let result = await PlaylistAutoDownloadService(modelContainer: modelContainer)
+                .applyPolicy(for: playlistID, force: passForce, origin: origin)
+            passForce = false
+
+            switch result {
+            case .completed:
+                transientAttempts[playlistID] = nil
+                let current = store.token(for: playlistID)
+                if current == token {
+                    if let token {
+                        store.remove(playlistID: playlistID, token: token)
+                        await PlaylistAutoDownloadLog.log(
+                            "origin=\(origin) playlist=\(id) gen=\(PlaylistAutoDownloadLog.generation(token)) acknowledged"
+                        )
+                    }
+                } else {
+                    await PlaylistAutoDownloadLog.log(
+                        "origin=\(origin) playlist=\(id) gen=\(PlaylistAutoDownloadLog.generation(token))->\(PlaylistAutoDownloadLog.generation(current)) generation-changed rerun=true"
+                    )
+                    rerun.insert(playlistID)
+                }
+            case .deferred(let reason):
+                if reason.hasPrefix(Self.transientReasonPrefix) {
+                    await scheduleTransientRetry(
+                        playlistID: playlistID,
+                        modelContainer: modelContainer,
+                        reason: reason
+                    )
+                } else if store.token(for: playlistID) != token {
+                    // Cooldown/in-flight/network results already arranged their
+                    // own wakeup; a newer generation just needs another look.
+                    rerun.insert(playlistID)
+                }
+            }
+        } while rerun.contains(playlistID) && passes < maxPassesPerDrain
+
+        let needsMore = rerun.remove(playlistID) != nil
+        running.remove(playlistID)
+        if needsMore {
+            scheduleTrailing(
+                playlistID: playlistID,
+                after: 0,
+                modelContainer: modelContainer,
+                reason: "pass-limit"
+            )
+        }
+    }
+
+    /// Arms the single trailing evaluation for a playlist. An earlier pending
+    /// fire time wins; a later request never postpones it.
+    func scheduleTrailing(
+        playlistID: UUID,
+        after delay: TimeInterval,
+        modelContainer: ModelContainer,
+        reason: String
+    ) {
+        let fireAt = clock().addingTimeInterval(max(0, delay))
+        if let existing = trailing[playlistID], existing.fireAt <= fireAt {
+            return
+        }
+        trailing[playlistID]?.task.cancel()
+
+        let sleepHook = sleep
+        let task = Task { [weak self] in
+            await sleepHook(delay)
+            guard Task.isCancelled == false else { return }
+            await self?.fireTrailing(playlistID: playlistID, modelContainer: modelContainer)
+        }
+        trailing[playlistID] = (fireAt, task)
+        let id = PlaylistAutoDownloadLog.shortID(playlistID)
+        Task {
+            await PlaylistAutoDownloadLog.log(
+                "playlist=\(id) retry-scheduled in=\(Int(delay.rounded(.up)))s reason=\(reason)"
+            )
+        }
+    }
+
+    private func fireTrailing(playlistID: UUID, modelContainer: ModelContainer) async {
+        trailing[playlistID] = nil
+        await drain(
+            playlistID: playlistID,
+            modelContainer: modelContainer,
+            force: false,
+            origin: "trailing"
+        )
+    }
+
+    private func scheduleTransientRetry(
+        playlistID: UUID,
+        modelContainer: ModelContainer,
+        reason: String
+    ) async {
+        let attempt = (transientAttempts[playlistID] ?? 0) + 1
+        guard attempt <= maxTransientAttempts else {
+            transientAttempts[playlistID] = nil
+            await PlaylistAutoDownloadLog.log(
+                "playlist=\(PlaylistAutoDownloadLog.shortID(playlistID)) retry-exhausted reason=\(reason) intent=retained"
+            )
+            return
+        }
+        transientAttempts[playlistID] = attempt
+        let delay = min(transientRetryBase * pow(2, Double(attempt - 1)), 300)
+        scheduleTrailing(playlistID: playlistID, after: delay, modelContainer: modelContainer, reason: reason)
+    }
+
+    /// Used when the sweep over enabled playlists could not even be read.
+    func scheduleSweepRetry(modelContainer: ModelContainer, origin: String) {
+        guard sweepRetry == nil else { return }
+        let sleepHook = sleep
+        let delay = transientRetryBase
+        sweepRetry = Task { [weak self] in
+            await sleepHook(delay)
+            guard Task.isCancelled == false else { return }
+            await self?.finishSweepRetry(modelContainer: modelContainer)
+        }
+    }
+
+    private func finishSweepRetry(modelContainer: ModelContainer) async {
+        sweepRetry = nil
+        await PlaylistAutoDownloadService(modelContainer: modelContainer)
+            .applyPolicyToAllPlaylists(force: false, origin: "sweep-retry")
+    }
+}
+
+struct PlaylistAutoDownloadEnvironment: Sendable {
+    let store: PlaylistAutoDownloadIntentStore
+    let throttle: PlaylistAutoDownloadThrottle
+    let drain: PlaylistAutoDownloadDrain
+
+    init(
+        store: PlaylistAutoDownloadIntentStore = .shared,
+        throttle: PlaylistAutoDownloadThrottle = .shared,
+        drain: PlaylistAutoDownloadDrain? = nil
+    ) {
+        self.store = store
+        self.throttle = throttle
+        self.drain = drain ?? PlaylistAutoDownloadDrain(store: store)
+    }
+}
+
+/// Process-wide scheduler wiring. Tests install short-timing instances with
+/// `install(_:)` and call `reset()` afterwards.
+enum PlaylistAutoDownloadRuntime {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var override: PlaylistAutoDownloadEnvironment?
+    private static let standard = PlaylistAutoDownloadEnvironment()
+
+    static var current: PlaylistAutoDownloadEnvironment {
+        lock.lock()
+        defer { lock.unlock() }
+        return override ?? standard
+    }
+
+    static func install(_ environment: PlaylistAutoDownloadEnvironment) {
+        lock.lock()
+        override = environment
+        lock.unlock()
+    }
+
+    static func reset() {
+        lock.lock()
+        override = nil
+        lock.unlock()
     }
 }
 
@@ -303,23 +684,26 @@ enum PlaylistAutoDownloadCoordinator {
     /// Synchronously records the affected playlist before a caller commits a
     /// membership change. The actual policy evaluation remains asynchronous.
     static func recordPending(playlistID: UUID) {
-        PlaylistAutoDownloadIntentStore.shared.enqueue(playlistID: playlistID)
+        PlaylistAutoDownloadRuntime.current.store.enqueue(playlistID: playlistID)
     }
 
-    /// Synchronous-to-the-caller reconciliation used by feed routing. It waits
-    /// only until audio task registration (or a truthful deferral) is known;
-    /// transfer completion and enrichment remain background work.
+    /// Synchronous-to-the-caller reconciliation used by feed routing and queue
+    /// insertion. It waits only until audio task registration (or a truthful
+    /// deferral) is known; transfer completion and enrichment remain background
+    /// work. Anything deferred is picked up by the trailing scheduler.
     static func reconcileNow(
         playlistID: UUID,
         modelContainer: ModelContainer,
         force: Bool = false
     ) async {
-        let token = PlaylistAutoDownloadIntentStore.shared.enqueue(playlistID: playlistID)
-        let result = await PlaylistAutoDownloadService(modelContainer: modelContainer)
-            .applyPolicy(for: playlistID, force: force)
-        if case .completed = result {
-            PlaylistAutoDownloadIntentStore.shared.remove(playlistID: playlistID, token: token)
-        }
+        let runtime = PlaylistAutoDownloadRuntime.current
+        runtime.store.enqueue(playlistID: playlistID)
+        await runtime.drain.drain(
+            playlistID: playlistID,
+            modelContainer: modelContainer,
+            force: force,
+            origin: "reconcile"
+        )
     }
 
     static func schedule(
@@ -327,13 +711,15 @@ enum PlaylistAutoDownloadCoordinator {
         modelContainer: ModelContainer,
         force: Bool = false
     ) {
-        let token = PlaylistAutoDownloadIntentStore.shared.enqueue(playlistID: playlistID)
+        let runtime = PlaylistAutoDownloadRuntime.current
+        runtime.store.enqueue(playlistID: playlistID)
         Task.detached(priority: .utility) {
-            let result = await PlaylistAutoDownloadService(modelContainer: modelContainer)
-                .applyPolicy(for: playlistID, force: force)
-            if case .completed = result {
-                PlaylistAutoDownloadIntentStore.shared.remove(playlistID: playlistID, token: token)
-            }
+            await runtime.drain.drain(
+                playlistID: playlistID,
+                modelContainer: modelContainer,
+                force: force,
+                origin: "schedule"
+            )
         }
     }
 
@@ -341,17 +727,20 @@ enum PlaylistAutoDownloadCoordinator {
         modelContainer: ModelContainer,
         force: Bool = false
     ) {
+        let runtime = PlaylistAutoDownloadRuntime.current
         Task.detached(priority: .utility) {
-            let service = PlaylistAutoDownloadService(modelContainer: modelContainer)
-            let pendingIntents = PlaylistAutoDownloadIntentStore.shared.pendingIntents()
-            for intent in pendingIntents {
-                let playlistID = intent.playlistID
-                let result = await service.applyPolicy(for: playlistID, force: force)
-                if case .completed = result {
-                    PlaylistAutoDownloadIntentStore.shared.remove(playlistID: playlistID, token: intent.token)
-                }
+            let pendingIDs = Set(runtime.store.pendingIntents().map(\.playlistID))
+            for playlistID in pendingIDs {
+                await runtime.drain.drain(
+                    playlistID: playlistID,
+                    modelContainer: modelContainer,
+                    force: force,
+                    origin: "schedule-all-pending"
+                )
             }
-            await service.applyPolicyToAllPlaylists(force: force)
+            // Playlists drained above were just evaluated; do not apply twice.
+            await PlaylistAutoDownloadService(modelContainer: modelContainer)
+                .applyPolicyToAllPlaylists(force: force, excluding: pendingIDs, origin: "schedule-all-sweep")
         }
     }
 }

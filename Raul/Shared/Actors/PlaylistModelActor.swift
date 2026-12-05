@@ -523,6 +523,19 @@ actor PlaylistModelActor {
         )
     }
 
+    /// Run the playlist's auto-download policy for a committed membership change.
+    private func drainAutoDownloadPolicy(origin: InsertionOrigin) async {
+        if origin == .automatic {
+            await PlaylistAutoDownloadCoordinator.reconcileNow(
+                playlistID: playlistID,
+                modelContainer: modelContainer,
+                force: true
+            )
+        } else {
+            scheduleAutoDownloadPolicy()
+        }
+    }
+
     private func startDownloadIfNeeded(episodeURL: URL) async {
         guard let episode = try? fetchEpisode(byURL: episodeURL),
               episode.source != .sideLoaded,
@@ -704,6 +717,9 @@ actor PlaylistModelActor {
         // launch recovery still has the playlist ID to reconcile.
         PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
         if modelContext.hasChanges { try modelContext.save() }
+        // Hand off to the auto-download policy right after the local commit so a
+        // later sync-publication error or cancellation cannot orphan audio work.
+        await drainAutoDownloadPolicy(origin: origin)
         let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
             playlistID: playlistID,
             in: modelContext
@@ -714,16 +730,6 @@ actor PlaylistModelActor {
             await startDownloadIfNeeded(episodeURL: episodeURL)
         }
         await restoreQueuedChapterImages(for: episodeURL)
-        if origin == .automatic {
-            await PlaylistAutoDownloadCoordinator.reconcileNow(
-                playlistID: playlistID,
-                modelContainer: modelContainer,
-                force: true
-            )
-        } else {
-            scheduleAutoDownloadPolicy()
-        }
-
         await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
         WatchSyncCoordinator.refreshSoon(force: true)
     }
@@ -788,6 +794,9 @@ actor PlaylistModelActor {
 
         PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
         if modelContext.hasChanges { try modelContext.save() }
+        // Hand off to the auto-download policy right after the local commit so a
+        // later sync-publication error or cancellation cannot orphan audio work.
+        await drainAutoDownloadPolicy(origin: origin)
         let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
             playlistID: playlistID,
             in: modelContext
@@ -799,16 +808,6 @@ actor PlaylistModelActor {
             await startDownloadIfNeeded(episodeURL: episodeURL)
         }
         await restoreQueuedChapterImages(for: episodeURL)
-
-        if origin == .automatic {
-            await PlaylistAutoDownloadCoordinator.reconcileNow(
-                playlistID: playlistID,
-                modelContainer: modelContainer,
-                force: true
-            )
-        } else {
-            scheduleAutoDownloadPolicy()
-        }
 
         await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
         WatchSyncCoordinator.refreshSoon(force: true)
@@ -873,6 +872,9 @@ actor PlaylistModelActor {
 
         PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
         if modelContext.hasChanges { try modelContext.save() }
+        // Hand off to the auto-download policy right after the local commit so a
+        // later sync-publication error or cancellation cannot orphan audio work.
+        await drainAutoDownloadPolicy(origin: origin)
         let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
             playlistID: playlistID,
             in: modelContext
@@ -884,16 +886,6 @@ actor PlaylistModelActor {
             await startDownloadIfNeeded(episodeURL: episodeURL)
         }
         await restoreQueuedChapterImages(for: episodeURL)
-
-        if origin == .automatic {
-            await PlaylistAutoDownloadCoordinator.reconcileNow(
-                playlistID: playlistID,
-                modelContainer: modelContainer,
-                force: true
-            )
-        } else {
-            scheduleAutoDownloadPolicy()
-        }
 
         await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
         WatchSyncCoordinator.refreshSoon(force: true)
