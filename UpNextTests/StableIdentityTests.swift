@@ -339,97 +339,6 @@ final class StableIdentityTests: XCTestCase {
         XCTAssertEqual(reordered.map(\.sortIndex), [0, 1, 2])
     }
 
-    @MainActor
-    func testPlaylistRemovalWritesPlaylistAndQueueTombstones() async throws {
-        let container = try ModelContainerManager.makeUserStateContainer(
-            isStoredInMemoryOnly: true
-        )
-        let identity = EpisodeStableIdentity(
-            feedURL: "https://example.com/feed.xml",
-            episodeID: "guid:episode-one"
-        )
-        let removal = StoreSplitPlaylistRemoval(
-            playlistID: "playlist-one",
-            isDefaultQueue: true,
-            identity: identity
-        )
-
-        let writer = StoreSplitPlaylistSyncWriter(modelContainer: container)
-        await writer.tombstone(
-            [removal],
-            at: Date(timeIntervalSince1970: 2_000)
-        )
-
-        let context = ModelContext(container)
-        let playlistEntries = try context.fetch(FetchDescriptor<PlaylistEntrySync>())
-        let queueEntries = try context.fetch(FetchDescriptor<QueueEntrySync>())
-
-        XCTAssertEqual(playlistEntries.count, 1)
-        XCTAssertEqual(playlistEntries[0].deletedAt, Date(timeIntervalSince1970: 2_000))
-        XCTAssertEqual(queueEntries.count, 1)
-        XCTAssertEqual(queueEntries[0].deletedAt, Date(timeIntervalSince1970: 2_000))
-    }
-
-    @MainActor
-    func testPlaylistSnapshotUpsertsEntriesWithoutDeletingUnknownCloudEntries() async throws {
-        let container = try ModelContainerManager.makeUserStateContainer(
-            isStoredInMemoryOnly: true
-        )
-        let playlistID = UUID().uuidString
-        let localIdentity = EpisodeStableIdentity(
-            feedURL: "https://example.com/local.xml",
-            episodeID: "guid:local"
-        )
-        let remoteIdentity = EpisodeStableIdentity(
-            feedURL: "https://example.com/remote.xml",
-            episodeID: "guid:remote"
-        )
-        container.mainContext.insert(
-            PlaylistEntrySync(
-                playlistID: playlistID,
-                feedURL: remoteIdentity.feedURL,
-                episodeID: remoteIdentity.episodeID,
-                sortIndex: 4
-            )
-        )
-        try container.mainContext.save()
-
-        await StoreSplitPlaylistSyncWriter(modelContainer: container).upsert(
-            StoreSplitPlaylistSnapshot(
-                id: playlistID,
-                title: Playlist.defaultQueueTitle,
-                symbolName: Playlist.defaultQueueSymbolName,
-                sortIndex: 0,
-                kindRawValue: Playlist.Kind.manual.rawValue,
-                smartFilterRawValue: nil,
-                isHidden: false,
-                autoDownloadEnabled: false,
-                autoDownloadEpisodeLimit: nil,
-                removesEpisodesPlayedElsewhere: true,
-                entries: [
-                    StoreSplitPlaylistEntrySnapshot(
-                        identity: localIdentity,
-                        sortIndex: 0,
-                        addedAt: Date(timeIntervalSince1970: 2_000)
-                    )
-                ]
-            )
-        )
-
-        let context = ModelContext(container)
-        let playlistEntries = try context.fetch(FetchDescriptor<PlaylistEntrySync>())
-        XCTAssertEqual(playlistEntries.count, 2)
-        XCTAssertFalse(
-            try XCTUnwrap(playlistEntries.first {
-                $0.episodeID == remoteIdentity.episodeID
-            }).isDeleted
-        )
-        XCTAssertEqual(
-            try context.fetchCount(FetchDescriptor<QueueEntrySync>()),
-            1
-        )
-    }
-
     func testBookmarkIdentitySurvivesMutableFields() {
         let id = UUID().uuidString
         let original = BookmarkSync(
@@ -732,7 +641,10 @@ final class StableIdentityTests: XCTestCase {
         episode.metaData?.lastPlayed = stateDate
         podcast.episodes = [episode]
 
+        // A manual playlist: Up Next is not copied, it is seeded (#542).
         let playlist = Playlist()
+        playlist.title = "Commute"
+        playlist.deleteable = true
         let entry = PlaylistEntry(episode: episode, order: 0)
         entry.dateAdded = stateDate
         entry.playlist = playlist
@@ -796,7 +708,9 @@ final class StableIdentityTests: XCTestCase {
         XCTAssertEqual(try destination.fetchCount(FetchDescriptor<EpisodeStateSync>()), 1)
         XCTAssertEqual(try destination.fetchCount(FetchDescriptor<PlaylistSync>()), 1)
         XCTAssertEqual(try destination.fetchCount(FetchDescriptor<PlaylistEntrySync>()), 1)
-        XCTAssertEqual(try destination.fetchCount(FetchDescriptor<QueueEntrySync>()), 1)
+        // #542: QueueEntrySync is a retired legacy record; migration never writes it.
+        XCTAssertEqual(try destination.fetchCount(FetchDescriptor<QueueEntrySync>()), 0)
+        XCTAssertEqual(try MembershipFixture.records(in: userStateContainer).count, 0)
         XCTAssertEqual(try destination.fetchCount(FetchDescriptor<BookmarkSync>()), 1)
         XCTAssertEqual(try destination.fetchCount(FetchDescriptor<ListeningHistorySync>()), 1)
         XCTAssertEqual(try destination.fetchCount(FetchDescriptor<ListeningBaselineSync>()), 1)

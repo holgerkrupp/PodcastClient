@@ -244,3 +244,13 @@ stall. Tests should use anonymized fixtures, never a user's database or private 
   separate explicit decision and validated recovery.
 - #395 (UserState CloudKit export evidence) and #359 (portable playlist identity) remain
   separate issues. This plan does not close them or claim their work is complete.
+
+## Playlist membership authority (#542, December 2026)
+
+Playlist and Up Next membership has exactly one authority: `PlaylistEntrySync` in
+`UserState.sqlite`, with Up Next under `Playlist.upNextMembershipID`. It changes only
+through explicit `PlaylistMembershipChange` commits (add, remove, move, completion
+dequeue, re-add), with a durable device-local pending queue when UserState is
+unavailable. Settings publishes write the `PlaylistSync` header only. `QueueEntrySync`
+and older Up Next playlist IDs are legacy inputs read only by the one-time
+`UpNextMembershipSeed`. Details: [UpNextMembership.md](UpNextMembership.md).

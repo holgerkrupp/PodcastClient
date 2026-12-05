@@ -63,11 +63,6 @@ enum StoreSplitMissingEpisodeFingerprint {
                 text(value.sourceDeviceID)])
     }
 
-    static func queueEntry(_ value: QueueEntrySync) -> String {
-        digest([value.id, value.feedURL, value.episodeID, String(value.sortIndex), date(value.addedAt),
-                flag(value.isDeleted), date(value.deletedAt), date(value.updatedAt), text(value.sourceDeviceID)])
-    }
-
     static func history(_ value: ListeningHistorySync) -> String {
         digest([value.id, value.feedURL, value.episodeID, text(value.podcastName), text(value.episodeTitle),
                 value.sourceDeviceID, text(value.sourceDeviceName), text(value.deviceModel),

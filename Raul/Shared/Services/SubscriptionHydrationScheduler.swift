@@ -195,8 +195,9 @@ extension SubscriptionHydrationScheduler {
     }
 
     /// Reads the portable references that decide restore order: the newest
-    /// playback session, the default queue in order, then manual playlists.
-    /// Bounded reads of UserState only; no network and no library scan.
+    /// playback session, canonical Up Next membership in effective order, then
+    /// manual playlists. Bounded reads of UserState only; no network and no
+    /// library scan. Legacy Up Next records are never read (#542).
     static func referencePriorities(userState: ModelContainer) -> ReferencePriorities {
         let context = ModelContext(userState)
         var sessions = FetchDescriptor<PlaybackSessionSync>(
@@ -206,27 +207,11 @@ extension SubscriptionHydrationScheduler {
         let currentFeeds = ((try? context.fetch(sessions)) ?? [])
             .map(\.feedURL).filter { $0.isEmpty == false }
 
-        let queueID = Playlist.defaultQueueSyncID
-        let queueEntries = ((try? context.fetch(FetchDescriptor<PlaylistEntrySync>(
-            predicate: #Predicate<PlaylistEntrySync> {
-                $0.playlistID == queueID && $0.deletedAt == nil
-            },
-            sortBy: [SortDescriptor(\PlaylistEntrySync.sortIndex)]
-        ))) ?? []).filter { $0.isDeleted == false }
-        let legacyQueueEntries = ((try? context.fetch(FetchDescriptor<QueueEntrySync>(
-            predicate: #Predicate<QueueEntrySync> { $0.deletedAt == nil },
-            sortBy: [SortDescriptor(\QueueEntrySync.sortIndex)]
-        ))) ?? []).filter { $0.isDeleted == false }
-        var orderedQueue: [(index: Int, feed: String)] = queueEntries.map { (index: $0.sortIndex, feed: $0.feedURL) }
-        orderedQueue.append(contentsOf: legacyQueueEntries.map { (index: $0.sortIndex, feed: $0.feedURL) })
-        orderedQueue.sort { $0.index < $1.index }
-        let queueFeeds: [String] = orderedQueue.map(\.feed)
-
-        let playlistFeeds = ((try? context.fetch(FetchDescriptor<PlaylistEntrySync>(
-            predicate: #Predicate<PlaylistEntrySync> {
-                $0.playlistID != queueID && $0.deletedAt == nil
-            }
-        ))) ?? []).filter { $0.isDeleted == false }.map(\.feedURL)
+        let memberships = (try? CanonicalPlaylistMembership.read(in: context)) ?? [:]
+        let queueFeeds = (memberships[Playlist.upNextMembershipID] ?? []).map(\.feedURL)
+        let playlistFeeds = memberships
+            .filter { $0.key != Playlist.upNextMembershipID }
+            .values.flatMap { $0.map(\.feedURL) }
 
         return ReferencePriorities(
             currentFeeds: currentFeeds,
@@ -319,6 +304,57 @@ extension SubscriptionHydrationScheduler {
                 inFlight -= 1
                 await completed(finished.0, finished.1)
             }
+        }
+    }
+}
+
+// MARK: - Canonical membership reads (#542)
+
+/// Canonical playlist membership as restore, hydration priority and first-build
+/// reads see it: effective active `PlaylistEntrySync` winners per synced
+/// playlist ID (`PlaylistMembershipResolver`). Records of retired Up Next IDs
+/// (`Playlist.defaultQueueSyncID`, older per-device queue IDs) and
+/// `QueueEntrySync` are legacy seed inputs and are never read here.
+enum CanonicalPlaylistMembership {
+    /// Synced playlist IDs that belong to a retired Up Next alias: the old
+    /// shared queue ID plus any other header titled as the default queue.
+    static func legacyUpNextIDs(in context: ModelContext) throws -> Set<String> {
+        var ids: Set<String> = [Playlist.defaultQueueSyncID]
+        for header in try context.fetch(FetchDescriptor<PlaylistSync>())
+        where header.id != Playlist.upNextMembershipID && isUpNextTitle(header.title) {
+            ids.insert(header.id)
+        }
+        return ids
+    }
+
+    static func isUpNextTitle(_ title: String) -> Bool {
+        title == Playlist.defaultQueueTitle
+            || title.localizedCaseInsensitiveCompare(Playlist.defaultQueueDisplayName) == .orderedSame
+    }
+
+    /// Effective active members per synced playlist ID, each in effective
+    /// order. `limit` bounds the newest-first record read (tombstones count
+    /// toward it, because they carry the removal).
+    static func read(
+        in context: ModelContext,
+        limit: Int? = nil
+    ) throws -> [String: [PlaylistMembershipResolver.Reference]] {
+        let legacy = try legacyUpNextIDs(in: context)
+        var descriptor = FetchDescriptor<PlaylistEntrySync>(
+            sortBy: PlaylistMembershipResolver.playlistEntryOrder
+        )
+        descriptor.fetchLimit = limit
+        var recordsByPlaylist: [String: [PlaylistEntrySync]] = [:]
+        for record in try context.fetch(descriptor) where legacy.contains(record.playlistID) == false {
+            recordsByPlaylist[record.playlistID, default: []].append(record)
+        }
+        return recordsByPlaylist.reduce(into: [:]) { result, item in
+            let members = PlaylistMembershipResolver.effectiveMembership(
+                playlistEntries: item.value,
+                aliasIDs: [item.key]
+            )
+            guard members.isEmpty == false else { return }
+            result[item.key] = PlaylistMembershipResolver.ordered(members)
         }
     }
 }

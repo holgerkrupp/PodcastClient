@@ -581,7 +581,9 @@ final class StoreSplitFeedCacheWriterTests: XCTestCase {
         let playlistFeed = "https://example.com/playlist-priority"
         let bookmarkFeed = "https://example.com/bookmark-priority"
         let recentFeed = "https://example.com/recent-priority"
-        context.insert(QueueEntrySync(
+        // #542: Up Next membership is canonical PlaylistEntrySync.
+        context.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: queueFeed,
             episodeID: "queue-episode",
             sortIndex: 0,

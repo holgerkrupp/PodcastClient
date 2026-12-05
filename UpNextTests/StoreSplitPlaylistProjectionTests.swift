@@ -35,12 +35,12 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         legacy.mainContext.insert(queue)
         try legacy.mainContext.save()
 
-        let repair = await StoreSplitPlaylistRepairService.repair(
-            legacyContainer: legacy,
+        // #542: an upgraded install seeds canonical Up Next from its own queue.
+        let seed = try await UpNextMembershipSeed.replaceWithLocalQueue(
+            libraryContainer: legacy,
             userStateContainer: userState
         )
-        XCTAssertTrue(repair.isComplete)
-        XCTAssertEqual(repair.queueEntryCount, 12)
+        XCTAssertEqual(seed.seededCount, 12)
         XCTAssertEqual(StoreSplitFeedCacheWriter.bootstrapPriorityFeeds(
             [feed],
             legacyContainer: legacy,
@@ -131,8 +131,8 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         secondQueue.syncID = secondQueue.id.uuidString
 
         XCTAssertNotEqual(firstQueue.id, secondQueue.id)
-        XCTAssertEqual(firstQueue.storeSplitSnapshot.id, Playlist.defaultQueueSyncID)
-        XCTAssertEqual(secondQueue.storeSplitSnapshot.id, Playlist.defaultQueueSyncID)
+        XCTAssertEqual(firstQueue.storeSplitSyncID, Playlist.upNextMembershipID)
+        XCTAssertEqual(secondQueue.storeSplitSyncID, Playlist.upNextMembershipID)
     }
 
     @MainActor
@@ -161,12 +161,11 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         context.insert(playlist)
         try context.save()
 
-        let snapshot = try XCTUnwrap(StoreSplitPlaylistSnapshotBuilder.build(
+        let identities = try StoreSplitPlaylistSnapshotBuilder.orderedIdentities(
             playlistID: playlist.id,
             in: context
-        ))
-        XCTAssertEqual(snapshot.entries.map(\.identity.episodeID), (0..<8).reversed().map { "guid:snapshot-\($0)" })
-        XCTAssertEqual(snapshot.entries.map(\.sortIndex), Array(0..<8))
+        )
+        XCTAssertEqual(identities.map(\.episodeID), (0..<8).reversed().map { "guid:snapshot-\($0)" })
     }
 
     @MainActor
@@ -213,11 +212,10 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
                 mutationContext.insert(replacement)
             }
             if mutationContext.hasChanges { try mutationContext.save() }
-            let snapshot = try StoreSplitPlaylistSnapshotBuilder.build(
+            XCTAssertNoThrow(try StoreSplitPlaylistSnapshotBuilder.orderedIdentities(
                 playlistID: playlistID,
                 in: writerContext
-            )
-            XCTAssertNotNil(snapshot)
+            ))
         }
     }
 
@@ -259,7 +257,7 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
     }
 
     @MainActor
-    func testLegacyPlaylistRepairBackfillsQueueIntoUserStateStore() async throws {
+    func testUpgradedInstallSeedBackfillsQueueIntoUserStateStore() async throws {
         let legacy = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
         let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
@@ -279,20 +277,19 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         legacy.mainContext.insert(entry)
         try legacy.mainContext.save()
 
-        let result = await StoreSplitPlaylistRepairService.repair(
-            legacyContainer: legacy,
+        let result = try await UpNextMembershipSeed.replaceWithLocalQueue(
+            libraryContainer: legacy,
             userStateContainer: userState
         )
 
-        XCTAssertTrue(result.isComplete)
-        XCTAssertEqual(result.playlistCount, 1)
-        XCTAssertEqual(result.playlistEntryCount, 1)
-        XCTAssertEqual(result.queueEntryCount, 1)
+        XCTAssertEqual(result.seededCount, 1)
+        XCTAssertEqual(result.tombstonedCount, 0)
 
+        // #542: one canonical header and entry; the legacy queue stream is never written.
         let context = ModelContext(userState)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlaylistSync>()), 1)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PlaylistEntrySync>()), 1)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<QueueEntrySync>()), 1)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<PlaylistSync>()).map(\.id), [Playlist.upNextMembershipID])
+        XCTAssertEqual(try MembershipFixture.records(in: userState).count, 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<QueueEntrySync>()), 0)
 
         _ = await StoreSplitUserStateImporter.apply(
             legacyContainer: legacy,
@@ -305,64 +302,59 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         XCTAssertEqual(projectedQueue.ordered.first?.episode?.guid, "legacy-queue-entry")
     }
 
+    /// #542 (#291): legacy Up Next streams (`QueueEntrySync`, other Up Next
+    /// headers) are seed inputs only. Once canonical membership exists they
+    /// never project, so stale legacy records cannot inflate the queue.
     @MainActor
-    func testDefaultQueueMergesEntriesFromDifferentDevicePlaylistIDs() async throws {
+    func testLegacyUpNextRecordsAreNotProjectedOnceCanonicalMembershipExists() async throws {
         let legacy = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
         let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
-        let olderEpisode = Episode(
-            guid: "older-device-entry",
-            title: "Older device",
-            url: URL(string: "https://example.com/older.mp3")!,
-            podcast: podcast
-        )
-        let newerEpisode = Episode(
-            guid: "newer-device-entry",
-            title: "Newer device",
-            url: URL(string: "https://example.com/newer.mp3")!,
-            podcast: podcast
-        )
-        podcast.episodes = [olderEpisode, newerEpisode]
-        let localQueue = Playlist()
-        legacy.mainContext.insert(podcast)
-        legacy.mainContext.insert(localQueue)
-
-        let olderPlaylistID = UUID().uuidString
-        let newerPlaylistID = UUID().uuidString
-        userState.mainContext.insert(
-            PlaylistSync(
-                id: olderPlaylistID,
-                title: Playlist.defaultQueueTitle,
-                symbolName: Playlist.defaultQueueSymbolName,
-                sortIndex: 0,
-                kindRawValue: Playlist.Kind.manual.rawValue,
-                updatedAt: Date(timeIntervalSince1970: 1_000)
-            )
-        )
-        userState.mainContext.insert(
-            PlaylistSync(
-                id: newerPlaylistID,
-                title: Playlist.defaultQueueTitle,
-                symbolName: Playlist.defaultQueueSymbolName,
-                sortIndex: 0,
-                kindRawValue: Playlist.Kind.manual.rawValue,
-                updatedAt: Date(timeIntervalSince1970: 2_000)
-            )
-        )
-        for (playlistID, episode, order) in [
-            (olderPlaylistID, olderEpisode, 0),
-            (newerPlaylistID, newerEpisode, 1)
-        ] {
-            let identity = episode.stableEpisodeIdentity
-            userState.mainContext.insert(
-                PlaylistEntrySync(
-                    playlistID: playlistID,
-                    feedURL: identity.feedURL,
-                    episodeID: identity.episodeID,
-                    sortIndex: order
-                )
+        let episodes = ["canonical", "legacy-alias", "legacy-queue"].map { guid in
+            Episode(
+                guid: guid,
+                title: guid,
+                url: URL(string: "https://example.com/\(guid).mp3")!,
+                podcast: podcast
             )
         }
+        podcast.episodes = episodes
+        legacy.mainContext.insert(podcast)
+        legacy.mainContext.insert(Playlist())
+
+        let identities = episodes.map(\.stableEpisodeIdentity)
+        let newer = Date(timeIntervalSince1970: 9_000)
+        userState.mainContext.insert(MembershipFixture.upNextHeader())
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
+            feedURL: identities[0].feedURL,
+            episodeID: identities[0].episodeID,
+            sortIndex: 0,
+            addedAt: Date(timeIntervalSince1970: 1_000),
+            updatedAt: Date(timeIntervalSince1970: 1_000)
+        ))
+        // Legacy records are newer, but they are not authoritative.
+        userState.mainContext.insert(PlaylistSync(
+            id: Playlist.defaultQueueSyncID,
+            title: Playlist.defaultQueueTitle,
+            symbolName: Playlist.defaultQueueSymbolName,
+            sortIndex: 0,
+            kindRawValue: Playlist.Kind.manual.rawValue,
+            updatedAt: newer
+        ))
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.defaultQueueSyncID,
+            feedURL: identities[1].feedURL,
+            episodeID: identities[1].episodeID,
+            sortIndex: 1,
+            updatedAt: newer
+        ))
+        userState.mainContext.insert(QueueEntrySync(
+            feedURL: identities[2].feedURL,
+            episodeID: identities[2].episodeID,
+            sortIndex: 2,
+            updatedAt: newer
+        ))
         try legacy.mainContext.save()
         try userState.mainContext.save()
 
@@ -372,55 +364,11 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
             authoritativePlaylists: true
         )
 
-        let context = ModelContext(legacy)
         let queue = try XCTUnwrap(
-            try context.fetch(FetchDescriptor<Playlist>())
+            try ModelContext(legacy).fetch(FetchDescriptor<Playlist>())
                 .first { $0.title == Playlist.defaultQueueTitle }
         )
-        XCTAssertEqual(
-            Set(queue.ordered.compactMap { $0.episode?.guid }),
-            Set(["older-device-entry", "newer-device-entry"])
-        )
-    }
-
-    @MainActor
-    func testQueueOnlySplitRecordsProjectIntoDefaultQueue() async throws {
-        let legacy = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
-        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
-        let episode = Episode(
-            guid: "queue-only-entry",
-            title: "Queue only",
-            url: URL(string: "https://example.com/queue-only.mp3")!,
-            podcast: podcast
-        )
-        podcast.episodes = [episode]
-        legacy.mainContext.insert(podcast)
-        legacy.mainContext.insert(Playlist())
-
-        let identity = episode.stableEpisodeIdentity
-        userState.mainContext.insert(
-            QueueEntrySync(
-                feedURL: identity.feedURL,
-                episodeID: identity.episodeID,
-                sortIndex: 0
-            )
-        )
-        try legacy.mainContext.save()
-        try userState.mainContext.save()
-
-        let result = await StoreSplitUserStateImporter.apply(
-            legacyContainer: legacy,
-            userStateContainer: userState
-        )
-
-        let context = ModelContext(legacy)
-        let queue = try XCTUnwrap(
-            try context.fetch(FetchDescriptor<Playlist>())
-                .first { $0.title == Playlist.defaultQueueTitle }
-        )
-        XCTAssertEqual(result.playlistEntriesApplied, 1)
-        XCTAssertEqual(queue.ordered.first?.episode?.guid, "queue-only-entry")
+        XCTAssertEqual(queue.ordered.compactMap { $0.episode?.guid }, ["canonical"])
     }
 
     @MainActor
@@ -433,7 +381,7 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         let stateFeed = "https://example.com/state-feed.xml"
         userState.mainContext.insert(
             PlaylistSync(
-                id: Playlist.defaultQueueSyncID,
+                id: Playlist.upNextMembershipID,
                 title: Playlist.defaultQueueTitle,
                 symbolName: Playlist.defaultQueueSymbolName,
                 sortIndex: 0,
@@ -442,7 +390,7 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         )
         userState.mainContext.insert(
             PlaylistEntrySync(
-                playlistID: Playlist.defaultQueueSyncID,
+                playlistID: Playlist.upNextMembershipID,
                 feedURL: playlistFeed,
                 episodeID: "missing-playlist-episode",
                 sortIndex: 0
@@ -473,76 +421,7 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
     }
 
     @MainActor
-    func testNewerQueueTombstoneWinsOverAnOldPlaylistAlias() async throws {
-        let legacy = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
-        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
-        let episode = Episode(
-            guid: "removed-on-other-device",
-            title: "Removed",
-            url: URL(string: "https://example.com/removed.mp3")!,
-            podcast: podcast
-        )
-        podcast.episodes = [episode]
-        let queue = Playlist()
-        let localEntry = PlaylistEntry(episode: episode, order: 0)
-        localEntry.playlist = queue
-        queue.items = [localEntry]
-        legacy.mainContext.insert(podcast)
-        legacy.mainContext.insert(queue)
-        legacy.mainContext.insert(localEntry)
-
-        let oldAliasID = UUID().uuidString
-        for playlistID in [oldAliasID, Playlist.defaultQueueSyncID] {
-            userState.mainContext.insert(
-                PlaylistSync(
-                    id: playlistID,
-                    title: Playlist.defaultQueueTitle,
-                    symbolName: Playlist.defaultQueueSymbolName,
-                    sortIndex: 0,
-                    kindRawValue: Playlist.Kind.manual.rawValue
-                )
-            )
-        }
-        let identity = episode.stableEpisodeIdentity
-        userState.mainContext.insert(
-            PlaylistEntrySync(
-                playlistID: oldAliasID,
-                feedURL: identity.feedURL,
-                episodeID: identity.episodeID,
-                sortIndex: 0,
-                updatedAt: Date(timeIntervalSince1970: 1_000)
-            )
-        )
-        userState.mainContext.insert(
-            QueueEntrySync(
-                feedURL: identity.feedURL,
-                episodeID: identity.episodeID,
-                sortIndex: 0,
-                isDeleted: true,
-                deletedAt: Date(timeIntervalSince1970: 2_000),
-                updatedAt: Date(timeIntervalSince1970: 2_000)
-            )
-        )
-        try legacy.mainContext.save()
-        try userState.mainContext.save()
-
-        _ = await StoreSplitUserStateImporter.apply(
-            legacyContainer: legacy,
-            userStateContainer: userState,
-            authoritativePlaylists: true
-        )
-
-        let context = ModelContext(legacy)
-        let projectedQueue = try XCTUnwrap(
-            try context.fetch(FetchDescriptor<Playlist>())
-                .first { $0.title == Playlist.defaultQueueTitle }
-        )
-        XCTAssertTrue(projectedQueue.ordered.isEmpty)
-    }
-
-    @MainActor
-    func testOlderQueueTombstoneAliasDoesNotRemoveANewerReAdd() async throws {
+    func testOlderTombstoneUnderAnotherFeedSpellingDoesNotRemoveANewerReAdd() async throws {
         let legacy = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
         let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
@@ -557,8 +436,10 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         legacy.mainContext.insert(Playlist())
         let identity = episode.stableEpisodeIdentity
         // Removed under one feed URL spelling, re-added later under another:
-        // two QueueEntrySync rows for one normalized identity.
-        userState.mainContext.insert(QueueEntrySync(
+        // two canonical records for one normalized identity.
+        userState.mainContext.insert(MembershipFixture.upNextHeader())
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: "https://EXAMPLE.com/feed.xml/",
             episodeID: identity.episodeID,
             sortIndex: 0,
@@ -566,7 +447,8 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
             deletedAt: Date(timeIntervalSince1970: 1_000),
             updatedAt: Date(timeIntervalSince1970: 1_000)
         ))
-        userState.mainContext.insert(QueueEntrySync(
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: identity.feedURL,
             episodeID: identity.episodeID,
             sortIndex: 0,
@@ -589,63 +471,6 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
     }
 
     @MainActor
-    func testStalePublishDoesNotReviveANewerRemoval() async throws {
-        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let identity = EpisodeStableIdentity(
-            feedURL: "https://example.com/feed.xml",
-            episodeID: "finished-episode"
-        )
-        let addedAt = Date(timeIntervalSince1970: 1_000)
-        let removedAt = Date(timeIntervalSince1970: 2_000)
-
-        let writer = StoreSplitPlaylistSyncWriter(modelContainer: userState)
-        await writer.tombstone(
-            [
-                StoreSplitPlaylistRemoval(
-                    playlistID: Playlist.defaultQueueSyncID,
-                    isDefaultQueue: true,
-                    identity: identity
-                )
-            ],
-            at: removedAt
-        )
-
-        // A device whose local queue still holds the finished episode republishes
-        // its whole playlist. That projection predates the removal, so it must not
-        // clear the tombstone.
-        await writer.upsert(
-            StoreSplitPlaylistSnapshot(
-                id: Playlist.defaultQueueSyncID,
-                title: Playlist.defaultQueueTitle,
-                symbolName: Playlist.defaultQueueSymbolName,
-                sortIndex: 0,
-                kindRawValue: Playlist.Kind.manual.rawValue,
-                smartFilterRawValue: nil,
-                isHidden: false,
-                autoDownloadEnabled: false,
-                autoDownloadEpisodeLimit: nil,
-                removesEpisodesPlayedElsewhere: true,
-                entries: [
-                    StoreSplitPlaylistEntrySnapshot(
-                        identity: identity,
-                        sortIndex: 0,
-                        addedAt: addedAt
-                    )
-                ]
-            ),
-            at: Date(timeIntervalSince1970: 3_000)
-        )
-
-        let context = ModelContext(userState)
-        let playlistEntries = try context.fetch(FetchDescriptor<PlaylistEntrySync>())
-        let queueEntries = try context.fetch(FetchDescriptor<QueueEntrySync>())
-        XCTAssertEqual(playlistEntries.count, 1)
-        XCTAssertEqual(queueEntries.count, 1)
-        XCTAssertTrue(try XCTUnwrap(playlistEntries.first).isDeleted)
-        XCTAssertTrue(try XCTUnwrap(queueEntries.first).isDeleted)
-    }
-
-    @MainActor
     func testOlderCommittedSnapshotCannotOverwriteNewerPlaylistState() async throws {
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
         let playlistID = UUID().uuidString
@@ -662,106 +487,16 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
                 autoDownloadEnabled: false,
                 autoDownloadEpisodeLimit: nil,
                 removesEpisodesPlayedElsewhere: true,
-                entries: [],
                 capturedAt: capturedAt
             )
         }
         let writer = StoreSplitPlaylistSyncWriter(modelContainer: userState)
-        await writer.upsert(snapshot(title: "Newest", capturedAt: now.addingTimeInterval(1)))
-        await writer.upsert(snapshot(title: "Stale", capturedAt: now))
+        try await writer.upsertSettings(snapshot(title: "Newest", capturedAt: now.addingTimeInterval(1)))
+        try await writer.upsertSettings(snapshot(title: "Stale", capturedAt: now))
 
         let context = ModelContext(userState)
         let savedPlaylist = try XCTUnwrap(try context.fetch(FetchDescriptor<PlaylistSync>()).first)
         XCTAssertEqual(savedPlaylist.title, "Newest")
-    }
-
-    @MainActor
-    func testDeliberateRelistenRevivesTheRemovedEntry() async throws {
-        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let identity = EpisodeStableIdentity(
-            feedURL: "https://example.com/feed.xml",
-            episodeID: "replayed-episode"
-        )
-
-        let writer = StoreSplitPlaylistSyncWriter(modelContainer: userState)
-        await writer.tombstone(
-            [
-                StoreSplitPlaylistRemoval(
-                    playlistID: Playlist.defaultQueueSyncID,
-                    isDefaultQueue: true,
-                    identity: identity
-                )
-            ],
-            at: Date(timeIntervalSince1970: 2_000)
-        )
-        await writer.upsert(
-            StoreSplitPlaylistSnapshot(
-                id: Playlist.defaultQueueSyncID,
-                title: Playlist.defaultQueueTitle,
-                symbolName: Playlist.defaultQueueSymbolName,
-                sortIndex: 0,
-                kindRawValue: Playlist.Kind.manual.rawValue,
-                smartFilterRawValue: nil,
-                isHidden: false,
-                autoDownloadEnabled: false,
-                autoDownloadEpisodeLimit: nil,
-                removesEpisodesPlayedElsewhere: true,
-                entries: [
-                    StoreSplitPlaylistEntrySnapshot(
-                        identity: identity,
-                        sortIndex: 0,
-                        addedAt: Date(timeIntervalSince1970: 3_000)
-                    )
-                ]
-            ),
-            at: Date(timeIntervalSince1970: 3_000)
-        )
-
-        let context = ModelContext(userState)
-        let playlistEntries = try context.fetch(FetchDescriptor<PlaylistEntrySync>())
-        let queueEntries = try context.fetch(FetchDescriptor<QueueEntrySync>())
-        XCTAssertFalse(try XCTUnwrap(playlistEntries.first).isDeleted)
-        XCTAssertFalse(try XCTUnwrap(queueEntries.first).isDeleted)
-    }
-
-    @MainActor
-    func testOlderCompletionTombstoneCannotRemoveAStoredNewerRequeue() async throws {
-        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let identity = EpisodeStableIdentity(
-            feedURL: "https://example.com/feed.xml",
-            episodeID: "newer-requeue"
-        )
-        let completionDate = Date(timeIntervalSince1970: 2_000)
-        let requeuedAt = Date(timeIntervalSince1970: 3_000)
-        let context = ModelContext(userState)
-        context.insert(PlaylistEntrySync(
-            playlistID: Playlist.defaultQueueSyncID,
-            feedURL: identity.feedURL,
-            episodeID: identity.episodeID,
-            sortIndex: 0,
-            addedAt: requeuedAt
-        ))
-        context.insert(QueueEntrySync(
-            feedURL: identity.feedURL,
-            episodeID: identity.episodeID,
-            sortIndex: 0,
-            addedAt: requeuedAt
-        ))
-        try context.save()
-
-        let writer = StoreSplitPlaylistSyncWriter(modelContainer: userState)
-        try await writer.tombstoneDurably(
-            [StoreSplitPlaylistRemoval(
-                playlistID: Playlist.defaultQueueSyncID,
-                isDefaultQueue: true,
-                identity: identity
-            )],
-            at: completionDate
-        )
-
-        let persisted = ModelContext(userState)
-        XCTAssertFalse(try XCTUnwrap(persisted.fetch(FetchDescriptor<PlaylistEntrySync>()).first).isDeleted)
-        XCTAssertFalse(try XCTUnwrap(persisted.fetch(FetchDescriptor<QueueEntrySync>()).first).isDeleted)
     }
 
     @MainActor
@@ -793,7 +528,7 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         let identity = playedEpisode.stableEpisodeIdentity
         userState.mainContext.insert(
             PlaylistSync(
-                id: Playlist.defaultQueueSyncID,
+                id: Playlist.upNextMembershipID,
                 title: Playlist.defaultQueueTitle,
                 symbolName: Playlist.defaultQueueSymbolName,
                 sortIndex: 0,
@@ -804,16 +539,7 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         // rather than a deliberate re-listen.
         userState.mainContext.insert(
             PlaylistEntrySync(
-                playlistID: Playlist.defaultQueueSyncID,
-                feedURL: identity.feedURL,
-                episodeID: identity.episodeID,
-                sortIndex: 0,
-                addedAt: Date(timeIntervalSince1970: 1_000),
-                updatedAt: Date(timeIntervalSince1970: 1_000)
-            )
-        )
-        userState.mainContext.insert(
-            QueueEntrySync(
+                playlistID: Playlist.upNextMembershipID,
                 feedURL: identity.feedURL,
                 episodeID: identity.episodeID,
                 sortIndex: 0,
@@ -873,17 +599,34 @@ extension StoreSplitPlaylistProjectionTests {
                 entry.playlist = queue
             }
             try context.save()
-            try StoreSplitPlaylistSyncCoordinator.publish(queue, userStateContainer: state)
+            // #542: membership is written only as explicit changes.
+            let headerContext = ModelContext(state)
+            headerContext.insert(MembershipFixture.upNextHeader())
+            try headerContext.save()
+            let added = queue.ordered.compactMap { $0.episode?.stableEpisodeIdentity }
+            try await MembershipFixture.apply(MembershipFixture.change(
+                order: added,
+                upserts: added.map { ($0, Date(timeIntervalSince1970: 1_000)) },
+                date: Date(timeIntervalSince1970: 1_000)
+            ), to: state)
             let removed = try XCTUnwrap(queue.ordered.first { $0.episode?.guid == "restart-1" })
             let removedIdentity = try XCTUnwrap(removed.episode?.stableEpisodeIdentity)
             context.delete(removed)
             try context.save()
             for (index, entry) in queue.ordered.reversed().enumerated() { entry.order = index }
             try context.save()
-            try StoreSplitPlaylistTransaction(modelContext: ModelContext(state)).tombstoneDurably([
-                StoreSplitPlaylistRemoval(playlistID: queue.storeSplitSyncID, isDefaultQueue: true, identity: removedIdentity)
-            ])
-            try StoreSplitPlaylistSyncCoordinator.publish(queue, userStateContainer: state)
+            let reordered = queue.ordered.compactMap { $0.episode?.stableEpisodeIdentity }
+            try await MembershipFixture.apply(MembershipFixture.change(
+                order: reordered,
+                removals: [removedIdentity],
+                date: Date(timeIntervalSince1970: 2_000)
+            ), to: state)
+            // The reorder moved restart-0 to the front: an explicit move.
+            try await MembershipFixture.apply(MembershipFixture.change(
+                order: reordered,
+                upserts: [(try XCTUnwrap(reordered.first), Date(timeIntervalSince1970: 1_000))],
+                date: Date(timeIntervalSince1970: 2_500)
+            ), to: state)
             expectedQueue = queue.ordered.compactMap { $0.episode?.guid }
             XCTAssertEqual(expectedQueue, ["restart-0", "restart-2"])
             let manual = try PlaylistLibrary.create(name: "Restart fixture", symbolName: "car", in: context, userStateContainer: state)
@@ -891,7 +634,7 @@ extension StoreSplitPlaylistProjectionTests {
             manual.title = "Edited fixture"
             manual.sortIndex = 7
             try context.save()
-            try StoreSplitPlaylistSyncCoordinator.publish(manual, userStateContainer: state)
+            try StoreSplitPlaylistSyncCoordinator.publishSettings(manual, userStateContainer: state)
             XCTAssertTrue(StoreSplitFeedCacheWriter.upsertFeed(feedURL: feed, legacyContainer: runtime, cacheContainer: cache))
         }
 
@@ -914,13 +657,17 @@ extension StoreSplitPlaylistProjectionTests {
             let stale = manual.storeSplitSnapshot
             try PlaylistLibrary.delete(manual, in: manual.modelContext!, userStateContainer: state)
             // An obsolete publisher must not revive a deleted playlist ID.
-            try StoreSplitPlaylistTransaction(modelContext: ModelContext(state)).upsert(stale, at: .now.addingTimeInterval(10))
+            try StoreSplitPlaylistTransaction(modelContext: ModelContext(state)).upsertSettings(stale, at: .now.addingTimeInterval(10))
         }
         do {
             let state = try ModelContainerManager.makeUserStateContainer(storageURL: stateURL)
             let records = try ModelContext(state).fetch(FetchDescriptor<PlaylistSync>())
             XCTAssertTrue(try XCTUnwrap(records.first { $0.id == manualID }).isDeleted)
-            XCTAssertEqual(try ModelContext(state).fetchCount(FetchDescriptor<QueueEntrySync>()), 3)
+            // Three canonical records: two members and one explicit tombstone.
+            let upNext = try MembershipFixture.records(in: state)
+            XCTAssertEqual(upNext.count, 3)
+            XCTAssertEqual(upNext.filter(\.isDeleted).count, 1)
+            XCTAssertEqual(try ModelContext(state).fetchCount(FetchDescriptor<QueueEntrySync>()), 0)
         }
     }
 
@@ -968,7 +715,9 @@ extension StoreSplitPlaylistProjectionTests {
         )
 
         let identity = episode.stableEpisodeIdentity
-        state.mainContext.insert(QueueEntrySync(
+        state.mainContext.insert(MembershipFixture.upNextHeader())
+        state.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: identity.feedURL,
             episodeID: identity.episodeID,
             sortIndex: 0
@@ -983,7 +732,7 @@ extension StoreSplitPlaylistProjectionTests {
             projectListeningHistoryToLegacy: false
         )
         XCTAssertEqual(importResult.failed, 0)
-        XCTAssertEqual(try ModelContext(state).fetchCount(FetchDescriptor<QueueEntrySync>()), 1)
+        XCTAssertEqual(try MembershipFixture.records(in: state).count, 1)
 
         let context = ModelContext(runtime)
         let queue = try XCTUnwrap(context.fetch(FetchDescriptor<Playlist>())
@@ -1037,11 +786,13 @@ extension StoreSplitPlaylistProjectionTests {
         cache.mainContext.insert(cachedEpisode)
         try cache.mainContext.save()
 
-        let queueRecord = QueueEntrySync(
+        let queueRecord = PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: identity.feedURL,
             episodeID: identity.episodeID,
             sortIndex: 0
         )
+        userState.mainContext.insert(MembershipFixture.upNextHeader())
         userState.mainContext.insert(queueRecord)
         try userState.mainContext.save()
 
@@ -1066,17 +817,19 @@ extension StoreSplitPlaylistProjectionTests {
             .first { $0.title == Playlist.defaultQueueTitle })
         XCTAssertEqual(queue.ordered.compactMap { $0.episode?.guid }, ["eager-hydration-episode"])
 
-        let persistedQueueRows = try ModelContext(userState).fetch(FetchDescriptor<QueueEntrySync>())
+        // Hydration never rewrites membership (#542).
+        let persistedQueueRows = try ModelContext(userState).fetch(FetchDescriptor<PlaylistEntrySync>())
         XCTAssertEqual(persistedQueueRows.map(\.id), [queueRecord.id])
         XCTAssertFalse(try XCTUnwrap(persistedQueueRows.first).isDeleted)
-        XCTAssertEqual(try ModelContext(userState).fetchCount(FetchDescriptor<PlaylistEntrySync>()), 0)
+        XCTAssertEqual(try XCTUnwrap(persistedQueueRows.first).updatedAt, queueRecord.updatedAt)
+        XCTAssertEqual(try ModelContext(userState).fetchCount(FetchDescriptor<QueueEntrySync>()), 0)
 
         // Both split stores were already open, and repeating hydration remains
         // safe: it neither duplicates the queue row nor makes the runtime stale.
         await manager.prepareSplitStores()
         XCTAssertEqual(manager.runtimeStoreReadiness, .ready)
         XCTAssertEqual(try runtimeContext.fetchCount(FetchDescriptor<PlaylistEntry>()), 1)
-        XCTAssertEqual(try ModelContext(userState).fetchCount(FetchDescriptor<QueueEntrySync>()), 1)
+        XCTAssertEqual(try ModelContext(userState).fetchCount(FetchDescriptor<PlaylistEntrySync>()), 1)
     }
 #endif
 
@@ -1095,7 +848,7 @@ extension StoreSplitPlaylistProjectionTests {
             runtime.mainContext.insert(playlist)
             try runtime.mainContext.save()
             let transaction = StoreSplitPlaylistTransaction(modelContext: ModelContext(state), commit: { _ in throw Interrupted.write })
-            XCTAssertThrowsError(try transaction.upsert(playlist.storeSplitSnapshot))
+            XCTAssertThrowsError(try transaction.upsertSettings(playlist.storeSplitSnapshot))
             XCTAssertFalse(transaction.modelContext.hasChanges)
         }
         let state = try ModelContainerManager.makeUserStateContainer(storageURL: url)
@@ -1178,10 +931,20 @@ extension StoreSplitPlaylistProjectionTests {
         _ = await StoreSplitUserStateImporter.apply(legacyContainer: runtime, userStateContainer: state, authoritativePlaylists: true, projectListeningHistoryToLegacy: false)
         XCTAssertEqual(try ModelContext(runtime).fetchCount(FetchDescriptor<PlaylistEntry>()), 1)
         let transaction = StoreSplitPlaylistTransaction(modelContext: ModelContext(state))
-        try transaction.upsert(snapshot)
+        try transaction.upsertSettings(snapshot)
+        try transaction.apply(PlaylistMembershipChange(
+            playlistID: snapshot.id,
+            order: [episode.stableEpisodeIdentity],
+            upserts: [.init(identity: episode.stableEpisodeIdentity, addedAt: Date(timeIntervalSince1970: 1_000))],
+            date: Date(timeIntervalSince1970: 1_000)
+        ))
         _ = await StoreSplitUserStateImporter.apply(legacyContainer: runtime, userStateContainer: state, projectListeningHistoryToLegacy: false)
         XCTAssertEqual(try ModelContext(runtime).fetchCount(FetchDescriptor<PlaylistEntry>()), 1)
-        try transaction.tombstoneDurably([StoreSplitPlaylistRemoval(playlistID: snapshot.id, isDefaultQueue: false, identity: episode.stableEpisodeIdentity)])
+        try transaction.apply(PlaylistMembershipChange(
+            playlistID: snapshot.id,
+            removals: [episode.stableEpisodeIdentity],
+            date: Date(timeIntervalSince1970: 2_000)
+        ))
         _ = await StoreSplitUserStateImporter.apply(legacyContainer: runtime, userStateContainer: state, projectListeningHistoryToLegacy: false)
         XCTAssertEqual(try ModelContext(runtime).fetchCount(FetchDescriptor<PlaylistEntry>()), 0)
     }

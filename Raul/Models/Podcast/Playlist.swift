@@ -640,6 +640,12 @@ class Playlist {
     /// A device-independent identity for the built-in queue in the split store.
     /// Local playlist UUIDs predate split-store sync and differ per installation.
     static let defaultQueueSyncID = "7E9C0B29-10C4-4EE1-9B8D-2FDCB6073C39"
+    /// The single authoritative UserState playlist ID for Up Next membership
+    /// and settings (#542). Records under `defaultQueueSyncID`, older per-device
+    /// IDs and `QueueEntrySync` are legacy inputs read only by the one-time
+    /// `UpNextMembershipSeed`. Its header keeps the default-queue title, so
+    /// released clients alias it to their own queue.
+    static let upNextMembershipID = "475C5B77-7861-4BC5-85CF-7247DC943DBA"
     static let defaultQueueDisplayName = "Up Next"
     static let defaultManualSymbolName = "list.bullet"
     static let defaultQueueSymbolName = "calendar.day.timeline.leading"

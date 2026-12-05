@@ -145,14 +145,17 @@ final class StoreSplitUserStateImportSafetyTests: XCTestCase {
             feedURL: identity.feedURL, episodeID: identity.episodeID,
             playPosition: 42, maxPlayPosition: 42, lastPlayedAt: stamp, updatedAt: stamp
         ))
-        userState.mainContext.insert(QueueEntrySync(
+        // #542: Up Next membership is canonical PlaylistEntrySync.
+        userState.mainContext.insert(MembershipFixture.upNextHeader(updatedAt: stamp))
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: identity.feedURL, episodeID: identity.episodeID,
             sortIndex: 0, addedAt: stamp, updatedAt: stamp
         ))
         try userState.mainContext.save()
 
         let streams: Set<StoreSplitUserStateStream> = [
-            .subscriptions, .preferences, .episodeState, .playlists, .queueEntries
+            .subscriptions, .preferences, .episodeState, .playlists, .playlistEntries
         ]
         let first = await StoreSplitUserStateImporter.apply(
             legacyContainer: runtime, userStateContainer: userState,

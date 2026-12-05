@@ -781,7 +781,7 @@ enum UpNextAutoDownloadDefaultMigration {
         queue.autoDownloadEpisodeLimit = nil
         do {
             try context.commitChangesIfNeeded()
-            try StoreSplitPlaylistSyncCoordinator.publish(queue, userStateContainer: userStateContainer)
+            try StoreSplitPlaylistSyncCoordinator.publishSettings(queue, userStateContainer: userStateContainer)
         } catch {
             // Background work: no user-facing error. Leave the flag unset so
             // a later launch retries.

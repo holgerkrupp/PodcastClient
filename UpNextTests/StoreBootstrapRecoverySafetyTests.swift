@@ -339,7 +339,10 @@ final class StoreBootstrapRecoverySafetyTests: XCTestCase {
         let account = ModelContext(userState)
         XCTAssertEqual(try account.fetch(FetchDescriptor<SubscriptionSync>()).filter(\.isSubscribed).count, 1)
         let entries = try account.fetch(FetchDescriptor<PlaylistEntrySync>())
-        XCTAssertEqual(entries.map(\.episodeID), ["not-fetched-yet"])
+        // The legacy source record stays intact, and the one-time seed carries
+        // the unresolved member into the canonical Up Next (#542).
+        XCTAssertEqual(entries.filter { $0.playlistID == Playlist.defaultQueueSyncID }.map(\.episodeID), ["not-fetched-yet"])
+        XCTAssertEqual(entries.filter { $0.playlistID == Playlist.upNextMembershipID }.map(\.episodeID), ["not-fetched-yet"])
         XCTAssertTrue(entries.allSatisfy { $0.isDeleted == false })
     }
 

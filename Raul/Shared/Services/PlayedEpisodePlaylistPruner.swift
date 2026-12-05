@@ -112,7 +112,9 @@ actor PlayedEpisodePlaylistPruner {
         let nowPlayingURL = await MainActor.run { Player.shared.currentEpisodeURL }
 
         var reports: [String] = []
-        var removals: [StoreSplitPlaylistRemoval] = []
+        // Per playlist: syncID and the removed identities keyed by their
+        // completion date, so each removal carries its own user-intent time.
+        var removals: [UUID: (syncID: String, byDate: [Date: [EpisodeStableIdentity]])] = [:]
         var affectedPlaylistIDs = Set<UUID>()
         var removedEntryIDs = Set<UUID>()
         var result = PlayedEpisodePruneResult()
@@ -142,13 +144,10 @@ actor PlayedEpisodePlaylistPruner {
 
             guard Self.isEnabled else { continue }
 
-            removals.append(
-                StoreSplitPlaylistRemoval(
-                    playlistID: playlist.storeSplitSyncID,
-                    isDefaultQueue: playlist.title == Playlist.defaultQueueTitle,
-                    identity: episode.stableEpisodeIdentity
-                )
-            )
+            let removalDate = episode.metaData?.completionDate ?? .now
+            removals[playlist.id, default: (syncID: playlist.storeSplitSyncID, byDate: [:])]
+                .byDate[removalDate, default: []]
+                .append(episode.stableEpisodeIdentity)
             affectedPlaylistIDs.insert(playlist.id)
             removedEntryIDs.insert(entry.id)
             context.delete(entry)
@@ -171,6 +170,7 @@ actor PlayedEpisodePlaylistPruner {
         guard result.removedEntryCount > 0 else { return result }
         result.affectedPlaylistCount = affectedPlaylistIDs.count
 
+        var changes: [PlaylistMembershipChange] = []
         for playlistID in affectedPlaylistIDs {
             let descriptor = FetchDescriptor<PlaylistEntry>(
                 predicate: #Predicate<PlaylistEntry> { entry in
@@ -188,8 +188,26 @@ actor PlayedEpisodePlaylistPruner {
             for (index, entry) in remaining.enumerated() where entry.order != index {
                 entry.order = index
             }
+            guard let removal = removals[playlistID] else { continue }
+            var seen = Set<String>()
+            let order = remaining.compactMap { entry -> EpisodeStableIdentity? in
+                guard let identity = entry.episode?.stableEpisodeIdentity,
+                      seen.insert(identity.key).inserted else { return nil }
+                return identity
+            }
+            for (date, identities) in removal.byDate {
+                changes.append(PlaylistMembershipChange(
+                    playlistID: removal.syncID,
+                    order: order,
+                    removals: identities,
+                    date: date
+                ))
+            }
         }
 
+        // Commit the authoritative removals (or queue them durably) before the
+        // local projection is saved.
+        await commit(changes)
         context.saveIfNeeded()
         await MainActor.run {
             AppDiagnostics.log(
@@ -197,7 +215,7 @@ actor PlayedEpisodePlaylistPruner {
             )
         }
 
-        await tombstone(removals)
+        Task { await ModelContainerManager.shared.reconcileSplitRuntimePlaylists() }
         await PlayNextWidgetSync.refresh(
             using: legacyContainer,
             playlistIDs: affectedPlaylistIDs
@@ -207,13 +225,14 @@ actor PlayedEpisodePlaylistPruner {
         return result
     }
 
-    private func tombstone(_ removals: [StoreSplitPlaylistRemoval]) async {
-        guard removals.isEmpty == false else { return }
+    private func commit(_ changes: [PlaylistMembershipChange]) async {
+        guard changes.isEmpty == false else { return }
         await ModelContainerManager.shared.prepareSplitStores()
-        guard let userStateContainer = await MainActor.run(body: {
+        let userStateContainer = await MainActor.run {
             ModelContainerManager.shared.preparedUserStateContainer
-        }) else { return }
-        await StoreSplitPlaylistSyncWriter(modelContainer: userStateContainer)
-            .tombstone(removals)
+        }
+        for change in changes {
+            await PlaylistMembershipCommitter.commit(change, userStateContainer: userStateContainer)
+        }
     }
 }

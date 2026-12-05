@@ -47,7 +47,7 @@ struct PlaylistEmptyView: View {
     private var syncID: String? {
         guard isSmartPlaylist == false else { return nil }
         if let playlistSyncID { return playlistSyncID }
-        if isDefaultQueue { return Playlist.defaultQueueSyncID }
+        if isDefaultQueue { return Playlist.upNextMembershipID }
         return playlistID?.uuidString
     }
 

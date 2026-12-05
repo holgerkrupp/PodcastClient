@@ -420,7 +420,7 @@ struct PlaylistSettingsView: View {
         playlist.smartFilter = updatedFilter
         guard PlaylistLibrary.perform({
             try modelContext.commitChangesIfNeeded()
-            try StoreSplitPlaylistSyncCoordinator.publish(playlist)
+            try StoreSplitPlaylistSyncCoordinator.publishSettings(playlist)
         }) else {
             playlist.smartFilter = previousFilter
             return false
@@ -433,7 +433,7 @@ struct PlaylistSettingsView: View {
     private func save() {
         guard PlaylistLibrary.perform({
             try modelContext.commitChangesIfNeeded()
-            try StoreSplitPlaylistSyncCoordinator.publish(playlist)
+            try StoreSplitPlaylistSyncCoordinator.publishSettings(playlist)
         }) else { return }
 
         guard playlist.autoDownloadEnabled else { return }

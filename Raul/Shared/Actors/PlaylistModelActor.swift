@@ -8,14 +8,11 @@ import SwiftData
 
 enum PlaylistCompletionError: LocalizedError {
     case playbackPlaylistUnavailable
-    case userStateUnavailable
 
     var errorDescription: String? {
         switch self {
         case .playbackPlaylistUnavailable:
             return "The playback playlist is unavailable."
-        case .userStateUnavailable:
-            return "The synchronized playlist store is unavailable."
         }
     }
 }
@@ -367,43 +364,55 @@ actor PlaylistModelActor {
             guard entryPlaylist.id != playlistID else { return true }
             return entryPlaylist.removesEpisodesPlayedElsewhere
         }
+        let dequeueDate = completionDate ?? .now
         guard matchingEntries.isEmpty == false else {
+            // Local deletion may have committed while the authoritative removal
+            // did not. Recreate the removal from stable episode identity on
+            // retry; the completion date keeps a newer re-add winning.
+            await commitMembershipChanges(recoveryRemovalChanges(
+                episodeURL: episodeURL,
+                date: dequeueDate
+            ))
             if modelContext.hasChanges {
                 try modelContext.save()
             }
-            // Local deletion may have committed just before suspension while
-            // the UserState tombstone did not. Recreate the playback playlist
-            // tombstone from stable episode identity on retry.
-            try await tombstoneSplitStoreEntries(recoveryRemovals(
-                episodeURL: episodeURL,
-                playlist: playlist
-            ), at: completionDate ?? .now)
             return nextEpisodeURL
         }
 
         let affectedPlaylistIDs = Set(matchingEntries.compactMap { $0.playlist?.id })
-
-        let removals = matchingEntries.compactMap { entry -> StoreSplitPlaylistRemoval? in
-            guard let entryPlaylist = entry.playlist,
-                  let identity = entry.episode?.stableEpisodeIdentity else { return nil }
-            return StoreSplitPlaylistRemoval(
-                playlistID: entryPlaylist.storeSplitSyncID,
-                isDefaultQueue: entryPlaylist.title == Playlist.defaultQueueTitle,
-                identity: identity
-            )
-        }
+        let removedIdentities = Dictionary(
+            grouping: matchingEntries.compactMap { entry -> (UUID, EpisodeStableIdentity)? in
+                guard let id = entry.playlist?.id,
+                      let identity = entry.episode?.stableEpisodeIdentity else { return nil }
+                return (id, identity)
+            },
+            by: \.0
+        ).mapValues { $0.map(\.1) }
 
         for entry in matchingEntries {
             entry.episode?.refresh.toggle()
             modelContext.delete(entry)
         }
+        var changes: [PlaylistMembershipChange] = []
         for affectedPlaylistID in affectedPlaylistIDs {
             let entries = try fetchOrderedEntries(in: affectedPlaylistID)
                 .filter { $0.episode?.url != episodeURL }
             for (index, entry) in entries.enumerated() {
                 entry.order = index
             }
+            if let syncID = StoreSplitPlaylistSnapshotBuilder.syncID(for: affectedPlaylistID, in: modelContext) {
+                changes.append(PlaylistMembershipChange(
+                    playlistID: syncID,
+                    order: membershipOrder(of: entries),
+                    removals: removedIdentities[affectedPlaylistID] ?? [],
+                    date: dequeueDate
+                ))
+            }
         }
+
+        // The authoritative removal is committed (or durably queued) first, so
+        // completion dequeues even while UserState is unavailable.
+        await commitMembershipChanges(changes)
 
         // Unlike saveIfNeeded(), propagate a failed commit. The player must not assume the
         // queue advanced when the finished entry is still persisted.
@@ -414,11 +423,7 @@ actor PlaylistModelActor {
         for affectedPlaylistID in affectedPlaylistIDs {
             scheduleAutoDownloadPolicy(for: affectedPlaylistID)
         }
-
-        // Keep the pending completion marker until both the local deletion and
-        // the synchronized tombstone have durable saves. This targeted write is
-        // part of the completion transaction; widgets remain follow-up work.
-        try await tombstoneSplitStoreEntries(removals, at: completionDate ?? .now)
+        reconcileProjectionSoon()
         Task { [modelContainer] in
             await PlayNextWidgetSync.refresh(
                 using: modelContainer,
@@ -555,16 +560,18 @@ actor PlaylistModelActor {
         into playlist: Playlist,
         sortedEntries: inout [PlaylistEntry],
         at targetIndex: Int
-    ) {
+    ) -> PlaylistEntry {
         if let existingEntry {
             existingEntry.episode = episode
             existingEntry.playlist = playlist
             sortedEntries.insert(existingEntry, at: targetIndex)
+            return existingEntry
         } else {
             let newEntry = PlaylistEntry(episode: episode, order: 0)
             modelContext.insert(newEntry)
             newEntry.playlist = playlist
             sortedEntries.insert(newEntry, at: targetIndex)
+            return newEntry
         }
     }
 
@@ -683,28 +690,18 @@ actor PlaylistModelActor {
             sortedEntries: &sortedEntries
         )
         
-        // 2. Find the anchor's new position after the removal
-        if let anchorEpisodeURL,
-           let anchorIndex = sortedEntries.firstIndex(where: { $0.episode?.url == anchorEpisodeURL }) {
-            // Insert at the position immediately following the anchor
-            let targetIndex = anchorIndex + 1
-            insertEntry(
-                for: episode,
-                existingEntry: reusableEntry,
-                into: playlist,
-                sortedEntries: &sortedEntries,
-                at: targetIndex
-            )
-        } else {
-            // Fallback: If no anchor is found, put it at the front (index 0)
-            insertEntry(
-                for: episode,
-                existingEntry: reusableEntry,
-                into: playlist,
-                sortedEntries: &sortedEntries,
-                at: 0
-            )
-        }
+        // 2. Find the anchor's new position after the removal. Without an
+        // anchor the episode goes to the front (index 0).
+        let targetIndex = anchorEpisodeURL.flatMap { anchorEpisodeURL in
+            sortedEntries.firstIndex(where: { $0.episode?.url == anchorEpisodeURL })
+        }.map { $0 + 1 } ?? 0
+        let insertedEntry = insertEntry(
+            for: episode,
+            existingEntry: reusableEntry,
+            into: playlist,
+            sortedEntries: &sortedEntries,
+            at: targetIndex
+        )
         
         // 3. Re-index and save
         for (i, entry) in sortedEntries.enumerated() {
@@ -712,26 +709,16 @@ actor PlaylistModelActor {
         }
         
         prepareEpisodesForPlaylistInsertion(matchingEpisodes)
-        // Record the handoff before the membership transaction. If the process
-        // ends after the store commit but before the asynchronous scheduler runs,
-        // launch recovery still has the playlist ID to reconcile.
-        PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
-        if modelContext.hasChanges { try modelContext.save() }
-        // Hand off to the auto-download policy right after the local commit so a
-        // later sync-publication error or cancellation cannot orphan audio work.
-        await drainAutoDownloadPolicy(origin: origin)
-        let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
-            playlistID: playlistID,
-            in: modelContext
+        try await commitInsertion(
+            of: episode,
+            entry: insertedEntry,
+            isMove: reusableEntry != nil,
+            in: playlist,
+            sortedEntries: sortedEntries,
+            episodeURL: episodeURL,
+            startDownload: startDownload,
+            origin: origin
         )
-        if let committedSnapshot { try await publishSplitStorePlaylist(committedSnapshot) }
-        await notifyInboxDidChange()
-        if startDownload {
-            await startDownloadIfNeeded(episodeURL: episodeURL)
-        }
-        await restoreQueuedChapterImages(for: episodeURL)
-        await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
-        WatchSyncCoordinator.refreshSoon(force: true)
     }
 
     /// Add/move an episode within the playlist.
@@ -776,7 +763,7 @@ actor PlaylistModelActor {
             targetIndex = sortedEntries.count
         }
 
-        insertEntry(
+        let insertedEntry = insertEntry(
             for: episode,
             existingEntry: reusableEntry,
             into: playlist,
@@ -792,25 +779,16 @@ actor PlaylistModelActor {
         // Update episode metadata
         prepareEpisodesForPlaylistInsertion(matchingEpisodes)
 
-        PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
-        if modelContext.hasChanges { try modelContext.save() }
-        // Hand off to the auto-download policy right after the local commit so a
-        // later sync-publication error or cancellation cannot orphan audio work.
-        await drainAutoDownloadPolicy(origin: origin)
-        let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
-            playlistID: playlistID,
-            in: modelContext
+        try await commitInsertion(
+            of: episode,
+            entry: insertedEntry,
+            isMove: reusableEntry != nil,
+            in: playlist,
+            sortedEntries: sortedEntries,
+            episodeURL: episodeURL,
+            startDownload: startDownload,
+            origin: origin
         )
-        if let committedSnapshot { try await publishSplitStorePlaylist(committedSnapshot) }
-        await notifyInboxDidChange()
-
-        if startDownload {
-            await startDownloadIfNeeded(episodeURL: episodeURL)
-        }
-        await restoreQueuedChapterImages(for: episodeURL)
-
-        await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
-        WatchSyncCoordinator.refreshSoon(force: true)
     }
 
     /// Add/move an episode with explicit index control within the visual order.
@@ -856,7 +834,7 @@ actor PlaylistModelActor {
 
         let targetIndex = max(0, min(explicitIndex ?? defaultIndex, sortedEntries.count))
 
-        insertEntry(
+        let insertedEntry = insertEntry(
             for: episode,
             existingEntry: reusableEntry,
             into: playlist,
@@ -870,25 +848,16 @@ actor PlaylistModelActor {
 
         prepareEpisodesForPlaylistInsertion(matchingEpisodes)
 
-        PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
-        if modelContext.hasChanges { try modelContext.save() }
-        // Hand off to the auto-download policy right after the local commit so a
-        // later sync-publication error or cancellation cannot orphan audio work.
-        await drainAutoDownloadPolicy(origin: origin)
-        let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
-            playlistID: playlistID,
-            in: modelContext
+        try await commitInsertion(
+            of: episode,
+            entry: insertedEntry,
+            isMove: reusableEntry != nil,
+            in: playlist,
+            sortedEntries: sortedEntries,
+            episodeURL: episodeURL,
+            startDownload: startDownload,
+            origin: origin
         )
-        if let committedSnapshot { try await publishSplitStorePlaylist(committedSnapshot) }
-        await notifyInboxDidChange()
-
-        if startDownload {
-            await startDownloadIfNeeded(episodeURL: episodeURL)
-        }
-        await restoreQueuedChapterImages(for: episodeURL)
-
-        await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
-        WatchSyncCoordinator.refreshSoon(force: true)
     }
 
     func remove(
@@ -899,46 +868,55 @@ actor PlaylistModelActor {
         guard playlist.isSmartPlaylist == false else { return }
 
         let matchingEntries = try existingEntries(for: episodeURL, in: playlistID)
-        let removals = matchingEntries.compactMap { entry -> StoreSplitPlaylistRemoval? in
-            guard let identity = entry.episode?.stableEpisodeIdentity else { return nil }
-            return StoreSplitPlaylistRemoval(
-                playlistID: playlist.storeSplitSyncID,
-                isDefaultQueue: playlist.title == Playlist.defaultQueueTitle,
-                identity: identity
-            )
-        }
         logAutoDownload(
             "trigger/manual-remove playlist=\(playlist.displayTitle) episode=\(episodeURL.redactedPodcastURLString) entries=\(matchingEntries.count) origin=\(String(describing: origin))"
         )
 
-        if matchingEntries.isEmpty == false {
-            if origin == .user {
-                for episode in matchingEntries.compactMap(\.episode) {
-                    ensureMetadata(for: episode)
-                    episode.metaData?.systemSuppressionReason = .manualPlaylistRemoval
-                }
-            }
-            for entry in matchingEntries {
-                modelContext.delete(entry)
-                entry.episode?.refresh.toggle()
-            }
-            for (index, entry) in try fetchOrderedEntries().filter({ !matchingEntries.contains($0) }).enumerated() {
-                entry.order = index
-            }
-            try modelContext.commitChangesIfNeeded()
-            try await tombstoneSplitStoreEntries(removals)
-            scheduleAutoDownloadPolicy()
-            Task {
-                await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
-                WatchSyncCoordinator.refreshSoon(force: true)
-            }
-
-            // print("✅ PlaylistEntry deleted and context saved")
-        }else{
+        guard matchingEntries.isEmpty == false else {
             logAutoDownload(
                 "trigger/manual-remove no-op playlist=\(playlist.displayTitle) episode=\(episodeURL.redactedPodcastURLString) reason=no-matching-entry"
             )
-            // print("No such episode")
+            // A user removal retried after the local row is already gone must
+            // still reach the authority. Automatic maintenance never removes
+            // what it cannot see locally.
+            if origin == .user, let identity = try fetchEpisode(byURL: episodeURL)?.stableEpisodeIdentity {
+                let order = membershipOrder(of: try fetchOrderedEntries())
+                await commitMembershipChanges([PlaylistMembershipChange(
+                    playlistID: playlist.storeSplitSyncID,
+                    order: order,
+                    removals: [identity]
+                )])
+                reconcileProjectionSoon()
+            }
+            return
+        }
+
+        let identities = matchingEntries.compactMap { $0.episode?.stableEpisodeIdentity }
+        if origin == .user {
+            for episode in matchingEntries.compactMap(\.episode) {
+                ensureMetadata(for: episode)
+                episode.metaData?.systemSuppressionReason = .manualPlaylistRemoval
+            }
+        }
+        for entry in matchingEntries {
+            modelContext.delete(entry)
+            entry.episode?.refresh.toggle()
+        }
+        let remaining = try fetchOrderedEntries().filter { !matchingEntries.contains($0) }
+        for (index, entry) in remaining.enumerated() {
+            entry.order = index
+        }
+        await commitMembershipChanges([PlaylistMembershipChange(
+            playlistID: playlist.storeSplitSyncID,
+            order: membershipOrder(of: remaining),
+            removals: identities
+        )])
+        try modelContext.commitChangesIfNeeded()
+        reconcileProjectionSoon()
+        scheduleAutoDownloadPolicy()
+        Task {
+            await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
+            WatchSyncCoordinator.refreshSoon(force: true)
         }
     }
 
@@ -972,12 +950,19 @@ actor PlaylistModelActor {
         for (i, entry) in reordered.enumerated() {
             entry.order = i
         }
+        let upserts = moved.episode.map {
+            [PlaylistMembershipChange.Upsert(
+                identity: $0.stableEpisodeIdentity,
+                addedAt: moved.dateAdded ?? .distantPast
+            )]
+        } ?? []
+        await commitMembershipChanges([PlaylistMembershipChange(
+            playlistID: playlist.storeSplitSyncID,
+            order: membershipOrder(of: reordered),
+            upserts: upserts
+        )])
         if modelContext.hasChanges { try modelContext.save() }
-        let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
-            playlistID: playlistID,
-            in: modelContext
-        )
-        if let committedSnapshot { try await publishSplitStorePlaylist(committedSnapshot) }
+        reconcileProjectionSoon()
         scheduleAutoDownloadPolicy()
         Task {
             await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
@@ -1026,14 +1011,25 @@ actor PlaylistModelActor {
         for (index, sourceIndex) in order.enumerated() {
             sorted[sourceIndex].order = index
         }
+        // A shuffle explicitly moves every visible entry; each keeps its
+        // existing addedAt.
+        let shuffled = order.map { sorted[$0] }
+        await commitMembershipChanges([PlaylistMembershipChange(
+            playlistID: playlist.storeSplitSyncID,
+            order: membershipOrder(of: shuffled),
+            upserts: shuffled.compactMap { entry in
+                entry.episode.map {
+                    PlaylistMembershipChange.Upsert(
+                        identity: $0.stableEpisodeIdentity,
+                        addedAt: entry.dateAdded ?? .distantPast
+                    )
+                }
+            }
+        )])
         if modelContext.hasChanges {
             try modelContext.save()
         }
-        let committedSnapshot = try StoreSplitPlaylistSnapshotBuilder.build(
-            playlistID: playlistID,
-            in: modelContext
-        )
-        if let committedSnapshot { try await publishSplitStorePlaylist(committedSnapshot) }
+        reconcileProjectionSoon()
         scheduleAutoDownloadPolicy()
         Task {
             await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
@@ -1060,23 +1056,21 @@ actor PlaylistModelActor {
         guard entries.isEmpty == false else { return }
 
         let playlists = Set(entries.compactMap { $0.playlist?.id })
-        let removals = entries.compactMap { entry -> StoreSplitPlaylistRemoval? in
-            guard let playlist = entry.playlist,
-                  let identity = entry.episode?.stableEpisodeIdentity else {
-                return nil
-            }
-            return StoreSplitPlaylistRemoval(
-                playlistID: playlist.storeSplitSyncID,
-                isDefaultQueue: playlist.title == Playlist.defaultQueueTitle,
-                identity: identity
-            )
-        }
+        let removedIdentities = Dictionary(
+            grouping: entries.compactMap { entry -> (UUID, EpisodeStableIdentity)? in
+                guard let id = entry.playlist?.id,
+                      let identity = entry.episode?.stableEpisodeIdentity else { return nil }
+                return (id, identity)
+            },
+            by: \.0
+        ).mapValues { $0.map(\.1) }
 
         for entry in entries {
             modelContext.delete(entry)
             entry.episode?.refresh.toggle()
         }
 
+        var changes: [PlaylistMembershipChange] = []
         for playlistID in playlists {
             let playlistDescriptor = FetchDescriptor<Playlist>(
                 predicate: #Predicate<Playlist> { $0.id == playlistID }
@@ -1089,13 +1083,20 @@ actor PlaylistModelActor {
                 for (index, entry) in remaining.enumerated() {
                     entry.order = index
                 }
+                changes.append(PlaylistMembershipChange(
+                    playlistID: playlist.storeSplitSyncID,
+                    order: membershipOrder(of: remaining),
+                    removals: removedIdentities[playlistID] ?? [],
+                    date: completionDate ?? .now
+                ))
             }
         }
 
+        await commitMembershipChanges(changes)
         if modelContext.hasChanges {
             try modelContext.save()
         }
-        try await tombstoneSplitStoreEntries(removals, at: completionDate ?? .now)
+        reconcileProjectionSoon()
         for affectedPlaylistID in playlists {
             scheduleAutoDownloadPolicy(for: affectedPlaylistID)
         }
@@ -1106,64 +1107,105 @@ actor PlaylistModelActor {
         }
     }
 
-    private func tombstoneSplitStoreEntries(
-        _ removals: [StoreSplitPlaylistRemoval],
-        at date: Date = .now
-    ) async throws {
-        guard removals.isEmpty == false else { return }
-        await storeManager.prepareSplitStores()
-        guard let userStateContainer = await MainActor.run(body: {
-            storeManager.preparedUserStateContainer
-        }) else {
-            CrashBreadcrumbs.shared.record(
-                "store_split_playlist_tombstone_deferred",
-                details: "count=\(removals.count)"
-            )
-            throw PlaylistCompletionError.userStateUnavailable
-        }
+    // MARK: - Authoritative membership (#542)
 
-        let writer = StoreSplitPlaylistSyncWriter(modelContainer: userStateContainer)
-        try await writer.tombstoneDurably(removals, at: date)
-        Task { await storeManager.reconcileSplitRuntimePlaylists() }
+    /// Deduplicated stable identities of `entries`, in the given order.
+    private func membershipOrder(of entries: [PlaylistEntry]) -> [EpisodeStableIdentity] {
+        var seen = Set<String>()
+        return entries.compactMap { entry -> EpisodeStableIdentity? in
+            guard let identity = entry.episode?.stableEpisodeIdentity,
+                  seen.insert(identity.key).inserted else { return nil }
+            return identity
+        }
+    }
+
+    /// Commits explicit membership changes to UserState before the caller saves
+    /// its local projection. When UserState is unavailable the committer queues
+    /// each change durably for replay, so this never fails a local mutation.
+    private func commitMembershipChanges(_ changes: [PlaylistMembershipChange]) async {
+        guard changes.isEmpty == false else { return }
+        await storeManager.prepareSplitStores()
+        let userStateContainer = await MainActor.run { storeManager.preparedUserStateContainer }
+        var queued = 0
+        for change in changes {
+            if await PlaylistMembershipCommitter.commit(change, userStateContainer: userStateContainer) == false {
+                queued += 1
+            }
+        }
         CrashBreadcrumbs.shared.record(
-            "store_split_playlist_tombstone_committed",
-            details: "count=\(removals.count)"
+            "store_split_playlist_membership_committed",
+            details: "changes=\(changes.count) queued=\(queued)"
         )
     }
 
-    private func recoveryRemovals(
+    /// Rebuilds the projection from the authority. Call only after the local
+    /// save so the import never races ahead of this device's own edit.
+    private func reconcileProjectionSoon() {
+        Task { [storeManager] in await storeManager.reconcileSplitRuntimePlaylists() }
+    }
+
+    /// Shared tail of `insert` and both `add` overloads.
+    private func commitInsertion(
+        of episode: Episode,
+        entry: PlaylistEntry,
+        isMove: Bool,
+        in playlist: Playlist,
+        sortedEntries: [PlaylistEntry],
         episodeURL: URL,
-        playlist: Playlist
-    ) -> [StoreSplitPlaylistRemoval] {
-        let descriptor = FetchDescriptor<Episode>(
-            predicate: #Predicate<Episode> { $0.url == episodeURL }
+        startDownload: Bool,
+        origin: InsertionOrigin
+    ) async throws {
+        let date = Date.now
+        let change = PlaylistMembershipChange(
+            playlistID: playlist.storeSplitSyncID,
+            order: membershipOrder(of: sortedEntries),
+            upserts: [PlaylistMembershipChange.Upsert(
+                identity: episode.stableEpisodeIdentity,
+                addedAt: isMove ? (entry.dateAdded ?? .distantPast) : date
+            )],
+            date: date
         )
-        guard let episode = try? modelContext.fetch(descriptor).first else { return [] }
+        // Record the handoff before the membership transaction. If the process
+        // ends after the store commit but before the asynchronous scheduler runs,
+        // launch recovery still has the playlist ID to reconcile.
+        PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
+        await commitMembershipChanges([change])
+        if modelContext.hasChanges { try modelContext.save() }
+        // Hand off to the auto-download policy right after the local commit so
+        // cancellation of the remaining follow-up work cannot orphan audio work.
+        await drainAutoDownloadPolicy(origin: origin)
+        reconcileProjectionSoon()
+        await notifyInboxDidChange()
+        if startDownload {
+            await startDownloadIfNeeded(episodeURL: episodeURL)
+        }
+        await restoreQueuedChapterImages(for: episodeURL)
+        await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
+        WatchSyncCoordinator.refreshSoon(force: true)
+    }
+
+    /// Completion removals rebuilt from stable episode identity when the local
+    /// rows are already gone: the playback playlist, Up Next and every playlist
+    /// that drops episodes played elsewhere.
+    private func recoveryRemovalChanges(
+        episodeURL: URL,
+        date: Date
+    ) -> [PlaylistMembershipChange] {
+        guard let episode = try? fetchEpisode(byURL: episodeURL) else { return [] }
         let identity = episode.stableEpisodeIdentity
         let playlists = (try? modelContext.fetch(FetchDescriptor<Playlist>())) ?? []
-        let eligiblePlaylists = playlists.filter {
+        return playlists.filter {
             $0.isSmartPlaylist == false
                 && ($0.id == playlistID || $0.title == Playlist.defaultQueueTitle || $0.removesEpisodesPlayedElsewhere)
-        }
-        return eligiblePlaylists.map { item in
-            StoreSplitPlaylistRemoval(
+        }.compactMap { item in
+            guard let entries = try? fetchOrderedEntries(in: item.id) else { return nil }
+            return PlaylistMembershipChange(
                 playlistID: item.storeSplitSyncID,
-                isDefaultQueue: item.title == Playlist.defaultQueueTitle,
-                identity: identity
+                order: membershipOrder(of: entries.filter { $0.episode?.url != episodeURL }),
+                removals: [identity],
+                date: date
             )
         }
-    }
-
-    private func publishSplitStorePlaylist(_ snapshot: StoreSplitPlaylistSnapshot) async throws {
-        await storeManager.prepareSplitStores()
-        guard let userStateContainer = await MainActor.run(body: {
-            storeManager.preparedUserStateContainer
-        }) else { throw PlaylistPersistenceError.storageUnavailable }
-        try await StoreSplitPlaylistSyncWriter(modelContainer: userStateContainer)
-            .upsertDurably(snapshot)
-        // A cache completion may have started hydration before this commit.
-        // Queue another pass so that the final UI reflects the committed order.
-        Task { await storeManager.reconcileSplitRuntimePlaylists() }
     }
 
     // MARK: - Convenience helpers callable from outside

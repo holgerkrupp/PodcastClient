@@ -513,15 +513,11 @@ enum StoreSplitCompatibilityProjectionService {
         ))) ?? [] {
             keys.insert(StableIdentityKey.make(row.feedURL, row.episodeID))
         }
-        for row in (try? context.fetch(FetchDescriptor<QueueEntrySync>(
-            predicate: #Predicate { $0.isDeleted == false }
-        ))) ?? [] {
-            keys.insert(StableIdentityKey.make(row.feedURL, row.episodeID))
-        }
-        for row in (try? context.fetch(FetchDescriptor<PlaylistEntrySync>(
-            predicate: #Predicate { $0.isDeleted == false }
-        ))) ?? [] {
-            keys.insert(StableIdentityKey.make(row.feedURL, row.episodeID))
+        // Canonical playlist and Up Next members only; legacy queue records
+        // are seed inputs, not membership (#542).
+        let memberships = (try? CanonicalPlaylistMembership.read(in: context)) ?? [:]
+        for reference in memberships.values.joined() {
+            keys.insert(StableIdentityKey.make(reference.feedURL, reference.episodeID))
         }
         for row in (try? context.fetch(FetchDescriptor<BookmarkSync>(
             predicate: #Predicate { $0.isDeleted == false }

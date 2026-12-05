@@ -37,6 +37,7 @@ Links below are a navigation inventory, not a statement that every document is c
 - [Documentation/SubscriptionEntryPointMatrix.md](../Documentation/SubscriptionEntryPointMatrix.md)
 - [Documentation/SwiftDataBuild560CrashInvestigation.md](../Documentation/SwiftDataBuild560CrashInvestigation.md)
 - [Documentation/TwoDatabasePlan.md](../Documentation/TwoDatabasePlan.md)
+- [Documentation/UpNextMembership.md](../Documentation/UpNextMembership.md) — playlist/Up Next membership authority and seed (#542)
 - [Documentation/UpNextViewHierarchy.md](../Documentation/UpNextViewHierarchy.md)
 
 ## Keeping guidance current

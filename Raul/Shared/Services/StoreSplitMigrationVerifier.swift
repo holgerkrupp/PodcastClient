@@ -173,15 +173,13 @@ enum StoreSplitMigrationVerifier {
         destinationCounts["episodeStates"] = episodeStates.count
         destinationCounts["playlists"] = playlists.count
         destinationCounts["playlistEntries"] = playlistEntries.count
-        let queueEntries = newest(
-            read("user_state_queue_entries", fallback: []) {
-                try userState.fetch(FetchDescriptor<QueueEntrySync>())
-            },
-            id: \QueueEntrySync.id,
-            date: \QueueEntrySync.updatedAt,
-            device: { $0.sourceDeviceID }
-        )
-        destinationCounts["queueEntries"] = queueEntries.count
+        // Up Next is not a migration destination (#542): the canonical ID is
+        // written by UpNextMembershipSeed and explicit changes, retired IDs and
+        // `QueueEntrySync` are legacy seed inputs.
+        let legacyUpNextIDs = Set(playlists.values
+            .filter { $0.title == Playlist.defaultQueueTitle }
+            .map(\.id))
+            .union([Playlist.defaultQueueSyncID, Playlist.upNextMembershipID])
         destinationCounts["bookmarks"] = bookmarks.count
         destinationCounts["preferences"] = preferences.count
         let destinationHistory = read("user_state_listening_history", fallback: [ListeningHistorySync]()) {
@@ -199,7 +197,6 @@ enum StoreSplitMigrationVerifier {
         var sourceEpisodeStateKeys = Set<String>()
         var sourcePlaylistIDs = Set<String>()
         var sourcePlaylistEntryIDs = Set<String>()
-        var sourceQueueEntryIDs = Set<String>()
         var sourceBookmarkIDs = Set<String>()
         var sourcePreferenceIDs = Set<String>()
         let legacyPodcasts = read("legacy_podcasts", fallback: [Podcast]()) {
@@ -293,7 +290,8 @@ enum StoreSplitMigrationVerifier {
         }
         sourceCounts["playlists"] = legacyPlaylists.count
         sourceCounts["playlistEntries"] = 0
-        for playlist in legacyPlaylists {
+        // Up Next is seeded by UpNextMembershipSeed, not copied (#542).
+        for playlist in legacyPlaylists where playlist.title != Playlist.defaultQueueTitle {
             let playlistID = playlist.storeSplitSyncID
             sourcePlaylistIDs.insert(playlistID)
             let sourceUpdatedAt = playlist.ordered.compactMap(\.dateAdded).max() ?? .distantPast
@@ -333,9 +331,6 @@ enum StoreSplitMigrationVerifier {
                 requiredFeedKeys.insert(identity.feedURL)
                 requiredEpisodeKeys.insert(identity.key)
                 sourcePlaylistEntryIDs.insert(entryID)
-                if playlist.title == Playlist.defaultQueueTitle {
-                    sourceQueueEntryIDs.insert(identity.key)
-                }
                 sourceCounts["playlistEntries", default: 0] += 1
                 sourceLines.append(canonical(
                     "playlistEntry", entryID, entry.order,
@@ -417,7 +412,6 @@ enum StoreSplitMigrationVerifier {
             if preferences[id] == nil { issues.append("missing_preference:\(id)") }
         }
 
-        sourceCounts["queueEntries"] = sourceQueueEntryIDs.count
         let appendDestinationOnlyIssue: (String, Set<String>, Set<String>) -> Void = {
             label, destinationIDs, sourceIDs in
             let count = destinationIDs.subtracting(sourceIDs).count
@@ -443,6 +437,7 @@ enum StoreSplitMigrationVerifier {
             "playlists",
             Set(playlists.values.filter {
                 $0.isDeleted == false && $0.deletedAt == nil
+                    && legacyUpNextIDs.contains($0.id) == false
             }.map(\.id)),
             sourcePlaylistIDs
         )
@@ -450,15 +445,9 @@ enum StoreSplitMigrationVerifier {
             "playlist_entries",
             Set(playlistEntries.values.filter {
                 $0.isDeleted == false && $0.deletedAt == nil
+                    && legacyUpNextIDs.contains($0.playlistID) == false
             }.map(\.id)),
             sourcePlaylistEntryIDs
-        )
-        appendDestinationOnlyIssue(
-            "queue_entries",
-            Set(queueEntries.values.filter {
-                $0.isDeleted == false && $0.deletedAt == nil
-            }.map(\.id)),
-            sourceQueueEntryIDs
         )
         appendDestinationOnlyIssue(
             "bookmarks",

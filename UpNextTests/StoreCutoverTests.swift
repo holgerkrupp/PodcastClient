@@ -41,7 +41,10 @@ final class StoreCutoverTests: XCTestCase {
         XCTAssertEqual(try userState.fetchCount(FetchDescriptor<EpisodeStateSync>()), 5)
         XCTAssertEqual(try userState.fetchCount(FetchDescriptor<BookmarkSync>()), 1)
         XCTAssertEqual(try userState.fetchCount(FetchDescriptor<ListeningHistorySync>()), 1)
-        XCTAssertEqual(try userState.fetchCount(FetchDescriptor<QueueEntrySync>()), 2)
+        XCTAssertEqual(try customEntries(stores.userState).count, 2)
+        // #542: Up Next reaches UserState only through UpNextMembershipSeed.
+        XCTAssertEqual(try upNextEntries(stores.userState).count, 0)
+        XCTAssertEqual(try userState.fetchCount(FetchDescriptor<QueueEntrySync>()), 0)
         XCTAssertEqual(try ModelContext(stores.library).fetchCount(FetchDescriptor<Episode>()), 5)
     }
 
@@ -88,7 +91,8 @@ final class StoreCutoverTests: XCTestCase {
             .first { $0.order == 0 })
         let identity = try XCTUnwrap(entry.episode?.stableEpisodeIdentity)
         let context = ModelContext(stores.userState)
-        let tombstone = QueueEntrySync(
+        let tombstone = PlaylistEntrySync(
+            playlistID: customPlaylistSyncID,
             feedURL: identity.feedURL,
             episodeID: identity.episodeID,
             sortIndex: 0,
@@ -102,7 +106,7 @@ final class StoreCutoverTests: XCTestCase {
 
         let outcome = await runCopy(stores)
         XCTAssertEqual(outcome, .committed)
-        let rows = try ModelContext(stores.userState).fetch(FetchDescriptor<QueueEntrySync>())
+        let rows = try customEntries(stores.userState)
         XCTAssertEqual(rows.count, 2)
         XCTAssertEqual(rows.first { $0.episodeID == identity.episodeID }?.isDeleted, true)
     }
@@ -137,7 +141,7 @@ final class StoreCutoverTests: XCTestCase {
         try context.save()
         let outcome = await runCopy(stores)
         XCTAssertEqual(outcome, .committed)
-        let active = try ModelContext(stores.userState).fetch(FetchDescriptor<QueueEntrySync>())
+        let active = try customEntries(stores.userState)
             .filter { $0.isDeleted == false }
         XCTAssertEqual(active.count, 1)
     }
@@ -266,9 +270,10 @@ final class StoreCutoverTests: XCTestCase {
         XCTAssertEqual(try userState.fetchCount(FetchDescriptor<EpisodeStateSync>()), 30)
         XCTAssertEqual(try userState.fetchCount(FetchDescriptor<BookmarkSync>()), 1)
         XCTAssertEqual(try userState.fetchCount(FetchDescriptor<ListeningHistorySync>()), 1)
-        let queue = try userState.fetch(FetchDescriptor<QueueEntrySync>())
-        XCTAssertEqual(queue.count, 2)
-        XCTAssertTrue(queue.allSatisfy { $0.isDeleted == false })
+        let entries = try customEntries(stores.userState)
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertTrue(entries.allSatisfy { $0.isDeleted == false })
+        XCTAssertEqual(try upNextEntries(stores.userState).count, 0)
         XCTAssertEqual(
             try userState.fetch(FetchDescriptor<ListeningBaselineSync>()).map(\.totalSeconds),
             [3_600]
@@ -867,6 +872,24 @@ final class StoreCutoverTests: XCTestCase {
         )
     }
 
+    /// A manual playlist the copy carries (Up Next is seeded instead, #542).
+    private let customPlaylistSyncID = "6F1C2E64-5B1D-4C2A-9E1F-3A7B8C9D0E21"
+
+    private func customEntries(_ container: ModelContainer) throws -> [PlaylistEntrySync] {
+        let id = customPlaylistSyncID
+        return try ModelContext(container).fetch(FetchDescriptor<PlaylistEntrySync>(
+            predicate: #Predicate { $0.playlistID == id }
+        ))
+    }
+
+    /// Canonical Up Next membership records (#542).
+    private func upNextEntries(_ container: ModelContainer) throws -> [PlaylistEntrySync] {
+        let id = Playlist.upNextMembershipID
+        return try ModelContext(container).fetch(FetchDescriptor<PlaylistEntrySync>(
+            predicate: #Predicate { $0.playlistID == id }
+        ))
+    }
+
     private func makeStores(episodeCount: Int) throws -> Stores {
         let library = try ModelContainerManager.makeLegacyContainer(storageURL: libraryURL)
         let context = ModelContext(library)
@@ -903,6 +926,20 @@ final class StoreCutoverTests: XCTestCase {
         }
         queue.items = entries
         context.insert(queue)
+        let custom = Playlist()
+        custom.title = "Commute"
+        custom.syncID = customPlaylistSyncID
+        custom.deleteable = true
+        custom.removesEpisodesPlayedElsewhere = true
+        var customItems: [PlaylistEntry] = []
+        for index in 0..<min(2, episodes.count) {
+            let entry = PlaylistEntry(episode: episodes[index], order: index)
+            entry.dateAdded = Date(timeIntervalSince1970: 100 + Double(index))
+            entry.playlist = custom
+            customItems.append(entry)
+        }
+        custom.items = customItems
+        context.insert(custom)
         if let first = episodes.first {
             let bookmark = Bookmark(start: 30, title: "Remember", type: .bookmark)
             bookmark.uuid = UUID()

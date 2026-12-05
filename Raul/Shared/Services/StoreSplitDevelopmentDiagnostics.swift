@@ -7,12 +7,13 @@ struct StoreSplitDevelopmentStoreCounts: Sendable {
     var episodeStates = 0
     var playlists = 0
     var playlistEntries = 0
+    /// Legacy `QueueEntrySync` rows (retired, #542).
     var queueEntries = 0
     var bookmarks = 0
     var listeningSessions = 0
 
     var summary: String {
-        "subscriptions \(subscriptions), states \(episodeStates), playlists \(playlists), entries \(playlistEntries), queue \(queueEntries), bookmarks \(bookmarks), history \(listeningSessions)"
+        "subscriptions \(subscriptions), states \(episodeStates), playlists \(playlists), entries \(playlistEntries), legacy queue \(queueEntries), bookmarks \(bookmarks), history \(listeningSessions)"
     }
 
     static func read(from container: ModelContainer) -> Self {
@@ -140,8 +141,9 @@ struct StoreSplitDevelopmentDatabaseCounts: Identifiable, Sendable {
                         key: \.id
                     )
                 ),
+                count("Queue entries", canonicalUpNextCount(in: context)),
                 count(
-                    "Queue entries",
+                    "Legacy queue records",
                     uniqueCount(
                         QueueEntrySync.self,
                         in: context,
@@ -234,6 +236,7 @@ struct StoreSplitDevelopmentDatabaseCounts: Identifiable, Sendable {
         "Playlists",
         "Playlist entries",
         "Queue entries",
+        "Legacy queue records",
         "Bookmarks",
         "Playback state",
         "Listening statistics",
@@ -296,6 +299,15 @@ struct StoreSplitDevelopmentDatabaseCounts: Identifiable, Sendable {
         _ count: Int?
     ) -> StoreSplitDevelopmentObjectCount {
         StoreSplitDevelopmentObjectCount(name: name, count: count)
+    }
+
+    /// Effective canonical Up Next members (#542).
+    private static func canonicalUpNextCount(in context: ModelContext) -> Int? {
+        let aliasIDs: Set<String> = [Playlist.upNextMembershipID]
+        guard let records = try? PlaylistMembershipResolver.records(aliasIDs: aliasIDs, in: context) else {
+            return nil
+        }
+        return PlaylistMembershipResolver.effectiveMembership(playlistEntries: records, aliasIDs: aliasIDs).count
     }
 
     private static func legacyQueueEntryCount(in context: ModelContext) -> Int {
@@ -493,6 +505,90 @@ struct StoreSplitCacheDevelopmentStatus: Sendable {
         key: (Model) -> Key
     ) -> Int {
         Set(((try? context.fetch(FetchDescriptor<Model>())) ?? []).map(key)).count
+    }
+}
+/// Read-only comparison of this device's visible Up Next with canonical and
+/// legacy membership, for the DEBUG "Up Next sync repair" section (#542).
+/// Counts only; no identities, titles or feed URLs.
+struct UpNextMembershipComparison: Sendable, Equatable {
+    /// Distinct episodes in this device's Up Next.
+    var localCount = 0
+    /// Effective canonical members (`Playlist.upNextMembershipID`).
+    var canonicalCount = 0
+    var canonicalTombstoneCount = 0
+    var hasCanonicalHeader = false
+    /// Canonical members shown here / not shown here; local rows with no
+    /// canonical member.
+    var matchedCount = 0
+    var canonicalOnlyCount = 0
+    var localOnlyCount = 0
+    /// Matched members appear in the same relative order on both sides.
+    var orderMatches = true
+    /// Legacy inputs of the one-time seed (never read at runtime).
+    var legacyEffectiveCount = 0
+    var legacyQueueRecordActiveCount = 0
+    var legacyQueueRecordTombstoneCount = 0
+    var legacyAliasRecordCount = 0
+
+    var lines: [String] {
+        [
+            "This device's Up Next: \(localCount)",
+            "Canonical members: \(canonicalCount) (tombstones \(canonicalTombstoneCount), header \(hasCanonicalHeader ? "present" : "missing"))",
+            "Shown here: \(matchedCount), canonical only: \(canonicalOnlyCount), local only: \(localOnlyCount)",
+            "Order of shown members: \(orderMatches ? "matches" : "differs")",
+            "Legacy effective (seed input): \(legacyEffectiveCount)",
+            "Legacy QueueEntrySync active/tombstones: \(legacyQueueRecordActiveCount)/\(legacyQueueRecordTombstoneCount)",
+            "Legacy Up Next alias records: \(legacyAliasRecordCount)"
+        ]
+    }
+
+    static func read(libraryContainer: ModelContainer, userStateContainer: ModelContainer) throws -> Self {
+        var result = Self()
+        let libraryContext = ModelContext(libraryContainer)
+        var localKeys: [String] = []
+        if let queue = Playlist.existingDefaultQueue(in: libraryContext) {
+            let queueID = queue.id
+            let entries = try libraryContext.fetch(FetchDescriptor<PlaylistEntry>(
+                predicate: #Predicate<PlaylistEntry> { $0.playlist?.id == queueID },
+                sortBy: [SortDescriptor(\.order), SortDescriptor(\.dateAdded)]
+            ))
+            var seen = Set<String>()
+            for entry in entries {
+                guard let episode = entry.episode else { continue }
+                let key = PlaylistMembershipResolver.identityKey(for: episode)
+                if seen.insert(key).inserted { localKeys.append(key) }
+            }
+        }
+        result.localCount = localKeys.count
+
+        let stateContext = ModelContext(userStateContainer)
+        let canonicalIDs: Set<String> = [Playlist.upNextMembershipID]
+        let canonicalRecords = try PlaylistMembershipResolver.records(aliasIDs: canonicalIDs, in: stateContext)
+        let winners = PlaylistMembershipResolver.winners(playlistEntries: canonicalRecords, aliasIDs: canonicalIDs)
+        result.canonicalTombstoneCount = winners.values.filter(\.isTombstone).count
+        let canonicalOrder = PlaylistMembershipResolver.ordered(
+            winners.compactMapValues { $0.isTombstone ? nil : $0.reference }
+        ).map(\.identityKey)
+        result.canonicalCount = canonicalOrder.count
+        let headerID = Playlist.upNextMembershipID
+        result.hasCanonicalHeader = try stateContext.fetchCount(FetchDescriptor<PlaylistSync>(
+            predicate: #Predicate<PlaylistSync> { $0.id == headerID }
+        )) > 0
+
+        let canonicalSet = Set(canonicalOrder)
+        let localSet = Set(localKeys)
+        result.matchedCount = canonicalSet.intersection(localSet).count
+        result.canonicalOnlyCount = canonicalSet.subtracting(localSet).count
+        result.localOnlyCount = localSet.subtracting(canonicalSet).count
+        result.orderMatches = canonicalOrder.filter(localSet.contains) == localKeys.filter(canonicalSet.contains)
+
+        result.legacyEffectiveCount = try UpNextMembershipSeed.legacyEffectiveMembership(in: stateContext).count
+        let queueRecords = try stateContext.fetch(FetchDescriptor<QueueEntrySync>())
+        result.legacyQueueRecordTombstoneCount = queueRecords.filter { $0.isDeleted || $0.deletedAt != nil }.count
+        result.legacyQueueRecordActiveCount = queueRecords.count - result.legacyQueueRecordTombstoneCount
+        let aliasIDs = try UpNextMembershipSeed.legacyAliasIDs(in: stateContext)
+        result.legacyAliasRecordCount = try PlaylistMembershipResolver.records(aliasIDs: aliasIDs, in: stateContext).count
+        return result
     }
 }
 #endif

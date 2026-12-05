@@ -133,7 +133,7 @@ final class StoreSplitSchemaInvariantTests: XCTestCase {
         XCTAssertEqual(playlist.items?.count, 1)
         XCTAssertNil(playlist.items?.first?.episode)
         XCTAssertTrue(
-            playlist.storeSplitSnapshot.entries.isEmpty,
+            try StoreSplitPlaylistSnapshotBuilder.orderedIdentities(playlistID: playlist.id, in: context).isEmpty,
             "an entry with no episode has no stable identity, so it must not be published"
         )
     }

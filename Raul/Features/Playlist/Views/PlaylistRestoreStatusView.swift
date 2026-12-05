@@ -3,18 +3,15 @@ import SwiftData
 
 /// Loads the restore readiness of one Queue or manual playlist (#443, #483).
 /// Reads run off the main actor and are re-run only when hydration publishes,
-/// finishes or connectivity changes; nothing here polls.
+/// finishes or connectivity changes; nothing here polls. It only reads: the
+/// importer projects canonical membership, so this model never starts
+/// membership or projection work on its own (#542).
 @MainActor
 @Observable
 final class PlaylistRestoreStatusModel {
     private(set) var readiness: PlaylistRestoreReadiness = .empty
     private(set) var facts = PlaylistRestoreFacts()
     private(set) var isRetrying = false
-    private(set) var hasLoaded = false
-    /// One automatic re-projection per status lifetime when UserState names
-    /// episodes this library has but the playlist does not show (#542).
-    private var reprojectionAttempted = false
-    private var isReprojecting = false
 
     func refresh(playlistSyncID: String, isDefaultQueue: Bool, resolvedCount: Int) async {
         let manager = ModelContainerManager.shared
@@ -25,7 +22,6 @@ final class PlaylistRestoreStatusModel {
             facts = await Task.detached(priority: .utility) {
                 PlaylistRestoreFacts.read(
                     playlistSyncID: playlistSyncID,
-                    includesLegacyQueueEntries: isDefaultQueue,
                     library: library,
                     userState: userState
                 )
@@ -34,17 +30,13 @@ final class PlaylistRestoreStatusModel {
             facts.readFailed = true
         }
         guard Task.isCancelled == false else { return }
-        self.facts = facts
         // The facts count the local playlist themselves; the caller's
         // projection count only covers a not-yet-prepared library.
         let resolved = facts.readFailed ? resolvedCount : facts.resolvedCount
-        if facts.locallyAvailableCount > 0, reprojectionAttempted == false {
-            isReprojecting = true
-        }
-        readiness = .derive(.init(
+        let readiness = PlaylistRestoreReadiness.derive(.init(
             referenceCount: facts.readFailed ? resolved : facts.referenceCount,
             resolvedCount: resolved,
-            unprojectedCount: facts.readFailed ? 0 : facts.locallyAvailableCount,
+            unprojectedCount: facts.readFailed ? 0 : facts.unprojectedCount,
             cloudReferenceCount: StoreSplitPlaylistPresenceStore
                 .cloudReferenceCount(forDefaultQueue: isDefaultQueue),
             awaitingInitialImport: manager.requiresInitialCloudImport,
@@ -53,22 +45,18 @@ final class PlaylistRestoreStatusModel {
             loginFeedCount: facts.loginFeedCount,
             failedFeedCount: facts.failedFeedCount,
             inFlightFeedCount: facts.unresolvedFeedKeys.intersection(monitor.inFlightFeedKeys).count,
-            isHydrating: monitor.isHydrating || isRetrying || isReprojecting,
+            isHydrating: monitor.isHydrating || isRetrying,
             isOffline: monitor.isOffline,
             readFailed: facts.readFailed && resolved == 0
         ))
-        hasLoaded = true
-
-        if isReprojecting, reprojectionAttempted == false {
-            reprojectionAttempted = true
-            await manager.reconcileSplitRuntimePlaylists()
-            isReprojecting = false
-            guard Task.isCancelled == false else { return }
-            await refresh(playlistSyncID: playlistSyncID, isDefaultQueue: isDefaultQueue, resolvedCount: resolvedCount)
-        }
+        // Assign only on change, so unrelated hydration or sync activity that
+        // re-reads the same counts never invalidates the list.
+        if self.facts != facts { self.facts = facts }
+        if self.readiness != readiness { self.readiness = readiness }
     }
 
-    /// Re-runs hydration for this playlist's pending feeds, then re-projects.
+    /// The user's explicit Retry: re-fetches this playlist's missing feeds,
+    /// after which the importer projects whatever arrived.
     func retry(playlistSyncID: String, isDefaultQueue: Bool, resolvedCount: Int) async {
         guard isRetrying == false else { return }
         isRetrying = true
@@ -141,14 +129,9 @@ struct PlaylistRestoreStatusView: View {
         }
     }
 
-    private var progress: (resolved: Int, total: Int)? {
-        switch readiness {
-        case .restoring(let resolved, let total), .partial(let resolved, let total, _):
-            (resolved, total)
-        case .empty, .unknown, .waitingForICloud, .complete:
-            nil
-        }
-    }
+    /// Only active restoration shows a bar; a blocked or idle state is a
+    /// compact status with an action instead (#542).
+    private var progress: (resolved: Int, total: Int)? { readiness.progress }
 
     @ViewBuilder
     private var icon: some View {
@@ -165,6 +148,8 @@ struct PlaylistRestoreStatusView: View {
             Image(systemName: "clock")
         case .partial(_, _, .unavailable):
             Image(systemName: "exclamationmark.circle")
+        case .partial(_, _, .notShownYet):
+            Image(systemName: "arrow.triangle.2.circlepath")
         case .empty, .unknown, .complete:
             EmptyView()
         }
@@ -189,6 +174,8 @@ struct PlaylistRestoreStatusView: View {
             Text("Waiting to Load Episodes")
         case .partial(_, _, .unavailable):
             Text("Some Episodes Aren’t Available Yet")
+        case .partial(_, _, .notShownYet):
+            Text("Some Episodes Aren’t Shown Yet")
         case .empty, .unknown, .complete:
             EmptyView()
         }
@@ -209,6 +196,8 @@ struct PlaylistRestoreStatusView: View {
             Text("\(resolved) of \(total) episodes ready. Their podcast feeds load again automatically, or tap Retry.")
         case .partial(let resolved, let total, .unavailable):
             Text("\(resolved) of \(total) episodes ready. Their podcast feeds didn’t include them or couldn’t be loaded.")
+        case .partial(let resolved, let total, .notShownYet):
+            Text("\(resolved) of \(total) episodes ready. The others are already on this device and appear after the next sync update, or tap Retry.")
         case .empty, .unknown, .complete:
             EmptyView()
         }

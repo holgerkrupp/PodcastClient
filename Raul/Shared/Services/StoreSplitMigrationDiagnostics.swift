@@ -359,6 +359,7 @@ struct StoreSplitMigrationDiagnosticsSnapshot: Sendable {
     var syncedEpisodeStateCount: Int
     var syncedPlaylistCount: Int
     var syncedPlaylistEntryCount: Int
+    /// Legacy `QueueEntrySync` rows (retired, #542): counted for support only.
     var syncedQueueEntryCount: Int
     var syncedBookmarkCount: Int
     var syncedListeningHistoryCount: Int
@@ -621,7 +622,7 @@ enum StoreSplitMigrationDiagnostics {
         UserDefaults(suiteName: ModelContainerManager.appGroupID) ?? .standard
     }
     /// Keep the readout in lockstep with the bounded automatic slice engine.
-    /// Queue entries are produced by `playlist_entries`; AI stages are explicit.
+    /// Up Next entries are canonical `playlist_entries`; AI stages are explicit.
     private static let phaseTitles: [String: String] = [
         StoreSplitMigrationService.Phase.subscriptions: "Subscribed podcasts",
         StoreSplitMigrationService.Phase.playlists: "Playlists",
@@ -899,12 +900,6 @@ enum StoreSplitMigrationDiagnostics {
         case "playlist_entries":
             return Set(
                 ((try? context.fetch(FetchDescriptor<PlaylistEntrySync>())) ?? [])
-                    .filter { $0.isDeleted == false && $0.deletedAt == nil }
-                    .map(\.id)
-            ).count
-        case "queue_entries":
-            return Set(
-                ((try? context.fetch(FetchDescriptor<QueueEntrySync>())) ?? [])
                     .filter { $0.isDeleted == false && $0.deletedAt == nil }
                     .map(\.id)
             ).count

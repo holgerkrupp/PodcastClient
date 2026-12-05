@@ -521,8 +521,12 @@ final class StoreSplitSliceMigrationTests: XCTestCase {
         let counts = try destinationCounts(containers.userState)
         XCTAssertEqual(counts["episodeStates"], 300)
         XCTAssertEqual(counts["subscriptions"], 1)
-        XCTAssertEqual(counts["playlists"], 2)
-        XCTAssertEqual(counts["queueEntries"], 2)
+        // #542: only the manual playlist is copied; Up Next is seeded, and
+        // QueueEntrySync is never written.
+        XCTAssertEqual(counts["playlists"], 1)
+        XCTAssertEqual(counts["playlistEntries"], 2)
+        XCTAssertEqual(counts["queueEntries"], 0)
+        XCTAssertEqual(try MembershipFixture.records(in: containers.userState).count, 0)
         XCTAssertEqual(counts["bookmarks"], 1)
         XCTAssertEqual(counts["listeningHistory"], 1)
         XCTAssertEqual(counts["listeningBaselines"], 1)

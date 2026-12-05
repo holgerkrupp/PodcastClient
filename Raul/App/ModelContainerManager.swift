@@ -3115,22 +3115,16 @@ class ModelContainerManager: ObservableObject {
     }
 
     /// Reads only compact UserState rows and returns the feeds whose episodes
-    /// must be present before the first playlist frame is projected. Rows are
-    /// newest-first so a tombstone suppresses an older duplicate delivery.
+    /// must be present before the first playlist frame is projected. Playlist
+    /// and Up Next feeds come from canonical effective membership (#542), so a
+    /// winning tombstone suppresses older records and legacy queue records are
+    /// never read.
     func priorityRecoveryFeedURLs(
         _ userStateContainer: ModelContainer,
         after cursor: String?,
         limit: Int
     ) -> (feeds: [URL], lastKey: String?, reachedEnd: Bool) {
         let context = ModelContext(userStateContainer)
-        var queueDescriptor = FetchDescriptor<QueueEntrySync>(
-            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
-        )
-        queueDescriptor.fetchLimit = 500
-        var playlistDescriptor = FetchDescriptor<PlaylistEntrySync>(
-            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
-        )
-        playlistDescriptor.fetchLimit = 1_500
         var bookmarkDescriptor = FetchDescriptor<BookmarkSync>(
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
         )
@@ -3140,41 +3134,17 @@ class ModelContainerManager: ObservableObject {
         )
         recentPlaybackDescriptor.fetchLimit = 500
 
-        var seenRecordIDs = Set<String>()
+        let memberships = (try? CanonicalPlaylistMembership.read(in: context, limit: 1_500)) ?? [:]
+        let membershipFeeds = memberships.values.joined().map(\.feedURL)
+        let bookmarkFeeds = ((try? context.fetch(bookmarkDescriptor)) ?? [])
+            .filter { $0.isDeleted == false && $0.deletedAt == nil }
+            .map(\.feedURL)
+        let recentPlaybackFeeds = ((try? context.fetch(recentPlaybackDescriptor)) ?? []).map(\.feedURL)
+
         var seenFeedKeys = Set<String>()
         var result: [URL] = []
-        typealias PriorityFeedReference = (
-            id: String,
-            feedURL: String,
-            isDeleted: Bool,
-            deletedAt: Date?
-        )
-        let queueRows: [PriorityFeedReference] =
-            ((try? context.fetch(queueDescriptor)) ?? []).map {
-                (id: "queue:\($0.id)", feedURL: $0.feedURL,
-                 isDeleted: $0.isDeleted, deletedAt: $0.deletedAt)
-            }
-        let playlistRows: [PriorityFeedReference] =
-            ((try? context.fetch(playlistDescriptor)) ?? []).map {
-                (id: "playlist:\($0.id)", feedURL: $0.feedURL,
-                 isDeleted: $0.isDeleted, deletedAt: $0.deletedAt)
-            }
-        let bookmarkRows: [PriorityFeedReference] =
-            ((try? context.fetch(bookmarkDescriptor)) ?? []).map {
-                (id: "bookmark:\($0.id)", feedURL: $0.feedURL,
-                 isDeleted: $0.isDeleted, deletedAt: $0.deletedAt)
-            }
-        let recentPlaybackRows: [PriorityFeedReference] =
-            ((try? context.fetch(recentPlaybackDescriptor)) ?? []).map {
-                (id: "recent:\($0.id)", feedURL: $0.feedURL,
-                 isDeleted: false, deletedAt: nil)
-            }
-        let rows = queueRows + playlistRows + bookmarkRows + recentPlaybackRows
-        for row in rows {
-            guard seenRecordIDs.insert(row.id).inserted,
-                  row.isDeleted == false,
-                  row.deletedAt == nil,
-                  let feed = URL(string: row.feedURL) else { continue }
+        for feedURL in membershipFeeds + bookmarkFeeds + recentPlaybackFeeds {
+            guard let feed = URL(string: feedURL) else { continue }
             let key = PodcastFeedIdentity.normalizedFeedURLString(feed)
             guard seenFeedKeys.insert(key).inserted else { continue }
             result.append(feed)
@@ -3880,35 +3850,6 @@ class ModelContainerManager: ObservableObject {
             .run(dryRun: dryRun)
     }
 
-    /// Reports where the queue currently lives, across both stores.
-    func playlistTombstoneReport() async throws -> [String] {
-        await prepareSplitStores()
-        guard let userStateContainer = preparedUserStateContainer else {
-            throw StoreSplitDevelopmentResetError.storesUnavailable
-        }
-        return await PlaylistTombstoneRecoveryService(
-            userStateContainer: userStateContainer
-        ).diagnosticsReport(legacyContainer: preparedContainer)
-    }
-
-    /// Clears playlist-entry tombstones stamped inside `window` and re-imports, so
-    /// the queue is rebuilt from the UserState records that survived the removal.
-    func restorePlaylistTombstones(
-        deletedOnOrAfter cutoff: Date
-    ) async throws -> PlaylistTombstoneRecoveryResult {
-        await prepareSplitStores()
-        guard let userStateContainer = preparedUserStateContainer else {
-            throw StoreSplitDevelopmentResetError.storesUnavailable
-        }
-        let result = await PlaylistTombstoneRecoveryService(
-            userStateContainer: userStateContainer
-        ).restoreTombstones(deletedOnOrAfter: cutoff)
-        guard result.restoredEntryCount + result.restoredQueueEntryCount > 0 else {
-            return result
-        }
-        try await importAvailableSplitStoreStateNow()
-        return result
-    }
 #endif
 
 #if DEBUG

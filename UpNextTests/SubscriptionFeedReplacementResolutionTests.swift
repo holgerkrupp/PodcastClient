@@ -55,7 +55,10 @@ final class SubscriptionFeedReplacementResolutionTests: XCTestCase {
             playPosition: 123, maxPlayPosition: 150, isArchived: true,
             lastPlayedAt: stamp, updatedAt: stamp
         ))
-        state.mainContext.insert(QueueEntrySync(
+        // #542: Up Next membership is canonical PlaylistEntrySync.
+        state.mainContext.insert(MembershipFixture.upNextHeader())
+        state.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: oldURL.absoluteString, episodeID: "guid:episode",
             sortIndex: 7, addedAt: stamp, updatedAt: stamp
         ))
@@ -76,7 +79,7 @@ final class SubscriptionFeedReplacementResolutionTests: XCTestCase {
             let result = await StoreSplitUserStateImporter.apply(
                 legacyContainer: fixtures.library, userStateContainer: state,
                 credentialStore: InMemoryPodcastCredentialStore(),
-                changedStreams: [.episodeState, .queueEntries, .bookmarks, .listeningHistory],
+                changedStreams: [.episodeState, .playlists, .playlistEntries, .bookmarks, .listeningHistory],
                 cursorSuiteName: nil
             )
             XCTAssertEqual(result.failed, 0)
@@ -132,7 +135,9 @@ final class SubscriptionFeedReplacementResolutionTests: XCTestCase {
 
     func testOldEndpointQueueTombstoneRemovesCurrentEndpointMembership() async throws {
         let fixtures = try fixtures()
-        fixtures.userState.mainContext.insert(QueueEntrySync(
+        fixtures.userState.mainContext.insert(MembershipFixture.upNextHeader())
+        fixtures.userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
             feedURL: oldURL.absoluteString, episodeID: "guid:episode", sortIndex: 0,
             isDeleted: true, deletedAt: Date(), updatedAt: Date()
         ))
@@ -142,7 +147,7 @@ final class SubscriptionFeedReplacementResolutionTests: XCTestCase {
             legacyContainer: fixtures.library, userStateContainer: fixtures.userState,
             credentialStore: InMemoryPodcastCredentialStore(),
             projectListeningHistoryToLegacy: false,
-            changedStreams: [.queueEntries], cursorSuiteName: nil
+            changedStreams: [.playlists, .playlistEntries], cursorSuiteName: nil
         )
 
         XCTAssertEqual(result.failed, 0)

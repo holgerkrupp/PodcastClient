@@ -15,14 +15,19 @@ enum PlaylistRestoreBlocker: Sendable, Equatable {
     /// or in their retry backoff).
     case waiting
     case unavailable
+    /// The episodes are already in this library but the playlist does not
+    /// show them yet: the membership import has not projected them (#542).
+    /// Not feed work, so never shown as a download/restore progress.
+    case notShownYet
 }
 
-/// What a Queue or manual playlist can honestly say about its synced entries.
+/// What a Queue or manual playlist can honestly say about its synced members.
 ///
-/// Derived from existing state only: effective portable references in
-/// UserState (`PlaylistMembershipResolver`), the local playlist, library feed
-/// facts and this playlist's own feeds in the hydration monitor. It never
-/// decides membership; unresolved references stay authoritative in UserState.
+/// Derived from existing state only: canonical effective membership in
+/// UserState (`PlaylistEntrySync` for this playlist's sync ID, resolved by
+/// `PlaylistMembershipResolver`), the local playlist, library feed facts and
+/// this playlist's own feeds in the hydration monitor. It never decides or
+/// changes membership; unresolved members stay authoritative in UserState.
 enum PlaylistRestoreReadiness: Sendable, Equatable {
     /// No saved entries anywhere: show the ordinary empty state.
     case empty
@@ -31,34 +36,35 @@ enum PlaylistRestoreReadiness: Sendable, Equatable {
     case unknown
     /// Another device reported entries, but none have arrived here yet.
     case waitingForICloud
-    /// Feeds for this playlist's unresolved entries are being fetched.
+    /// Feeds for this playlist's missing members are being fetched. The only
+    /// state with a progress bar.
     case restoring(resolved: Int, total: Int)
-    /// Nothing is fetching them right now and some entries are still missing.
+    /// Nothing is fetching them right now and some members are still missing.
     case partial(resolved: Int, total: Int, blocker: PlaylistRestoreBlocker)
     case complete
 
     struct Inputs: Sendable, Equatable {
-        /// Effective portable references in UserState (the authority).
+        /// Canonical effective members (the authority).
         var referenceCount = 0
-        /// Effective references shown in the local playlist.
+        /// Canonical members shown in the local playlist.
         var resolvedCount = 0
-        /// Effective references whose episode is already in this library but
-        /// not in the playlist yet: projection work, not feed work (#542).
+        /// Missing members whose episode is already in this library: import
+        /// projection work, not feed work (#542).
         var unprojectedCount = 0
-        /// Entry count another device published, if known (default queue only).
+        /// Up Next member count another device published, if known.
         var cloudReferenceCount: Int?
         var awaitingInitialImport = false
-        /// Unresolved entries' feeds never fetched here and allowed to fetch now.
+        /// Missing members' feeds never fetched here and allowed to fetch now.
         var pendingFeedCount = 0
-        /// Unresolved entries' feeds that may fetch later (backoff).
+        /// Missing members' feeds that may fetch later (backoff).
         var waitingFeedCount = 0
-        /// Unresolved entries' feeds waiting for a sign-in on this device.
+        /// Missing members' feeds waiting for a sign-in on this device.
         var loginFeedCount = 0
-        /// Unresolved entries' feeds whose fetch failed or did not include them.
+        /// Missing members' feeds whose fetch failed or did not include them.
         var failedFeedCount = 0
-        /// Unresolved entries' feeds being fetched right now.
+        /// Missing members' feeds being fetched right now.
         var inFlightFeedCount = 0
-        /// A hydration run is active (it may pick up pending feeds).
+        /// A hydration run is active (it fetches pending feeds).
         var isHydrating = false
         var isOffline = false
         var readFailed = false
@@ -70,8 +76,12 @@ enum PlaylistRestoreReadiness: Sendable, Equatable {
                 ? .waitingForICloud
                 : .unknown
         }
+        // Resolved members are a subset of the canonical members, so the
+        // total is never lowered to the shown count to look complete. Shown
+        // rows with no canonical member (a local add not committed yet) are
+        // simply shown, never reported as missing.
         let total = max(inputs.referenceCount, inputs.resolvedCount)
-        let resolved = min(inputs.resolvedCount, total)
+        let resolved = inputs.resolvedCount
         if total == 0 {
             if inputs.awaitingInitialImport || (inputs.cloudReferenceCount ?? 0) > 0 {
                 return .waitingForICloud
@@ -84,17 +94,22 @@ enum PlaylistRestoreReadiness: Sendable, Equatable {
         if inputs.isOffline, networkFeeds > 0 {
             return .partial(resolved: resolved, total: total, blocker: .offline)
         }
-        // Only this playlist's own feeds count: other feeds loading says
-        // nothing about these entries.
-        if inputs.inFlightFeedCount > 0
-            || (inputs.isHydrating && inputs.pendingFeedCount + inputs.unprojectedCount > 0) {
+        // Only this playlist's own feeds count: other feeds loading, or a run
+        // with nothing due for these members, says nothing about them.
+        if inputs.inFlightFeedCount > 0 || (inputs.isHydrating && inputs.pendingFeedCount > 0) {
             return .restoring(resolved: resolved, total: total)
         }
         if inputs.loginFeedCount > 0 {
             return .partial(resolved: resolved, total: total, blocker: .needsLogin)
         }
-        if inputs.pendingFeedCount + inputs.waitingFeedCount + inputs.unprojectedCount > 0 {
+        if inputs.pendingFeedCount + inputs.waitingFeedCount > 0 {
             return .partial(resolved: resolved, total: total, blocker: .waiting)
+        }
+        if inputs.failedFeedCount > 0 {
+            return .partial(resolved: resolved, total: total, blocker: .unavailable)
+        }
+        if inputs.unprojectedCount > 0 {
+            return .partial(resolved: resolved, total: total, blocker: .notShownYet)
         }
         return .partial(resolved: resolved, total: total, blocker: .unavailable)
     }
@@ -106,43 +121,49 @@ enum PlaylistRestoreReadiness: Sendable, Equatable {
         case .waitingForICloud, .restoring, .partial: true
         }
     }
+
+    /// Determinate progress, only while this playlist's feeds are actually
+    /// being restored.
+    var progress: (resolved: Int, total: Int)? {
+        if case .restoring(let resolved, let total) = self { return (resolved, total) }
+        return nil
+    }
 }
 
-/// Facts about one playlist's effective membership, read off the main actor.
+/// Facts about one playlist's canonical membership, read off the main actor.
 struct PlaylistRestoreFacts: Sendable, Equatable {
     /// The UserState references could not be read (store missing or fetch
     /// failed). Distinct from "no references".
     var readFailed = false
-    /// Effective portable references (active winners in UserState).
+    /// Canonical effective members of this playlist.
     var referenceCount = 0
-    /// Effective references the local playlist shows.
+    /// Canonical members the local playlist shows.
     var resolvedCount = 0
-    /// Effective references whose episode is already in this library but not
-    /// in the playlist (pending reconciliation, or a projection that stopped
-    /// early). Counted as missing: the queue does not match UserState (#542).
-    var locallyAvailableCount = 0
-    /// Local playlist rows with no effective portable reference (a removal
-    /// another device made that has not been applied, or a local add not
-    /// exported yet). Diagnostic only; never counted toward the total.
+    /// Canonical members whose episode is already in this library but not in
+    /// the playlist: the importer has not projected them yet (#542).
+    var unprojectedCount = 0
+    /// Local playlist rows with no canonical member (a removal another device
+    /// made that has not been applied, or a local add not committed yet).
+    /// Diagnostic only; never counted toward the total.
     var localOnlyCount = 0
     var pendingFeedCount = 0
     var waitingFeedCount = 0
     var loginFeedCount = 0
     var failedFeedCount = 0
-    /// Normalized keys (`PodcastFeedIdentity`) of feeds the unresolved
-    /// references need; matched against hydration's in-flight feeds.
+    /// Normalized keys (`PodcastFeedIdentity`) of feeds the missing members
+    /// need; matched against hydration's in-flight feeds.
     var unresolvedFeedKeys: Set<String> = []
     /// First referenced feed that needs a sign-in, for the repair link.
     var loginFeed: URL?
     /// Referenced feeds a targeted Retry should fetch again.
     var retryFeeds: [URL] = []
 
-    /// Bounded reads: this playlist's UserState references, its local
-    /// entries, and the library podcasts that unresolved references name (one
-    /// episode-count probe per distinct feed).
+    /// Bounded reads: this playlist's canonical `PlaylistEntrySync` records,
+    /// its local entries, and the library podcasts that missing members name
+    /// (one episode-count probe per distinct feed). Legacy queue records and
+    /// retired Up Next IDs are never read (#542).
     static func read(
         playlistSyncID: String,
-        includesLegacyQueueEntries: Bool,
         library: ModelContainer,
         userState: ModelContainer?,
         now: Date = .now
@@ -155,11 +176,19 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
         let stateContext = ModelContext(userState)
         let libraryContext = ModelContext(library)
 
-        // Local playlist and its entries, by the same normalized identity.
+        // Up Next has exactly one canonical ID, whichever spelling a caller
+        // passes; any other playlist is matched by its own sync ID.
+        let isUpNext = playlistSyncID == Playlist.upNextMembershipID
+            || playlistSyncID == Playlist.defaultQueueSyncID
         let playlists = (try? libraryContext.fetch(FetchDescriptor<Playlist>())) ?? []
-        let localPlaylist = playlists.first {
-            $0.storeSplitSyncID == playlistSyncID && $0.hidden == false
-        } ?? playlists.first { $0.storeSplitSyncID == playlistSyncID }
+        let candidates = playlists.filter {
+            isUpNext ? $0.title == Playlist.defaultQueueTitle : $0.storeSplitSyncID == playlistSyncID
+        }
+        let localPlaylist = candidates.first { $0.hidden == false } ?? candidates.first
+        let aliasIDs: Set<String> = isUpNext
+            ? [Playlist.upNextMembershipID]
+            : localPlaylist.map(PlaylistMembershipResolver.aliasIDs(for:)) ?? [playlistSyncID]
+
         var localIdentities = Set<String>()
         var localKeysByEpisodeID: [String: Set<String>] = [:]
         if let localPlaylist {
@@ -183,36 +212,17 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
             }
         }
 
-        // Every synced playlist ID the importer maps onto this playlist.
-        var aliasIDs: Set<String> = [playlistSyncID]
-        let logicalKey = localPlaylist.map {
-            PlaylistMembershipResolver.playlistLogicalKey(title: $0.title, kindRawValue: $0.kindRawValue)
-        }
         let effective: [String: PlaylistMembershipResolver.Reference]
         do {
-            if let logicalKey {
-                for header in try stateContext.fetch(FetchDescriptor<PlaylistSync>())
-                where PlaylistMembershipResolver.playlistLogicalKey(
-                    title: header.title, kindRawValue: header.kindRawValue
-                ) == logicalKey {
-                    aliasIDs.insert(header.id)
-                }
-            }
             let aliases = Array(aliasIDs)
-            // Tombstones included: they carry the deletion intent.
+            // Tombstones included: they carry the removal.
             let playlistEntries = try stateContext.fetch(FetchDescriptor<PlaylistEntrySync>(
                 predicate: #Predicate<PlaylistEntrySync> { aliases.contains($0.playlistID) },
                 sortBy: PlaylistMembershipResolver.playlistEntryOrder
             ))
-            let queueEntries = includesLegacyQueueEntries
-                ? try stateContext.fetch(FetchDescriptor<QueueEntrySync>(
-                    sortBy: PlaylistMembershipResolver.queueEntryOrder
-                ))
-                : nil
             effective = PlaylistMembershipResolver.effectiveMembership(
                 playlistEntries: playlistEntries,
-                aliasIDs: aliasIDs,
-                queueEntries: queueEntries
+                aliasIDs: aliasIDs
             )
         } catch {
             facts.readFailed = true
@@ -220,8 +230,8 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
         }
 
         // Set intersection by feed-scoped identity, never row counts (#542).
-        // Only effective references count: local-only rows neither inflate
-        // the total nor hide a missing member.
+        // Only canonical members count: local-only rows neither inflate the
+        // total nor hide a missing member.
         var matchedLocal = Set<String>()
         var unresolved: [PlaylistMembershipResolver.Reference] = []
         for reference in effective.values {
@@ -245,23 +255,34 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
         }
         facts.resolvedCount = matchedLocal.count
         facts.localOnlyCount = localIdentities.subtracting(matchedLocal).count
-        facts.referenceCount = effective.count
+        var referenceCount = effective.count
 
-        // Episodes already in this library need no feed, only projection.
+        // Episodes already in this library need no feed, only projection. A
+        // member the importer deliberately does not project (a completion
+        // newer than its add, while the pruner is on) is on its way out, not
+        // missing: it is not counted at all.
         if unresolved.isEmpty == false {
             let local = locallyAvailableReferences(for: unresolved, in: libraryContext)
             unresolved.removeAll { reference in
-                guard local.contains(reference.identityKey) else { return false }
-                facts.locallyAvailableCount += 1
+                switch local[reference.identityKey] {
+                case nil:
+                    return false
+                case .staleCompletion?:
+                    referenceCount -= 1
+                case .available?:
+                    facts.unprojectedCount += 1
+                }
                 return true
             }
         }
+        facts.referenceCount = referenceCount
         guard unresolved.isEmpty == false else { return facts }
 
         var feedStrings: [String] = []
         var seenFeeds = Set<String>()
-        for reference in unresolved.sorted(by: { $0.sortIndex < $1.sortIndex })
-        where seenFeeds.insert(reference.feedURL).inserted {
+        for reference in PlaylistMembershipResolver.ordered(
+            Dictionary(unresolved.map { ($0.identityKey, $0) }, uniquingKeysWith: { first, _ in first })
+        ) where seenFeeds.insert(reference.feedURL).inserted {
             feedStrings.append(reference.feedURL)
         }
 
@@ -335,14 +356,19 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
         return facts
     }
 
-    /// Identity keys of the unresolved references whose episode already
-    /// exists in this library. Matched by feed-scoped identity; a bare
+    private enum LocalAvailability {
+        case available
+        case staleCompletion
+    }
+
+    /// The unresolved references whose episode already exists in this
+    /// library, keyed by identity. Matched by feed-scoped identity; a bare
     /// episode ID only counts when exactly one library episode has it.
     /// Two batched fetches.
     private static func locallyAvailableReferences(
         for references: [PlaylistMembershipResolver.Reference],
         in context: ModelContext
-    ) -> Set<String> {
+    ) -> [String: LocalAvailability] {
         var guids: [String] = []
         var urls: [URL] = []
         for reference in references {
@@ -367,23 +393,30 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                 predicate: #Predicate<Episode> { $0.url != nil && urls.contains($0.url!) }
             ))) ?? []
         }
-        var localKeys = Set<String>()
+        var episodeByKey: [String: Episode] = [:]
         var localKeysByEpisodeID: [String: Set<String>] = [:]
         for episode in episodes {
             let key = PlaylistMembershipResolver.identityKey(for: episode)
-            localKeys.insert(key)
+            if episodeByKey[key] == nil { episodeByKey[key] = episode }
             if let episodeID = PlaylistMembershipResolver.episodeID(ofIdentityKey: key) {
                 localKeysByEpisodeID[episodeID, default: []].insert(key)
             }
         }
-        var found = Set<String>()
+        var found: [String: LocalAvailability] = [:]
         for reference in references {
-            if localKeys.contains(reference.identityKey) {
-                found.insert(reference.identityKey)
+            let episode: Episode?
+            if let match = episodeByKey[reference.identityKey] {
+                episode = match
             } else if let episodeID = PlaylistMembershipResolver.episodeID(ofIdentityKey: reference.identityKey),
-                      localKeysByEpisodeID[episodeID]?.count == 1 {
-                found.insert(reference.identityKey)
+                      let keys = localKeysByEpisodeID[episodeID], keys.count == 1, let key = keys.first {
+                episode = episodeByKey[key]
+            } else {
+                episode = nil
             }
+            guard let episode else { continue }
+            found[reference.identityKey] = PlaylistMembershipResolver.isStaleCompletion(
+                for: episode, addedAt: reference.addedAt
+            ) ? .staleCompletion : .available
         }
         return found
     }

@@ -50,7 +50,7 @@ enum PlaylistLibrary {
         context.insert(playlist)
         do {
             try context.commitChangesIfNeeded()
-            try StoreSplitPlaylistSyncCoordinator.publish(playlist, userStateContainer: userStateContainer)
+            try StoreSplitPlaylistSyncCoordinator.publishSettings(playlist, userStateContainer: userStateContainer)
         } catch {
             context.delete(playlist)
             try? context.commitChangesIfNeeded()

@@ -1088,6 +1088,14 @@ actor StoreSplitUserStateImporter {
         authoritative: Bool,
         result: inout StoreSplitUserStateImportResult
     ) async {
+        // The single authority must exist and hold every queued local
+        // intent before it is projected (#542).
+        await UpNextMembershipSeed.runIfNeeded(
+            libraryContainer: legacyContainer,
+            userStateContainer: userStateContainer
+        )
+        await PlaylistMembershipCommitter.replayPending(userStateContainer: userStateContainer)
+        refreshContexts()
         // Queue rows can arrive before their PlaylistSync header.
         let fetchedPlaylists: [Playlist]
         do {
@@ -1131,7 +1139,9 @@ actor StoreSplitUserStateImporter {
                     // Never materialize it as a new default-titled Playlist.
                     if let playlist = localPlaylists[record.id]
                         ?? matchingLocalPlaylist(for: record, among: Array(localPlaylists.values)),
-                       record.id != Playlist.defaultQueueSyncID {
+                       record.title != Playlist.defaultQueueTitle,
+                       record.id != Playlist.defaultQueueSyncID,
+                       record.id != Playlist.upNextMembershipID {
                         setIfChanged(playlist, \.hidden, true)
                         for entry in playlist.items ?? [] { legacyContext.delete(entry) }
                         localPlaylistByLogicalKey[logicalKey] = playlist
@@ -1215,6 +1225,18 @@ actor StoreSplitUserStateImporter {
             playlistOffset += page.count
         }
 
+        // Up Next entries come only from the canonical ID; every other Up Next
+        // header is a legacy seed input whose entries are skipped (#542).
+        var legacyUpNextIDs: Set<String> = [Playlist.defaultQueueSyncID]
+        if let defaultQueue = localPlaylists.values.first(where: { $0.title == Playlist.defaultQueueTitle }) {
+            for (syncedID, playlist) in localPlaylistBySyncedID where playlist === defaultQueue {
+                legacyUpNextIDs.insert(syncedID)
+            }
+            localPlaylistBySyncedID[Playlist.upNextMembershipID] = defaultQueue
+        }
+        legacyUpNextIDs.remove(Playlist.upNextMembershipID)
+        for id in legacyUpNextIDs { localPlaylistBySyncedID[id] = nil }
+
         var activeRemoteIdentitiesByPlaylistID: [String: Set<String>] = [:]
         var seenEntryIDs = Set<String>()
         // The same membership rule `PlaylistRestoreFacts` counts with (#519).
@@ -1244,6 +1266,7 @@ actor StoreSplitUserStateImporter {
             // and episode, rather than by the old remote record ID, so a recent
             // tombstone or reorder wins over stale aliases from another device.
             for record in freshEntries {
+                if legacyUpNextIDs.contains(record.playlistID) { continue }
                 guard let playlist = localPlaylistBySyncedID[record.playlistID],
                       playlist.isSmartPlaylist == false else {
                     if !record.isDeleted && record.deletedAt == nil {
@@ -1262,12 +1285,10 @@ actor StoreSplitUserStateImporter {
                 let identityKey = episodesByIdentity[portableIdentityKey].map {
                     PlaylistMembershipResolver.identityKey(for: $0)
                 } ?? portableIdentityKey
-                let decision = membership.resolvePlaylistEntry(
+                let decision = membership.resolve(
                     playlistKey: localPlaylistID,
                     identityKey: identityKey,
-                    updatedAt: record.updatedAt,
-                    isTombstone: record.isDeleted || record.deletedAt != nil,
-                    isDefaultQueue: playlist.title == Playlist.defaultQueueTitle
+                    isTombstone: record.isDeleted || record.deletedAt != nil
                 )
                 guard decision != .superseded else {
                     continue
@@ -1357,151 +1378,8 @@ actor StoreSplitUserStateImporter {
             entryOffset += page.count
         }
 
-        // QueueEntrySync has a device-independent per-episode identity and is
-        // therefore the migration tie-breaker for Up Next. Apply it after old
-        // PlaylistEntrySync aliases, unless a playlist record is strictly newer.
-        if let defaultQueue = localPlaylists.values.first(where: {
-               $0.title == Playlist.defaultQueueTitle
-           }) {
-            await applyQueueEntryFallback(
-                to: defaultQueue,
-                membership: &membership,
-                activeRemoteIdentitiesByPlaylistID: &activeRemoteIdentitiesByPlaylistID,
-                result: &result
-            )
-            if result.interruptedByPlayback {
-                return
-            }
-        }
-
         // Never infer removals from membership absent in a partial CloudKit
         // delivery. Explicit tombstones above carry deletion intent.
-    }
-
-    private func applyQueueEntryFallback(
-        to playlist: Playlist,
-        membership: inout PlaylistMembershipResolver,
-        activeRemoteIdentitiesByPlaylistID: inout [String: Set<String>],
-        result: inout StoreSplitUserStateImportResult
-    ) async {
-        let localPlaylistID = playlist.id.uuidString
-        var entriesByIdentity: [String: PlaylistEntry] = [:]
-        for entry in playlist.ordered {
-            guard let episode = entry.episode else {
-                legacyContext.delete(entry)
-                continue
-            }
-            let identity = stableIdentityKey(
-                feedURL: episode.stableEpisodeIdentity.feedURL,
-                episodeID: episode.stableEpisodeIdentity.episodeID
-            )
-            if entriesByIdentity[identity] == nil {
-                entriesByIdentity[identity] = entry
-            } else {
-                legacyContext.delete(entry)
-                result.playlistEntriesApplied += 1
-            }
-        }
-
-        var seenEntryIDs = Set<String>()
-        var offset = 0
-        while true {
-            let page = fetchPage(
-                QueueEntrySync.self,
-                offset: offset,
-                limit: sourcePageSize,
-                sortBy: PlaylistMembershipResolver.queueEntryOrder
-            )
-            guard page.isEmpty == false else { break }
-            if activeRemoteIdentitiesByPlaylistID[localPlaylistID] == nil {
-                activeRemoteIdentitiesByPlaylistID[localPlaylistID] = []
-            }
-
-            let freshEntries = page.filter { seenEntryIDs.insert($0.id).inserted }
-            let episodesByIdentity = await resolveEpisodesByIdentity(
-                identityKeys: freshEntries.map {
-                    stableIdentityKey(feedURL: $0.feedURL, episodeID: $0.episodeID)
-                }
-            )
-            guard sourceReadFailed == false else { legacyContext.rollback(); return }
-            var missing: [StoreSplitMissingEpisodeReference] = []
-
-            for record in freshEntries {
-                let portableIdentityKey = stableIdentityKey(
-                    feedURL: record.feedURL,
-                    episodeID: record.episodeID
-                )
-                let identityKey = episodesByIdentity[portableIdentityKey].map {
-                    PlaylistMembershipResolver.identityKey(for: $0)
-                } ?? portableIdentityKey
-                let decision = membership.resolveQueueEntry(
-                    identityKey: identityKey,
-                    updatedAt: record.updatedAt,
-                    isTombstone: record.isDeleted || record.deletedAt != nil
-                )
-                if decision == .superseded {
-                    continue
-                }
-                if decision == .removed {
-                    activeRemoteIdentitiesByPlaylistID[localPlaylistID]?
-                        .remove(identityKey)
-                    if let existing = entriesByIdentity.removeValue(forKey: identityKey) {
-                        legacyContext.delete(existing)
-                        result.playlistEntriesApplied += 1
-                    }
-                    continue
-                }
-
-                activeRemoteIdentitiesByPlaylistID[localPlaylistID, default: []]
-                    .insert(identityKey)
-                guard let episode = episodesByIdentity[portableIdentityKey] else {
-                    appendMissingPlaylistFeed(record.feedURL, to: &result)
-                    missing.append(.init(stream: .queueEntries, sourceRecordID: record.id,
-                                         feedURL: record.feedURL, episodeID: record.episodeID,
-                                         sourceUpdatedAt: record.updatedAt,
-                                         payloadDigest: StoreSplitMissingEpisodeFingerprint.queueEntry(record)))
-                    continue
-                }
-                // A queue record authored before the episode was finished must
-                // never put it back into a playlist: local completion outranks
-                // remote membership. A deliberate re-listen is recognised by an
-                // `addedAt` newer than the completion, and still projects.
-                // `PlayedEpisodePlaylistPruner` removes and tombstones whatever
-                // is already queued, so this only has to stop new arrivals.
-                if PlaylistMembershipResolver.isStaleCompletion(for: episode, addedAt: record.addedAt) {
-                    continue
-                }
-                let entry: PlaylistEntry
-                if let existing = entriesByIdentity[identityKey] {
-                    entry = existing
-                } else {
-                    let newEntry = PlaylistEntry(
-                        episode: episode,
-                        order: record.sortIndex
-                    )
-                    legacyContext.insert(newEntry)
-                    newEntry.playlist = playlist
-                    entriesByIdentity[identityKey] = newEntry
-                    entry = newEntry
-                }
-                assignIfChanged(entry, episode: episode, playlist: playlist,
-                                order: record.sortIndex, dateAdded: record.addedAt)
-                result.playlistEntriesApplied += 1
-            }
-
-            guard persistMissingReferences(missing, result: &result) else { return }
-
-            guard saveLegacyChanges(
-                phase: "queue_entries_batch_\(offset)",
-                stream: .queueEntries,
-                result: &result
-            ) else { return }
-            if await shouldStop() {
-                result.interruptedByPlayback = true
-                return
-            }
-            offset += page.count
-        }
     }
 
     private func matchingLocalPlaylist(

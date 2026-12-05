@@ -80,7 +80,6 @@ struct StoreSplitMigrationResult: Sendable {
     var episodeStates = StoreSplitMigrationPhaseResult()
     var playlists = StoreSplitMigrationPhaseResult()
     var playlistEntries = StoreSplitMigrationPhaseResult()
-    var queueEntries = StoreSplitMigrationPhaseResult()
     var bookmarks = StoreSplitMigrationPhaseResult()
     var preferences = StoreSplitMigrationPhaseResult()
     var listeningHistory = StoreSplitMigrationPhaseResult()
@@ -99,7 +98,6 @@ struct StoreSplitMigrationResult: Sendable {
             + episodeStates.failed
             + playlists.failed
             + playlistEntries.failed
-            + queueEntries.failed
             + bookmarks.failed
             + preferences.failed
             + listeningHistory.failed
@@ -283,7 +281,6 @@ actor StoreSplitMigrationService {
         Phase.subscriptions: 1,
         Phase.playlists: 1,
         Phase.playlistEntries: 1,
-        Phase.queueEntries: 1,
         Phase.preferences: 1,
         Phase.episodeStates: 1,
         Phase.bookmarks: 2,
@@ -323,8 +320,7 @@ actor StoreSplitMigrationService {
     // The page size is derived from the mutation budget rather than being an
     // independent row-only throttle. A page can therefore never enqueue more
     // than the configured mutation budget before it saves and yields to the
-    // exporter. Playlist entries may update both UserState streams, so their
-    // logical row count remains deliberately conservative.
+    // exporter.
     private static let defaultPageSize = StoreWorkBudget.migrationSlice.maximumMutations
     private static let episodePageSize = 100
     private static let listeningSummaryPageSize = 60
@@ -360,7 +356,6 @@ actor StoreSplitMigrationService {
         static let subscriptions = "subscriptions"
         static let playlists = "playlists"
         static let playlistEntries = "playlist_entries"
-        static let queueEntries = "queue_entries"
         static let bookmarks = "bookmarks"
         static let preferences = "preferences"
         static let episodeStates = "episode_states"
@@ -722,32 +717,16 @@ actor StoreSplitMigrationService {
             didRelocateFail: resolved.didRelocateFail
         )
         let saveStartedAt = Date()
-        var checkpointSaveCount = 1
-        var queueCheckpointSaved = true
-        if phase == Phase.playlistEntries {
-            let queueResume = Self.resumeProgress(
-                phase: Phase.queueEntries,
-                context: cacheContext
-            )
-            queueCheckpointSaved = Self.recordCheckpoint(
-                phase: Phase.queueEntries,
-                result: queueResume.result + outcome.queueDelta,
-                cursor: nextCursor.encoded,
-                completed: outcome.reachedEnd,
-                context: cacheContext
-            )
-            checkpointSaveCount += 1
-        }
+        let checkpointSaveCount = 1
         let phaseCheckpointSaved = Self.recordCheckpoint(
             phase: phase,
             result: combined,
             cursor: nextCursor.encoded,
-            completed: outcome.reachedEnd && queueCheckpointSaved,
-            error: outcome.error ?? (queueCheckpointSaved ? nil : "queue_checkpoint_save_failed"),
+            completed: outcome.reachedEnd,
+            error: outcome.error,
             context: cacheContext
         )
-        let allCheckpointsSaved = phaseCheckpointSaved && queueCheckpointSaved
-        if allCheckpointsSaved == false {
+        if phaseCheckpointSaved == false {
             outcome.error = "checkpoint_save_failed"
             outcome.reachedEnd = false
         }
@@ -831,9 +810,7 @@ actor StoreSplitMigrationService {
             switch phase {
             case Phase.subscriptions: result.subscriptions = phaseResult.primary
             case Phase.playlists: result.playlists = phaseResult.primary
-            case Phase.playlistEntries:
-                result.playlistEntries = phaseResult.primary
-                result.queueEntries = phaseResult.queue
+            case Phase.playlistEntries: result.playlistEntries = phaseResult.primary
             case Phase.bookmarks: result.bookmarks = phaseResult.primary
             case Phase.preferences: result.preferences = phaseResult.primary
             case Phase.episodeStates: result.episodeStates = phaseResult.primary
@@ -1931,7 +1908,6 @@ actor StoreSplitMigrationService {
 
     private struct PhaseRunResult {
         var primary = StoreSplitMigrationPhaseResult()
-        var queue = StoreSplitMigrationPhaseResult()
     }
 
     /// Processes an entire phase one page at a time, recreating contexts between
@@ -1961,33 +1937,21 @@ actor StoreSplitMigrationService {
                     shouldContinue: { Task.isCancelled == false }
                 )
                 run.primary = run.primary + outcome.delta
-                run.queue = run.queue + outcome.queueDelta
                 offset += outcome.processed
                 boundaryKey = outcome.boundaryKey ?? boundaryKey
                 // Recorded in the same form the slice engine reads, so a run cut
                 // short here resumes safely there.
                 let cursor = SliceCursor(offset: offset, boundaryKey: boundaryKey)
 
-                var queueSaved = true
-                if phase == Phase.playlistEntries {
-                    queueSaved = Self.recordCheckpoint(
-                        phase: Phase.queueEntries,
-                        result: run.queue,
-                        cursor: cursor.encoded,
-                        completed: outcome.reachedEnd,
-                        context: cacheContext
-                    )
-                }
                 let phaseSaved = Self.recordCheckpoint(
                     phase: phase,
                     result: run.primary,
                     cursor: cursor.encoded,
-                    completed: outcome.reachedEnd && queueSaved,
-                    error: outcome.error ?? (queueSaved ? nil : "queue_checkpoint_save_failed"),
+                    completed: outcome.reachedEnd,
+                    error: outcome.error,
                     context: cacheContext
                 )
-                let checkpointsSaved = phaseSaved && queueSaved
-                if checkpointsSaved == false {
+                if phaseSaved == false {
                     outcome.error = "checkpoint_save_failed"
                     outcome.reachedEnd = false
                 }
@@ -2005,7 +1969,6 @@ actor StoreSplitMigrationService {
 
     private struct PageOutcome {
         var delta = StoreSplitMigrationPhaseResult()
-        var queueDelta = StoreSplitMigrationPhaseResult()
         var processed = 0
         var reachedEnd = true
         var error: String?
@@ -2422,6 +2385,12 @@ actor StoreSplitMigrationService {
             }
             outcome.processed += 1
             outcome.delta.scanned += 1
+            // Up Next reaches the authority only through UpNextMembershipSeed,
+            // so this copy can never mark it seeded with stale data (#542).
+            if playlist.title == Playlist.defaultQueueTitle {
+                outcome.delta.skipped += 1
+                continue
+            }
 
             let playlistID = playlist.storeSplitSyncID
             let entryDates = playlist.ordered.compactMap(\.dateAdded)
@@ -2500,7 +2469,12 @@ actor StoreSplitMigrationService {
         )
     }
 
-    // MARK: - Playlist + queue entries
+    // MARK: - Playlist entries
+
+    // Up Next is not copied here: `UpNextMembershipSeed` seeds it from this
+    // device's visible queue. `QueueEntrySync` is a retired legacy record and
+    // is never written (#542). Each record keeps its `addedAt` as `updatedAt`,
+    // so it never outranks a later explicit change.
 
     private static func processPlaylistEntriesPage(
         offset: Int,
@@ -2524,8 +2498,6 @@ actor StoreSplitMigrationService {
 
         var entriesByID = ((try? destinationContext.fetch(FetchDescriptor<PlaylistEntrySync>())) ?? [])
             .reduce(into: [String: PlaylistEntrySync]()) { $0[$1.id] = $1 }
-        var queueByID = ((try? destinationContext.fetch(FetchDescriptor<QueueEntrySync>())) ?? [])
-            .reduce(into: [String: QueueEntrySync]()) { $0[$1.id] = $1 }
 
         for entry in entries {
             guard shouldContinue() else {
@@ -2539,16 +2511,15 @@ actor StoreSplitMigrationService {
                 outcome.delta.skipped += 1
                 continue
             }
+            if playlist.title == Playlist.defaultQueueTitle {
+                outcome.delta.skipped += 1
+                continue
+            }
             let playlistID = playlist.storeSplitSyncID
-            let isDefaultQueue = playlist.title == Playlist.defaultQueueTitle
 
             guard let episode = entry.episode,
                   episode.podcast?.feed != nil else {
                 outcome.delta.skipped += 1
-                if isDefaultQueue {
-                    outcome.queueDelta.scanned += 1
-                    outcome.queueDelta.skipped += 1
-                }
                 continue
             }
 
@@ -2557,10 +2528,6 @@ actor StoreSplitMigrationService {
             if PlayedEpisodeQueuePolicy.isStaleQueueMembership(for: episode, addedAt: entry.dateAdded),
                playlist.removesEpisodesPlayedElsewhere {
                 outcome.delta.skipped += 1
-                if isDefaultQueue {
-                    outcome.queueDelta.scanned += 1
-                    outcome.queueDelta.skipped += 1
-                }
                 continue
             }
 
@@ -2581,18 +2548,6 @@ actor StoreSplitMigrationService {
                 recordsByID: &entriesByID,
                 result: &outcome.delta
             )
-
-            if isDefaultQueue {
-                outcome.queueDelta.scanned += 1
-                upsertQueueEntry(
-                    identity: identity,
-                    sortIndex: entry.order,
-                    addedAt: addedAt,
-                    destinationContext: destinationContext,
-                    recordsByID: &queueByID,
-                    result: &outcome.queueDelta
-                )
-            }
         }
 
         guard save(destinationContext, result: &outcome.delta, shouldContinue: shouldContinue) else {
@@ -2643,42 +2598,6 @@ actor StoreSplitMigrationService {
             )
             destinationContext.insert(destination)
             recordsByID[id] = destination
-            result.inserted += 1
-        }
-    }
-
-    private static func upsertQueueEntry(
-        identity: EpisodeStableIdentity,
-        sortIndex: Int,
-        addedAt: Date,
-        destinationContext: ModelContext,
-        recordsByID: inout [String: QueueEntrySync],
-        result: inout StoreSplitMigrationPhaseResult
-    ) {
-        if let destination = recordsByID[identity.key] {
-            guard StoreSplitMergePolicy.prefersIncoming(
-                existingUpdatedAt: destination.updatedAt,
-                incomingUpdatedAt: addedAt
-            ) else {
-                result.skipped += 1
-                return
-            }
-            destination.sortIndex = sortIndex
-            destination.addedAt = addedAt
-            destination.isDeleted = false
-            destination.deletedAt = nil
-            destination.updatedAt = addedAt
-            result.updated += 1
-        } else {
-            let destination = QueueEntrySync(
-                feedURL: identity.feedURL,
-                episodeID: identity.episodeID,
-                sortIndex: sortIndex,
-                addedAt: addedAt,
-                updatedAt: addedAt
-            )
-            destinationContext.insert(destination)
-            recordsByID[identity.key] = destination
             result.inserted += 1
         }
     }
@@ -4885,12 +4804,6 @@ actor StoreSplitMigrationService {
             entry.deletedAt = now
             entry.updatedAt = now
         }
-        for entry in try context.fetch(FetchDescriptor<QueueEntrySync>())
-        where entry.isDeleted == false && isStale(entry.feedURL, entry.episodeID, entry.addedAt) {
-            entry.isDeleted = true
-            entry.deletedAt = now
-            entry.updatedAt = now
-        }
         if context.hasChanges { try context.save() }
     }
 
@@ -5237,7 +5150,6 @@ struct StoreSplitAuthoritativeReconciliationResult: Sendable, Equatable {
     var subscriptionsTombstoned = 0
     var playlistsTombstoned = 0
     var playlistEntriesTombstoned = 0
-    var queueEntriesTombstoned = 0
     var bookmarksTombstoned = 0
     var preferencesDeleted = 0
     var episodeStatesDeleted = 0
@@ -5253,7 +5165,6 @@ struct StoreSplitAuthoritativeReconciliationResult: Sendable, Equatable {
         subscriptionsTombstoned
             + playlistsTombstoned
             + playlistEntriesTombstoned
-            + queueEntriesTombstoned
             + bookmarksTombstoned
             + preferencesDeleted
             + episodeStatesDeleted

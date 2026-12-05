@@ -23,19 +23,23 @@ enum CloudSyncProgressReferenceStore {
 }
 
 struct StoreSplitPlaylistRecordCounts: Sendable, Equatable {
-    var queueEntries: Int
+    /// Effective canonical Up Next members (`Playlist.upNextMembershipID`).
+    var upNextMembers: Int
     var playlistEntries: Int
 }
 
 enum StoreSplitPlaylistPresenceStore {
-    private static let queueEntriesKey = "cloudPresence.userState.queueEntries.v1"
+    /// v2 counts canonical Up Next membership (#542). The v1 key counted
+    /// legacy `QueueEntrySync` rows, which released builds still publish, so it
+    /// is no longer read.
+    private static let upNextMembersKey = "cloudPresence.userState.upNextMembers.v2"
     private static let playlistEntriesKey = "cloudPresence.userState.playlistEntries.v1"
 
     static func publish(modelContainer: ModelContainer) async {
         let counts = await localRecordCounts(modelContainer: modelContainer)
         CloudDataPresenceStore.publish(
             recordCountsByKey: [
-                queueEntriesKey: counts.queueEntries,
+                upNextMembersKey: counts.upNextMembers,
                 playlistEntriesKey: counts.playlistEntries
             ]
         )
@@ -43,7 +47,7 @@ enum StoreSplitPlaylistPresenceStore {
 
     static func cloudReferenceCount(forDefaultQueue: Bool) -> Int? {
         guard forDefaultQueue else { return nil }
-        return CloudDataPresenceStore.loadReference(forKey: queueEntriesKey)?.recordCount
+        return CloudDataPresenceStore.loadReference(forKey: upNextMembersKey)?.recordCount
     }
 
     static func localRecordCounts(
@@ -64,18 +68,20 @@ enum StoreSplitPlaylistPresenceStore {
 @ModelActor
 private actor StoreSplitPlaylistRecordCounter {
     func counts() -> StoreSplitPlaylistRecordCounts {
-        let queueEntries = (try? modelContext.fetchCount(
-            FetchDescriptor<QueueEntrySync>(
-                predicate: #Predicate<QueueEntrySync> { $0.deletedAt == nil }
-            )
-        )) ?? 0
+        let upNextID = Playlist.upNextMembershipID
+        let upNextMembers = ((try? modelContext.fetch(FetchDescriptor<PlaylistEntrySync>(
+            predicate: #Predicate<PlaylistEntrySync> { $0.playlistID == upNextID },
+            sortBy: PlaylistMembershipResolver.playlistEntryOrder
+        ))).map {
+            PlaylistMembershipResolver.effectiveMembership(playlistEntries: $0, aliasIDs: [upNextID]).count
+        }) ?? 0
         let playlistEntries = (try? modelContext.fetchCount(
             FetchDescriptor<PlaylistEntrySync>(
                 predicate: #Predicate<PlaylistEntrySync> { $0.deletedAt == nil }
             )
         )) ?? 0
         return StoreSplitPlaylistRecordCounts(
-            queueEntries: queueEntries,
+            upNextMembers: upNextMembers,
             playlistEntries: playlistEntries
         )
     }

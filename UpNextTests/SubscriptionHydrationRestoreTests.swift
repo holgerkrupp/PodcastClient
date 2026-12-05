@@ -59,14 +59,14 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         for (index, feed) in ["q0", "q1", "q2", "q3", "q4"].enumerated() {
             // Inserted out of order; sortIndex decides the queue head.
             context.insert(PlaylistEntrySync(
-                playlistID: Playlist.defaultQueueSyncID,
+                playlistID: Playlist.upNextMembershipID,
                 feedURL: "https://example.com/\(feed).xml",
                 episodeID: "e\(index)",
                 sortIndex: 4 - index
             ))
         }
         context.insert(PlaylistEntrySync(
-            playlistID: Playlist.defaultQueueSyncID,
+            playlistID: Playlist.upNextMembershipID,
             feedURL: "https://example.com/deleted.xml",
             episodeID: "gone",
             sortIndex: 0,
@@ -77,6 +77,18 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
             playlistID: UUID().uuidString,
             feedURL: "https://example.com/playlist.xml",
             episodeID: "p",
+            sortIndex: 0
+        ))
+        // #542: legacy Up Next records (retired ID, QueueEntrySync) give no rank.
+        context.insert(PlaylistEntrySync(
+            playlistID: Playlist.defaultQueueSyncID,
+            feedURL: "https://example.com/legacy-alias.xml",
+            episodeID: "legacy-alias",
+            sortIndex: 0
+        ))
+        context.insert(QueueEntrySync(
+            feedURL: "https://example.com/legacy-queue.xml",
+            episodeID: "legacy-queue",
             sortIndex: 0
         ))
         try context.save()
@@ -92,6 +104,8 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         XCTAssertEqual(rank("q0"), .queue)
         XCTAssertEqual(rank("playlist"), .manualPlaylist)
         XCTAssertNil(rank("deleted"))
+        XCTAssertNil(rank("legacy-alias"))
+        XCTAssertNil(rank("legacy-queue"))
     }
 
     @MainActor
@@ -225,7 +239,7 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
 
         let context = userState.mainContext
         context.insert(PlaylistSync(
-            id: Playlist.defaultQueueSyncID,
+            id: Playlist.upNextMembershipID,
             title: Playlist.defaultQueueTitle,
             symbolName: Playlist.defaultQueueSymbolName,
             sortIndex: 0,
@@ -234,7 +248,7 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         for (index, episode) in [lateA, present, lateC].enumerated() {
             let identity = episode.stableEpisodeIdentity
             context.insert(PlaylistEntrySync(
-                playlistID: Playlist.defaultQueueSyncID,
+                playlistID: Playlist.upNextMembershipID,
                 feedURL: identity.feedURL,
                 episodeID: identity.episodeID,
                 sortIndex: index
@@ -372,7 +386,6 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
 
         let facts = PlaylistRestoreFacts.read(
             playlistSyncID: playlistID,
-            includesLegacyQueueEntries: false,
             library: library,
             userState: userState
         )
@@ -427,85 +440,160 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         return episodes
     }
 
+    /// #542 (#291): canonical records decide; retired Up Next IDs and
+    /// `QueueEntrySync` are never counted. Feed URL spellings collapse.
     @MainActor
-    func testEstablishedQueueIgnoresStaleAliasesTombstonesAndFeedSpellings() throws {
+    func testEstablishedQueueIgnoresLegacyRecordsTombstonesAndFeedSpellings() throws {
         let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
         let feed = URL(string: "https://example.com/feed.xml")!
         // a, b are queued here; c was removed elsewhere; f is in the library
-        // and effective in UserState but missing from the local queue: the
-        // queue does not match UserState yet, so it is not complete (#542).
+        // and a canonical member but missing from the local queue.
         _ = try makeQueueLibrary(library, feed: feed, guids: ["a", "b", "c", "f"], queued: 2)
         let context = userState.mainContext
-        let aliasID = UUID().uuidString
-        for id in [Playlist.defaultQueueSyncID, aliasID] {
-            context.insert(PlaylistSync(
-                id: id, title: Playlist.defaultQueueTitle, symbolName: Playlist.defaultQueueSymbolName,
-                sortIndex: 0, kindRawValue: Playlist.Kind.manual.rawValue
-            ))
-        }
         let old = Date(timeIntervalSince1970: 1_000)
         let new = Date(timeIntervalSince1970: 2_000)
-        func playlistEntry(_ playlistID: String, _ feedURL: String, _ guid: String, deletedAt: Date? = nil, at date: Date) {
+        func canonical(_ feedURL: String, _ guid: String, deletedAt: Date? = nil, at date: Date) {
             context.insert(PlaylistEntrySync(
-                playlistID: playlistID, feedURL: feedURL, episodeID: "guid:\(guid)", sortIndex: 0,
-                isDeleted: deletedAt != nil, deletedAt: deletedAt, updatedAt: date
-            ))
-        }
-        func queueEntry(_ feedURL: String, _ guid: String, deletedAt: Date? = nil, at date: Date) {
-            context.insert(QueueEntrySync(
-                feedURL: feedURL, episodeID: "guid:\(guid)", sortIndex: 0,
+                playlistID: Playlist.upNextMembershipID, feedURL: feedURL, episodeID: "guid:\(guid)", sortIndex: 0,
                 isDeleted: deletedAt != nil, deletedAt: deletedAt, updatedAt: date
             ))
         }
         let spelling = "https://EXAMPLE.com/feed.xml/"
-        // a: playlist alias + queue record for the same episode.
-        playlistEntry(aliasID, feed.absoluteString, "a", at: old)
-        queueEntry(feed.absoluteString, "a", at: new)
-        // b: the same queue membership under two feed URL spellings.
-        queueEntry(feed.absoluteString, "b", at: old)
-        queueEntry(spelling, "b", at: new)
-        // c: an old playlist row, removed later through the queue.
-        playlistEntry(Playlist.defaultQueueSyncID, feed.absoluteString, "c", at: old)
-        queueEntry(feed.absoluteString, "c", deletedAt: new, at: new)
-        // d: not in this library, active in one alias, newer tombstone in another.
-        playlistEntry(Playlist.defaultQueueSyncID, "https://example.com/gone.xml", "d", at: old)
-        playlistEntry(aliasID, "https://example.com/gone.xml", "d", deletedAt: new, at: new)
+        context.insert(MembershipFixture.upNextHeader())
+        canonical(feed.absoluteString, "a", at: new)
+        // b: the same membership under two feed URL spellings.
+        canonical(feed.absoluteString, "b", at: old)
+        canonical(spelling, "b", at: new)
+        // c: active, removed later.
+        canonical(feed.absoluteString, "c", at: old)
+        canonical(spelling, "c", deletedAt: new, at: new)
         // e: only ever a tombstone.
-        queueEntry("https://example.com/gone.xml", "e", deletedAt: new, at: new)
-        // f: in the library, not queued here.
-        queueEntry(feed.absoluteString, "f", at: new)
+        canonical("https://example.com/gone.xml", "e", deletedAt: new, at: new)
+        canonical(feed.absoluteString, "f", at: new)
+        // Stale legacy records: active, newer, and never counted.
+        let newest = Date(timeIntervalSince1970: 9_000)
+        context.insert(PlaylistEntrySync(
+            playlistID: Playlist.defaultQueueSyncID, feedURL: feed.absoluteString, episodeID: "guid:c",
+            sortIndex: 0, updatedAt: newest
+        ))
+        context.insert(QueueEntrySync(
+            feedURL: "https://example.com/gone.xml", episodeID: "guid:d", sortIndex: 0, updatedAt: newest
+        ))
         try context.save()
 
         let facts = PlaylistRestoreFacts.read(
-            playlistSyncID: Playlist.defaultQueueSyncID,
-            includesLegacyQueueEntries: true,
+            playlistSyncID: Playlist.upNextMembershipID,
             library: library,
             userState: userState
         )
         XCTAssertEqual(facts.resolvedCount, 2)
-        XCTAssertEqual(facts.referenceCount, 3, "stale aliases, tombstones and spellings must not inflate the total")
-        XCTAssertEqual(facts.locallyAvailableCount, 1)
+        XCTAssertEqual(facts.referenceCount, 3, "legacy records, tombstones and spellings must not inflate the total")
+        XCTAssertEqual(facts.unprojectedCount, 1)
         XCTAssertEqual(facts.localOnlyCount, 0)
         XCTAssertTrue(facts.retryFeeds.isEmpty, "an established local queue needs no feed work")
         XCTAssertTrue(facts.unresolvedFeedKeys.isEmpty)
-        XCTAssertEqual(
-            PlaylistRestoreReadiness.derive(.init(
+        for isHydrating in [true, false] {
+            let readiness = PlaylistRestoreReadiness.derive(.init(
                 referenceCount: facts.referenceCount,
                 resolvedCount: facts.resolvedCount,
-                unprojectedCount: facts.locallyAvailableCount,
-                isHydrating: true
-            )),
-            .restoring(resolved: 2, total: 3)
+                unprojectedCount: facts.unprojectedCount,
+                isHydrating: isHydrating
+            ))
+            XCTAssertEqual(readiness, .partial(resolved: 2, total: 3, blocker: .notShownYet))
+            XCTAssertNil(readiness.progress, "projection work never shows a progress bar")
+        }
+    }
+
+    /// #542 (#291): the established phone shows its 15 canonical members while
+    /// 33 legacy references (stale aliases and queue records) remain.
+    @MainActor
+    func testFifteenShownCanonicalMembersWithThirtyThreeLegacyReferencesIsComplete() throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let feed = URL(string: "https://example.com/feed.xml")!
+        let guids = (0..<33).map { "e\($0)" }
+        _ = try makeQueueLibrary(library, feed: feed, guids: guids, queued: 15)
+        let context = userState.mainContext
+        context.insert(MembershipFixture.upNextHeader())
+        for (index, guid) in guids.enumerated() {
+            if index < 15 {
+                context.insert(PlaylistEntrySync(
+                    playlistID: Playlist.upNextMembershipID, feedURL: feed.absoluteString,
+                    episodeID: "guid:\(guid)", sortIndex: index
+                ))
+            }
+            context.insert(QueueEntrySync(feedURL: feed.absoluteString, episodeID: "guid:\(guid)", sortIndex: index))
+            context.insert(PlaylistEntrySync(
+                playlistID: Playlist.defaultQueueSyncID, feedURL: feed.absoluteString,
+                episodeID: "guid:\(guid)", sortIndex: index
+            ))
+        }
+        try context.save()
+
+        let facts = PlaylistRestoreFacts.read(
+            playlistSyncID: Playlist.upNextMembershipID,
+            library: library,
+            userState: userState
         )
-        XCTAssertEqual(
-            PlaylistRestoreReadiness.derive(.init(
+        XCTAssertEqual(facts.referenceCount, 15)
+        XCTAssertEqual(facts.resolvedCount, 15)
+        let readiness = PlaylistRestoreReadiness.derive(.init(
+            referenceCount: facts.referenceCount,
+            resolvedCount: facts.resolvedCount,
+            unprojectedCount: facts.unprojectedCount,
+            isHydrating: true
+        ))
+        XCTAssertEqual(readiness, .complete)
+        XCTAssertFalse(readiness.isVisible)
+    }
+
+    /// #542 (#291): a genuine second device with 33 canonical members, 15 shown
+    /// and the rest waiting for their feeds.
+    @MainActor
+    func testSecondDeviceWithFifteenOfThirtyThreeRestoresOnlyWhileItsFeedsHydrate() throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let shownFeed = URL(string: "https://example.com/shown.xml")!
+        let pendingFeed = "https://example.com/pending.xml"
+        _ = try makeQueueLibrary(library, feed: shownFeed, guids: (0..<15).map { "s\($0)" }, queued: 15)
+        let stub = Podcast(feed: URL(string: pendingFeed)!)
+        stub.metaData = PodcastMetaData()
+        library.mainContext.insert(stub)
+        try library.mainContext.save()
+        let context = userState.mainContext
+        context.insert(MembershipFixture.upNextHeader())
+        for index in 0..<33 {
+            let feedURL = index < 15 ? shownFeed.absoluteString : pendingFeed
+            let guid = index < 15 ? "s\(index)" : "p\(index)"
+            context.insert(PlaylistEntrySync(
+                playlistID: Playlist.upNextMembershipID, feedURL: feedURL,
+                episodeID: "guid:\(guid)", sortIndex: index
+            ))
+        }
+        try context.save()
+
+        let facts = PlaylistRestoreFacts.read(
+            playlistSyncID: Playlist.upNextMembershipID,
+            library: library,
+            userState: userState
+        )
+        XCTAssertEqual(facts.referenceCount, 33)
+        XCTAssertEqual(facts.resolvedCount, 15)
+        XCTAssertEqual(facts.pendingFeedCount, 1)
+        func readiness(isHydrating: Bool) -> PlaylistRestoreReadiness {
+            .derive(.init(
                 referenceCount: facts.referenceCount,
                 resolvedCount: facts.resolvedCount,
-                unprojectedCount: facts.locallyAvailableCount
-            )),
-            .partial(resolved: 2, total: 3, blocker: .waiting)
-        )
+                unprojectedCount: facts.unprojectedCount,
+                pendingFeedCount: facts.pendingFeedCount,
+                isHydrating: isHydrating
+            ))
+        }
+        XCTAssertEqual(readiness(isHydrating: true), .restoring(resolved: 15, total: 33))
+        XCTAssertNotNil(readiness(isHydrating: true).progress)
+        XCTAssertEqual(readiness(isHydrating: false), .partial(resolved: 15, total: 33, blocker: .waiting))
+        XCTAssertNil(readiness(isHydrating: false).progress)
     }
 
     @MainActor
@@ -514,14 +602,17 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
         let feed = URL(string: "https://example.com/feed.xml")!
         _ = try makeQueueLibrary(library, feed: feed, guids: ["a"], queued: 1)
-        userState.mainContext.insert(QueueEntrySync(feedURL: feed.absoluteString, episodeID: "guid:a", sortIndex: 0))
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID, feedURL: feed.absoluteString, episodeID: "guid:a", sortIndex: 0
+        ))
         // Fetched feed that no longer lists this episode.
-        userState.mainContext.insert(QueueEntrySync(feedURL: feed.absoluteString, episodeID: "guid:gone", sortIndex: 1))
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID, feedURL: feed.absoluteString, episodeID: "guid:gone", sortIndex: 1
+        ))
         try userState.mainContext.save()
 
         let facts = PlaylistRestoreFacts.read(
-            playlistSyncID: Playlist.defaultQueueSyncID,
-            includesLegacyQueueEntries: true,
+            playlistSyncID: Playlist.upNextMembershipID,
             library: library,
             userState: userState
         )
@@ -554,7 +645,9 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         let feedA = "https://example.com/a.xml"
         let feedB = "https://example.com/b.xml"
         for (feed, guid, index) in [(feedA, "a1", 0), (feedA, "a2", 1), (feedB, "b1", 2)] {
-            userState.mainContext.insert(QueueEntrySync(feedURL: feed, episodeID: "guid:\(guid)", sortIndex: index))
+            userState.mainContext.insert(PlaylistEntrySync(
+                playlistID: Playlist.upNextMembershipID, feedURL: feed, episodeID: "guid:\(guid)", sortIndex: index
+            ))
         }
         try userState.mainContext.save()
         // Subscription stubs, never fetched.
@@ -568,8 +661,7 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
 
         func read() -> PlaylistRestoreFacts {
             PlaylistRestoreFacts.read(
-                playlistSyncID: Playlist.defaultQueueSyncID,
-                includesLegacyQueueEntries: true,
+                playlistSyncID: Playlist.upNextMembershipID,
                 library: library,
                 userState: userState
             )
@@ -615,18 +707,9 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
             key,
             PlaylistMembershipResolver.identityKey(feedURL: "https://EXAMPLE.com/f.xml/", episodeID: "guid:x")
         )
-        let t1 = Date(timeIntervalSince1970: 1)
-        let t2 = Date(timeIntervalSince1970: 2)
-        let t3 = Date(timeIntervalSince1970: 3)
-        // Newest first: a playlist tombstone at t3 beats an older active alias.
-        XCTAssertEqual(resolver.resolvePlaylistEntry(playlistKey: "q", identityKey: key, updatedAt: t2,
-                                                     isTombstone: false, isDefaultQueue: true), .active)
-        XCTAssertEqual(resolver.resolvePlaylistEntry(playlistKey: "q", identityKey: key, updatedAt: t1,
-                                                     isTombstone: true, isDefaultQueue: true), .superseded)
-        // Queue record older than the playlist record defers to it.
-        XCTAssertEqual(resolver.resolveQueueEntry(identityKey: key, updatedAt: t1, isTombstone: true), .superseded)
-        // Equal or newer queue record wins; an older queue alias never overrides it.
-        XCTAssertEqual(resolver.resolveQueueEntry(identityKey: key, updatedAt: t3, isTombstone: false), .active)
-        XCTAssertEqual(resolver.resolveQueueEntry(identityKey: key, updatedAt: t2, isTombstone: true), .superseded)
+        // Records are offered newest first: the first decides, later ones are superseded.
+        XCTAssertEqual(resolver.resolve(playlistKey: "q", identityKey: key, isTombstone: false), .active)
+        XCTAssertEqual(resolver.resolve(playlistKey: "q", identityKey: key, isTombstone: true), .superseded)
+        XCTAssertEqual(resolver.resolve(playlistKey: "other", identityKey: key, isTombstone: true), .removed)
     }
 }

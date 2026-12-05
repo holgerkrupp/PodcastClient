@@ -1,24 +1,23 @@
 import Foundation
 import SwiftData
 
-/// The single rule for which portable playlist/queue references are in effect
-/// (#442, #519). Used by `StoreSplitUserStateImporter` while it projects
-/// UserState membership into the library, and by `PlaylistRestoreFacts` when a
-/// Queue or playlist reports how much of it is on this device, so both always
-/// agree on the same set of episodes.
+/// The single rule for which portable playlist references are in effect
+/// (#442, #519, #542). Used by `StoreSplitUserStateImporter` to project
+/// UserState membership into the library, by `StoreSplitPlaylistTransaction`
+/// to apply explicit mutations, and by restore readiness to count, so all of
+/// them agree on the same set of episodes.
 ///
-/// Contract: offer every `PlaylistEntrySync` first, then (for the default
-/// queue) every `QueueEntrySync`, each stream newest first (`updatedAt`
-/// descending, record `id` ascending as the tie-breaker; see
-/// `playlistEntryOrder`/`queueEntryOrder`).
+/// Contract: records are offered newest first (`updatedAt` descending, record
+/// `id` ascending as the deterministic tie-breaker; see `playlistEntryOrder`).
 ///
 /// - Identities are normalized once (`identityKey`), so feed URL variants of
 ///   the same episode collapse into one reference.
 /// - Per playlist and identity, the newest record wins; older aliases are
-///   `superseded`. An explicit tombstone wins only when it is the newest.
-/// - `QueueEntrySync` is the device-independent tie-breaker for the default
-///   queue: it wins over playlist records unless one is strictly newer.
+///   `superseded`. An explicit tombstone removes only when it is the newest.
 /// - Nothing is ever inferred from absence; only tombstones remove.
+///
+/// Only `PlaylistEntrySync` is authoritative. Up Next uses
+/// `Playlist.upNextMembershipID`; `QueueEntrySync` is a legacy seed input.
 struct PlaylistMembershipResolver {
     enum Decision: Equatable, Sendable {
         /// A newer record for the same identity already decided membership.
@@ -29,47 +28,20 @@ struct PlaylistMembershipResolver {
         case active
     }
 
-    private var decidedPlaylistEntries = Set<String>()
-    /// Newest playlist-record date per identity in the default queue, so a
-    /// queue record only overrides when it is not older.
-    private var defaultQueuePlaylistEntryDates: [String: Date] = [:]
-    private var decidedQueueIdentities = Set<String>()
+    private var decided = Set<String>()
 
     init() {}
 
-    /// - Parameters:
-    ///   - playlistKey: The local logical playlist the record maps to (all
-    ///     synced IDs that alias one playlist share it).
-    ///   - isDefaultQueue: Remember the date so `QueueEntrySync` can defer to
-    ///     a strictly newer playlist record.
-    mutating func resolvePlaylistEntry(
+    /// - Parameter playlistKey: The local logical playlist the record maps to
+    ///   (all synced IDs that alias one playlist share it).
+    mutating func resolve(
         playlistKey: String,
         identityKey: String,
-        updatedAt: Date,
-        isTombstone: Bool,
-        isDefaultQueue: Bool
-    ) -> Decision {
-        guard decidedPlaylistEntries.insert(StableIdentityKey.make(playlistKey, identityKey)).inserted else {
-            return .superseded
-        }
-        if isDefaultQueue {
-            defaultQueuePlaylistEntryDates[identityKey] = updatedAt
-        }
-        return isTombstone ? .removed : .active
-    }
-
-    mutating func resolveQueueEntry(
-        identityKey: String,
-        updatedAt: Date,
         isTombstone: Bool
     ) -> Decision {
-        if let playlistDate = defaultQueuePlaylistEntryDates[identityKey], playlistDate > updatedAt {
+        guard decided.insert(StableIdentityKey.make(playlistKey, identityKey)).inserted else {
             return .superseded
         }
-        // Newest per identity: an older alias (the same episode under another
-        // feed URL spelling) must neither revive a newer removal nor remove a
-        // newer re-add.
-        guard decidedQueueIdentities.insert(identityKey).inserted else { return .superseded }
         return isTombstone ? .removed : .active
     }
 
@@ -86,6 +58,10 @@ struct PlaylistMembershipResolver {
     static func identityKey(for episode: Episode) -> String {
         let identity = episode.stableEpisodeIdentity
         return identityKey(feedURL: identity.feedURL, episodeID: identity.episodeID)
+    }
+
+    static func identityKey(for identity: EpisodeStableIdentity) -> String {
+        identityKey(feedURL: identity.feedURL, episodeID: identity.episodeID)
     }
 
     /// The episode component of an identity key (`guid:…`, `enclosure:…`).
@@ -127,8 +103,32 @@ struct PlaylistMembershipResolver {
         [SortDescriptor(\PlaylistEntrySync.updatedAt, order: .reverse), SortDescriptor(\PlaylistEntrySync.id)]
     }
 
-    static var queueEntryOrder: [SortDescriptor<QueueEntrySync>] {
-        [SortDescriptor(\QueueEntrySync.updatedAt, order: .reverse), SortDescriptor(\QueueEntrySync.id)]
+    /// The synced playlist IDs whose entries belong to a local playlist. Up
+    /// Next has exactly one; legacy Up Next IDs are never aliases.
+    static func aliasIDs(for playlist: Playlist) -> Set<String> {
+        if playlist.title == Playlist.defaultQueueTitle {
+            return [Playlist.upNextMembershipID]
+        }
+        return [playlist.storeSplitSyncID, playlist.id.uuidString]
+    }
+
+    /// Records of the given synced playlist IDs in contract order.
+    static func records(
+        aliasIDs: Set<String>,
+        in context: ModelContext
+    ) throws -> [PlaylistEntrySync] {
+        var result: [PlaylistEntrySync] = []
+        for id in aliasIDs {
+            result += try context.fetch(FetchDescriptor<PlaylistEntrySync>(
+                predicate: #Predicate<PlaylistEntrySync> { $0.playlistID == id }
+            ))
+        }
+        return result.sorted(by: isNewer)
+    }
+
+    /// `playlistEntryOrder` in memory.
+    static func isNewer(_ lhs: PlaylistEntrySync, _ rhs: PlaylistEntrySync) -> Bool {
+        lhs.updatedAt != rhs.updatedAt ? lhs.updatedAt > rhs.updatedAt : lhs.id < rhs.id
     }
 
     // MARK: Whole-playlist resolution
@@ -137,8 +137,36 @@ struct PlaylistMembershipResolver {
     struct Reference: Equatable, Sendable {
         let identityKey: String
         let feedURL: String
+        let episodeID: String
         let addedAt: Date
         let sortIndex: Int
+        let updatedAt: Date
+    }
+
+    /// The winning record per identity, active or not.
+    struct Winner: Equatable, Sendable {
+        let reference: Reference
+        let isTombstone: Bool
+    }
+
+    /// Newest record per identity from records already in contract order.
+    static func winners(
+        playlistEntries: [PlaylistEntrySync],
+        aliasIDs: Set<String>
+    ) -> [String: Winner] {
+        var result: [String: Winner] = [:]
+        for record in playlistEntries where aliasIDs.contains(record.playlistID) {
+            let key = identityKey(feedURL: record.feedURL, episodeID: record.episodeID)
+            guard result[key] == nil else { continue }
+            result[key] = Winner(
+                reference: Reference(
+                    identityKey: key, feedURL: record.feedURL, episodeID: record.episodeID,
+                    addedAt: record.addedAt, sortIndex: record.sortIndex, updatedAt: record.updatedAt
+                ),
+                isTombstone: record.isDeleted || record.deletedAt != nil
+            )
+        }
+        return result
     }
 
     /// Effective active membership of one playlist from records already in
@@ -146,42 +174,18 @@ struct PlaylistMembershipResolver {
     /// to the playlist.
     static func effectiveMembership(
         playlistEntries: [PlaylistEntrySync],
-        aliasIDs: Set<String>,
-        queueEntries: [QueueEntrySync]?
+        aliasIDs: Set<String>
     ) -> [String: Reference] {
-        var resolver = PlaylistMembershipResolver()
-        var active: [String: Reference] = [:]
-        let isDefaultQueue = queueEntries != nil
-        for record in playlistEntries where aliasIDs.contains(record.playlistID) {
-            let key = identityKey(feedURL: record.feedURL, episodeID: record.episodeID)
-            switch resolver.resolvePlaylistEntry(
-                playlistKey: "playlist",
-                identityKey: key,
-                updatedAt: record.updatedAt,
-                isTombstone: record.isDeleted || record.deletedAt != nil,
-                isDefaultQueue: isDefaultQueue
-            ) {
-            case .superseded: continue
-            case .removed: active.removeValue(forKey: key)
-            case .active:
-                active[key] = Reference(identityKey: key, feedURL: record.feedURL,
-                                        addedAt: record.addedAt, sortIndex: record.sortIndex)
-            }
+        winners(playlistEntries: playlistEntries, aliasIDs: aliasIDs)
+            .compactMapValues { $0.isTombstone ? nil : $0.reference }
+    }
+
+    /// Effective order: `(sortIndex, addedAt, identityKey)` ascending.
+    static func ordered(_ membership: [String: Reference]) -> [Reference] {
+        membership.values.sorted {
+            if $0.sortIndex != $1.sortIndex { return $0.sortIndex < $1.sortIndex }
+            if $0.addedAt != $1.addedAt { return $0.addedAt < $1.addedAt }
+            return $0.identityKey < $1.identityKey
         }
-        for record in queueEntries ?? [] {
-            let key = identityKey(feedURL: record.feedURL, episodeID: record.episodeID)
-            switch resolver.resolveQueueEntry(
-                identityKey: key,
-                updatedAt: record.updatedAt,
-                isTombstone: record.isDeleted || record.deletedAt != nil
-            ) {
-            case .superseded: continue
-            case .removed: active.removeValue(forKey: key)
-            case .active:
-                active[key] = Reference(identityKey: key, feedURL: record.feedURL,
-                                        addedAt: record.addedAt, sortIndex: record.sortIndex)
-            }
-        }
-        return active
     }
 }

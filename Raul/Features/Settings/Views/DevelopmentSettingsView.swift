@@ -18,17 +18,15 @@ struct DevelopmentSettingsView: View {
     @State private var resetMessage: String?
     @State private var playlistDiagnostics: String?
     @State private var breadcrumbsCopied = false
-    @State private var showTombstoneRecoverySheet = false
+    @State private var upNextComparison: UpNextMembershipComparison?
+    @State private var upNextRepairMessage: String?
+    @State private var isRunningUpNextRepair = false
+    @State private var showUpNextReplaceConfirmation = false
     @State private var storeSizes: [DevelopmentStoreSize] = []
     @State private var storeObjectCounts: [StoreSplitDevelopmentDatabaseCounts] = []
     @State private var isLoadingStoreObjectCounts = false
     @State private var cacheStatus: StoreSplitCacheDevelopmentStatus?
     @State private var migrationStatus: StoreSplitMigrationStatus?
-    @State private var tombstoneRecoveryCutoff = Calendar.current.date(
-        byAdding: .day,
-        value: -7,
-        to: Date()
-    ) ?? Date()
 
     @ViewBuilder
     private var storeObjectsSection: some View {
@@ -328,6 +326,8 @@ struct DevelopmentSettingsView: View {
                 Text("Runs deterministic store-split scenarios in temporary in-memory stores. Results marked Partial identify conditions that need a real background-processing or multi-device CloudKit test.")
             }
 
+            upNextRepairSection
+
             Section {
                 Button("Import Available Cloud State Now") {
                     importAvailableCloudState()
@@ -364,24 +364,11 @@ struct DevelopmentSettingsView: View {
                 }
                 .disabled(isRunningSyncAction || isResetting)
 
-                // Read-only, so it stays available in the store modes that
-                // disable the write actions — those are exactly the modes worth
-                // diagnosing.
-                Button("Show Playlist Diagnostics") {
-                    showPlaylistTombstones()
-                }
-                .disabled(isRunningSyncAction || isResetting)
-
                 if let playlistDiagnostics {
                     Text(playlistDiagnostics)
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
                 }
-
-                Button("Restore Playlist Entries Deleted Since…") {
-                    showTombstoneRecoverySheet = true
-                }
-                .disabled(splitStoreActionDisabled)
 
                 Button("Rebuild Analytics from Raw Sessions") {
                     rebuildAnalyticsFromRawSessions()
@@ -480,31 +467,17 @@ struct DevelopmentSettingsView: View {
             Text("SharedDatabase.sqlite, UserState.sqlite, and PodcastCache.sqlite will be removed from this Mac before SwiftData opens them. CloudKit records, downloaded audio, and settings are not deleted.")
         }
 #endif
-        .sheet(isPresented: $showTombstoneRecoverySheet) {
-            NavigationStack {
-                Form {
-                    DatePicker(
-                        "Deleted on or after",
-                        selection: $tombstoneRecoveryCutoff,
-                        displayedComponents: [.date, .hourAndMinute]
-                    )
-                    Section {
-                        Button("Restore Entries") {
-                            showTombstoneRecoverySheet = false
-                            restorePlaylistTombstones(since: tombstoneRecoveryCutoff)
-                        }
-                    } footer: {
-                        Text("Clears the deleted flag on playlist and queue records removed on or after this moment, then re-imports so the local playlists are rebuilt from them. Removals you made yourself before this moment stay removed — check \"Show Playlist Tombstones\" first to pick the right cutoff.")
-                    }
-                }
-                .navigationTitle("Restore Playlist Entries")
-                .platformInlineNavigationTitle()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { showTombstoneRecoverySheet = false }
-                    }
-                }
+        .confirmationDialog(
+            "Replace synced Up Next with this device's queue?",
+            isPresented: $showUpNextReplaceConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Replace Synced Up Next", role: .destructive) {
+                replaceSyncedUpNext()
             }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Only Up Next membership and order change: every episode in this device's Up Next becomes the synced queue, and every other synced Up Next entry is removed on all devices. Subscriptions, other playlists, bookmarks, downloads, playback progress and listening history are not touched. A backup of the previous Up Next records is written on this device first. Quit Up Next on your other devices before you continue.")
         }
         .confirmationDialog(
             "Delete split-store data from CloudKit?",
@@ -757,32 +730,99 @@ struct DevelopmentSettingsView: View {
         }
     }
 
-    private func showPlaylistTombstones() {
-        isRunningSyncAction = true
-        playlistDiagnostics = nil
-        Task {
-            do {
-                let lines = try await modelContainerManager.playlistTombstoneReport()
-                playlistDiagnostics = lines.joined(separator: "\n")
-            } catch {
-                playlistDiagnostics = "Failed: \(error.localizedDescription)"
+    // MARK: Up Next sync repair (#542)
+
+    @ViewBuilder
+    private var upNextRepairSection: some View {
+        Section {
+            if let upNextComparison {
+                ForEach(upNextComparison.lines, id: \.self) { line in
+                    Text(line)
+                        .font(.footnote.monospaced())
+                }
             }
-            isRunningSyncAction = false
+
+            Button("Compare Up Next") {
+                compareUpNext()
+            }
+            .disabled(isRunningUpNextRepair || splitStoreActionDisabled)
+
+            Button("Replace synced Up Next with this device's queue", role: .destructive) {
+                showUpNextReplaceConfirmation = true
+            }
+            .disabled(isRunningUpNextRepair || splitStoreActionDisabled)
+
+            if isRunningUpNextRepair {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Working on Up Next…")
+                }
+            } else if let upNextRepairMessage {
+                Text(upNextRepairMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("Up Next sync repair")
+        } footer: {
+            Text("Compare is read-only. Replace makes this device's visible Up Next the synced Up Next for every device and removes all other synced Up Next entries. Use it only on the device whose queue is correct. DEBUG builds only.")
         }
     }
 
-    private func restorePlaylistTombstones(since cutoff: Date) {
-        isRunningSyncAction = true
-        resetMessage = nil
+    private func compareUpNext() {
+        isRunningUpNextRepair = true
+        upNextRepairMessage = nil
         Task {
-            do {
-                let result = try await modelContainerManager
-                    .restorePlaylistTombstones(deletedOnOrAfter: cutoff)
-                resetMessage = result.summary
-            } catch {
-                resetMessage = error.localizedDescription
+            await modelContainerManager.prepareSplitStores()
+            guard let library = modelContainerManager.preparedContainer,
+                  let userState = modelContainerManager.preparedUserStateContainer else {
+                upNextRepairMessage = "Stores are not available."
+                isRunningUpNextRepair = false
+                return
             }
-            isRunningSyncAction = false
+            do {
+                upNextComparison = try await Task.detached(priority: .userInitiated) {
+                    try UpNextMembershipComparison.read(
+                        libraryContainer: library,
+                        userStateContainer: userState
+                    )
+                }.value
+            } catch {
+                upNextRepairMessage = "Comparison failed: \(error.localizedDescription)"
+            }
+            isRunningUpNextRepair = false
+        }
+    }
+
+    private func replaceSyncedUpNext() {
+        isRunningUpNextRepair = true
+        upNextRepairMessage = nil
+        Task {
+            await modelContainerManager.prepareSplitStores()
+            guard let library = modelContainerManager.preparedContainer,
+                  let userState = modelContainerManager.preparedUserStateContainer else {
+                upNextRepairMessage = "Stores are not available. Nothing was changed."
+                isRunningUpNextRepair = false
+                return
+            }
+            do {
+                let report = try await UpNextMembershipSeed.replaceWithLocalQueue(
+                    libraryContainer: library,
+                    userStateContainer: userState
+                )
+                upNextRepairMessage = "Synced Up Next replaced: \(report.seededCount) members, \(report.tombstonedCount) removed."
+                    + (report.backupURL.map { " Backup: \($0.lastPathComponent)" } ?? " No backup was written.")
+                upNextComparison = try? await Task.detached(priority: .userInitiated) {
+                    try UpNextMembershipComparison.read(
+                        libraryContainer: library,
+                        userStateContainer: userState
+                    )
+                }.value
+            } catch {
+                upNextRepairMessage = "Replace failed: \(error.localizedDescription)"
+            }
+            isRunningUpNextRepair = false
         }
     }
 

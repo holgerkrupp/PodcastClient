@@ -329,9 +329,8 @@ final class SwiftDataDiskStressTests: XCTestCase {
                 queueContext.delete(first)
             }
             try queueContext.save()
-            let snapshot = try XCTUnwrap(
-                StoreSplitPlaylistSnapshotBuilder.build(playlistID: playlistID, in: queueContext),
-                label
+            let identities = try StoreSplitPlaylistSnapshotBuilder.orderedIdentities(
+                playlistID: playlistID, in: queueContext
             )
 
             // Truth from a fresh context.
@@ -342,11 +341,11 @@ final class SwiftDataDiskStressTests: XCTestCase {
                 $0.playlist?.id == playlistID && $0.episode != nil
             }
             XCTAssertTrue(
-                snapshot.entries.allSatisfy { liveKeys.contains($0.identity.key) },
+                identities.allSatisfy { liveKeys.contains($0.key) },
                 "\(label): snapshot references a deleted episode"
             )
             XCTAssertEqual(
-                Set(snapshot.entries.map(\.identity.key)),
+                Set(identities.map(\.key)),
                 Set(liveEntries.compactMap { $0.episode?.stableEpisodeIdentity.key }),
                 label
             )
