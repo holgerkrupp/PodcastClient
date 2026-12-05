@@ -939,6 +939,9 @@ struct RaulApp: App {
                         foregroundScheduleSnapshotTask = nil
                         // Chapter reads that new episodes skipped in the background.
                         EpisodeActor.resumeSkippedRemoteChapterFetches(modelContainer: container)
+                        // Pick up playlist downloads deferred while inactive
+                        // (pending adds, cellular deferrals). Throttled.
+                        PlaylistAutoDownloadCoordinator.scheduleAll(modelContainer: container)
                     }
                 }
                 SiriShortcutVocabularyCoordinator.scheduleRefresh()
@@ -1738,6 +1741,7 @@ private struct RootWindowView: View {
                         await CloudSyncProgressReferenceStore.publish(modelContainer: container)
                         await PlayNextWidgetSync.refresh(using: container)
                         WatchSyncCoordinator.refreshSoon()
+                        UpNextAutoDownloadDefaultMigration.runIfNeeded(modelContainer: container)
                         PlaylistAutoDownloadCoordinator.scheduleAll(modelContainer: container)
                     }
                     Task(priority: .utility) {

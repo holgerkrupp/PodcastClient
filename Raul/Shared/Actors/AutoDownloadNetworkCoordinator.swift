@@ -101,10 +101,16 @@ actor AutoDownloadNetworkCoordinator {
 
         // Playlist downloads share the global network preference, so a playlist
         // that deferred on cellular has to be retried from here too.
+        // Route through the scheduler so pending add intents are drained and
+        // acknowledged, not just swept.
         let playlistService = PlaylistAutoDownloadService(modelContainer: modelContainer)
-        if await playlistService.hasPlaylistsWithAutoDownload() {
+        if await playlistService.hasPlaylistsWithAutoDownload()
+            || PlaylistAutoDownloadIntentStore.shared.pendingPlaylistIDs().isEmpty == false {
             await logAutoDownload("network-monitor/resume-playlist-downloads")
-            await playlistService.applyPolicyToAllPlaylists(force: true)
+            PlaylistAutoDownloadCoordinator.scheduleAll(
+                modelContainer: modelContainer,
+                force: true
+            )
         }
 
         let settingsActor = PodcastSettingsModelActor(modelContainer: modelContainer)

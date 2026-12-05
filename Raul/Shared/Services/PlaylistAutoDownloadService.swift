@@ -744,3 +744,53 @@ enum PlaylistAutoDownloadCoordinator {
         }
     }
 }
+
+/// Restores the pre-December-2026 behaviour where adding an episode to Up
+/// Next also downloaded it. Since Up Next started following its own playlist
+/// download setting (which defaults to off), upgraded installs stopped
+/// downloading queued episodes without ever choosing that. This turns the
+/// setting on once per device; later changes in Up Next's settings stay the
+/// user's choice. Custom playlists are not touched.
+@MainActor
+enum UpNextAutoDownloadDefaultMigration {
+    static let completedKey = "playlist-auto-download.up-next-default.v1"
+
+    /// Returns whether the setting was changed.
+    @discardableResult
+    static func runIfNeeded(
+        modelContainer: ModelContainer,
+        defaults: UserDefaults = .standard,
+        userStateContainer: ModelContainer? = nil
+    ) -> Bool {
+        guard defaults.bool(forKey: completedKey) == false else { return false }
+        let context = modelContainer.mainContext
+        let title = Playlist.defaultQueueTitle
+        let candidates = (try? context.fetch(
+            FetchDescriptor<Playlist>(predicate: #Predicate<Playlist> { $0.title == title })
+        )) ?? []
+        // Without the built-in queue there is nothing to migrate yet; try
+        // again on a later launch instead of marking the work done.
+        guard let queue = candidates.first(where: { $0.deleteable == false }) ?? candidates.first else {
+            return false
+        }
+        guard queue.autoDownloadEnabled == false else {
+            defaults.set(true, forKey: completedKey)
+            return false
+        }
+        queue.autoDownloadEnabled = true
+        queue.autoDownloadEpisodeLimit = nil
+        do {
+            try context.commitChangesIfNeeded()
+            try StoreSplitPlaylistSyncCoordinator.publish(queue, userStateContainer: userStateContainer)
+        } catch {
+            // Background work: no user-facing error. Leave the flag unset so
+            // a later launch retries.
+            if context.hasChanges { context.rollback() }
+            CrashBreadcrumbs.shared.record("up_next_default_auto_download_failed")
+            return false
+        }
+        defaults.set(true, forKey: completedKey)
+        AppDiagnostics.log("[AutoDL] up-next-default/enabled")
+        return true
+    }
+}
