@@ -722,12 +722,22 @@ actor EpisodeActor {
         ensureMetadata(for: episode)
 
         let storedMaxPosition = episode.metaData?.maxPlayposition ?? 0.0
-        episode.metaData?.playPosition = playPosition
-        episode.metaData?.maxPlayposition = max(storedMaxPosition, maxPlayPosition, playPosition)
+        let storedPosition = episode.metaData?.playPosition
+        let newMaxPosition = max(storedMaxPosition, maxPlayPosition, playPosition)
+        // Idle lifecycle saves repeat the same position. Restamping lastPlayed
+        // for them made every save a material UserState change and export (#549).
+        let progressMoved = storedPosition.map { abs($0 - playPosition) >= 1 } ?? true
+            || newMaxPosition - storedMaxPosition >= 1
+        if storedPosition != playPosition {
+            episode.metaData?.playPosition = playPosition
+        }
+        if storedMaxPosition != newMaxPosition {
+            episode.metaData?.maxPlayposition = newMaxPosition
+        }
         let hasRecoveredPlaybackState = playPosition > 0
             || maxPlayPosition > 0
             || chapterProgresses.values.contains(where: { $0 > 0 })
-        if let lastPlayed {
+        if let lastPlayed, progressMoved || episode.metaData?.lastPlayed == nil {
             episode.metaData?.lastPlayed = lastPlayed
         } else if hasRecoveredPlaybackState, episode.metaData?.lastPlayed == nil {
             episode.metaData?.lastPlayed = .now
@@ -738,14 +748,19 @@ actor EpisodeActor {
 
         for (chapterIDString, progress) in chapterProgresses {
             guard let chapterID = UUID(uuidString: chapterIDString) else { continue }
-            if let chapter = episode.chapters?.first(where: { $0.uuid == chapterID }) {
+            if let chapter = episode.chapters?.first(where: { $0.uuid == chapterID }),
+               chapter.progress != progress {
                 chapter.progress = progress
             }
         }
 
-        guard modelContext.hasChanges else { return true }
+        guard modelContext.hasChanges else {
+            PortableWriteCounters.record(.episodeProgress, outcome: .noOp)
+            return true
+        }
         do {
             try modelContext.save()
+            PortableWriteCounters.record(.episodeProgress, outcome: .effective)
             await notifySmartPlaylistMembershipChangeIfNeeded(from: previousMembership, for: episode)
             await publishSplitEpisodeState(episode)
             return true

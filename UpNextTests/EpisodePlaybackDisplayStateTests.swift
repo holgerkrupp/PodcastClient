@@ -66,6 +66,36 @@ final class EpisodePlaybackDisplayStateTests: XCTestCase {
         XCTAssertEqual(refreshed.displayProgress, 0.05, accuracy: 0.0001)
     }
 
+    /// Idle lifecycle saves repeat the same position with a fresh date. They
+    /// must not restamp lastPlayed, which made every save a UserState export (#549).
+    func testRepeatedSaveAtSamePositionKeepsLastPlayed() async throws {
+        let fixture = try makeFixture()
+        let episodeURL = URL(string: "https://example.com/idle.mp3")!
+        _ = try makeEpisode(in: fixture.context, podcast: fixture.podcast, url: episodeURL)
+        let actor = EpisodeActor(modelContainer: fixture.container)
+        let first = Date(timeIntervalSince1970: 1_000)
+
+        _ = await actor.applyCachedPlaybackProgress(
+            episodeURL: episodeURL, playPosition: 25, maxPlayPosition: 25,
+            chapterProgresses: [:], lastPlayed: first
+        )
+        _ = await actor.applyCachedPlaybackProgress(
+            episodeURL: episodeURL, playPosition: 25.4, maxPlayPosition: 25.4,
+            chapterProgresses: [:], lastPlayed: first.addingTimeInterval(60)
+        )
+        XCTAssertEqual(try fetchEpisode(in: fixture.container, url: episodeURL).metaData?.lastPlayed, first)
+
+        // Real progress still moves lastPlayed forward.
+        let later = first.addingTimeInterval(120)
+        _ = await actor.applyCachedPlaybackProgress(
+            episodeURL: episodeURL, playPosition: 40, maxPlayPosition: 40,
+            chapterProgresses: [:], lastPlayed: later
+        )
+        let refreshed = try fetchEpisode(in: fixture.container, url: episodeURL)
+        XCTAssertEqual(refreshed.metaData?.lastPlayed, later)
+        XCTAssertEqual(refreshed.metaData?.playPosition, 40)
+    }
+
     func testShownoteChaptersArePreferredOverTranscriptAIChapters() {
         let podcast = Podcast(feed: URL(string: "https://example.com/feed.xml")!)
         let episode = Episode(

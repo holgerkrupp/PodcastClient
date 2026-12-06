@@ -2966,10 +2966,12 @@ class Player {
            lastPublishedPlaybackSession.url == episodeURL,
            lastPublishedPlaybackSession.isPlaying == isPlaying,
            abs(lastPublishedPlaybackSession.position - position) < 2 {
+            PortableWriteCounters.record(.playbackSessionPublishSkipped, outcome: .noOp)
             return
         }
         lastPublishedPlaybackSession = (episodeURL, position, isPlaying)
         let now = Date()
+        let previousHandledThrough = PlaybackSessionSyncPolicy.handledThrough
         PlaybackSessionSyncPolicy.handledThrough = now
         let snapshot = PlaybackSessionSnapshot(
             identity: episode.stableEpisodeIdentity,
@@ -2980,7 +2982,13 @@ class Player {
         if ModelContainerManager.shared.mayStartCloudKitBackedStoreWrite,
            let container = ModelContainerManager.shared.preparedUserStateContainer {
             do {
-                try await PlaybackSessionSyncWriter(modelContainer: container).upsert(snapshot, at: now)
+                let outcome = try await PlaybackSessionSyncWriter(modelContainer: container).upsert(snapshot, at: now)
+                // An equivalent republish (e.g. the first save after relaunch)
+                // published nothing, so it must not hide a newer remote session.
+                if outcome == .unchanged || outcome == .stale,
+                   PlaybackSessionSyncPolicy.handledThrough == now {
+                    PlaybackSessionSyncPolicy.handledThrough = previousHandledThrough
+                }
                 return
             } catch {
                 CrashBreadcrumbs.shared.record("playback_session_write_failed")

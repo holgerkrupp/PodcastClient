@@ -220,6 +220,86 @@ final class PlaybackSessionSyncTests: XCTestCase {
         XCTAssertEqual(session?.position, 50)
     }
 
+    /// An equivalent republish (idle save, first save after relaunch) must not
+    /// restamp the row: that would pull other devices back to this session (#549).
+    func testEquivalentPayloadDoesNotRestampOrSave() async throws {
+        let container = try makeContainer()
+        let writer = PlaybackSessionSyncWriter(modelContainer: container)
+        let start = Date(timeIntervalSince1970: 1_000)
+        let saves = SaveCounter()
+        let first = try await writer.upsert(
+            snapshot(url: "https://example.com/a.mp3", position: 50), at: start,
+            deviceID: "device", save: { saves.increment(); try $0.save() }
+        )
+        let repeated = try await writer.upsert(
+            snapshot(url: "https://example.com/a.mp3", position: 50.4), at: start.addingTimeInterval(60),
+            deviceID: "device", save: { saves.increment(); try $0.save() }
+        )
+
+        XCTAssertEqual(first, .inserted)
+        XCTAssertEqual(repeated, .unchanged)
+        XCTAssertEqual(saves.value, 1)
+        let session = PlaybackSessionSyncPolicy.newestRemoteSession(in: container, excludingDeviceID: "me")
+        XCTAssertEqual(session?.updatedAt, start)
+        XCTAssertEqual(session?.position, 50)
+    }
+
+    func testNewerProgressAndPlayStateChangesStillWrite() async throws {
+        let container = try makeContainer()
+        let writer = PlaybackSessionSyncWriter(modelContainer: container)
+        let start = Date(timeIntervalSince1970: 1_000)
+        try await writer.upsert(snapshot(url: "https://example.com/a.mp3", position: 50), at: start, deviceID: "device")
+
+        let moved = try await writer.upsert(
+            snapshot(url: "https://example.com/a.mp3", position: 80), at: start.addingTimeInterval(30), deviceID: "device"
+        )
+        XCTAssertEqual(moved, .updated)
+        XCTAssertEqual(PlaybackSessionSyncPolicy.newestRemoteSession(in: container, excludingDeviceID: "me")?.position, 80)
+
+        let playing = PlaybackSessionSnapshot(
+            identity: snapshot(url: "https://example.com/a.mp3", position: 80).identity,
+            episodeURL: "https://example.com/a.mp3", position: 80, isPlaying: true
+        )
+        let started = try await writer.upsert(playing, at: start.addingTimeInterval(40), deviceID: "device")
+        XCTAssertEqual(started, .updated)
+        let session = PlaybackSessionSyncPolicy.newestRemoteSession(in: container, excludingDeviceID: "me")
+        XCTAssertEqual(session?.isPlaying, true)
+        XCTAssertEqual(session?.updatedAt, start.addingTimeInterval(40))
+    }
+
+    /// The durable outbox keeps its ordering: a drained older snapshot never
+    /// overwrites a newer direct write, and an equivalent one is acknowledged
+    /// without restamping.
+    func testOutboxDrainKeepsNewerSessionAndSkipsEquivalentWrite() async throws {
+        let container = try makeContainer()
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("session-outbox-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let outbox = StoreSplitPortableWriteOutbox(directoryURL: directory)
+        let start = Date(timeIntervalSince1970: 1_000)
+
+        try await outbox.enqueue(.playbackSession(snapshot(url: "https://example.com/a.mp3", position: 5), start), now: start)
+        try await PlaybackSessionSyncWriter(modelContainer: container).upsert(
+            snapshot(url: "https://example.com/a.mp3", position: 60), at: start.addingTimeInterval(10),
+            deviceID: ListeningDeviceIdentity.current().id
+        )
+        var result = try await outbox.drain(userStateContainer: container, now: start.addingTimeInterval(20))
+        XCTAssertEqual(result.succeeded, 1)
+        XCTAssertFalse(result.hasPending)
+        var session = PlaybackSessionSyncPolicy.newestRemoteSession(in: container, excludingDeviceID: "me")
+        XCTAssertEqual(session?.position, 60)
+
+        try await outbox.enqueue(
+            .playbackSession(snapshot(url: "https://example.com/a.mp3", position: 60.2), start.addingTimeInterval(30)),
+            now: start.addingTimeInterval(30)
+        )
+        result = try await outbox.drain(userStateContainer: container, now: start.addingTimeInterval(40))
+        XCTAssertEqual(result.succeeded, 1)
+        XCTAssertFalse(result.hasPending)
+        session = PlaybackSessionSyncPolicy.newestRemoteSession(in: container, excludingDeviceID: "me")
+        XCTAssertEqual(session?.updatedAt, start.addingTimeInterval(10))
+    }
+
     /// A rewind on another device has a lower position but is still followed.
     func testFollowingDependsOnTimeNotPosition() {
         let handled = Date(timeIntervalSince1970: 1_000)
@@ -240,4 +320,13 @@ final class PlaybackSessionSyncTests: XCTestCase {
         XCTAssertFalse(PlaybackSessionSyncPolicy.shouldFollow(stale, handledThrough: handled))
         XCTAssertTrue(PlaybackSessionSyncPolicy.shouldFollow(stale, handledThrough: nil))
     }
+}
+
+/// Counts save closures run by the writer actor. The lock makes the shared
+/// counter safe to mutate from the actor while the test reads it.
+private final class SaveCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
 }

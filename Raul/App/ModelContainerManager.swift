@@ -574,6 +574,11 @@ final class StoreCloudKitActivityMonitor: ObservableObject {
     private var observer: NSObjectProtocol?
     private var legacyStoreUUID: String?
     private var userStateStoreUUID: String?
+    private var exportFollowUpTask: Task<Void, Never>?
+    private var historyPersistTask: Task<Void, Never>?
+    private var coalescedExportFollowUps = 0
+    private static let exportFollowUpDelay: Duration = .seconds(2)
+    private static let historyPersistDelay: Duration = .seconds(15)
 
     private init() {
         let defaults = UserDefaults(
@@ -751,10 +756,10 @@ final class StoreCloudKitActivityMonitor: ObservableObject {
             if eventKind == .importEvent {
                 latestCompletedImport = completed
             }
-            if let data = try? JSONEncoder().encode(lastCompletedEvents) {
-                (UserDefaults(suiteName: ModelContainerManager.appGroupID) ?? .standard)
-                    .set(data, forKey: Self.historyKey)
-            }
+            // Failures are error evidence and persist at once; routine
+            // successes are coalesced instead of re-encoding 20 events into
+            // App Group defaults on every completion (#549).
+            persistCompletedEventHistory(immediately: event.succeeded == false)
             let errorCode = event.errorCode.map(String.init) ?? "none"
             let details = "store=" + storeKind.rawValue
                 + ",store_id=" + event.storeIdentifier
@@ -773,12 +778,7 @@ final class StoreCloudKitActivityMonitor: ObservableObject {
                 "cloudkit_store_event_finished store=\(storeKind.rawValue) type=\(eventKind.rawValue) duration_ms=\(Int(endedAt.timeIntervalSince(event.startDate) * 1_000)) process_cpu_seconds_delta=\(cpuDelta.map { String(format: "%.2f", $0) } ?? "unavailable") memory_footprint_bytes=\(MemoryFootprint.current()) audio_active=\(Player.hasActivePlaybackInProcess || Player.shared.isPlaying) background_processing_active=\(ModelContainerManager.shared.isRunningBackgroundProcessingTask)"
             )
             if eventKind == .export {
-                Task {
-                    await StoreSplitWorkCoordinator.shared.resumeAfterCloudKitExport()
-#if canImport(UIKit)
-                    AppDelegate.scheduleStoreSplitBackgroundProcessingIfNeeded()
-#endif
-                }
+                scheduleExportFollowUp()
             }
         } else {
             processCPUAtEventStart[id] = SystemProcessCPUTimeSource().sample()
@@ -852,6 +852,57 @@ final class StoreCloudKitActivityMonitor: ObservableObject {
         latestCompletedImport = lastCompletedEvents.first { $0.type == .importEvent }
         rebuildDiagnostics()
     }
+
+    /// One follow-up per burst of exports: resuming split-store work and
+    /// checking the background request on every export completion repeated
+    /// the same scheduler query (and cancel) many times in a row (#549).
+    private func scheduleExportFollowUp() {
+        guard exportFollowUpTask == nil else {
+            coalescedExportFollowUps += 1
+            return
+        }
+        exportFollowUpTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.exportFollowUpDelay)
+            self?.exportFollowUpTask = nil
+            await StoreSplitWorkCoordinator.shared.resumeAfterCloudKitExport()
+#if canImport(UIKit)
+            AppDelegate.scheduleStoreSplitBackgroundProcessingIfNeeded()
+#endif
+        }
+    }
+
+    private func persistCompletedEventHistory(immediately: Bool) {
+        if immediately {
+            historyPersistTask?.cancel()
+            historyPersistTask = nil
+            writeCompletedEventHistory()
+            return
+        }
+        guard historyPersistTask == nil else { return }
+        historyPersistTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: Self.historyPersistDelay)
+            guard Task.isCancelled == false, let self else { return }
+            self.historyPersistTask = nil
+            self.writeCompletedEventHistory()
+        }
+    }
+
+    private func writeCompletedEventHistory() {
+        guard let data = try? JSONEncoder().encode(lastCompletedEvents) else { return }
+        (UserDefaults(suiteName: ModelContainerManager.appGroupID) ?? .standard)
+            .set(data, forKey: Self.historyKey)
+    }
+
+    /// Writes coalesced history now, e.g. when the app moves to the background.
+    func flushPendingDiagnostics() {
+        guard historyPersistTask != nil else { return }
+        historyPersistTask?.cancel()
+        historyPersistTask = nil
+        writeCompletedEventHistory()
+    }
+
+    /// Export completions folded into an already scheduled follow-up this session.
+    var coalescedExportFollowUpCount: Int { coalescedExportFollowUps }
 
     private func persistReconciliations() {
         guard let data = try? JSONEncoder().encode(reconciliations) else { return }
@@ -3380,6 +3431,7 @@ class ModelContainerManager: ObservableObject {
         // alive ran at ~98% CPU for hours and the process was killed by the CPU
         // limit. Background progress belongs to the metered `BGProcessingTask`,
         // which has a budget and an expiration handler.
+        StoreCloudKitActivityMonitor.shared.flushPendingDiagnostics()
         deferredMigrationTask?.cancel()
         libraryFillTask?.cancel()
         analyticsRebuildTask?.cancel()
