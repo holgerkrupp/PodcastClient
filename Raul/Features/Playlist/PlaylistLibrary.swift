@@ -76,8 +76,11 @@ enum PlaylistLibrary {
         // Persist the explicit deletion before changing the runtime projection.
         try StoreSplitPlaylistSyncCoordinator.tombstone(playlistID: playlist.storeSplitSyncID, in: context, userStateContainer: userStateContainer)
         let defaultQueue = Playlist.ensureDefaultQueue(in: context)
-        if defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID) == playlist.id.uuidString {
-            defaults.set(defaultQueue.id.uuidString, forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        let storedValue = defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        if storedValue == playlist.id.uuidString {
+            PlaylistPreferenceKeys.storeRepairedSelection(
+                defaultQueue.id, replacing: storedValue, defaults: defaults
+            )
         }
 
         for entry in playlist.items ?? [] {

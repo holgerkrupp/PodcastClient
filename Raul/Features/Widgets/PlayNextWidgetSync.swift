@@ -319,16 +319,15 @@ enum PlayNextWidgetSync {
     }
 
     private static func resolvedSelectedPlaylistID(from playlists: [Playlist], defaultPlaylistID: UUID?) -> UUID? {
-        if let selectedID = Playlist.resolvePlaylistID(
-            from: UserDefaults.standard.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
-        ),
+        let storedValue = UserDefaults.standard.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        if let selectedID = Playlist.resolvePlaylistID(from: storedValue),
            playlists.contains(where: { $0.id == selectedID }) {
             return selectedID
         }
 
         let fallbackID = defaultPlaylistID ?? playlists.first?.id
         if let fallbackID {
-            UserDefaults.standard.set(fallbackID.uuidString, forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+            PlaylistPreferenceKeys.storeRepairedSelection(fallbackID, replacing: storedValue)
         }
         return fallbackID
     }

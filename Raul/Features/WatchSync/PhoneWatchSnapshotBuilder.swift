@@ -155,15 +155,17 @@ actor PhoneWatchSnapshotBuilder {
             // a detached fallback here so a Watch refresh remains read-only.
             ?? Playlist()
 
-        let storedPlaylistID = Playlist.resolvePlaylistID(
-            from: defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
-        )
+        let storedValue = defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        let storedPlaylistID = Playlist.resolvePlaylistID(from: storedValue)
         let selectedPlaylist = storedPlaylistID.flatMap { selectedID in
             manualPlaylists.first(where: { $0.id == selectedID })
         } ?? fallbackPlaylist
 
-        if defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID) != selectedPlaylist.id.uuidString {
-            defaults.set(selectedPlaylist.id.uuidString, forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        // Never repair to the detached placeholder; it has no stored row.
+        if selectedPlaylist.modelContext != nil {
+            PlaylistPreferenceKeys.storeRepairedSelection(
+                selectedPlaylist.id, replacing: storedValue, defaults: defaults
+            )
         }
 
         return PlaylistSelection(

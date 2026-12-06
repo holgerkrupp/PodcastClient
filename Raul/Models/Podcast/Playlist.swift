@@ -11,6 +11,37 @@ import SwiftData
 enum PlaylistPreferenceKeys {
     static let selectedPlaylistID = "selectedPlaylistID"
     static let inboxBasePlaylistID = "inboxBasePlaylistID"
+
+    /// Repairs the stored playlist selection without publishing off the main
+    /// thread (#546).
+    ///
+    /// Several views observe `selectedPlaylistID` through `@AppStorage`, which
+    /// republishes a `UserDefaults` change on the thread that wrote it. The
+    /// selection is resolved by background model actors (Watch snapshot,
+    /// widget refresh, playback queue) right after a UserState import has
+    /// reprojected playlists, so a repair written there published from a
+    /// background thread. Off the main thread only the UUID crosses to the
+    /// main actor, and the write is skipped if the stored value changed in the
+    /// meantime, so a newer user choice is never overwritten.
+    static func storeRepairedSelection(
+        _ playlistID: UUID,
+        replacing staleValue: String?,
+        defaults: UserDefaults = .standard
+    ) {
+        let newValue = playlistID.uuidString
+        guard staleValue != newValue else { return }
+        if Thread.isMainThread {
+            defaults.set(newValue, forKey: selectedPlaylistID)
+            return
+        }
+        // UserDefaults is documented as thread-safe but not marked Sendable;
+        // the instance is only read and written through its own API.
+        nonisolated(unsafe) let defaults = defaults
+        Task { @MainActor in
+            guard defaults.string(forKey: selectedPlaylistID) == staleValue else { return }
+            defaults.set(newValue, forKey: selectedPlaylistID)
+        }
+    }
 }
 
 
@@ -1033,16 +1064,15 @@ class Playlist {
             ?? manualPlaylists.first
             ?? defaultPlaylist
 
-        let storedPlaylistID = resolvePlaylistID(
-            from: defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
-        )
+        let storedValue = defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        let storedPlaylistID = resolvePlaylistID(from: storedValue)
         let selectedPlaylist = storedPlaylistID.flatMap { selectedID in
             manualPlaylists.first(where: { $0.id == selectedID })
         } ?? fallbackPlaylist
 
-        if defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID) != selectedPlaylist.id.uuidString {
-            defaults.set(selectedPlaylist.id.uuidString, forKey: PlaylistPreferenceKeys.selectedPlaylistID)
-        }
+        PlaylistPreferenceKeys.storeRepairedSelection(
+            selectedPlaylist.id, replacing: storedValue, defaults: defaults
+        )
 
         return selectedPlaylist.id
     }

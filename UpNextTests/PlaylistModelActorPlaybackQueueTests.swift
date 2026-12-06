@@ -232,6 +232,54 @@ final class PlaylistModelActorPlaybackQueueTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID), fixture.defaultPlaylist.id.uuidString)
     }
 
+    /// #546: views observe this key through `@AppStorage`, so a repair made
+    /// by a background resolver must reach `UserDefaults` on the main thread.
+    func testBackgroundSelectionRepairIsWrittenOnTheMainThread() async throws {
+        let fixture = try makeFixture(selectedPlaylistTitle: "Selected")
+        // UserDefaults is thread-safe but not marked Sendable.
+        nonisolated(unsafe) let defaults = makeDefaults()
+        let staleValue = UUID().uuidString
+        defaults.set(staleValue, forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        let container = fixture.container
+        let expectedValue = fixture.defaultPlaylist.id.uuidString
+
+        let repaired = expectation(description: "selection repaired")
+        let observer = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: defaults, queue: nil
+        ) { _ in
+            guard defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID) == expectedValue else { return }
+            XCTAssertTrue(Thread.isMainThread, "Selection repair published off the main thread")
+            repaired.fulfill()
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        let resolvedID = try await Task.detached {
+            try Playlist.resolvedSelectedManualPlaylistID(in: ModelContext(container), defaults: defaults)
+        }.value
+
+        XCTAssertEqual(resolvedID, fixture.defaultPlaylist.id)
+        await fulfillment(of: [repaired], timeout: 2)
+    }
+
+    func testBackgroundSelectionRepairDoesNotOverwriteANewerChoice() async throws {
+        let fixture = try makeFixture(selectedPlaylistTitle: "Selected")
+        // UserDefaults is thread-safe but not marked Sendable.
+        nonisolated(unsafe) let defaults = makeDefaults()
+        let staleValue = UUID().uuidString
+        defaults.set(staleValue, forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        let newerChoice = fixture.selectedPlaylist.id.uuidString
+        let defaultID = fixture.defaultPlaylist.id
+
+        // The background repair is queued; the user picks a playlist first.
+        await Task.detached {
+            PlaylistPreferenceKeys.storeRepairedSelection(defaultID, replacing: staleValue, defaults: defaults)
+        }.value
+        defaults.set(newerChoice, forKey: PlaylistPreferenceKeys.selectedPlaylistID)
+        for _ in 0..<5 { await Task.yield() }
+
+        XCTAssertEqual(defaults.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID), newerChoice)
+    }
+
     func testActivePlaybackPlaylistUsesStoredSelectedPlaylist() async throws {
         let fixture = try makeFixture(selectedPlaylistTitle: "Selected")
         let defaults = makeDefaults()
