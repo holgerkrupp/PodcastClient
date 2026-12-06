@@ -1,3 +1,4 @@
+import SQLite3
 import SwiftData
 import XCTest
 @testable import UpNext
@@ -913,5 +914,151 @@ final class StoreCacheMigrationGiveUpTests: XCTestCase {
             "retries stay idempotent"
         )
         XCTAssertEqual(try ModelContext(cache).fetchCount(FetchDescriptor<AITranscriptSync>()), 1)
+    }
+
+    // MARK: - Historical cache retirement and footprint (#550)
+
+    private func pending(
+        mode: StoreBootstrapMode = .legacyUpgrade,
+        local: Bool = true, ai: Bool = true, recovery: Bool = true,
+        copy: Bool = false, backfill: Bool = false, firstBuild: Bool = false
+    ) -> [String] {
+        StoreCacheOpenDecision.pendingCacheWork(
+            bootstrapMode: mode, hasEverReset: false,
+            localDataMigrationComplete: local, aiContentMigrationComplete: ai,
+            cacheRecoveryComplete: recovery, legacyCopyPending: copy,
+            libraryBackfillPending: backfill, firstBuildPending: firstBuild
+        )
+    }
+
+    /// The diagnostic blocker list and the retirement predicate never disagree.
+    func testPendingCacheWorkMatchesRetirementPredicate() {
+        for mode in [StoreBootstrapMode.legacyUpgrade, .builtLibrary, .freshSplitInstall] {
+            for mask in 0..<(1 << 6) {
+                let flags = (0..<6).map { mask & (1 << $0) != 0 }
+                let names = pending(
+                    mode: mode, local: flags[0], ai: flags[1], recovery: flags[2],
+                    copy: flags[3], backfill: flags[4], firstBuild: flags[5]
+                )
+                let complete = StoreCacheOpenDecision.cacheWorkIsComplete(
+                    bootstrapMode: mode, hasEverReset: false,
+                    localDataMigrationComplete: flags[0], aiContentMigrationComplete: flags[1],
+                    cacheRecoveryComplete: flags[2], legacyCopyPending: flags[3],
+                    libraryBackfillPending: flags[4], firstBuildPending: flags[5]
+                )
+                XCTAssertEqual(names.isEmpty, complete, "mode=\(mode) mask=\(mask)")
+            }
+        }
+    }
+
+    /// Established upgraded and built libraries skip the historical file once
+    /// all required work is verified, even though the file is still on disk.
+    func testEstablishedMigratedLibrarySkipsHistoricalCache() {
+        for mode in [StoreBootstrapMode.legacyUpgrade, .builtLibrary] {
+            let blockers = pending(mode: mode)
+            XCTAssertEqual(blockers, [])
+            XCTAssertEqual(
+                StoreCacheOpenDecision.resolve(
+                    hasEverReset: false, migrationsComplete: blockers.isEmpty,
+                    cacheFileExists: true, legacyCopyNeedsCheckpointStore: false
+                ),
+                .skipMigrationsComplete
+            )
+        }
+    }
+
+    /// An interrupted legacy copy keeps its source and resumes from it; the
+    /// diagnostics name the pending step.
+    func testInterruptedMigrationKeepsHistoricalSourceAndNamesBlocker() {
+        let blockers = pending(copy: true)
+        XCTAssertEqual(blockers, ["legacy_user_state_copy"])
+        let decision = StoreCacheOpenDecision.resolve(
+            hasEverReset: false, migrationsComplete: false,
+            cacheFileExists: true, legacyCopyNeedsCheckpointStore: true
+        )
+        XCTAssertEqual(decision, .open)
+        XCTAssertEqual(decision.diagnosticLabel(deferredUntilAfterLaunch: false), "opened_at_launch")
+        XCTAssertEqual(pending(local: false, ai: false), ["cache_local_data_migration", "cache_ai_content_migration"])
+    }
+
+    /// A missing historical file never blocks a usable library.
+    func testMissingHistoricalFileDoesNotBlockLibrary() {
+        let decision = StoreCacheOpenDecision.resolve(
+            hasEverReset: false, migrationsComplete: false,
+            cacheFileExists: false, legacyCopyNeedsCheckpointStore: false
+        )
+        XCTAssertEqual(decision, .skipFileAbsent)
+        XCTAssertEqual(decision.diagnosticLabel(deferredUntilAfterLaunch: false), "skipped_historical_file_absent")
+    }
+
+    /// Diagnostics label SharedDatabase as the live library and carry flag
+    /// names only, never paths or identifiers.
+    func testCacheDiagnosticsLabelRolesWithoutIdentifiers() throws {
+        XCTAssertEqual(StoreFileRole.diagnosticLabel(forFileName: "SharedDatabase.sqlite"), "local_library")
+        XCTAssertEqual(StoreFileRole.diagnosticLabel(forFileName: "UserState.sqlite"), "user_state_sync")
+        XCTAssertEqual(StoreFileRole.diagnosticLabel(forFileName: "PodcastCache.sqlite"), "historical_migration_input")
+        XCTAssertEqual(StoreFileRole.diagnosticLabel(forFileName: "LibraryRuntime.sqlite"), "historical_migration_input")
+
+        let suiteName = "CacheOpenDiagnostics-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        StoreCacheOpenDiagnostics.record(
+            decision: StoreCacheOpenDecision.open.diagnosticLabel(deferredUntilAfterLaunch: true),
+            pendingWork: pending(local: false),
+            historicalFileExists: true,
+            bootstrapMode: StoreBootstrapMode.legacyUpgrade.rawValue,
+            openBackedOff: false,
+            defaults: defaults
+        )
+        let text = StoreCacheOpenDiagnostics.latest(defaults: defaults)
+        XCTAssertEqual(
+            text,
+            "decision=deferred_until_after_launch pending=cache_local_data_migration historical_file=present bootstrap=legacyUpgrade"
+        )
+        XCTAssertFalse(text.contains("/"))
+        XCTAssertFalse(text.contains("legacy_library"))
+    }
+
+    /// The size audit reads only header pragmas, separates allocated from
+    /// reclaimable pages, lists historical files apart from the live stores
+    /// and never changes a file.
+    func testStorageBreakdownIsReadOnlyAndSeparatesReclaimableAndHistorical() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("store-breakdown-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let library = directory.appendingPathComponent("SharedDatabase.sqlite")
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(library.path, &handle), SQLITE_OK)
+        let blob = String(repeating: "x", count: 4_000)
+        sqlite3_exec(handle, "CREATE TABLE t(v TEXT)", nil, nil, nil)
+        for _ in 0..<200 { sqlite3_exec(handle, "INSERT INTO t VALUES('\(blob)')", nil, nil, nil) }
+        sqlite3_exec(handle, "DELETE FROM t", nil, nil, nil)
+        sqlite3_close(handle)
+        try Data("historical".utf8).write(to: directory.appendingPathComponent("PodcastCache.sqlite"))
+
+        let before = try FileManager.default.attributesOfItem(atPath: library.path)
+        let breakdown = StoreStorageBreakdown.measure(directory: directory)
+        let after = try FileManager.default.attributesOfItem(atPath: library.path)
+        XCTAssertEqual(before[.size] as? NSNumber, after[.size] as? NSNumber)
+        XCTAssertEqual(before[.modificationDate] as? Date, after[.modificationDate] as? Date)
+
+        let file = try XCTUnwrap(breakdown.files.first { $0.name == "SharedDatabase.sqlite" })
+        XCTAssertEqual(file.role, "local_library")
+        let reclaimable = try XCTUnwrap(file.reclaimableBytes)
+        let allocated = try XCTUnwrap(file.allocatedBytes)
+        XCTAssertGreaterThan(reclaimable, 0)
+        XCTAssertEqual(allocated + reclaimable, file.fileBytes)
+        // A few hundred KB of free pages is far below the maintenance threshold.
+        XCTAssertFalse(breakdown.libraryMaintenanceJustified)
+
+        let historical = try XCTUnwrap(breakdown.files.first { $0.name == "PodcastCache.sqlite" })
+        XCTAssertEqual(historical.role, "historical_migration_input")
+        XCTAssertNil(historical.reclaimableBytes, "an unreadable historical file is listed, not opened for writing")
+        XCTAssertEqual(breakdown.historicalBytes, historical.fileBytes)
+        XCTAssertTrue(breakdown.summary.contains("historical migration inputs"))
+        XCTAssertTrue(breakdown.summary.contains("not justified"))
+        XCTAssertFalse(breakdown.summary.contains(directory.path))
     }
 }

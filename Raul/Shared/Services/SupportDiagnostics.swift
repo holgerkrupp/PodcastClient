@@ -155,6 +155,7 @@ final class SupportDiagnosticsRecorder: ObservableObject {
     @Published private(set) var snapshots: [SupportDiagnosticSnapshot] = []
     @Published private(set) var events: [SupportDiagnosticEvent] = []
     private var backgroundRefreshSummary = "Background Feed Refresh: unavailable"
+    private var storageBreakdownSummary = "Store storage breakdown: capture a snapshot to measure"
     private(set) var sessionStartedAt = Date()
     private let maximumEvents = 160
     private let eventWindow: TimeInterval = 5 * 60
@@ -191,6 +192,7 @@ final class SupportDiagnosticsRecorder: ObservableObject {
         sections.append("Listening totals and subscriptions: \(ListeningTotalsDiagnostics.latest)")
         sections.append("User data copy pending: \(StoreCutoverState.isDeferredMigrationPending), phase: \(StoreCutoverState.currentCopyPhase)")
         sections.append(Self.libraryStoreSummary)
+        sections.append(storageBreakdownSummary)
         sections.append("Portable writes this session: \(PortableWriteCounters.summary); CloudKit export follow-ups coalesced: \(StoreCloudKitActivityMonitor.shared.coalescedExportFollowUpCount)")
         sections.append(backgroundRefreshSummary)
         sections.append(NSLocalizedString("Recent event timeline (last five minutes)", comment: "Heading for recent app events in support report"))
@@ -223,6 +225,12 @@ final class SupportDiagnosticsRecorder: ObservableObject {
             )
         }
         await StoreLaunchDiagnostics.refreshLibraryContentsIfDue()
+        // Explicit user action only: header pragmas of each store, read-only.
+        let storeDirectory = ModelContainerManager.sharedContainerURL
+        let breakdown = await Task.detached(priority: .utility) {
+            StoreStorageBreakdown.measure(directory: storeDirectory)
+        }.value
+        storageBreakdownSummary = "Store storage breakdown (read-only, nothing reclaimed)\n" + breakdown.summary
         let countSnapshot = await SupportDiagnosticsStoreCounter(
             runtimeContainer: modelContainer,
             legacyContainer: nil,
@@ -448,6 +456,7 @@ final class SupportDiagnosticsRecorder: ObservableObject {
         Launch milestones after process start: \(StoreLaunchDiagnostics.launchMilestones)
         Deferred launch maintenance: \(StoreLaunchDiagnostics.deferredMaintenance)
         Historical cache: \(StoreLaunchDiagnostics.historicalCacheStatus)
+        Historical cache open decision (last launch): \(StoreCacheOpenDiagnostics.latest())
         Launch reset check still running: \(DeleteAllDataService.isLaunchFenceCheckUnresolved)
         Library contents: \(StoreLaunchDiagnostics.libraryContents)
         """

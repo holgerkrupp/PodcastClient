@@ -153,14 +153,54 @@ enum StoreCacheOpenDecision: Equatable {
         libraryBackfillPending: Bool,
         firstBuildPending: Bool
     ) -> Bool {
-        if hasEverReset { return true }
-        return (bootstrapMode == .legacyUpgrade || bootstrapMode == .builtLibrary)
-            && localDataMigrationComplete
-            && aiContentMigrationComplete
-            && cacheRecoveryComplete
-            && legacyCopyPending == false
-            && libraryBackfillPending == false
-            && firstBuildPending == false
+        pendingCacheWork(
+            bootstrapMode: bootstrapMode,
+            hasEverReset: hasEverReset,
+            localDataMigrationComplete: localDataMigrationComplete,
+            aiContentMigrationComplete: aiContentMigrationComplete,
+            cacheRecoveryComplete: cacheRecoveryComplete,
+            legacyCopyPending: legacyCopyPending,
+            libraryBackfillPending: libraryBackfillPending,
+            firstBuildPending: firstBuildPending
+        ).isEmpty
+    }
+
+    /// Names of the flags that still keep the historical cache in use, for
+    /// privacy-safe diagnostics (#550). Empty exactly when
+    /// `cacheWorkIsComplete` is true.
+    static func pendingCacheWork(
+        bootstrapMode: StoreBootstrapMode,
+        hasEverReset: Bool,
+        localDataMigrationComplete: Bool,
+        aiContentMigrationComplete: Bool,
+        cacheRecoveryComplete: Bool,
+        legacyCopyPending: Bool,
+        libraryBackfillPending: Bool,
+        firstBuildPending: Bool
+    ) -> [String] {
+        if hasEverReset { return [] }
+        var pending: [String] = []
+        if bootstrapMode != .legacyUpgrade && bootstrapMode != .builtLibrary {
+            pending.append("bootstrap_mode_\(bootstrapMode.rawValue)")
+        }
+        if localDataMigrationComplete == false { pending.append("cache_local_data_migration") }
+        if aiContentMigrationComplete == false { pending.append("cache_ai_content_migration") }
+        if cacheRecoveryComplete == false { pending.append("cache_recovery") }
+        if legacyCopyPending { pending.append("legacy_user_state_copy") }
+        if libraryBackfillPending { pending.append("library_backfill") }
+        if firstBuildPending { pending.append("first_build_projection") }
+        return pending
+    }
+
+    /// Stable, privacy-safe name for logs and Support Diagnostics.
+    func diagnosticLabel(deferredUntilAfterLaunch: Bool) -> String {
+        switch self {
+        case .inMemoryAfterReset: "in_memory_after_reset"
+        case .skipMigrationsComplete: "skipped_all_cache_work_complete"
+        case .skipFileAbsent: "skipped_historical_file_absent"
+        case .skipAfterRepeatedOpenFailures: "skipped_after_repeated_open_failures"
+        case .open: deferredUntilAfterLaunch ? "deferred_until_after_launch" : "opened_at_launch"
+        }
     }
 
     static func resolve(
@@ -456,7 +496,7 @@ final class StoreCloudKitActivityMonitor: ObservableObject {
 
         var title: String {
             switch self {
-            case .legacy: return "Legacy Library"
+            case .legacy: return "Local Library"
             case .userState: return "User State"
             case .other: return "Other Store"
             }
@@ -1625,7 +1665,7 @@ class ModelContainerManager: ObservableObject {
                         detail: storeDetail
                     )
                 }
-                establishedLibrary = try Self.makeContainerWithRetry(store: "legacy", attempts: 3) {
+                establishedLibrary = try Self.makeContainerWithRetry(store: "local_library", attempts: 3) {
                     try Self.makeLegacyContainer(storageURL: storeURL)
                 }
                 timer.mark("library_open")
@@ -1677,7 +1717,7 @@ class ModelContainerManager: ObservableObject {
                 userState = nil
             }
             timer.mark("user_state")
-            let mayRetireCache = StoreCacheOpenDecision.cacheWorkIsComplete(
+            let pendingCacheWork = StoreCacheOpenDecision.pendingCacheWork(
                 bootstrapMode: bootstrapMode,
                 hasEverReset: DeleteAllDataService.hasEverReset,
                 localDataMigrationComplete: StoreSplitCacheLocalDataMigration.isComplete,
@@ -1689,6 +1729,7 @@ class ModelContainerManager: ObservableObject {
                 libraryBackfillPending: StoreRuntimeProjection.isLibraryBackfillPending,
                 firstBuildPending: StoreRuntimeProjection.isDirectBuiltLibraryProjectionPending
             )
+            let mayRetireCache = pendingCacheWork.isEmpty
             let cacheDecision = StoreCacheOpenDecision.resolve(
                 hasEverReset: DeleteAllDataService.hasEverReset,
                 migrationsComplete: mayRetireCache,
@@ -1748,6 +1789,13 @@ class ModelContainerManager: ObservableObject {
                 StoreCacheOpenBackoff.recordOpenOutcome(opened: cache != nil, url: Self.cacheStoreURL)
             }
             timer.mark("cache")
+            StoreCacheOpenDiagnostics.record(
+                decision: cacheDecision.diagnosticLabel(deferredUntilAfterLaunch: cacheOpenDeferred),
+                pendingWork: pendingCacheWork,
+                historicalFileExists: files.contains("PodcastCache.sqlite"),
+                bootstrapMode: bootstrapMode.rawValue,
+                openBackedOff: cacheDecision == .skipAfterRepeatedOpenFailures
+            )
             if cacheOpenDeferred {
                 timer.note("cache=deferred")
             } else if cache == nil {
@@ -5029,8 +5077,11 @@ class ModelContainerManager: ObservableObject {
             return size.int64Value
         } ?? 0
         let walBytes = storageURL.map(StoreWriteAheadLog.sizeInBytes(storeURL:)) ?? 0
+        // SharedDatabase.sqlite is the live local library, not an obsolete
+        // store; only the Swift model/function names still say "legacy" (#550).
+        let storeRole = StoreFileRole.diagnosticLabel(forFileName: storeFileName)
         AppDiagnostics.log(
-            "model_container_open_started store=legacy file=\(storeFileName) file_bytes=\(storeFileBytes) wal_bytes=\(walBytes)"
+            "model_container_open_started store=\(storeRole) file=\(storeFileName) file_bytes=\(storeFileBytes) wal_bytes=\(walBytes)"
         )
         let container: ModelContainer
         do {
@@ -5055,12 +5106,12 @@ class ModelContainerManager: ObservableObject {
             )
         } catch {
             AppDiagnostics.log(
-                "model_container_open_failed store=legacy file=\(storeFileName) duration_ms=\(Int((ProcessInfo.processInfo.systemUptime - openStartedAt) * 1_000))"
+                "model_container_open_failed store=\(storeRole) file=\(storeFileName) duration_ms=\(Int((ProcessInfo.processInfo.systemUptime - openStartedAt) * 1_000))"
             )
             throw error
         }
         AppDiagnostics.log(
-            "model_container_opened store=legacy file=\(storeFileName) duration_ms=\(Int((ProcessInfo.processInfo.systemUptime - openStartedAt) * 1_000)) process_cpu_seconds_delta=\(String(format: "%.2f", max(0, SystemProcessCPUTimeSource().sample().cpuTime - cpuStartedAt))) cloudkit_attached=false"
+            "model_container_opened store=\(storeRole) file=\(storeFileName) duration_ms=\(Int((ProcessInfo.processInfo.systemUptime - openStartedAt) * 1_000)) process_cpu_seconds_delta=\(String(format: "%.2f", max(0, SystemProcessCPUTimeSource().sample().cpuTime - cpuStartedAt))) cloudkit_attached=false"
         )
         return container
     }
@@ -5069,7 +5120,7 @@ class ModelContainerManager: ObservableObject {
         isStoredInMemoryOnly: Bool
     ) throws -> ModelContainer {
         let attempts = isStoredInMemoryOnly ? 1 : 3
-        return try makeContainerWithRetry(store: "legacy", attempts: attempts) {
+        return try makeContainerWithRetry(store: isStoredInMemoryOnly ? "in_memory_runtime" : "local_library", attempts: attempts) {
             try makeLegacyContainer(isStoredInMemoryOnly: isStoredInMemoryOnly)
         }
     }

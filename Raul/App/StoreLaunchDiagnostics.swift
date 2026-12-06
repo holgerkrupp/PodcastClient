@@ -261,3 +261,180 @@ enum StoreLaunchDiagnostics {
         "\(bytes / (1_024 * 1_024))MB"
     }
 }
+
+/// What each store file is for, in logs and Support Diagnostics. The Swift
+/// model and factory names still say "legacy" for SharedDatabase.sqlite, but
+/// it is the permanent live local library and must never be reported (or
+/// treated) as obsolete (#550).
+enum StoreFileRole {
+    static func diagnosticLabel(forFileName name: String) -> String {
+        switch name {
+        case "SharedDatabase.sqlite": "local_library"
+        case "UserState.sqlite": "user_state_sync"
+        case "PodcastCache.sqlite", "LibraryRuntime.sqlite": "historical_migration_input"
+        case "in-memory": "in_memory_runtime"
+        default: "other"
+        }
+    }
+
+    static func isHistorical(_ name: String) -> Bool {
+        diagnosticLabel(forFileName: name) == "historical_migration_input"
+    }
+}
+
+/// Why launch did or did not open the historical PodcastCache.sqlite: the
+/// decision and the names of the flags still pending. Flag names and counts
+/// only, never paths or identifiers (#550).
+enum StoreCacheOpenDiagnostics {
+    static let latestKey = "storeLaunch.cacheOpenDecision"
+
+    static func summary(
+        decision: String,
+        pendingWork: [String],
+        historicalFileExists: Bool,
+        bootstrapMode: String,
+        openBackedOff: Bool
+    ) -> String {
+        "decision=\(decision) "
+            + "pending=\(pendingWork.isEmpty ? "none" : pendingWork.joined(separator: ",")) "
+            + "historical_file=\(historicalFileExists ? "present" : "absent") "
+            + "bootstrap=\(bootstrapMode)"
+            + (openBackedOff ? " open_backed_off=true" : "")
+    }
+
+    static func record(
+        decision: String,
+        pendingWork: [String],
+        historicalFileExists: Bool,
+        bootstrapMode: String,
+        openBackedOff: Bool,
+        defaults: UserDefaults = StoreLaunchDiagnostics.defaults
+    ) {
+        let text = summary(
+            decision: decision, pendingWork: pendingWork,
+            historicalFileExists: historicalFileExists,
+            bootstrapMode: bootstrapMode, openBackedOff: openBackedOff
+        )
+        defaults.set(text, forKey: latestKey)
+        AppDiagnostics.log("store_cache_open_decision \(text)")
+    }
+
+    static func latest(defaults: UserDefaults = StoreLaunchDiagnostics.defaults) -> String {
+        defaults.string(forKey: latestKey) ?? "not recorded yet"
+    }
+}
+
+/// Read-only, on-demand size breakdown of the store files (#550). Opens each
+/// existing SQLite file read-only and reads only the header pragmas
+/// (`page_size`, `page_count`, `freelist_count`), so it costs milliseconds
+/// even for a multi-gigabyte library. Never run at launch or during playback;
+/// it never vacuums, checkpoints, deletes or rewrites anything.
+struct StoreStorageBreakdown: Sendable, Equatable {
+    struct File: Sendable, Equatable {
+        let name: String
+        let role: String
+        let fileBytes: Int64
+        let walBytes: Int64
+        /// Pages in use (`(page_count - freelist_count) * page_size`).
+        let allocatedBytes: Int64?
+        /// Free pages a VACUUM could give back (`freelist_count * page_size`).
+        let reclaimableBytes: Int64?
+    }
+
+    /// A rebuild of the live library needs roughly its size again in free
+    /// space and minutes of exclusive I/O. Below these thresholds it is not
+    /// worth suggesting at all.
+    static let reclaimableThresholdBytes: Int64 = 512 * 1_024 * 1_024
+    static let reclaimableThresholdFraction = 0.25
+
+    let files: [File]
+
+    static let storeNames = [
+        "SharedDatabase.sqlite", "UserState.sqlite", "PodcastCache.sqlite", "LibraryRuntime.sqlite"
+    ]
+
+    static func measure(directory: URL?) -> StoreStorageBreakdown {
+        guard let directory else { return StoreStorageBreakdown(files: []) }
+        let files = storeNames.compactMap { name -> File? in
+            let url = directory.appendingPathComponent(name)
+            guard let size = fileSize(url) else { return nil }
+            let pages = pageCounts(url)
+            return File(
+                name: name,
+                role: StoreFileRole.diagnosticLabel(forFileName: name),
+                fileBytes: size,
+                walBytes: fileSize(directory.appendingPathComponent(name + "-wal")) ?? 0,
+                allocatedBytes: pages.map { ($0.pageCount - $0.freePages) * $0.pageSize },
+                reclaimableBytes: pages.map { $0.freePages * $0.pageSize }
+            )
+        }
+        return StoreStorageBreakdown(files: files)
+    }
+
+    /// Whether a manual, user-approved compaction of the live library would
+    /// be worth its cost. Historical files are reported separately; their
+    /// space comes back only through an explicit, verified retirement (#394).
+    var libraryMaintenanceJustified: Bool {
+        guard let library = files.first(where: { $0.name == "SharedDatabase.sqlite" }),
+              let reclaimable = library.reclaimableBytes, library.fileBytes > 0 else { return false }
+        return reclaimable >= Self.reclaimableThresholdBytes
+            && Double(reclaimable) / Double(library.fileBytes) >= Self.reclaimableThresholdFraction
+    }
+
+    var historicalBytes: Int64 {
+        files.filter { StoreFileRole.isHistorical($0.name) }.reduce(0) { $0 + $1.fileBytes + $1.walBytes }
+    }
+
+    var summary: String {
+        guard files.isEmpty == false else { return "no store files found" }
+        func mb(_ bytes: Int64?) -> String { bytes.map { "\($0 / (1_024 * 1_024))MB" } ?? "unavailable" }
+        let live = files.filter { StoreFileRole.isHistorical($0.name) == false }
+        let historical = files.filter { StoreFileRole.isHistorical($0.name) }
+        func line(_ file: File) -> String {
+            "\(file.role) (\(file.name)): file=\(mb(file.fileBytes)) wal=\(mb(file.walBytes)) "
+                + "allocated=\(mb(file.allocatedBytes)) reclaimable=\(mb(file.reclaimableBytes))"
+        }
+        var lines = live.map(line)
+        lines.append(historical.isEmpty
+            ? "historical migration inputs: none on disk"
+            : "historical migration inputs (kept until retirement is verified; total \(mb(historicalBytes))): "
+                + historical.map(line).joined(separator: "; "))
+        lines.append(libraryMaintenanceJustified
+            ? "local library compaction: may be worthwhile as a manual, approved step (not performed)"
+            : "local library compaction: not justified (reclaimable space below threshold)")
+        return lines.joined(separator: "\n")
+    }
+
+    private static func fileSize(_ url: URL) -> Int64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))
+            .flatMap { ($0[.size] as? NSNumber)?.int64Value }
+    }
+
+    private struct PageCounts {
+        let pageSize: Int64
+        let pageCount: Int64
+        let freePages: Int64
+    }
+
+    private static func pageCounts(_ url: URL) -> PageCounts? {
+        var handle: OpaquePointer?
+        guard sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+              let handle else {
+            if let handle { sqlite3_close(handle) }
+            return nil
+        }
+        defer { sqlite3_close(handle) }
+        // A busy writer must not stall the diagnostics screen.
+        sqlite3_busy_timeout(handle, 200)
+        func integer(_ sql: String) -> Int64? {
+            var statement: OpaquePointer?
+            guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else { return nil }
+            defer { sqlite3_finalize(statement) }
+            return sqlite3_step(statement) == SQLITE_ROW ? sqlite3_column_int64(statement, 0) : nil
+        }
+        guard let pageSize = integer("PRAGMA page_size"),
+              let pageCount = integer("PRAGMA page_count"),
+              let freePages = integer("PRAGMA freelist_count") else { return nil }
+        return PageCounts(pageSize: pageSize, pageCount: pageCount, freePages: freePages)
+    }
+}
