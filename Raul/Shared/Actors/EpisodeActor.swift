@@ -3775,9 +3775,18 @@ actor EpisodeActor {
     }
 
     func transcriptSynchronizationInput(for episodeURL: URL) async -> TranscriptSynchronizationInput? {
-        guard let episode = await fetchEpisode(byURL: episodeURL),
-              let localMediaURL = episode.localFile,
-              FileManager.default.fileExists(atPath: localMediaURL.path) else { return nil }
+        await transcriptSynchronizationInputResult(for: episodeURL).input
+    }
+
+    /// Like `transcriptSynchronizationInput(for:)`, but reports why no input
+    /// is available so callers can cache stable absence and back off from
+    /// transient fetch failures instead of re-reading every tick (#547).
+    func transcriptSynchronizationInputResult(for episodeURL: URL) async -> TranscriptSynchronizationInputResult {
+        guard let episode = await fetchEpisode(byURL: episodeURL) else { return .unavailable(.episodeMissing) }
+        guard let localMediaURL = episode.localFile,
+              FileManager.default.fileExists(atPath: localMediaURL.path) else {
+            return .unavailable(.missingLocalMedia)
+        }
 
         let episodePersistentID = episode.persistentModelID
         let descriptor = FetchDescriptor<TranscriptLineAndTime>(
@@ -3786,9 +3795,16 @@ actor EpisodeActor {
             },
             sortBy: [SortDescriptor(\.startTime)]
         )
-        guard let lines = try? modelContext.fetch(descriptor),
-              lines.count >= 3,
-              lines.allSatisfy({ $0.transcriptSource == .publisher }) else { return nil }
+        let lines: [TranscriptLineAndTime]
+        do {
+            lines = try modelContext.fetch(descriptor)
+        } catch {
+            return .unavailable(.fetchFailed)
+        }
+        guard lines.count >= 3 else { return .unavailable(.insufficientPublisherLines) }
+        guard lines.allSatisfy({ $0.transcriptSource == .publisher }) else {
+            return .unavailable(.nonPublisherLines)
+        }
 
         // Candidates and revision come from the same canonical document the
         // transcript UI shows (#492). Hashing the raw stored lines instead
@@ -3802,7 +3818,7 @@ actor EpisodeActor {
                 episodeID: episode.stableEpisodeIdentity.key, storedLines: sources
               ),
               document.source == .publisher, document.lines.count >= 3,
-              let revision = document.timingRevision else { return nil }
+              let revision = document.timingRevision else { return .unavailable(.invalidDocument) }
         let candidates = document.lines.map {
             TranscriptAlignmentCandidate(
                 id: $0.id.uuidString,
@@ -3814,14 +3830,14 @@ actor EpisodeActor {
             )
         }
 
-        return TranscriptSynchronizationInput(
+        return .available(TranscriptSynchronizationInput(
             episodeID: episode.stableEpisodeIdentity.key,
             episodeURL: episodeURL,
             localMediaURL: localMediaURL,
             language: episode.podcast?.language,
             transcriptRevision: revision,
             candidates: candidates
-        )
+        ))
     }
 
     func transcriptSynchronizationRevision(for episodeURL: URL) async -> String? {

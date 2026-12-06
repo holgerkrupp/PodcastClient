@@ -1280,7 +1280,10 @@ class Player {
                 guard let self,
                       episodeURL == self.currentEpisodeURL,
                       let episode = self.currentEpisode else { return }
-                await TranscriptSynchronizationService.shared.invalidateInputCache(for: episodeURL)
+                await TranscriptSynchronizationService.shared.invalidateInputCache(
+                    for: episodeURL,
+                    reason: "timing_changed"
+                )
                 await self.configureAdvertisementDetection(
                     for: episode,
                     episodeURL: episodeURL,
@@ -1296,9 +1299,15 @@ class Player {
             let changedURL = notification.userInfo?[PublisherTimingEvidenceLoader.episodeURLKey] as? URL
             Task { @MainActor in
                 guard let self else { return }
-                guard changedURL == nil || changedURL == self.currentEpisodeURL else { return }
-                self.cancelTranscriptSynchronizationPreparation(reason: "transcript_changed")
-                await TranscriptSynchronizationService.shared.invalidateInputCache(for: changedURL)
+                // Any episode's cached input or known absence is stale; only
+                // the current episode's running preparation is cancelled.
+                if changedURL == nil || changedURL == self.currentEpisodeURL {
+                    self.cancelTranscriptSynchronizationPreparation(reason: "transcript_changed")
+                }
+                await TranscriptSynchronizationService.shared.invalidateInputCache(
+                    for: changedURL,
+                    reason: "transcript_changed"
+                )
             }
         })
 #endif
@@ -1306,11 +1315,21 @@ class Player {
             forName: Notification.Name.NSPersistentStoreRemoteChange,
             object: nil,
             queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                self.cancelTranscriptSynchronizationPreparation(reason: "container_changed")
-                await TranscriptSynchronizationService.shared.invalidateInputCache()
+        ) { notification in
+            // CloudKit imports into UserState.sqlite post this constantly but
+            // can never change a transcript input (#547). A possible library
+            // change only drops cached inputs so the next tick re-validates
+            // the revision once (bursts coalesce: later clears are no-ops);
+            // it does not cancel running preparation, whose single-flight
+            // gate already compares transcript revisions. Actual library
+            // container replacement is handled where preparation is scheduled.
+            let change = TranscriptSynchronizationRemoteChange.classify(userInfo: notification.userInfo)
+            Task {
+                guard change == .possibleLibraryChange else {
+                    await TranscriptSynchronizationService.shared.recordIgnoredRemoteChange()
+                    return
+                }
+                await TranscriptSynchronizationService.shared.invalidateInputCache(reason: "library_remote_change")
             }
         })
     }
@@ -4639,7 +4658,7 @@ class Player {
         if let previousContainerID = transcriptSynchronizationContainerID,
            previousContainerID != containerID {
             cancelTranscriptSynchronizationPreparation(reason: "container_changed")
-            Task { await TranscriptSynchronizationService.shared.invalidateInputCache() }
+            Task { await TranscriptSynchronizationService.shared.invalidateInputCache(reason: "container_replaced") }
         }
         transcriptSynchronizationContainerID = containerID
 
@@ -4704,14 +4723,20 @@ class Player {
             let service = TranscriptSynchronizationService.shared
             let input: TranscriptSynchronizationInput
             let worker: EpisodeActor
-            if let cached = await service.cachedInput(
+            switch await service.lookupInput(
                 for: episodeURL,
                 mediaVariantID: mediaVariantID,
                 localMediaURL: mediaURL
             ) {
+            case .hit(let cached):
                 input = cached
                 worker = await EpisodeActor.makeOffMain(modelContainer: libraryContainer)
-            } else {
+            case .knownUnavailable:
+                // Unchanged unavailable source: no actor, no database read.
+                // Import, download, media replacement or library changes
+                // invalidate this entry; otherwise it expires (#547).
+                return
+            case .miss(let cacheGeneration):
                 AppDiagnostics.log("transcript_sync_input_fetch_started")
                 worker = await EpisodeActor.makeOffMain(modelContainer: libraryContainer)
                 guard self.transcriptPreparationIsEligible(
@@ -4723,13 +4748,22 @@ class Player {
                     AppDiagnostics.log("transcript_sync_prepare_stale stage=before_database")
                     return
                 }
-                guard let fetched = await worker.transcriptSynchronizationInput(for: episodeURL) else {
-                    AppDiagnostics.log("transcript_sync_input_fetch_finished result=unavailable")
+                let result = await worker.transcriptSynchronizationInputResult(for: episodeURL)
+                // Rejected when any invalidation happened during the fetch.
+                await service.recordInputResult(
+                    result,
+                    episodeURL: episodeURL,
+                    mediaVariantID: mediaVariantID,
+                    generation: cacheGeneration
+                )
+                switch result {
+                case .available(let fetched):
+                    input = fetched
+                    AppDiagnostics.log("transcript_sync_input_fetch_finished result=success")
+                case .unavailable(let reason):
+                    AppDiagnostics.log("transcript_sync_input_fetch_finished result=unavailable reason=\(reason.rawValue)")
                     return
                 }
-                input = fetched
-                await service.cacheInput(fetched, mediaVariantID: mediaVariantID)
-                AppDiagnostics.log("transcript_sync_input_fetch_finished result=success")
             }
 
             guard self.transcriptPreparationIsEligible(
@@ -5283,6 +5317,12 @@ class Player {
     }
 
     private func handleDownloadFinished(for episodeURL: URL) async {
+        // A completed download can turn a known "missing local media"
+        // transcript input into an available one, for any episode.
+        await TranscriptSynchronizationService.shared.invalidateInputCache(
+            for: episodeURL,
+            reason: "download_finished"
+        )
         guard currentEpisodeURL == episodeURL else { return }
         // The completed file can contain a local cover even when the feed image
         // request failed earlier. Reconcile artwork independently of audio swap.

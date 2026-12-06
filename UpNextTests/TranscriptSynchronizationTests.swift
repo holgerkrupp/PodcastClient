@@ -58,6 +58,245 @@ final class TranscriptSynchronizationTests: XCTestCase {
         XCTAssertNil(invalidated)
     }
 
+    // MARK: - Input cache scoping (#547)
+
+    private func makeInput(
+        episodeURL: URL,
+        mediaURL: URL = URL(fileURLWithPath: "/tmp/cache-episode.m4a"),
+        revision: String
+    ) -> TranscriptSynchronizationInput {
+        TranscriptSynchronizationInput(
+            episodeID: "episode-id",
+            episodeURL: episodeURL,
+            localMediaURL: mediaURL,
+            language: "en",
+            transcriptRevision: revision,
+            candidates: [
+                .init(id: "one", transcriptTime: 0, text: "one", source: .publisher),
+                .init(id: "two", transcriptTime: 1, text: "two", source: .publisher),
+                .init(id: "three", transcriptTime: 2, text: "three", source: .publisher)
+            ]
+        )
+    }
+
+    /// Simulates one preparation tick: database reads happen only on a miss.
+    private func tick(
+        _ service: TranscriptSynchronizationService,
+        episodeURL: URL,
+        mediaVariantID: String,
+        mediaURL: URL = URL(fileURLWithPath: "/tmp/cache-episode.m4a"),
+        now: Date,
+        fetchCount: inout Int,
+        fetch: () -> TranscriptSynchronizationInputResult
+    ) async -> TranscriptSynchronizationInput? {
+        switch await service.lookupInput(
+            for: episodeURL, mediaVariantID: mediaVariantID, localMediaURL: mediaURL, now: now
+        ) {
+        case .hit(let input): return input
+        case .knownUnavailable: return nil
+        case .miss(let generation):
+            fetchCount += 1
+            let result = fetch()
+            await service.recordInputResult(
+                result, episodeURL: episodeURL, mediaVariantID: mediaVariantID, generation: generation, now: now
+            )
+            return result.input
+        }
+    }
+
+    func testRemoteChangeClassificationIgnoresUserStateOnly() {
+        let base = URL(fileURLWithPath: "/tmp/Library/Application Support")
+        XCTAssertEqual(
+            TranscriptSynchronizationRemoteChange.classify(storeURL: base.appending(path: "UserState.sqlite")),
+            .unrelatedStore
+        )
+        XCTAssertEqual(
+            TranscriptSynchronizationRemoteChange.classify(userInfo: ["storeURL": base.appending(path: "UserState.sqlite")]),
+            .unrelatedStore
+        )
+        XCTAssertEqual(
+            TranscriptSynchronizationRemoteChange.classify(storeURL: base.appending(path: "SharedDatabase.sqlite")),
+            .possibleLibraryChange
+        )
+        XCTAssertEqual(TranscriptSynchronizationRemoteChange.classify(userInfo: nil), .possibleLibraryChange)
+    }
+
+    func testUnrelatedUserStateChangesDoNotClearInputs() async throws {
+        let service = TranscriptSynchronizationService()
+        let episodeURL = try XCTUnwrap(URL(string: "https://example.com/userstate-episode"))
+        let mediaURL = URL(fileURLWithPath: "/tmp/cache-episode.m4a")
+        await service.cacheInput(makeInput(episodeURL: episodeURL, revision: "r1"), mediaVariantID: "v1")
+        await service.recordInputResult(
+            .unavailable(.insufficientPublisherLines),
+            episodeURL: try XCTUnwrap(URL(string: "https://example.com/other")),
+            mediaVariantID: "v1",
+            generation: 0
+        )
+
+        for _ in 0..<20 {
+            let change = TranscriptSynchronizationRemoteChange.classify(
+                storeURL: URL(fileURLWithPath: "/tmp/UserState.sqlite")
+            )
+            XCTAssertEqual(change, .unrelatedStore)
+            await service.recordIgnoredRemoteChange()
+        }
+
+        let cached = await service.cachedInput(for: episodeURL, mediaVariantID: "v1", localMediaURL: mediaURL)
+        XCTAssertEqual(cached?.transcriptRevision, "r1")
+        let counters = await service.inputCounters
+        XCTAssertEqual(counters.relevantInvalidations, 0)
+        XCTAssertEqual(counters.noOpInvalidations, 20)
+    }
+
+    func testClearingEmptyCacheIsCountedNoOp() async {
+        let service = TranscriptSynchronizationService()
+        await service.invalidateInputCache()
+        await service.invalidateInputCache()
+        let counters = await service.inputCounters
+        XCTAssertEqual(counters.noOpInvalidations, 2)
+        XCTAssertEqual(counters.relevantInvalidations, 0)
+    }
+
+    func testSixTicksWithUnchangedUnavailableSourceReadDatabaseOnce() async throws {
+        let service = TranscriptSynchronizationService()
+        let episodeURL = try XCTUnwrap(URL(string: "https://example.com/unavailable-episode"))
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var fetches = 0
+        for index in 0..<6 {
+            let input = await tick(
+                service, episodeURL: episodeURL, mediaVariantID: "v1",
+                now: start.addingTimeInterval(Double(index) * 15), fetchCount: &fetches
+            ) { .unavailable(.insufficientPublisherLines) }
+            XCTAssertNil(input)
+        }
+        XCTAssertEqual(fetches, 1)
+        let counters = await service.inputCounters
+        XCTAssertEqual(counters.negativeHits, 5)
+        XCTAssertEqual(counters.databaseFetches, 1)
+    }
+
+    func testPublisherImportMediaReplacementAndRevisionChangeInvalidateAbsence() async throws {
+        let service = TranscriptSynchronizationService()
+        let episodeURL = try XCTUnwrap(URL(string: "https://example.com/import-episode"))
+        let now = Date(timeIntervalSince1970: 1_000_000)
+        var fetches = 0
+
+        _ = await tick(service, episodeURL: episodeURL, mediaVariantID: "v1", now: now, fetchCount: &fetches) {
+            .unavailable(.insufficientPublisherLines)
+        }
+        XCTAssertEqual(fetches, 1)
+
+        // Publisher transcript import posts an episode-specific change.
+        await service.invalidateInputCache(for: episodeURL, reason: "transcript_changed")
+        let imported = await tick(service, episodeURL: episodeURL, mediaVariantID: "v1", now: now, fetchCount: &fetches) {
+            .available(self.makeInput(episodeURL: episodeURL, revision: "r1"))
+        }
+        XCTAssertEqual(fetches, 2)
+        XCTAssertEqual(imported?.transcriptRevision, "r1")
+
+        // Media replacement changes the variant identity, so neither the old
+        // positive nor any absence is reused.
+        _ = await tick(service, episodeURL: episodeURL, mediaVariantID: "v2", now: now, fetchCount: &fetches) {
+            .unavailable(.missingLocalMedia)
+        }
+        XCTAssertEqual(fetches, 3)
+        // A finished download clears the absence for that episode.
+        await service.invalidateInputCache(for: episodeURL, reason: "download_finished")
+        let replaced = await tick(service, episodeURL: episodeURL, mediaVariantID: "v2", now: now, fetchCount: &fetches) {
+            .available(self.makeInput(episodeURL: episodeURL, revision: "r1"))
+        }
+        XCTAssertEqual(fetches, 4)
+        XCTAssertEqual(replaced?.transcriptRevision, "r1")
+
+        // A revision change (edit) replaces the older revision for the variant.
+        await service.invalidateInputCache(for: episodeURL, reason: "transcript_changed")
+        let edited = await tick(service, episodeURL: episodeURL, mediaVariantID: "v2", now: now, fetchCount: &fetches) {
+            .available(self.makeInput(episodeURL: episodeURL, revision: "r2"))
+        }
+        XCTAssertEqual(edited?.transcriptRevision, "r2")
+        let hit = await tick(service, episodeURL: episodeURL, mediaVariantID: "v2", now: now, fetchCount: &fetches) {
+            XCTFail("cached revision should be reused"); return .unavailable(.fetchFailed)
+        }
+        XCTAssertEqual(hit?.transcriptRevision, "r2")
+        XCTAssertEqual(fetches, 5)
+    }
+
+    func testLibraryReplacementClearsPositiveAndNegativeInputs() async throws {
+        let service = TranscriptSynchronizationService()
+        let available = try XCTUnwrap(URL(string: "https://example.com/available"))
+        let missing = try XCTUnwrap(URL(string: "https://example.com/missing"))
+        let mediaURL = URL(fileURLWithPath: "/tmp/cache-episode.m4a")
+        await service.cacheInput(makeInput(episodeURL: available, revision: "r1"), mediaVariantID: "v1")
+        await service.recordInputResult(
+            .unavailable(.nonPublisherLines), episodeURL: missing, mediaVariantID: "v1", generation: 0
+        )
+
+        await service.invalidateInputCache(reason: "container_replaced")
+
+        let positive = await service.lookupInput(for: available, mediaVariantID: "v1", localMediaURL: mediaURL)
+        let negative = await service.lookupInput(for: missing, mediaVariantID: "v1", localMediaURL: mediaURL)
+        guard case .miss = positive else { return XCTFail("positive input survived library replacement") }
+        guard case .miss = negative else { return XCTFail("absence survived library replacement") }
+    }
+
+    func testLateCompletionCannotRepopulateInvalidatedCache() async throws {
+        let service = TranscriptSynchronizationService()
+        let episodeURL = try XCTUnwrap(URL(string: "https://example.com/late-episode"))
+        let mediaURL = URL(fileURLWithPath: "/tmp/cache-episode.m4a")
+
+        guard case .miss(let staleGeneration) = await service.lookupInput(
+            for: episodeURL, mediaVariantID: "v1", localMediaURL: mediaURL
+        ) else { return XCTFail("expected miss") }
+        // The transcript is edited while the old fetch is in flight.
+        await service.invalidateInputCache(for: episodeURL, reason: "transcript_changed")
+        let accepted = await service.recordInputResult(
+            .available(makeInput(episodeURL: episodeURL, revision: "old")),
+            episodeURL: episodeURL, mediaVariantID: "v1", generation: staleGeneration
+        )
+        XCTAssertFalse(accepted)
+        let staleAbsence = await service.recordInputResult(
+            .unavailable(.insufficientPublisherLines),
+            episodeURL: episodeURL, mediaVariantID: "v1", generation: staleGeneration
+        )
+        XCTAssertFalse(staleAbsence)
+
+        guard case .miss = await service.lookupInput(
+            for: episodeURL, mediaVariantID: "v1", localMediaURL: mediaURL
+        ) else { return XCTFail("stale result repopulated the cache") }
+        let counters = await service.inputCounters
+        XCTAssertEqual(counters.staleResultsDiscarded, 2)
+    }
+
+    func testTransientFailureBacksOffBrieflyWhileStableAbsenceLasts() async throws {
+        let service = TranscriptSynchronizationService()
+        let transientURL = try XCTUnwrap(URL(string: "https://example.com/transient"))
+        let stableURL = try XCTUnwrap(URL(string: "https://example.com/stable"))
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var transientFetches = 0
+        var stableFetches = 0
+
+        // Ticks every 15 s for 2 minutes.
+        for index in 0..<9 {
+            let now = start.addingTimeInterval(Double(index) * 15)
+            _ = await tick(service, episodeURL: transientURL, mediaVariantID: "v1", now: now,
+                           fetchCount: &transientFetches) { .unavailable(.fetchFailed) }
+            _ = await tick(service, episodeURL: stableURL, mediaVariantID: "v1", now: now,
+                           fetchCount: &stableFetches) { .unavailable(.insufficientPublisherLines) }
+        }
+        // Transient: retried after 30 s, then 60 s backoff (t=0, 30, 90).
+        XCTAssertEqual(transientFetches, 3)
+        XCTAssertEqual(stableFetches, 1)
+
+        // A transient failure that recovers is cached positively.
+        let recovered = await tick(service, episodeURL: transientURL, mediaVariantID: "v1",
+                                   now: start.addingTimeInterval(400), fetchCount: &transientFetches) {
+            .available(self.makeInput(episodeURL: transientURL, revision: "r1"))
+        }
+        XCTAssertEqual(recovered?.transcriptRevision, "r1")
+        XCTAssertFalse(TranscriptSynchronizationInputUnavailableReason.insufficientPublisherLines.isTransient)
+        XCTAssertTrue(TranscriptSynchronizationInputUnavailableReason.fetchFailed.isTransient)
+    }
+
     func testIdentityTimelinePreservesZeroOffset() throws {
         let timeline = try XCTUnwrap(TranscriptSynchronizationTimeline(anchors: [
             .init(transcriptTime: 0, audioTime: 0, confidence: 1),

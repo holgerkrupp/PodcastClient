@@ -203,6 +203,79 @@ struct TranscriptSynchronizationInputCacheKey: Hashable, Sendable {
     let transcriptRevision: String
 }
 
+/// Why the library could not provide a publisher transcript input. Stable
+/// reasons describe the current library/media state and are cached until a
+/// relevant change (transcript import/edit, download, media replacement,
+/// library replacement) or expiry; transient failures retry after a short
+/// backoff (#547).
+enum TranscriptSynchronizationInputUnavailableReason: String, Sendable, CaseIterable {
+    case episodeMissing
+    case missingLocalMedia
+    case insufficientPublisherLines
+    case nonPublisherLines
+    case invalidDocument
+    case fetchFailed
+
+    var isTransient: Bool { self == .fetchFailed }
+}
+
+enum TranscriptSynchronizationInputResult: Sendable {
+    case available(TranscriptSynchronizationInput)
+    case unavailable(TranscriptSynchronizationInputUnavailableReason)
+
+    var input: TranscriptSynchronizationInput? {
+        if case .available(let input) = self { return input }
+        return nil
+    }
+}
+
+/// The outcome of a cache lookup. `miss` carries the cache generation that a
+/// subsequent `recordInputResult` must present, so a fetch that raced an
+/// invalidation can never repopulate the cache with a stale result.
+enum TranscriptSynchronizationInputLookup: Sendable {
+    case hit(TranscriptSynchronizationInput)
+    case knownUnavailable(TranscriptSynchronizationInputUnavailableReason)
+    case miss(generation: UInt64)
+}
+
+/// Aggregate, identifier-free counters for input preparation diagnostics.
+struct TranscriptSynchronizationInputCounters: Equatable, Sendable {
+    var noOpInvalidations = 0
+    var relevantInvalidations = 0
+    var positiveHits = 0
+    var negativeHits = 0
+    var databaseFetches = 0
+    var staleResultsDiscarded = 0
+}
+
+/// Classifies `NSPersistentStoreRemoteChange` notifications for transcript
+/// input invalidation. Transcript lines live only in the local library, so a
+/// change reported for a store that is known not to be the library (the
+/// CloudKit-backed UserState store, or the historical migration inputs) can
+/// never change an input. Anything else, including a missing store URL, is
+/// treated as a possible library change.
+enum TranscriptSynchronizationRemoteChange: Equatable, Sendable {
+    case unrelatedStore
+    case possibleLibraryChange
+
+    private static let nonLibraryStoreNames: Set<String> = [
+        "UserState.sqlite", "PodcastCache.sqlite", "LibraryRuntime.sqlite"
+    ]
+
+    static func classify(storeURL: URL?) -> Self {
+        guard let name = storeURL?.lastPathComponent, nonLibraryStoreNames.contains(name) else {
+            return .possibleLibraryChange
+        }
+        return .unrelatedStore
+    }
+
+    static func classify(userInfo: [AnyHashable: Any]?) -> Self {
+        // NSPersistentStoreURLKey ("storeURL") is set by Core Data on remote
+        // change notifications; avoid importing Core Data just for the key.
+        classify(storeURL: userInfo?["storeURL"] as? URL)
+    }
+}
+
 /// The single bounded decision about what the current audio playhead can
 /// prove.  Callers may use a permitted cue for text visibility, but only
 /// exact word evidence (or native word spans on a verified cue) may produce a
@@ -987,6 +1060,33 @@ actor TranscriptSynchronizationService {
     private var cachedInputOrder: [TranscriptSynchronizationInputCacheKey] = []
     private var cachedInputBytes = 0
 
+    /// Negative cache for unavailable inputs, keyed by episode and exact
+    /// installed media variant (which already encodes file path, size and
+    /// modification date, so media replacement changes the key).
+    private struct UnavailableKey: Hashable {
+        let episodeURL: URL
+        let mediaVariantID: String
+    }
+    private struct UnavailableEntry {
+        let reason: TranscriptSynchronizationInputUnavailableReason
+        let expiresAt: Date
+        let transientFailures: Int
+    }
+    private static let maximumUnavailableEntries = 8
+    /// Stable absence is still re-checked occasionally so a transcript that
+    /// arrived through a path without a change notification is picked up.
+    private static let stableUnavailableLifetime: TimeInterval = 10 * 60
+    /// Missing episode/media can resolve as soon as the library catches up
+    /// with the player, so it gets a shorter lifetime than missing lines.
+    private static let pendingLibraryUnavailableLifetime: TimeInterval = 60
+    private static let transientBaseBackoff: TimeInterval = 30
+    private static let transientMaximumBackoff: TimeInterval = 240
+    private var unavailableInputs: [UnavailableKey: UnavailableEntry] = [:]
+    /// Bumped by every invalidation (even of an empty cache), so a fetch that
+    /// started before the invalidation cannot write its result afterwards.
+    private var inputCacheGeneration: UInt64 = 0
+    private(set) var inputCounters = TranscriptSynchronizationInputCounters()
+
     private enum SampleOutcome {
         case anchor(TranscriptSynchronizationAnchor)
         case mapped
@@ -1019,16 +1119,109 @@ actor TranscriptSynchronizationService {
         mediaVariantID: String,
         localMediaURL: URL
     ) -> TranscriptSynchronizationInput? {
-        guard let entry = cachedInputOrder.reversed().compactMap({ cachedInputs[$0] }).first(where: {
+        cachedInputEntry(for: episodeURL, mediaVariantID: mediaVariantID, localMediaURL: localMediaURL)?.input
+    }
+
+    private func cachedInputEntry(
+        for episodeURL: URL,
+        mediaVariantID: String,
+        localMediaURL: URL
+    ) -> CachedInput? {
+        cachedInputOrder.reversed().compactMap({ cachedInputs[$0] }).first(where: {
             $0.key.episodeURL == episodeURL
                 && $0.key.mediaVariantID == mediaVariantID
                 && $0.input.localMediaURL.standardizedFileURL == localMediaURL.standardizedFileURL
-        }) else {
-            AppDiagnostics.log("transcript_sync_input_cache_miss")
-            return nil
+        })
+    }
+
+    /// One cache decision per preparation tick, without touching SwiftData:
+    /// a positive hit, a still-valid known absence (no database read), or a
+    /// miss carrying the generation the caller must present when recording
+    /// the fetched result.
+    func lookupInput(
+        for episodeURL: URL,
+        mediaVariantID: String,
+        localMediaURL: URL,
+        now: Date = .now
+    ) -> TranscriptSynchronizationInputLookup {
+        if let entry = cachedInputEntry(for: episodeURL, mediaVariantID: mediaVariantID, localMediaURL: localMediaURL) {
+            inputCounters.positiveHits += 1
+            return .hit(entry.input)
         }
-        AppDiagnostics.log("transcript_sync_input_cache_hit")
-        return entry.input
+        let key = UnavailableKey(episodeURL: episodeURL, mediaVariantID: mediaVariantID)
+        if let unavailable = unavailableInputs[key] {
+            if unavailable.expiresAt > now {
+                inputCounters.negativeHits += 1
+                return .knownUnavailable(unavailable.reason)
+            }
+            // Expired transient entries keep their failure count for backoff
+            // until a result is recorded; expired stable entries are dropped.
+            if unavailable.reason.isTransient == false {
+                unavailableInputs.removeValue(forKey: key)
+            }
+        }
+        return .miss(generation: inputCacheGeneration)
+    }
+
+    /// Records a database result obtained after `lookupInput` returned
+    /// `.miss(generation:)`. Returns `false` (and caches nothing) when any
+    /// invalidation happened in between, so a late completion can never
+    /// repopulate an invalidated cache or resurrect a superseded revision.
+    @discardableResult
+    func recordInputResult(
+        _ result: TranscriptSynchronizationInputResult,
+        episodeURL: URL,
+        mediaVariantID: String,
+        generation: UInt64,
+        now: Date = .now
+    ) -> Bool {
+        inputCounters.databaseFetches += 1
+        guard generation == inputCacheGeneration else {
+            inputCounters.staleResultsDiscarded += 1
+            logInputCounters(event: "stale_result_discarded")
+            return false
+        }
+        let key = UnavailableKey(episodeURL: episodeURL, mediaVariantID: mediaVariantID)
+        switch result {
+        case .available(let input):
+            unavailableInputs.removeValue(forKey: key)
+            cacheInput(input, mediaVariantID: mediaVariantID)
+            logInputCounters(event: "fetch_available")
+        case .unavailable(let reason):
+            let previousFailures = unavailableInputs[key].map {
+                $0.reason.isTransient ? $0.transientFailures : 0
+            } ?? 0
+            let failures = reason.isTransient ? previousFailures + 1 : 0
+            let lifetime: TimeInterval
+            switch reason {
+            case .fetchFailed:
+                lifetime = min(
+                    Self.transientMaximumBackoff,
+                    Self.transientBaseBackoff * pow(2, Double(max(0, failures - 1)))
+                )
+            case .episodeMissing, .missingLocalMedia:
+                lifetime = Self.pendingLibraryUnavailableLifetime
+            case .insufficientPublisherLines, .nonPublisherLines, .invalidDocument:
+                lifetime = Self.stableUnavailableLifetime
+            }
+            unavailableInputs[key] = UnavailableEntry(
+                reason: reason,
+                expiresAt: now.addingTimeInterval(lifetime),
+                transientFailures: failures
+            )
+            trimUnavailableInputs(now: now)
+            logInputCounters(event: "fetch_unavailable reason=\(reason.rawValue)")
+        }
+        return true
+    }
+
+    private func trimUnavailableInputs(now: Date) {
+        guard unavailableInputs.count > Self.maximumUnavailableEntries else { return }
+        unavailableInputs = unavailableInputs.filter { $0.value.expiresAt > now || $0.value.reason.isTransient }
+        while unavailableInputs.count > Self.maximumUnavailableEntries,
+              let oldest = unavailableInputs.min(by: { $0.value.expiresAt < $1.value.expiresAt })?.key {
+            unavailableInputs.removeValue(forKey: oldest)
+        }
     }
 
     func cacheInput(_ input: TranscriptSynchronizationInput, mediaVariantID: String) {
@@ -1044,10 +1237,16 @@ actor TranscriptSynchronizationService {
             return
         }
 
-        if let previous = cachedInputs.removeValue(forKey: key) {
-            cachedInputBytes -= previous.estimatedBytes
-            cachedInputOrder.removeAll { $0 == key }
+        // Only the newest revision of an episode/variant is ever looked up.
+        let superseded = cachedInputOrder.filter {
+            $0.episodeURL == key.episodeURL && $0.mediaVariantID == key.mediaVariantID
         }
+        for oldKey in superseded {
+            if let previous = cachedInputs.removeValue(forKey: oldKey) {
+                cachedInputBytes -= previous.estimatedBytes
+            }
+        }
+        cachedInputOrder.removeAll { superseded.contains($0) }
         let entry = CachedInput(key: key, input: input, estimatedBytes: estimatedBytes)
         cachedInputs[key] = entry
         cachedInputOrder.append(key)
@@ -1062,25 +1261,57 @@ actor TranscriptSynchronizationService {
         AppDiagnostics.log("transcript_sync_input_cache_store entries=\(cachedInputOrder.count)")
     }
 
-    func invalidateInputCache(for episodeURL: URL? = nil) {
-        guard let episodeURL else {
-            cachedInputs.removeAll()
-            cachedInputOrder.removeAll()
-            cachedInputBytes = 0
-            AppDiagnostics.log("transcript_sync_input_cache_invalidated reason=container")
-            return
-        }
-
-        let keys = cachedInputOrder.filter { $0.episodeURL == episodeURL }
-        for key in keys {
-            if let removed = cachedInputs.removeValue(forKey: key) {
-                cachedInputBytes -= removed.estimatedBytes
+    /// Invalidates positive and negative inputs, for one episode or (with a
+    /// nil URL) everything. The generation always advances so in-flight
+    /// fetches cannot write afterwards; clearing an already empty cache is a
+    /// silent no-op that is only counted.
+    func invalidateInputCache(for episodeURL: URL? = nil, reason: String = "container") {
+        inputCacheGeneration &+= 1
+        let removedPositive: Int
+        let removedNegative: Int
+        if let episodeURL {
+            let keys = cachedInputOrder.filter { $0.episodeURL == episodeURL }
+            for key in keys {
+                if let removed = cachedInputs.removeValue(forKey: key) {
+                    cachedInputBytes -= removed.estimatedBytes
+                }
+            }
+            cachedInputOrder.removeAll { $0.episodeURL == episodeURL }
+            removedPositive = keys.count
+            let negativeKeys = unavailableInputs.keys.filter { $0.episodeURL == episodeURL }
+            negativeKeys.forEach { unavailableInputs.removeValue(forKey: $0) }
+            removedNegative = negativeKeys.count
+        } else {
+            removedPositive = cachedInputOrder.count
+            removedNegative = unavailableInputs.count
+            if removedPositive > 0 || removedNegative > 0 {
+                cachedInputs.removeAll()
+                cachedInputOrder.removeAll()
+                cachedInputBytes = 0
+                unavailableInputs.removeAll()
             }
         }
-        cachedInputOrder.removeAll { $0.episodeURL == episodeURL }
-        if keys.isEmpty == false {
-            AppDiagnostics.log("transcript_sync_input_cache_invalidated reason=episode")
+        guard removedPositive > 0 || removedNegative > 0 else {
+            inputCounters.noOpInvalidations += 1
+            return
         }
+        inputCounters.relevantInvalidations += 1
+        logInputCounters(
+            event: "invalidated reason=\(reason) scope=\(episodeURL == nil ? "all" : "episode") positive=\(removedPositive) negative=\(removedNegative)"
+        )
+    }
+
+    /// A remote store change that cannot affect transcript inputs (for
+    /// example a CloudKit import into UserState). Counted, never logged.
+    func recordIgnoredRemoteChange() {
+        inputCounters.noOpInvalidations += 1
+    }
+
+    private func logInputCounters(event: String) {
+        let counters = inputCounters
+        AppDiagnostics.log(
+            "transcript_sync_input_cache \(event) noop_invalidations=\(counters.noOpInvalidations) relevant_invalidations=\(counters.relevantInvalidations) positive_hits=\(counters.positiveHits) negative_hits=\(counters.negativeHits) db_fetches=\(counters.databaseFetches) stale_discarded=\(counters.staleResultsDiscarded)"
+        )
     }
 
     private static func estimatedInputBytes(_ input: TranscriptSynchronizationInput) -> Int {
