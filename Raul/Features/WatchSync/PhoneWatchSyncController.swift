@@ -14,17 +14,27 @@ final class PhoneWatchSyncController: NSObject {
     private let session: WCSession? = WCSession.isSupported() ? WCSession.default : nil
     private let defaults = UserDefaults.standard
     private let maximumOutstandingFileTransfers = 2
-    private let staleFileTransferTimeout: TimeInterval = 120
     private let refreshDebounceNanoseconds: UInt64 = 750_000_000
+    private let stallCheckInterval: Duration = .seconds(60)
     private static let cachedSnapshotDefaultsKey = "watch.sync.lastPushedSnapshot"
 
     private var lastStorageReport: WatchStorageReport?
     private var pendingTransferEpisodeIDs: Set<String> = []
     private var requestedFileTransferEpisodeIDs: Set<String> = []
     private var transferProgressByEpisodeID: [String: Double] = [:]
+    /// KVO observations keyed by transfer identity (episode + queue time), so
+    /// a restarted transfer for the same episode gets its own observer and the
+    /// obsolete one is dropped.
     private var transferProgressObservers: [String: NSKeyValueObservation] = [:]
+    private var stallTracker = WatchTransferStallTracker()
+    private var progressThrottle = WatchProgressPushThrottle()
+    private var pendingProgressFlushTask: Task<Void, Never>?
+    private var stallCheckTask: Task<Void, Never>?
+    private var refreshDeferredUntilActivation = false
     private var lastPushedSnapshot: WatchSyncSnapshot?
     private var lastPushedSnapshotSignature: String?
+    private var lastPushedContentSignature: String?
+    private var lastPersistedContentSignature: String?
     private var pendingRefreshTask: Task<Void, Never>?
     private var isRefreshing = false
     private var needsAnotherRefresh = false
@@ -37,7 +47,10 @@ final class PhoneWatchSyncController: NSObject {
         lastPushedSnapshot = Self.loadCachedSnapshot()
         super.init()
         if let lastPushedSnapshot {
-            lastPushedSnapshotSignature = snapshotSignature(lastPushedSnapshot)
+            let content = contentSignature(lastPushedSnapshot)
+            lastPushedContentSignature = content
+            lastPersistedContentSignature = content
+            lastPushedSnapshotSignature = snapshotSignature(lastPushedSnapshot, contentSignature: content)
         }
     }
 
@@ -62,6 +75,16 @@ final class PhoneWatchSyncController: NSObject {
 
     private func performRefreshSnapshotAndTransfers(forcePush: Bool) async {
         guard let session else { return }
+        // Pairing/install state and every transport call are only valid once
+        // the session is activated. Remember one refresh for the activation
+        // callback instead of touching an inactive session.
+        guard session.activationState == .activated else {
+            refreshDeferredUntilActivation = true
+            #if DEBUG
+            print("Watch sync deferred refresh until WCSession activation")
+            #endif
+            return
+        }
         guard session.isPaired, session.isWatchAppInstalled else { return }
         // WatchConnectivity may wake the phone while its scene is backgrounded.
         // Rebuilding SwiftData state then has only a ten-second watchdog
@@ -115,6 +138,7 @@ final class PhoneWatchSyncController: NSObject {
             // bundle avoids a second full SwiftData snapshot build.
             pushSnapshot(snapshotWithCurrentTransferState(from: bundle.snapshot), via: session, force: true)
         }
+        scheduleStallCheckIfNeeded()
     }
 
     func refreshSnapshotAndTransfersSoon() {
@@ -166,8 +190,20 @@ final class PhoneWatchSyncController: NSObject {
         )
     }
 
-    private func pushSnapshot(_ snapshot: WatchSyncSnapshot, via session: WCSession, force: Bool = false) {
-        let signature = snapshotSignature(snapshot)
+    /// `knownContentSignature` lets progress-only pushes, which reuse the
+    /// last pushed playlist/inbox unchanged, skip re-hashing the library.
+    private func pushSnapshot(
+        _ snapshot: WatchSyncSnapshot,
+        via session: WCSession,
+        force: Bool = false,
+        knownContentSignature: String? = nil
+    ) {
+        guard session.activationState == .activated else {
+            refreshDeferredUntilActivation = true
+            return
+        }
+        let content = knownContentSignature ?? contentSignature(snapshot)
+        let signature = snapshotSignature(snapshot, contentSignature: content)
         guard force || signature != lastPushedSnapshotSignature else {
             #if DEBUG
             print("Watch sync skipped unchanged snapshot")
@@ -175,6 +211,8 @@ final class PhoneWatchSyncController: NSObject {
             return
         }
 
+        // Encode once; the same bytes go to the context, the live message and
+        // (when the library content changed) the durable cache.
         guard let data = WatchSyncTransport.encode(snapshot) else { return }
 
         do {
@@ -190,23 +228,26 @@ final class PhoneWatchSyncController: NSObject {
             }
             lastPushedSnapshot = snapshot
             lastPushedSnapshotSignature = signature
-            persistCachedSnapshot(snapshot)
+            lastPushedContentSignature = content
+            progressThrottle.recordPush(at: .now)
+            // Transfer progress and phone playback state are rebuilt from live
+            // state whenever the cache is re-delivered, so only library
+            // content changes need a durable write.
+            if content != lastPersistedContentSignature {
+                defaults.set(data, forKey: Self.cachedSnapshotDefaultsKey)
+                lastPersistedContentSignature = content
+            }
             #if DEBUG
-            print("Watch sync pushed snapshot: playlist=\(snapshot.playlist.count), inbox=\(snapshot.inbox.count)")
+            print("Watch sync pushed snapshot: playlist=\(snapshot.playlist.count), inbox=\(snapshot.inbox.count), transfers=\(snapshot.phoneTransferEpisodeIDs.count)")
             #endif
         } catch {
             #if DEBUG
-            print("Failed to push watch snapshot: \(error)")
+            print("Failed to push watch snapshot: \(WatchSyncLogRedaction.describe(error))")
             #endif
         }
     }
 
-    private func snapshotSignature(_ snapshot: WatchSyncSnapshot) -> String {
-        let playlistSignature = snapshot.playlist.map(syncEpisodeSignature).joined(separator: "\n")
-        let inboxSignature = snapshot.inbox.map(syncEpisodeSignature).joined(separator: "\n")
-        let playlistsSignature = snapshot.playlists.map {
-            "\($0.id)|\($0.title)|\($0.symbolName)|\($0.isSelected)|\($0.isDefault)"
-        }.joined(separator: "\n")
+    private func snapshotSignature(_ snapshot: WatchSyncSnapshot, contentSignature content: String) -> String {
         let transferSignature = snapshot.phoneTransferEpisodeIDs.sorted().joined(separator: ",")
         let progressSignature = snapshot.phoneTransferProgressByEpisodeID
             .sorted { $0.key < $1.key }
@@ -223,6 +264,18 @@ final class PhoneWatchSyncController: NSObject {
             ].joined(separator: "|")
         } ?? ""
 
+        return [content, transferSignature, progressSignature, phoneStateSignature]
+            .joined(separator: "\u{1F}")
+    }
+
+    /// Library content only: everything except transfer progress and live
+    /// phone playback state.
+    private func contentSignature(_ snapshot: WatchSyncSnapshot) -> String {
+        let playlistSignature = snapshot.playlist.map(syncEpisodeSignature).joined(separator: "\n")
+        let inboxSignature = snapshot.inbox.map(syncEpisodeSignature).joined(separator: "\n")
+        let playlistsSignature = snapshot.playlists.map {
+            "\($0.id)|\($0.title)|\($0.symbolName)|\($0.isSelected)|\($0.isDefault)"
+        }.joined(separator: "\n")
         return [
             playlistSignature,
             inboxSignature,
@@ -232,9 +285,7 @@ final class PhoneWatchSyncController: NSObject {
             "\(snapshot.skipBackSeconds)",
             "\(snapshot.skipForwardSeconds)",
             "\(snapshot.playbackSettings)",
-            transferSignature,
-            progressSignature,
-            phoneStateSignature
+            "\(snapshot.networkTrackingProtectionEnabled)"
         ].joined(separator: "\u{1F}")
     }
 
@@ -251,13 +302,9 @@ final class PhoneWatchSyncController: NSObject {
         pushSnapshot(
             snapshotWithCurrentTransferState(from: lastPushedSnapshot),
             via: session,
-            force: true
+            force: true,
+            knownContentSignature: lastPushedContentSignature
         )
-    }
-
-    private func persistCachedSnapshot(_ snapshot: WatchSyncSnapshot) {
-        guard let data = WatchSyncTransport.encode(snapshot) else { return }
-        defaults.set(data, forKey: Self.cachedSnapshotDefaultsKey)
     }
 
     private static func loadCachedSnapshot() -> WatchSyncSnapshot? {
@@ -308,6 +355,9 @@ final class PhoneWatchSyncController: NSObject {
         guard requestedEpisodeIDs.isEmpty == false else { return false }
 
         for episode in bundle.snapshot.playlist where requestedEpisodeIDs.contains(episode.episodeURL) {
+            #if DEBUG
+            let diagnosticID = WatchSyncLogRedaction.diagnosticID(for: episode.episodeURL)
+            #endif
             guard pendingTransferEpisodeIDs.count < maximumOutstandingFileTransfers else {
                 #if DEBUG
                 print("Watch sync paused file transfer queue: \(pendingTransferEpisodeIDs.count) transfer(s) already outstanding")
@@ -318,26 +368,26 @@ final class PhoneWatchSyncController: NSObject {
             guard let candidate = bundle.transferCandidates[episode.episodeURL] else {
                 requestedFileTransferEpisodeIDs.remove(episode.episodeURL)
                 #if DEBUG
-                print("Watch sync cannot fall back to phone transfer for \(episode.title): no local phone file candidate")
+                print("Watch sync cannot fall back to phone transfer for \(diagnosticID): no local phone file candidate")
                 #endif
                 continue
             }
             guard !downloadedEpisodeIDs.contains(episode.episodeURL) else {
                 requestedFileTransferEpisodeIDs.remove(episode.episodeURL)
                 #if DEBUG
-                print("Watch sync skipped \(episode.title): already on watch")
+                print("Watch sync skipped \(diagnosticID): already on watch")
                 #endif
                 continue
             }
             guard !pendingTransferEpisodeIDs.contains(episode.episodeURL) else {
                 #if DEBUG
-                print("Watch sync skipped \(episode.title): transfer already pending")
+                print("Watch sync skipped \(diagnosticID): transfer already pending")
                 #endif
                 continue
             }
             guard candidate.size <= remainingBudget else {
                 #if DEBUG
-                print("Watch sync skipped \(episode.title): file \(candidate.size) exceeds remaining watch budget \(remainingBudget)")
+                print("Watch sync skipped \(diagnosticID): file \(candidate.size) exceeds remaining watch budget \(remainingBudget)")
                 #endif
                 continue
             }
@@ -345,14 +395,21 @@ final class PhoneWatchSyncController: NSObject {
             pendingTransferEpisodeIDs.insert(episode.episodeURL)
             requestedFileTransferEpisodeIDs.remove(episode.episodeURL)
             transferProgressByEpisodeID[episode.episodeURL] = 0
+            let queuedAt = Date().timeIntervalSince1970
             let transfer = session.transferFile(candidate.fileURL, metadata: [
                 WatchSyncTransport.transferEpisodeIDKey: episode.episodeURL,
                 WatchSyncTransport.transferEpisodeURLKey: episode.episodeURL,
-                WatchSyncTransport.transferQueuedAtKey: Date().timeIntervalSince1970
+                WatchSyncTransport.transferQueuedAtKey: queuedAt
             ])
-            installProgressObserver(for: transfer, episodeID: episode.episodeURL)
+            stallTracker.observe(
+                transferKey: WatchTransferIdentity.key(episodeID: episode.episodeURL, queuedAt: queuedAt),
+                progress: 0,
+                queuedAt: queuedAt,
+                now: .now
+            )
+            installProgressObserver(for: transfer, episodeID: episode.episodeURL, queuedAt: queuedAt)
             #if DEBUG
-            print("Watch sync queued requested phone fallback transfer: \(episode.title), bytes=\(candidate.size)")
+            print("Watch sync queued requested phone fallback transfer: \(diagnosticID), bytes=\(candidate.size)")
             #endif
             didQueueTransfers = true
             remainingBudget -= candidate.size
@@ -372,90 +429,136 @@ final class PhoneWatchSyncController: NSObject {
         )
     }
 
-    private func reconcileOutstandingFileTransfers(via session: WCSession) {
+    /// Re-reads WatchConnectivity's outstanding transfers and applies the
+    /// pure reconcile plan: one transfer per episode, at most
+    /// `maximumOutstandingFileTransfers`, and cancellation only of legacy or
+    /// genuinely stalled transfers. Only `WCSessionFileTransfer.cancel()` is
+    /// used; WatchConnectivity's own storage is never touched.
+    @discardableResult
+    private func reconcileOutstandingFileTransfers(via session: WCSession) -> Bool {
         let transfers = session.outstandingFileTransfers
         guard transfers.isEmpty == false else {
-            if pendingTransferEpisodeIDs.isEmpty == false {
+            if pendingTransferEpisodeIDs.isEmpty == false || transferProgressObservers.isEmpty == false {
                 pendingTransferEpisodeIDs.removeAll()
                 transferProgressByEpisodeID.removeAll()
                 transferProgressObservers.removeAll()
             }
-            return
+            stallTracker.prune(keeping: [])
+            return false
+        }
+
+        let infos = transfers.map { transfer in
+            WatchOutstandingTransferInfo(
+                episodeID: transfer.file.metadata?[WatchSyncTransport.transferEpisodeIDKey] as? String,
+                queuedAt: transfer.file.metadata?[WatchSyncTransport.transferQueuedAtKey] as? TimeInterval,
+                fractionCompleted: transfer.progress.fractionCompleted
+            )
+        }
+        let plan = WatchTransferReconciler.plan(
+            transfers: infos,
+            tracker: &stallTracker,
+            maximumOutstanding: maximumOutstandingFileTransfers,
+            now: .now
+        )
+
+        var didCancelStalled = false
+        for (index, reason) in plan.cancel {
+            let info = infos[index]
+            transfers[index].cancel()
+            if let key = info.transferKey {
+                transferProgressObservers.removeValue(forKey: key)
+                stallTracker.forget(transferKey: key)
+            }
+            if reason == .stalled, let episodeID = info.episodeID {
+                didCancelStalled = true
+                // Bounded recovery: re-queue the stalled episode. After the
+                // last allowed recovery the next transfer is left alone.
+                stallTracker.recordRecovery(episodeID: episodeID)
+                requestedFileTransferEpisodeIDs.insert(episodeID)
+            }
+            #if DEBUG
+            print("Watch sync cancelled \(reason.rawValue) transfer for \(WatchSyncLogRedaction.diagnosticID(for: info.episodeID)), progress=\(info.fractionCompleted)")
+            #endif
         }
 
         var keptEpisodeIDs: Set<String> = []
-        var keptTransferCount = 0
-        let now = Date().timeIntervalSince1970
-
-        for transfer in transfers {
-            guard let episodeID = transfer.file.metadata?[WatchSyncTransport.transferEpisodeIDKey] as? String else {
-                continue
-            }
-
-            let queuedAt = transfer.file.metadata?[WatchSyncTransport.transferQueuedAtKey] as? TimeInterval
-            let age = queuedAt.map { now - $0 }
-            let fractionCompleted = transfer.progress.fractionCompleted
-
-            if queuedAt == nil || (age ?? 0) > staleFileTransferTimeout && fractionCompleted == 0 {
-                transfer.cancel()
-                transferProgressObservers.removeValue(forKey: episodeID)
-                transferProgressByEpisodeID.removeValue(forKey: episodeID)
-                #if DEBUG
-                if let age {
-                    print("Watch sync cancelled stale transfer for \(episodeID), age=\(Int(age))s, progress=\(fractionCompleted)")
-                } else {
-                    print("Watch sync cancelled legacy transfer without queue timestamp for \(episodeID)")
-                }
-                #endif
-                continue
-            }
-
-            if keptTransferCount >= maximumOutstandingFileTransfers {
-                transfer.cancel()
-                transferProgressObservers.removeValue(forKey: episodeID)
-                transferProgressByEpisodeID.removeValue(forKey: episodeID)
-                #if DEBUG
-                print("Watch sync cancelled overflow transfer for \(episodeID)")
-                #endif
-                continue
-            }
-
+        var keptKeys: Set<String> = []
+        for index in plan.keep {
+            let info = infos[index]
+            guard let episodeID = info.episodeID, let key = info.transferKey else { continue }
             keptEpisodeIDs.insert(episodeID)
-            keptTransferCount += 1
-            transferProgressByEpisodeID[episodeID] = fractionCompleted
-            installProgressObserver(for: transfer, episodeID: episodeID)
+            keptKeys.insert(key)
+            transferProgressByEpisodeID[episodeID] = info.fractionCompleted
+            installProgressObserver(for: transfers[index], episodeID: episodeID, queuedAt: info.queuedAt)
             #if DEBUG
-            print("Watch sync kept outstanding transfer for \(episodeID), progress=\(fractionCompleted)")
+            print("Watch sync kept outstanding transfer for \(WatchSyncLogRedaction.diagnosticID(for: episodeID)), progress=\(info.fractionCompleted)")
             #endif
         }
 
         pendingTransferEpisodeIDs = keptEpisodeIDs
         transferProgressByEpisodeID = transferProgressByEpisodeID.filter { keptEpisodeIDs.contains($0.key) }
+        transferProgressObservers = transferProgressObservers.filter { keptKeys.contains($0.key) }
+        stallTracker.prune(keeping: keptKeys)
+        return didCancelStalled
     }
 
-    private func installProgressObserver(for transfer: WCSessionFileTransfer, episodeID: String) {
-        guard transferProgressObservers[episodeID] == nil else { return }
+    private func installProgressObserver(
+        for transfer: WCSessionFileTransfer,
+        episodeID: String,
+        queuedAt: TimeInterval?
+    ) {
+        let key = WatchTransferIdentity.key(episodeID: episodeID, queuedAt: queuedAt)
+        guard transferProgressObservers[key] == nil else { return }
 
-        transferProgressObservers[episodeID] = transfer.progress.observe(\.fractionCompleted, options: [.new]) { [weak self] _, change in
+        transferProgressObservers[key] = transfer.progress.observe(\.fractionCompleted, options: [.new]) { [weak self] _, change in
             guard let fractionCompleted = change.newValue else { return }
             Task { @MainActor in
-                self?.handleTransferProgress(fractionCompleted, episodeID: episodeID)
+                self?.handleTransferProgress(fractionCompleted, episodeID: episodeID, transferKey: key, queuedAt: queuedAt)
             }
         }
     }
 
-    private func handleTransferProgress(_ fractionCompleted: Double, episodeID: String) {
+    private func handleTransferProgress(
+        _ fractionCompleted: Double,
+        episodeID: String,
+        transferKey: String,
+        queuedAt: TimeInterval?
+    ) {
+        // Ignore late callbacks from an observer that was already dropped.
+        guard transferProgressObservers[transferKey] != nil,
+              pendingTransferEpisodeIDs.contains(episodeID) else { return }
         let progress = min(max(fractionCompleted, 0), 1)
+        stallTracker.observe(transferKey: transferKey, progress: progress, queuedAt: queuedAt, now: .now)
         let previousProgress = transferProgressByEpisodeID[episodeID] ?? 0
         guard abs(progress - previousProgress) >= 0.01 || progress >= 1 else { return }
 
         transferProgressByEpisodeID[episodeID] = progress
         #if DEBUG
         let percentage = Int((progress * 100).rounded())
-        print("Watch sync transfer progress \(percentage)% for \(episodeID)")
+        print("Watch sync transfer progress \(percentage)% for \(WatchSyncLogRedaction.diagnosticID(for: episodeID))")
         #endif
 
-        pushTransferProgressSnapshot()
+        scheduleTransferProgressPush(force: progress >= 1)
+    }
+
+    /// Progress-only changes are coalesced to one push per throttle interval;
+    /// completion forces an immediate push. Nothing here rebuilds the library.
+    private func scheduleTransferProgressPush(force: Bool) {
+        switch progressThrottle.decide(now: .now, force: force) {
+        case .pushNow:
+            pendingProgressFlushTask?.cancel()
+            pendingProgressFlushTask = nil
+            pushTransferProgressSnapshot()
+        case .deferUntil(let due):
+            guard pendingProgressFlushTask == nil else { return }
+            let delay = max(due.timeIntervalSinceNow, 0)
+            pendingProgressFlushTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(delay))
+                guard Task.isCancelled == false else { return }
+                self?.pendingProgressFlushTask = nil
+                self?.pushTransferProgressSnapshot()
+            }
+        }
     }
 
     private func pushTransferProgressSnapshot() {
@@ -466,7 +569,37 @@ final class PhoneWatchSyncController: NSObject {
             return
         }
 
-        pushSnapshot(snapshotWithCurrentTransferState(from: lastPushedSnapshot), via: session)
+        pushSnapshot(
+            snapshotWithCurrentTransferState(from: lastPushedSnapshot),
+            via: session,
+            knownContentSignature: lastPushedContentSignature
+        )
+    }
+
+    /// While transfers are outstanding in the foreground, re-check them
+    /// periodically so a stalled transfer is noticed even when nothing else
+    /// triggers a refresh. Stops on its own when no transfer is pending.
+    private func scheduleStallCheckIfNeeded() {
+        guard stallCheckTask == nil, pendingTransferEpisodeIDs.isEmpty == false else { return }
+        let interval = stallCheckInterval
+        stallCheckTask = Task { [weak self] in
+            while Task.isCancelled == false {
+                try? await Task.sleep(for: interval)
+                guard let self, Task.isCancelled == false else { return }
+                guard self.pendingTransferEpisodeIDs.isEmpty == false,
+                      let session = self.session,
+                      session.activationState == .activated else {
+                    self.stallCheckTask = nil
+                    return
+                }
+                guard self.isBackgrounded == false else { continue }
+                if self.reconcileOutstandingFileTransfers(via: session) {
+                    self.stallCheckTask = nil
+                    await self.refreshSnapshotAndTransfers()
+                    return
+                }
+            }
+        }
     }
 
     private func snapshotWithCurrentTransferState(from snapshot: WatchSyncSnapshot) -> WatchSyncSnapshot {
@@ -623,10 +756,23 @@ final class PhoneWatchSyncController: NSObject {
 
         case .requestFileTransfer:
             guard let episodeURLString = command.episodeURL else { return }
+            #if DEBUG
+            let diagnosticID = WatchSyncLogRedaction.diagnosticID(for: episodeURLString)
+            #endif
+            // A repeated request for a transfer that is already queued or
+            // pending must not trigger another full snapshot rebuild.
+            guard pendingTransferEpisodeIDs.contains(episodeURLString) == false,
+                  requestedFileTransferEpisodeIDs.contains(episodeURLString) == false else {
+                #if DEBUG
+                print("Watch sync ignored duplicate phone fallback transfer request for \(diagnosticID)")
+                #endif
+                return
+            }
+            // An explicit new Watch request re-arms the bounded stall recovery.
+            stallTracker.resetRecoveries(episodeID: episodeURLString)
             requestedFileTransferEpisodeIDs.insert(episodeURLString)
             #if DEBUG
-            let safeEpisodeURL = URL(string: episodeURLString)?.redactedPodcastURLString ?? "<invalid-url>"
-            print("Watch sync received phone fallback transfer request for \(safeEpisodeURL)")
+            print("Watch sync received phone fallback transfer request for \(diagnosticID)")
             #endif
             await refreshSnapshotAndTransfers()
 
@@ -750,20 +896,38 @@ final class PhoneWatchSyncController: NSObject {
         context.saveIfNeeded()
     }
 
-    private func handleFinishedTransfer(episodeID: String?, error: Error?) {
+    private func handleFinishedTransfer(episodeID: String?, queuedAt: TimeInterval?, error: Error?) {
         if let episodeID {
-            pendingTransferEpisodeIDs.remove(episodeID)
-            transferProgressObservers.removeValue(forKey: episodeID)
-            transferProgressByEpisodeID.removeValue(forKey: episodeID)
+            let key = WatchTransferIdentity.key(episodeID: episodeID, queuedAt: queuedAt)
+            transferProgressObservers.removeValue(forKey: key)
+            stallTracker.forget(transferKey: key)
+            // A cancelled duplicate must not clear the state of the transfer
+            // that is still running for the same episode.
+            let hasOtherObserver = transferProgressObservers.keys.contains {
+                $0.hasPrefix(episodeID + "|")
+            }
+            if hasOtherObserver == false {
+                pendingTransferEpisodeIDs.remove(episodeID)
+                transferProgressByEpisodeID.removeValue(forKey: episodeID)
+            }
+            if error == nil {
+                stallTracker.resetRecoveries(episodeID: episodeID)
+            }
         }
         #if DEBUG
+        let diagnosticID = WatchSyncLogRedaction.diagnosticID(for: episodeID)
         if let error {
-            print("Watch sync file transfer failed for \(episodeID ?? "unknown episode"): \(error)")
+            print("Watch sync file transfer failed for \(diagnosticID): \(WatchSyncLogRedaction.describe(error))")
         } else {
-            print("Watch sync file transfer finished for \(episodeID ?? "unknown episode")")
+            print("Watch sync file transfer finished for \(diagnosticID)")
         }
         #endif
 
+        // Terminal state: flush transfer state to the Watch immediately, then
+        // refresh so the next requested transfer can be queued.
+        pendingProgressFlushTask?.cancel()
+        pendingProgressFlushTask = nil
+        pushTransferProgressSnapshot()
         Task {
             await refreshSnapshotAndTransfers()
         }
@@ -778,6 +942,14 @@ extension PhoneWatchSyncController: WCSessionDelegate {
     ) {
         Task { @MainActor in
             guard error == nil, activationState == .activated else { return }
+            // Exactly one refresh: the handshake push also satisfies any
+            // refresh that was deferred while the session was activating.
+            #if DEBUG
+            if refreshDeferredUntilActivation {
+                print("Watch sync running refresh deferred until activation")
+            }
+            #endif
+            refreshDeferredUntilActivation = false
             await refreshSnapshotAndTransfers(forcePush: true)
         }
     }
@@ -839,8 +1011,9 @@ extension PhoneWatchSyncController: WCSessionDelegate {
         error: (any Error)?
     ) {
         let episodeID = fileTransfer.file.metadata?[WatchSyncTransport.transferEpisodeIDKey] as? String
+        let queuedAt = fileTransfer.file.metadata?[WatchSyncTransport.transferQueuedAtKey] as? TimeInterval
         Task { @MainActor in
-            handleFinishedTransfer(episodeID: episodeID, error: error)
+            handleFinishedTransfer(episodeID: episodeID, queuedAt: queuedAt, error: error)
         }
     }
 }

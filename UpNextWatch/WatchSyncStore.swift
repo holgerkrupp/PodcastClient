@@ -28,6 +28,9 @@ final class WatchSyncStore: NSObject, ObservableObject {
     private var directDownloadEpisodesByTask: [String: WatchSyncEpisode] = [:]
     private var automaticDirectDownloadEpisodeIDs: Set<String> = []
     private var directDownloadFailedEpisodeIDs: Set<String> = []
+    /// Snapshots arrive often (transfer progress). Without this, every one
+    /// re-sent the same fallback request and made the phone rebuild.
+    private var fallbackRequestLedger = WatchFallbackRequestLedger()
     private var lastStorageReportSignature: String?
     private var lastStorageReportSentAt: Date = .distantPast
     private var lastComplicationSignature: String?
@@ -264,7 +267,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
         guard !downloadingEpisodeIDs.contains(episode.episodeURL) else { return }
         guard canDirectDownload(episode) else {
             if episode.phoneHasLocalFile {
-                requestPhoneFileTransfer(for: episode)
+                requestPhoneFileTransfer(for: episode, userInitiated: true)
             } else {
                 errorMessage = "This episode does not expose a direct download URL yet."
             }
@@ -531,14 +534,14 @@ final class WatchSyncStore: NSObject, ObservableObject {
                 // @MainActor isolation; WatchConnectivity calls it on its own queue.
                 session.sendMessage(payload, replyHandler: nil) { @Sendable error in
                     #if DEBUG
-                    print("Watch sync immediate storage report failed: \(error)")
+                    print("Watch sync immediate storage report failed: \(WatchSyncLogRedaction.describe(error))")
                     #endif
                 }
                 deliveredImmediately = true
             }
         } catch {
             #if DEBUG
-            print("Failed to send storage report: \(error)")
+            print("Failed to send storage report: \(WatchSyncLogRedaction.describe(error))")
             #endif
         }
 
@@ -600,7 +603,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
             }
 
             #if DEBUG
-            print("Watch sync starting direct URL download for \(episode.episodeURL)")
+            print("Watch sync starting direct URL download for \(WatchSyncLogRedaction.diagnosticID(for: episode.episodeURL))")
             #endif
             automaticDirectDownloadEpisodeIDs.insert(episode.episodeURL)
             downloadEpisode(episode)
@@ -627,8 +630,15 @@ final class WatchSyncStore: NSObject, ObservableObject {
         return scheme == "http" || scheme == "https"
     }
 
-    private func requestPhoneFileTransfer(for episode: WatchSyncEpisode) {
+    private func requestPhoneFileTransfer(for episode: WatchSyncEpisode, userInitiated: Bool = false) {
         guard episode.phoneHasLocalFile else { return }
+        guard fallbackRequestLedger.shouldRequest(
+            episodeID: episode.episodeURL,
+            now: .now,
+            force: userInitiated
+        ) else {
+            return
+        }
         send(
             command: WatchCommand(
                 kind: .requestFileTransfer,
@@ -639,7 +649,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
         )
 
         #if DEBUG
-        print("Watch sync requested phone fallback transfer for \(episode.episodeURL)")
+        print("Watch sync requested phone fallback transfer for \(WatchSyncLogRedaction.diagnosticID(for: episode.episodeURL))")
         #endif
     }
 
@@ -964,6 +974,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
             }
 
             try fileManager.moveItem(at: temporaryURL, to: destinationURL)
+            fallbackRequestLedger.clear(episodeID: episode.episodeURL)
             downloadedFiles[episode.episodeURL] = destinationURL.lastPathComponent
             persistDownloadedFiles()
             recalculateStorageUsage()
@@ -975,12 +986,12 @@ final class WatchSyncStore: NSObject, ObservableObject {
 
             sendStorageReport()
             #if DEBUG
-            print("Watch sync stored episode \(episode.episodeURL) at \(destinationURL.lastPathComponent)")
+            print("Watch sync stored episode \(WatchSyncLogRedaction.diagnosticID(for: episode.episodeURL)) as \(WatchSyncLogRedaction.describeFile(destinationURL))")
             #endif
         } catch {
             errorMessage = error.localizedDescription
             #if DEBUG
-            print("Watch sync failed to store episode \(episode.episodeURL): \(error)")
+            print("Watch sync failed to store episode \(WatchSyncLogRedaction.diagnosticID(for: episode.episodeURL)): \(WatchSyncLogRedaction.describe(error))")
             #endif
         }
     }
@@ -1208,7 +1219,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
             errorMessage = error.localizedDescription
         }
         #if DEBUG
-        print("Watch sync direct URL download failed for \(episode.episodeURL): \(error)")
+        print("Watch sync direct URL download failed for \(WatchSyncLogRedaction.diagnosticID(for: episode.episodeURL)): \(WatchSyncLogRedaction.describe(error))")
         #endif
     }
 
@@ -1424,7 +1435,7 @@ extension WatchSyncStore: WCSessionDelegate {
             try FileManager.default.copyItem(at: file.fileURL, to: temporaryCopy)
         } catch {
             #if DEBUG
-            print("Watch sync failed to copy received file transfer: \(error)")
+            print("Watch sync failed to copy received file transfer: \(WatchSyncLogRedaction.describe(error))")
             #endif
             return
         }
@@ -1434,7 +1445,7 @@ extension WatchSyncStore: WCSessionDelegate {
         let episodeURLString = metadata[WatchSyncTransport.transferEpisodeURLKey] as? String
 
         #if DEBUG
-        print("Watch sync received file transfer for \(episodeID ?? "missing episode id")")
+        print("Watch sync received file transfer for \(WatchSyncLogRedaction.diagnosticID(for: episodeID))")
         #endif
 
         Task { @MainActor in
@@ -1520,7 +1531,7 @@ extension WatchSyncStore: URLSessionDownloadDelegate {
             try FileManager.default.copyItem(at: location, to: temporaryCopy)
         } catch {
             #if DEBUG
-            print("Watch sync failed to copy direct URL download: \(error)")
+            print("Watch sync failed to copy direct URL download: \(WatchSyncLogRedaction.describe(error))")
             #endif
             return
         }
