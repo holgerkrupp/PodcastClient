@@ -112,10 +112,14 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             details: "did_enter_background"
         )
         Player.shared.cachePlaybackStateForRecovery()
+        // Non-blocking: queues the pending breadcrumbs for the file mirror
+        // without waiting for it (#541).
+        CrashBreadcrumbs.shared.persistSoon()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
         CrashBreadcrumbs.shared.record("player_playback_state_cache_requested", details: "will_terminate")
+        CrashBreadcrumbs.shared.persistSoon()
         guard ModelContainerManager.shared.preparedContainer != nil else { return }
         Player.shared.cachePlaybackStateForRecovery()
     }

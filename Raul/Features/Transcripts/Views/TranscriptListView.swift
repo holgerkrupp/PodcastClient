@@ -18,6 +18,7 @@ private struct TranscriptDisplayRow: Identifiable, Sendable {
 }
 
 struct TranscriptListView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Bindable private var synchronizationStore = TranscriptSynchronizationStore.shared
@@ -214,7 +215,7 @@ struct TranscriptListView: View {
                         }
                 )
                 .onAppear {
-                    if canFollowPlayback {
+                    if canFollowPlayback && scenePhase == .active {
                         tracker.start(segments: displayRows.map(\.segment), episodeURL: viewedEpisodeURL, useAlignment: usesPublisherAlignment)
                         tracker.updateEnhancedWords(timingUpgrade.words.words)
                     }
@@ -233,15 +234,32 @@ struct TranscriptListView: View {
                     timingUpgrade.configure(nil, playhead: 0)
                 }
                 .onChange(of: player.playPosition) {
+                    guard scenePhase == .active else { return }
                     tracker.refresh()
                     timingUpgrade.playheadMoved(to: player.playPosition)
+                }
+                // Not interactive (app switcher, lock, background, teardown):
+                // stop the 10 Hz highlight observer and follow-scroll so the
+                // list does no layout work while the scene transitions (#541).
+                // Rows, selection, search and Follow state stay as they are;
+                // returning to active restores the highlight once.
+                .onChange(of: scenePhase) { _, phase in
+                    guard canFollowPlayback else { return }
+                    if phase == .active {
+                        tracker.start(segments: displayRows.map(\.segment), episodeURL: viewedEpisodeURL, useAlignment: usesPublisherAlignment)
+                        tracker.updateEnhancedWords(timingUpgrade.words.words)
+                        timingUpgrade.playheadMoved(to: player.playPosition)
+                        scrollToActiveRow(with: proxy, animated: false)
+                    } else {
+                        tracker.stop()
+                    }
                 }
                 .onChange(of: player.currentEpisodeURL) {
                     tracker.refresh()
                     configureTimingUpgrade()
                 }
                 .onChange(of: canFollowPlayback) {
-                    if canFollowPlayback {
+                    if canFollowPlayback && scenePhase == .active {
                         tracker.start(segments: displayRows.map(\.segment), episodeURL: viewedEpisodeURL, useAlignment: usesPublisherAlignment)
                     } else { tracker.stop() }
                     configureTimingUpgrade()
@@ -279,6 +297,7 @@ struct TranscriptListView: View {
                     scrollToInitialLocation(with: proxy)
                 }
                 .onChange(of: activeDisplayRowID) {
+                    guard scenePhase == .active else { return }
                     scrollToActiveRow(with: proxy, animated: false)
                 }
                 .onChange(of: followPlayback) {
@@ -691,6 +710,7 @@ private struct PartialTranscriptPane: View {
     let episode: Episode
     let startFollowingPlayback: Bool
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable private var liveTranscript = LiveTranscriptController.shared
     @State private var partial: TranscriptPreparedSnapshot?
     @State private var preparation = Preparation()
@@ -708,13 +728,22 @@ private struct PartialTranscriptPane: View {
     /// Reloads when a live cue is finalized, when the tentative cues are revised
     /// (same count included) and when recognition starts or stops. Cheap: it
     /// hashes only the last finalized cue and the few tentative cues.
+    ///
+    /// While the scene is not active the key is constant and reads no live
+    /// state, so recognition updates neither re-render nor publish snapshots
+    /// during app switching or scene teardown (#541). Returning to `.active`
+    /// changes the key and loads once from the current cues.
     private struct LoadKey: Equatable {
         let isLive: Bool
         let cueCount: Int
         let revision: Int
+        var isSuspended = false
     }
 
     private var loadKey: LoadKey {
+        guard scenePhase == .active else {
+            return LoadKey(isLive: false, cueCount: 0, revision: 0, isSuspended: true)
+        }
         var hasher = Hasher()
         hasher.combine(liveTranscript.cues.last)
         hasher.combine(liveTranscript.tentativeCues)
@@ -751,6 +780,9 @@ private struct PartialTranscriptPane: View {
     private func loadPartial() async {
         guard let episodeURL = episode.url else { return }
         let token = preparation.generation.begin()
+        // Suspended: the new generation already makes any running preparation
+        // stale, so its result is dropped instead of published.
+        guard loadKey.isSuspended == false else { return }
         // Wait for the running preparation instead of starting a second one;
         // superseded runs drop out here without doing any work.
         let base = await preparation.inFlight?.value ?? preparation.accumulator

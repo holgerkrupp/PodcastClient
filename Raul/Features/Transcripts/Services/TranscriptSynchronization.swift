@@ -1916,14 +1916,33 @@ enum TranscriptAudioSampler {
         duration: TimeInterval = 7
     ) throws -> Snippet {
         let source = try AVAudioFile(forReading: sourceURL)
+        var didSeek = false
+        return try writeSnippet(using: source, length: source.length, centeredAt: center, duration: duration, didSeek: &didSeek)
+    }
+
+    /// Writes one bounded window from an already open file. `length` is the
+    /// caller's cached `source.length`: reading it again on a compressed file
+    /// (MP3) can rescan the packet table, which is what made per-window opens
+    /// expensive (#541). The file position is only moved when the window does
+    /// not start where the previous read ended. Checks cancellation around the
+    /// synchronous framework calls and never leaves a temporary file behind
+    /// when it throws.
+    static func writeSnippet(
+        using source: AVAudioFile,
+        length: AVAudioFramePosition,
+        centeredAt center: TimeInterval,
+        duration: TimeInterval,
+        didSeek: inout Bool
+    ) throws -> Snippet {
+        try Task.checkCancellation()
         let format = source.processingFormat
-        guard format.sampleRate > 0, source.length > 0 else {
+        guard format.sampleRate > 0, length > 0 else {
             throw TranscriptAudioSnippetError.invalidFormat
         }
         guard duration.isFinite, duration > 0, duration <= maximumSnippetDuration else {
             throw TranscriptAudioSnippetError.durationLimitExceeded
         }
-        let totalDuration = Double(source.length) / format.sampleRate
+        let totalDuration = Double(length) / format.sampleRate
         let actualDuration = min(duration, totalDuration)
         guard actualDuration > 0 else { throw TranscriptAudioSnippetError.invalidFormat }
         let startTime = window(center: center, duration: duration, mediaDuration: totalDuration).lowerBound
@@ -1935,11 +1954,15 @@ enum TranscriptAudioSampler {
         guard estimatedPCMBytes <= 16 * 1_024 * 1_024 else {
             throw TranscriptAudioSnippetError.bufferAllocationFailed
         }
-        source.framePosition = startFrame
+        if source.framePosition != startFrame {
+            source.framePosition = startFrame
+            didSeek = true
+        }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else {
             throw TranscriptAudioSnippetError.bufferAllocationFailed
         }
         try source.read(into: buffer, frameCount: frameCount)
+        try Task.checkCancellation()
         guard buffer.frameLength > 0 else { throw TranscriptAudioSnippetError.emptySample }
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -1993,6 +2016,8 @@ enum TranscriptAudioSampler {
                 interleaved: false
             )
             try output.write(from: converted)
+            // A result nobody will consume is removed by the catch below.
+            try Task.checkCancellation()
             Self.logger.info("publisher_sync_snippet_written duration_seconds=\(Double(buffer.frameLength) / format.sampleRate, format: .fixed(precision: 2)) estimated_pcm_bytes=\(estimatedPCMBytes)")
             return Snippet(url: sampleURL, startTime: Double(startFrame) / format.sampleRate,
                            duration: Double(buffer.frameLength) / format.sampleRate)
@@ -2000,6 +2025,88 @@ enum TranscriptAudioSampler {
             try? FileManager.default.removeItem(at: folder)
             throw error
         }
+    }
+}
+
+/// Session-owned sampler for live transcription (#541). Opens the media file
+/// once, caches its length and format, and reads consecutive windows from the
+/// same `AVAudioFile` so AudioToolbox keeps the packet table it already
+/// scanned. All file I/O runs on this actor, never on the main actor; callers
+/// await it structurally, so cancelling the caller's task is seen by the
+/// cancellation checks around each synchronous read. A single synchronous
+/// AudioToolbox call cannot be interrupted, so lifecycle code must not wait
+/// for the worker that owns the reader.
+actor TranscriptAudioWindowReader {
+    struct Stats: Sendable, Equatable {
+        var opens = 0
+        var windowsRead = 0
+        var seeks = 0
+        var cancellations = 0
+    }
+
+    private static let signposter = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "PodcastClient", category: "TranscriptionIO")
+
+    let url: URL
+    private var file: AVAudioFile?
+    private var length: AVAudioFramePosition?
+    private(set) var stats = Stats()
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    /// Opens the file if needed; validates that it is readable audio.
+    func open() throws {
+        _ = try source()
+    }
+
+    /// Validated media duration in seconds. The first call reads `length`
+    /// (an MP3 packet scan); later calls reuse the cached value.
+    func duration() throws -> TimeInterval {
+        let (file, length) = try sourceAndLength()
+        let sampleRate = file.processingFormat.sampleRate
+        guard sampleRate > 0, length > 0 else { throw TranscriptAudioSnippetError.invalidFormat }
+        return Double(length) / sampleRate
+    }
+
+    /// Same window and offset semantics as `TranscriptAudioSampler.writeSnippet(from:centeredAt:duration:)`.
+    func writeSnippet(centeredAt center: TimeInterval, duration: TimeInterval) throws -> TranscriptAudioSampler.Snippet {
+        do {
+            let (file, length) = try sourceAndLength()
+            let state = Self.signposter.beginInterval("sample_window")
+            defer { Self.signposter.endInterval("sample_window", state) }
+            var didSeek = false
+            let snippet = try TranscriptAudioSampler.writeSnippet(using: file, length: length, centeredAt: center,
+                                                                  duration: duration, didSeek: &didSeek)
+            stats.windowsRead += 1
+            if didSeek { stats.seeks += 1 }
+            return snippet
+        } catch is CancellationError {
+            stats.cancellations += 1
+            throw CancellationError()
+        }
+    }
+
+    private func source() throws -> AVAudioFile {
+        if let file { return file }
+        try Task.checkCancellation()
+        let opened = try AVAudioFile(forReading: url)
+        stats.opens += 1
+        try Task.checkCancellation()
+        file = opened
+        return opened
+    }
+
+    private func sourceAndLength() throws -> (AVAudioFile, AVAudioFramePosition) {
+        let file = try source()
+        if let length { return (file, length) }
+        try Task.checkCancellation()
+        let state = Self.signposter.beginInterval("read_length")
+        let measured = file.length
+        Self.signposter.endInterval("read_length", state)
+        length = measured
+        try Task.checkCancellation()
+        return (file, measured)
     }
 }
 

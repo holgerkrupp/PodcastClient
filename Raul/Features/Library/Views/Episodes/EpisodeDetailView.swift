@@ -936,6 +936,7 @@ private struct EpisodeDetailMetadataSections: View {
 @MainActor
 private struct TranscriptionProgressView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .body) private var progressCardWidth: CGFloat = 200
     let item: TranscriptionItem
     let queueEntry: TranscriptionQueueEntry?
@@ -951,7 +952,10 @@ private struct TranscriptionProgressView: View {
                     Image(systemName: "quote.bubble.fill")
                         .symbolEffect(
                             .pulse.byLayer,
-                            options: reduceMotion ? .nonRepeating : .repeat(.continuous)
+                            options: reduceMotion ? .nonRepeating : .repeat(.continuous),
+                            // #541: no indefinite effect while the scene is
+                            // inactive or tearing down.
+                            isActive: scenePhase == .active
                         )
                         .foregroundStyle(.accent)
                 case .finished:

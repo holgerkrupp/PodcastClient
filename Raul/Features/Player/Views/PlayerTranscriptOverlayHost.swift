@@ -32,6 +32,7 @@ struct PlayerTranscriptOverlayHost: View {
     let onOpenFullTranscript: (_ followPlayback: Bool) -> Void
 
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.scenePhase) private var scenePhase
     @State private var presenter = InlineTranscriptPresenter()
     @Bindable private var player = Player.shared
 
@@ -64,6 +65,9 @@ struct PlayerTranscriptOverlayHost: View {
                 }
             }
             .onDisappear { presenter.stop() }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                presenter.setSceneActive(phase == .active)
+            }
             .onReceive(
                 NotificationCenter.default.publisher(for: .episodeReferencesDidChange)
                     .receive(on: DispatchQueue.main)
@@ -277,6 +281,11 @@ final class InlineTranscriptPresenter {
     /// The canonical document behind `.document` captions; nil for live/partial.
     @ObservationIgnored private var timingDocument: TranscriptDocumentSnapshot?
     @ObservationIgnored private var timingCheckedCurrentEpisodeURL: URL?
+    /// While the scene is not active (#541) live changes and finished loads are
+    /// remembered instead of published; activation applies them once.
+    @ObservationIgnored private var isSceneActive = true
+    @ObservationIgnored private var hasPendingLiveChange = false
+    @ObservationIgnored private var hasPendingPublish = false
 
     init(
         live: LiveTranscriptController = .shared,
@@ -342,12 +351,29 @@ final class InlineTranscriptPresenter {
         timingIdentity = nil
         timingDocument = nil
         timingCheckedCurrentEpisodeURL = nil
+        hasPendingLiveChange = false
+        hasPendingPublish = false
         timing.configure(nil, playhead: 0)
         if let contentSignpost {
             os_signpost(.end, log: PlayerOpeningPerformance.log, name: "Transcript overlay content",
                         signpostID: contentSignpost, "outcome=%{public}s", "hidden")
             self.contentSignpost = nil
         }
+    }
+
+    /// Pauses caption publication while the scene is inactive, in the
+    /// background or tearing down, so recognition updates cause no overlay
+    /// layout during the transition. Activation restores once from the
+    /// controller's current values; cues themselves are never dropped.
+    func setSceneActive(_ active: Bool) {
+        guard active != isSceneActive else { return }
+        isSceneActive = active
+        guard active else { return }
+        if hasPendingLiveChange {
+            hasPendingLiveChange = false
+            liveDidChange(session: session)
+        }
+        if hasPendingPublish { publish() }
     }
 
     /// Ends the show → first caption/status interval once SwiftUI mounted it.
@@ -561,6 +587,12 @@ final class InlineTranscriptPresenter {
 
     private func liveDidChange(session: Int) {
         guard session == self.session, let episodeURL else { return }
+        guard isSceneActive else {
+            // Not re-armed while suspended: further changes cost nothing until
+            // activation re-reads the current values once.
+            hasPendingLiveChange = true
+            return
+        }
         observeLive(session: session)
         guard hasLoaded || kind == .live else {
             // The initial load is still running and re-checks live state itself,
@@ -627,6 +659,11 @@ final class InlineTranscriptPresenter {
     private func publish() {
         guard let episodeURL else { return }
         hasLoaded = true
+        guard isSceneActive else {
+            hasPendingPublish = true
+            return
+        }
+        hasPendingPublish = false
         revision += 1
         state = InlineTranscriptState.make(
             kind: kind,

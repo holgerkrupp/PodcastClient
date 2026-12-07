@@ -22,6 +22,7 @@ import AppKit
 /// around the playback position, so neither a long publisher transcript nor a
 /// growing live transcript is re-wrapped in full (#495, #520).
 struct TranscriptView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     #if os(macOS)
@@ -127,7 +128,20 @@ struct TranscriptView: View {
                     materialize(layout: layout, recenter: true)
                 }
                 .onAppear {
-                    if canFollowPlayback { startTracker() }
+                    if canFollowPlayback && scenePhase == .active { startTracker() }
+                }
+                // Not interactive: stop the highlight observer and caption
+                // window recentering; restore once from the current playhead
+                // on return (#541).
+                .onChange(of: scenePhase) { _, phase in
+                    guard canFollowPlayback else { return }
+                    if phase == .active {
+                        if followPlayback { materialize(layout: layout, recenter: true) }
+                        startTracker()
+                        onPlaybackTimeChange?(currentTime)
+                    } else {
+                        tracker.stop()
+                    }
                 }
                 .onDisappear { tracker.stop() }
                 .onChange(of: enhancedWords) {
@@ -159,6 +173,7 @@ struct TranscriptView: View {
                     }
                 }
                 .onChange(of: currentTime) {
+                    guard scenePhase == .active else { return }
                     // Never move a window the listener is reading; a saved
                     // partial transcript cannot follow, so it stays put too.
                     if followPlayback && canFollowPlayback {
@@ -184,15 +199,16 @@ struct TranscriptView: View {
                 .onChange(of: canFollowPlayback) {
                     if canFollowPlayback {
                         followPlayback = true
-                        startTracker()
+                        if scenePhase == .active { startTracker() }
                     } else {
                         tracker.stop()
                     }
                 }
                 // A new caption or a new highlighted line changes this key.
                 // A word change within the same line does not scroll the view.
-                .task(id: scrollTarget) {
-                    guard let target = scrollTarget else { return }
+                // Nil while not active, so returning to active re-runs the scroll.
+                .task(id: scenePhase == .active ? scrollTarget : nil) {
+                    guard let target = scrollTarget, scenePhase == .active else { return }
                     // Give the lazy stack an opportunity to lay out the new caption.
                     await Task.yield()
                     guard !Task.isCancelled, followPlayback, scrollTarget == target else { return }

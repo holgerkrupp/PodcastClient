@@ -444,6 +444,7 @@ private struct EpisodeRowNowPlayingBadge: View {
     let width: CGFloat
     let height: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
 
     var body: some View {
@@ -453,7 +454,10 @@ private struct EpisodeRowNowPlayingBadge: View {
                     Label("Now Playing", systemImage: "waveform")
                         .symbolEffect(
                             .bounce.up.byLayer,
-                            options: reduceMotion ? .nonRepeating : .repeat(.continuous)
+                            options: reduceMotion ? .nonRepeating : .repeat(.continuous),
+                            // #541: no indefinite effect while the scene is
+                            // inactive or tearing down.
+                            isActive: scenePhase == .active
                         )
                         .esaForeground(.primary)
                         .font(.title.bold())

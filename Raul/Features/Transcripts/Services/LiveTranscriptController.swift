@@ -658,12 +658,17 @@ final class LiveTranscriptController {
         var sessionFingerprint: String?
         var stats = SessionStats()
         var stage = "eligibility"
+        // One reader per session: opens the file once, off the main actor,
+        // and keeps its packet table across windows (#541).
+        let reader = TranscriptAudioWindowReader(url: mediaURL)
         do {
             let initialSignature: FileSignature
             do {
                 stage = "open_media"
                 initialSignature = try Self.fileSignature(mediaURL)
-                _ = try AVAudioFile(forReading: mediaURL)
+                try await reader.open()
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 stats.lastFailure = "open_media"
                 markUnavailable(token: token, reason: .invalidAudioFormat)
@@ -703,8 +708,10 @@ final class LiveTranscriptController {
             if isVideo {
                 duration = try await AVURLAsset(url: mediaURL).load(.duration).seconds
             } else {
-                duration = try await Task.detached(priority: .utility) { try TranscriptAudioSampler.duration(of: mediaURL) }.value
+                duration = try await reader.duration()
             }
+            try Task.checkCancellation()
+            guard generation == token else { return }
             guard duration.isFinite, duration > 0 else { throw TranscriptAudioSnippetError.invalidFormat }
             let initialTime = Player.shared.videoPlayer.currentTime().seconds
             var cursor = initialTime.isFinite ? max(0, floor(initialTime / 7) * 7) : 0
@@ -771,9 +778,9 @@ final class LiveTranscriptController {
                     if isVideo {
                         snippet = try await Self.extractVideoAudioWindow(mediaURL: mediaURL, start: max(0, center - min(7, duration) / 2), duration: min(7, duration))
                     } else {
-                        snippet = try await Task.detached(priority: .utility) {
-                            try TranscriptAudioSampler.writeSnippet(from: mediaURL, centeredAt: center, duration: min(7, duration))
-                        }.value
+                        // Structured await: cancelling this worker is seen by
+                        // the reader's checks around each synchronous read.
+                        snippet = try await reader.writeSnippet(centeredAt: center, duration: min(7, duration))
                     }
                 } catch is CancellationError {
                     throw CancellationError()
@@ -792,6 +799,10 @@ final class LiveTranscriptController {
                     continue
                 }
                 defer { try? FileManager.default.removeItem(at: snippet.url.deletingLastPathComponent()) }
+                // A window that finished after a stop or seek restart is stale:
+                // drop it (the defer removes its file) before starting Speech.
+                try Task.checkCancellation()
+                guard generation == token else { break }
                 let snippetStart = snippet.startTime
                 let windowDuration = min(snippet.duration ?? 7, 7, max(0, duration - snippetStart))
                 var normalized: WindowCues?
@@ -907,7 +918,8 @@ final class LiveTranscriptController {
             AppDiagnostics.log("live_transcript_failed stage=\(stage) error_domain=\(nsError.domain) error_code=\(nsError.code)")
             markUnavailable(token: token, reason: .analysisFailed)
         }
-        AppDiagnostics.log("live_transcript_session_ended start=\(stats.startOutcome) windows=\(stats.windows) failed_windows=\(stats.failedWindows) blank_results=\(stats.blankResults) rejected_results=\(stats.rejectedResults) file_fallbacks=\(stats.fileInputFallbacks) last_failure=\(stats.lastFailure)")
+        let sampler = await reader.stats
+        AppDiagnostics.log("live_transcript_session_ended start=\(stats.startOutcome) windows=\(stats.windows) failed_windows=\(stats.failedWindows) blank_results=\(stats.blankResults) rejected_results=\(stats.rejectedResults) file_fallbacks=\(stats.fileInputFallbacks) last_failure=\(stats.lastFailure) sampler_opens=\(sampler.opens) sampler_windows=\(sampler.windowsRead) sampler_seeks=\(sampler.seeks) sampler_cancellations=\(sampler.cancellations)")
         if !pending.isEmpty, let sessionFingerprint {
             do {
                 // A stale outcome is terminal; requeueing it would only block the retry queue.

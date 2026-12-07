@@ -183,10 +183,19 @@ struct TranscriptGenerationActionsView: View {
 }
 
 struct LiveTranscriptCoverageView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Bindable private var live = LiveTranscriptController.shared
     let episode: Episode
+    /// Coverage frozen while the scene is not active, so each analyzed window
+    /// does not re-render this view during app switching or teardown (#541).
+    @State private var suspendedRanges: [LiveTranscriptState.Coverage]?
 
     private var ranges: [LiveTranscriptState.Coverage] {
+        if scenePhase != .active, let suspendedRanges { return suspendedRanges }
+        return currentRanges
+    }
+
+    private var currentRanges: [LiveTranscriptState.Coverage] {
         if live.isActive(for: episode) { return live.coverage }
         guard let data = episode.liveTranscriptData,
               let state = try? JSONDecoder().decode(LiveTranscriptState.self, from: data) else { return [] }
@@ -205,6 +214,13 @@ struct LiveTranscriptCoverageView: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                suspendedRanges = nil
+            } else if suspendedRanges == nil {
+                suspendedRanges = currentRanges
+            }
+        }
     }
 
     private func format(_ time: TimeInterval) -> String {
