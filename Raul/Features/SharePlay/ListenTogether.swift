@@ -172,7 +172,12 @@ final class ListenTogetherController {
             let episodeURL = try await episodeURLInLibrary(for: activity)
             // Load without playing: the coordinator starts playback in step
             // with the group.
-            await Player.shared.playEpisode(episodeURL, playDirectly: false, skipProtectionBehavior: .ignore)
+            await Player.shared.playEpisode(
+                episodeURL,
+                playDirectly: false,
+                playbackOrigin: .sharePlay,
+                skipProtectionBehavior: .ignore
+            )
         } catch {
             AppDiagnostics.log("SharePlay: could not load \(activity.episodeURL.redactedPodcastURLString): \(error.localizedDescription)")
         }

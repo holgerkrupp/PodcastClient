@@ -641,7 +641,7 @@ struct PlayPlaylistIntent: AudioPlaybackIntent {
             throw PodcastIntentError("That playlist is empty.")
         }
         let player = try await preparedIntentPlayer()
-        await player.playEpisode(url, playDirectly: true)
+        await player.playEpisode(url, playDirectly: true, playbackOrigin: .siri)
         return .result(dialog: "Playing \(playlist.title).")
     }
 }

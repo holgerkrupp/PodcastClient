@@ -357,6 +357,33 @@ actor AppIntentLibraryQueryActor {
         }
     }
 
+    func episodeURL(forSiriMediaIdentifier identifier: String) throws -> String? {
+        let episodes = try modelContext.fetch(FetchDescriptor<Episode>())
+        return episodes.first {
+            SiriMediaIdentifier.episode(forStableIdentityKey: $0.stableEpisodeIdentityKey) == identifier
+        }?.url?.absoluteString
+    }
+
+    func episodeURL(forSiriPodcastIdentifier identifier: String) throws -> String? {
+        let podcasts = try modelContext.fetch(FetchDescriptor<Podcast>())
+        guard let podcast = podcasts.first(where: {
+            SiriMediaIdentifier.podcast(forStableIdentityKey: $0.stablePodcastIdentityKey) == identifier
+        }) else {
+            return nil
+        }
+
+        let episodes = podcast.episodes ?? []
+        let inProgress = episodes
+            .filter { ($0.metaData?.playPosition ?? 0) > 1 && $0.metaData?.completionDate == nil }
+            .sorted {
+                ($0.metaData?.lastPlayed ?? .distantPast) > ($1.metaData?.lastPlayed ?? .distantPast)
+            }
+        let latest = episodes.sorted {
+            ($0.publishDate ?? .distantPast) > ($1.publishDate ?? .distantPast)
+        }
+        return (inProgress + latest).first(where: { $0.url != nil })?.url?.absoluteString
+    }
+
     func episodes(matching string: String, limit: Int) throws -> [IntentEpisodeSnapshot] {
         var descriptor = FetchDescriptor<Episode>(
             predicate: #Predicate { episode in
@@ -467,6 +494,14 @@ enum LibraryEntityLookup {
         try await queryActor().episodes(withURLStrings: identifiers)
     }
 
+    static func episodeURL(forSiriMediaIdentifier identifier: String) async throws -> String? {
+        try await queryActor().episodeURL(forSiriMediaIdentifier: identifier)
+    }
+
+    static func episodeURL(forSiriPodcastIdentifier identifier: String) async throws -> String? {
+        try await queryActor().episodeURL(forSiriPodcastIdentifier: identifier)
+    }
+
     static func episodes(matching string: String) async throws -> [IntentEpisodeSnapshot] {
         try await queryActor().episodes(matching: string, limit: resultLimit)
     }
@@ -520,7 +555,7 @@ struct PlayEpisodeIntent: AudioPlaybackIntent {
             throw PlayPodcastEpisodeError.episodeNotFound
         }
         let player = try await preparedIntentPlayer()
-        await player.playEpisode(url, playDirectly: true)
+        await player.playEpisode(url, playDirectly: true, playbackOrigin: .siri)
         return .result()
     }
 }
@@ -546,7 +581,7 @@ struct PlayLatestEpisodeIntent: AudioPlaybackIntent {
             throw PlayPodcastEpisodeError.episodeNotFound
         }
 
-        await player.playEpisode(episodeURL, playDirectly: true)
+        await player.playEpisode(episodeURL, playDirectly: true, playbackOrigin: .siri)
         return .result(dialog: "Playing \(episode.title).")
     }
 }

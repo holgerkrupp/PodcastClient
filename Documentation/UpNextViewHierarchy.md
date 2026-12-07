@@ -51,7 +51,7 @@ The public in-app **Settings → Help & About → Using Up Next** manual must re
 
 When changing an action's **placement, grouping, visual control, gesture, name, default, availability, effect, or interaction flow**, update its matching user-facing guide topic in the **same PR**, alongside this document. Include correct step-by-step paths, current control labels, real/sanitized UI screenshots, and safe contextual “Open …” destinations. Check compact/short iPhone layouts, regular-width/macOS differences, localization, accessibility, and OS gating. If a topic does not yet exist, add it once the guide system lands and track interim omissions in #347; do not let stale copy or screenshots become the released documentation.
 
-This applies to all frequently used and More-menu actions listed in the tables, plus subscription, refresh, chapter, transcript, queue, playlist, Siri/App Intent, widget, bookmark, export, sync and Settings behavior. Follow the repository-wide [AGENTS.md](../AGENTS.md) User Guide maintenance rule.
+This applies to all frequently used and More-menu actions listed in the tables, plus subscription, refresh, chapter, transcript, queue, playlist, Siri/App Intent, widget, bookmark, export, sync and Settings behavior. Siri media suggestions are donated only after a genuine user-initiated episode start is confirmed; automatic continuation, restoration, interruption recovery and Siri-originated playback do not create a new listening choice. Follow the repository-wide [AGENTS.md](../AGENTS.md) User Guide maintenance rule.
 
 ## Before / after inventory
 

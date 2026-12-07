@@ -2,6 +2,9 @@
 import UIKit
 import BackgroundTasks
 import UserNotifications
+#if os(iOS)
+import Intents
+#endif
 
 @MainActor
 final class BackgroundSessionCompletionCoordinator {
@@ -218,6 +221,15 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 
         return true
     }
+
+#if os(iOS)
+    func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
+        if intent is INPlayMediaIntent {
+            return SiriPlayMediaIntentHandler()
+        }
+        return nil
+    }
+#endif
 
     private func applicationStateName(_ state: UIApplication.State) -> String {
         switch state {

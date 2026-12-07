@@ -18,10 +18,10 @@ struct WidgetPlayPauseIntent: AudioPlaybackIntent {
         if player.isPlaying {
             player.pause()
         } else if player.currentEpisodeURL != nil {
-            player.play()
+            player.play(origin: .siri)
         } else if let playlistActor = player.playlistActor,
                   let firstURL = (try? await playlistActor.orderedEpisodeURLs())?.first {
-            await player.playEpisode(firstURL, playDirectly: true)
+            await player.playEpisode(firstURL, playDirectly: true, playbackOrigin: .siri)
         }
         await PlayNextWidgetSync.publishPlaybackState()
         return .result()
@@ -84,7 +84,7 @@ struct WidgetPlayEpisodeIntent: AudioPlaybackIntent {
         #else
         guard let url = URL(string: episodeID) else { return .result() }
         let player = try await preparedIntentPlayer()
-        await player.playEpisode(url, playDirectly: true)
+        await player.playEpisode(url, playDirectly: true, playbackOrigin: .siri)
         await PlayNextWidgetSync.publishPlaybackState()
         return .result()
         #endif

@@ -25,6 +25,7 @@
 		48C038EF2FF7806300343AF1 /* CloudDataPresence in Frameworks */ = {isa = PBXBuildFile; productRef = 48C038EE2FF7806300343AF1 /* CloudDataPresence */; };
 		48C30C272E4B5B8200E51444 /* mp3ChapterReader in Frameworks */ = {isa = PBXBuildFile; productRef = 48C30C262E4B5B8200E51444 /* mp3ChapterReader */; };
 		48E626F72FA0307A0045AC1C /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F62FA0307A0045AC1C /* AppIntents.framework */; };
+		48E626F82FA0307A0045AC1C /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F92FA0307A0045AC1C /* Intents.framework */; };
 		7BD56FCE270E923E6668CC89 /* PodcastAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6074A10FAF20A62C04391E91 /* PodcastAccess.swift */; };
 		7CD337B61A4F2955F16FA2FC /* URLextension.swift in Sources */ = {isa = PBXBuildFile; fileRef = A556E5871DD8D34CE85CAEC3 /* URLextension.swift */; };
 		A1B2C3012F00000100000001 /* PlayNextWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3022F00000100000001 /* PlayNextWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -131,6 +132,7 @@
 		48B638D02F59999F00940B67 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		48BCBD5F2FC99A95008EC322 /* Apple Podcasts to OPML.shortcut */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Apple Podcasts to OPML.shortcut"; sourceTree = "<group>"; };
 		48E626F62FA0307A0045AC1C /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = /System/Library/Frameworks/AppIntents.framework; sourceTree = "<absolute>"; };
+		48E626F92FA0307A0045AC1C /* Intents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Intents.framework; path = /System/Library/Frameworks/Intents.framework; sourceTree = "<absolute>"; };
 		570D577AE9AB21D83F25F693 /* TVPremiumBootstrap.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TVPremiumBootstrap.swift; sourceTree = "<group>"; };
 		605A4946FADBAE47AE4D9CBE /* DateExtensions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = DateExtensions.swift; path = Raul/Shared/Extensions/DateExtensions.swift; sourceTree = "<group>"; };
 		6074A10FAF20A62C04391E91 /* PodcastAccess.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = PodcastAccess.swift; path = Raul/Shared/Services/PodcastAccess.swift; sourceTree = "<group>"; };
@@ -301,6 +303,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				48E626F82FA0307A0045AC1C /* Intents.framework in Frameworks */,
 				4812C1023020000100000001 /* CloudKitSyncMonitor in Frameworks */,
 				48C038EF2FF7806300343AF1 /* CloudDataPresence in Frameworks */,
 				48C30C272E4B5B8200E51444 /* mp3ChapterReader in Frameworks */,
@@ -402,6 +405,7 @@
 			isa = PBXGroup;
 			children = (
 				48E626F62FA0307A0045AC1C /* AppIntents.framework */,
+				48E626F92FA0307A0045AC1C /* Intents.framework */,
 				4845F15A2E7D32980096FCA6 /* WidgetKit.framework */,
 				4845F15C2E7D32980096FCA6 /* SwiftUI.framework */,
 			);

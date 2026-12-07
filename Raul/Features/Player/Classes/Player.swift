@@ -589,6 +589,11 @@ class Player {
     private var currentPlaybackUsesAlternateMedia = false
     private var playbackLoadGeneration: UInt64 = 0
     private var playEpisodeRequestGeneration: UInt64 = 0
+    private var siriMediaInteractionGeneration: UInt64 = 0
+    private var pendingSiriMediaPlaybackSnapshot: SiriMediaPlaybackSnapshot?
+    private let siriMediaInteractionDonationCoordinator = SiriMediaInteractionDonationCoordinator(
+        donator: SiriMediaInteractionDonationService.shared
+    )
     /// Identity of the episode whose item is actually installed in AVPlayer.
     /// `currentEpisodeURL` can move ahead while an async load is being prepared.
     private var activePlaybackEpisodeURL: URL?
@@ -1657,6 +1662,7 @@ class Player {
         await playEpisode(
             resumeURL,
             playDirectly: false,
+            playbackOrigin: .restoration,
             skipProtectionBehavior: .ignore
         )
     }
@@ -3037,6 +3043,7 @@ class Player {
                 episodeURL,
                 playDirectly: false,
                 startingAt: position,
+                playbackOrigin: .synchronization,
                 skipProtectionBehavior: .ignore
             )
         }
@@ -3405,8 +3412,10 @@ class Player {
         playDirectly: Bool = true,
         startingAt time: Double? = nil,
         mediaSelection requestedMediaSelection: PlaybackMediaSelection? = nil,
+        playbackOrigin: PlaybackRequestOrigin = .userInitiated,
         skipProtectionBehavior: SkipProtectionBehavior = .protect
     ) async {
+        pendingSiriMediaPlaybackSnapshot = nil
         playEpisodeRequestGeneration &+= 1
         let requestGeneration = playEpisodeRequestGeneration
         func isLatestRequest() -> Bool {
@@ -3640,6 +3649,7 @@ class Player {
             guard isLatestRequest() else { return }
         }
         if playDirectly {
+            armSiriMediaPlaybackDonationIfNeeded(origin: playbackOrigin)
             await playPreparedEpisode()
             guard isLatestRequest() else { return }
         }
@@ -3988,6 +3998,7 @@ class Player {
                 playDirectly: context.wasPlaying,
                 startingAt: context.position,
                 mediaSelection: context.mediaSelection,
+                playbackOrigin: .restoration,
                 skipProtectionBehavior: .ignore
             )
         } else {
@@ -4206,6 +4217,7 @@ class Player {
             unexpectedPauseReconciliationTask?.cancel()
             unexpectedPauseReconciliationTask = nil
             finishEpisodeTransitionBackgroundTask()
+            donatePendingSiriMediaPlaybackIfNeeded()
             if isPlaying == false {
                 // AVPlayer is already playing. In particular, never reactivate
                 // the audio session from a KVO callback (including SharePlay).
@@ -4396,6 +4408,7 @@ class Player {
     private func transitionToPaused(pauseEngine: Bool) {
         unexpectedPauseReconciliationTask?.cancel()
         unexpectedPauseReconciliationTask = nil
+        pendingSiriMediaPlaybackSnapshot = nil
         // Cancel pending activation before any late AVPlayer KVO can interpret
         // an explicitly requested pause as permission to start playback again.
         if pauseEngine {
@@ -4473,12 +4486,56 @@ class Player {
     
     private func resumeAfterInterruption(){
         AppDiagnostics.log("Interruption Ended")
-        play()
+        play(origin: .interruptionRecovery)
     }
     
-    func play(){
+    func play(origin: PlaybackRequestOrigin = .userInitiated){
         StoreLaunchTimer.recordMilestone("play_command")
+        if origin == .userInitiated {
+            armSiriMediaPlaybackDonationIfNeeded(origin: origin)
+        } else {
+            pendingSiriMediaPlaybackSnapshot = nil
+        }
         transitionToPlaying(updateEngineRate: true, preparePlaybackSource: true)
+    }
+
+    private func armSiriMediaPlaybackDonationIfNeeded(origin: PlaybackRequestOrigin) {
+        guard origin == .userInitiated,
+              currentPlaybackSource != .liveRemote,
+              let episode = currentEpisode else {
+            pendingSiriMediaPlaybackSnapshot = nil
+            return
+        }
+
+        siriMediaInteractionGeneration &+= 1
+        let episodeIdentifier = SiriMediaIdentifier.episode(
+            forStableIdentityKey: episode.stableEpisodeIdentityKey
+        )
+        let podcastIdentifier = episode.podcast.map {
+            SiriMediaIdentifier.podcast(forStableIdentityKey: $0.stablePodcastIdentityKey)
+        }
+#if canImport(UIKit)
+        let artworkData = currentArtworkImage?.jpegData(compressionQuality: 0.8)
+#else
+        let artworkData: Data? = nil
+#endif
+        pendingSiriMediaPlaybackSnapshot = SiriMediaPlaybackSnapshot(
+            episodeIdentifier: episodeIdentifier,
+            episodeTitle: episode.title,
+            podcastIdentifier: podcastIdentifier,
+            podcastTitle: episode.podcast?.title,
+            podcastAuthor: episode.podcast?.author,
+            artworkData: artworkData,
+            resumePlayback: sanitizedPosition(playPosition) > 1,
+            playbackSpeed: max(Double(playbackRate), 0.1),
+            interactionGeneration: siriMediaInteractionGeneration
+        )
+    }
+
+    private func donatePendingSiriMediaPlaybackIfNeeded() {
+        guard let snapshot = pendingSiriMediaPlaybackSnapshot else { return }
+        pendingSiriMediaPlaybackSnapshot = nil
+        siriMediaInteractionDonationCoordinator.donateIfNeeded(snapshot)
     }
 
     private func playPreparedEpisode() async {
@@ -5161,6 +5218,7 @@ class Player {
                 await playEpisode(
                     nextEpisodeURL,
                     playDirectly: true,
+                    playbackOrigin: .automatic,
                     skipProtectionBehavior: .ignore
                 )
 

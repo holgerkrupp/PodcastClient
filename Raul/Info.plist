@@ -70,8 +70,17 @@
 	</array>
 	<key>IntentsSupported</key>
 	<array>
+		<string>INPlayMediaIntent</string>
 		<string>ResumePlaybackIntent</string>
 		<string>BookmarkCurrentPlaybackIntent</string>
+	</array>
+	<key>INIntentsSupported</key>
+	<array>
+		<string>INPlayMediaIntent</string>
+	</array>
+	<key>INSupportedMediaCategories</key>
+	<array>
+		<string>INMediaCategoryPodcasts</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>

@@ -133,7 +133,7 @@ struct ResumePlaybackIntent: AppIntent {
    
     func perform() async throws -> some IntentResult {
         let player = try await preparedIntentPlayer()
-        await player.play()
+        await player.play(origin: .siri)
         return .result()
     }
 }
@@ -201,7 +201,7 @@ struct PlayFirstUpNextIntent: AppIntent {
             return .result()
         }
 
-        await player.playEpisode(firstURL, playDirectly: true)
+        await player.playEpisode(firstURL, playDirectly: true, playbackOrigin: .siri)
         return .result()
     }
 }
@@ -221,7 +221,7 @@ struct PlayNextUpNextIntent: AppIntent {
             return .result()
         }
 
-        await player.playEpisode(nextURL, playDirectly: true)
+        await player.playEpisode(nextURL, playDirectly: true, playbackOrigin: .siri)
         return .result()
     }
 }
@@ -378,7 +378,7 @@ struct PlayPodcastEpisodeIntent: AudioPlaybackIntent {
             throw PlayPodcastEpisodeError.episodeHasNoAudio
         }
 
-        await player.playEpisode(episodeURL, playDirectly: true)
+        await player.playEpisode(episodeURL, playDirectly: true, playbackOrigin: .siri)
         return .result(dialog: "Playing episode \(request.episodeNumber) of \(storedPodcast.title).")
     }
 

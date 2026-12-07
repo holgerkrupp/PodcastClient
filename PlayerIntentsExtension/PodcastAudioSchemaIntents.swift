@@ -97,7 +97,7 @@ struct WarmupPodcastAudioIntent {
         let episodeURL = try await audioEntity.episodeURL()
         let player = try await preparedIntentPlayer()
         if player.currentEpisodeURL != episodeURL {
-            await player.playEpisode(episodeURL, playDirectly: false)
+            await player.playEpisode(episodeURL, playDirectly: false, playbackOrigin: .siri)
         }
         return .result(value: PodcastWarmupResult(id: episodeURL.absoluteString))
     }
@@ -129,9 +129,9 @@ struct PlayPodcastAudioIntent: AudioPlaybackIntent {
         // A warmup already loaded this episode; just start it.
         if warmupAudioQueueResult?.id == episodeURL.absoluteString,
            player.currentEpisodeURL == episodeURL {
-            player.play()
+            player.play(origin: .siri)
         } else {
-            await player.playEpisode(episodeURL, playDirectly: true)
+            await player.playEpisode(episodeURL, playDirectly: true, playbackOrigin: .siri)
         }
         return .result()
     }
