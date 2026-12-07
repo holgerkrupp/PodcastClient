@@ -389,14 +389,17 @@ actor PlaylistModelActor {
             by: \.0
         ).mapValues { $0.map(\.1) }
 
+        let removedEntryIDs = Set(matchingEntries.map(\.persistentModelID))
         for entry in matchingEntries {
             entry.episode?.refresh.toggle()
             modelContext.delete(entry)
         }
         var changes: [PlaylistMembershipChange] = []
         for affectedPlaylistID in affectedPlaylistIDs {
+            // Deleted-but-uncommitted entries can come back from the fetch;
+            // skip them by identity before touching their relationships.
             let entries = try fetchOrderedEntries(in: affectedPlaylistID)
-                .filter { $0.episode?.url != episodeURL }
+                .filter { !removedEntryIDs.contains($0.persistentModelID) && $0.episode?.url != episodeURL }
             for (index, entry) in entries.enumerated() {
                 entry.order = index
             }
@@ -582,12 +585,16 @@ actor PlaylistModelActor {
     ) throws -> PlaylistEntry? {
         let matchingEntries = try existingEntries(for: episodeURL, in: playlistID)
         let reusableEntry = matchingEntries.first
+        let matchingEntryIDs = Set(matchingEntries.map(\.persistentModelID))
 
+        // Drop matches by identity first so the deleted duplicates' episode
+        // relationship is never read after the delete (#552).
+        sortedEntries.removeAll {
+            matchingEntryIDs.contains($0.persistentModelID) || $0.episode?.url == episodeURL
+        }
         for duplicateEntry in matchingEntries.dropFirst() {
             modelContext.delete(duplicateEntry)
         }
-
-        sortedEntries.removeAll { $0.episode?.url == episodeURL }
         return reusableEntry
     }
 
@@ -645,7 +652,21 @@ actor PlaylistModelActor {
     func containsEpisodeURL(_ episodeURL: URL) throws -> Bool {
         guard let playlist = try fetchPlaylist() else { return false }
         guard playlist.isSmartPlaylist == false else { return false }
-        return try existingEntries(for: episodeURL, in: playlistID).isEmpty == false
+        return try containsEntry(for: episodeURL)
+    }
+
+    /// Episode URLs of this manual playlist's members, read in this actor's
+    /// own context and returned as values for the shared row membership
+    /// index. `nil` when the playlist is missing or smart (#552).
+    func memberEpisodeURLs() throws -> Set<URL>? {
+        guard let playlist = try fetchPlaylist(), playlist.isSmartPlaylist == false else { return nil }
+        let playlistID = playlistID
+        let entries = try modelContext.fetch(FetchDescriptor<PlaylistEntry>(
+            predicate: #Predicate<PlaylistEntry> { entry in
+                entry.playlist != nil && entry.playlist!.id == playlistID
+            }
+        ))
+        return Set(entries.compactMap { $0.episode?.url })
     }
 
     /// Appends an episode only when it is not already in this playlist. The
@@ -891,18 +912,24 @@ actor PlaylistModelActor {
             return
         }
 
-        let identities = matchingEntries.compactMap { $0.episode?.stableEpisodeIdentity }
+        // Capture everything read from the entries before deleting them; a
+        // deleted entry's relationships must not be faulted afterwards (#552).
+        let removedEpisodes = matchingEntries.compactMap(\.episode)
+        let identities = removedEpisodes.map(\.stableEpisodeIdentity)
+        let removedEntryIDs = Set(matchingEntries.map(\.persistentModelID))
         if origin == .user {
-            for episode in matchingEntries.compactMap(\.episode) {
+            for episode in removedEpisodes {
                 ensureMetadata(for: episode)
                 episode.metaData?.systemSuppressionReason = .manualPlaylistRemoval
             }
         }
+        for episode in removedEpisodes {
+            episode.refresh.toggle()
+        }
         for entry in matchingEntries {
             modelContext.delete(entry)
-            entry.episode?.refresh.toggle()
         }
-        let remaining = try fetchOrderedEntries().filter { !matchingEntries.contains($0) }
+        let remaining = try fetchOrderedEntries().filter { !removedEntryIDs.contains($0.persistentModelID) }
         for (index, entry) in remaining.enumerated() {
             entry.order = index
         }
@@ -1065,9 +1092,10 @@ actor PlaylistModelActor {
             by: \.0
         ).mapValues { $0.map(\.1) }
 
+        let removedEntryIDs = Set(entries.map(\.persistentModelID))
         for entry in entries {
-            modelContext.delete(entry)
             entry.episode?.refresh.toggle()
+            modelContext.delete(entry)
         }
 
         var changes: [PlaylistMembershipChange] = []
@@ -1079,7 +1107,7 @@ actor PlaylistModelActor {
                 // Deleted-but-uncommitted entries can still come back from a
                 // fetch, so drop them the same way the dequeue path does.
                 let remaining = try fetchOrderedEntries(in: playlistID)
-                    .filter { $0.episode?.url != episodeURL }
+                    .filter { !removedEntryIDs.contains($0.persistentModelID) && $0.episode?.url != episodeURL }
                 for (index, entry) in remaining.enumerated() {
                     entry.order = index
                 }

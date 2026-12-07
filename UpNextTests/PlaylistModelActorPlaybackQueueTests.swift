@@ -497,6 +497,130 @@ final class PlaylistModelActorPlaybackQueueTests: XCTestCase {
 }
 
 private extension PlaylistModelActorPlaybackQueueTests {
+    // MARK: - Value-only row membership (#552)
+
+    func testMembershipIndexReflectsAddMoveAndRemove() async throws {
+        let fixture = try makeFixture(selectedPlaylistTitle: "Selected")
+        let playlistID = fixture.selectedPlaylist.id
+        let url0 = try XCTUnwrap(fixture.episodes[0].url)
+        let url1 = try XCTUnwrap(fixture.episodes[1].url)
+        let index = EpisodePlaylistMembershipIndex(coalescingDelay: .zero)
+
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url0), .unknown)
+        index.ensureLoaded(playlistID, in: fixture.container)
+        await index.refreshNow()
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url0), .nonMember)
+
+        let actor = try PlaylistModelActor(
+            modelContainer: fixture.container,
+            storeManager: fixture.storeManager,
+            playlistID: playlistID
+        )
+        try await actor.add(episodeURL: url0, to: .end)
+        try await actor.add(episodeURL: url1, to: .end)
+        await index.refreshNow()
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url0), .member)
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url1), .member)
+
+        try await actor.moveEntry(from: 1, to: 0)
+        try await actor.insert(episodeURL: url0, after: nil)
+        await index.refreshNow()
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url0), .member)
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url1), .member)
+
+        try await actor.remove(episodeURL: url0)
+        await index.refreshNow()
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url0), .nonMember)
+        XCTAssertEqual(index.membership(playlistID: playlistID, episodeURL: url1), .member)
+        // Another playlist that was never requested stays unknown.
+        XCTAssertEqual(index.membership(playlistID: fixture.defaultPlaylist.id, episodeURL: url1), .unknown)
+    }
+
+    func testMembershipLookupStaysCorrectAfterAnotherContextDeletesOrRepointsTheEntry() async throws {
+        let fixture = try makeFixture(selectedPlaylistTitle: "Selected")
+        try queueEpisodes([0, 1], in: fixture.selectedPlaylist, fixture: fixture)
+        let selectedID = fixture.selectedPlaylist.id
+        let defaultID = fixture.defaultPlaylist.id
+        let url0 = try XCTUnwrap(fixture.episodes[0].url)
+        let url1 = try XCTUnwrap(fixture.episodes[1].url)
+        // The "visible row" context has materialized the inverse relationship.
+        XCTAssertEqual(fixture.episodes[0].playlist?.count, 1)
+
+        let index = EpisodePlaylistMembershipIndex(coalescingDelay: .zero)
+        index.ensureLoaded(selectedID, in: fixture.container)
+        index.ensureLoaded(defaultID, in: fixture.container)
+        await index.refreshNow()
+        XCTAssertEqual(index.membership(playlistID: selectedID, episodeURL: url0), .member)
+        XCTAssertEqual(index.membership(playlistID: defaultID, episodeURL: url0), .nonMember)
+
+        // Another context (import / pruner) deletes episode 0's entry and
+        // repoints episode 1's entry to the default queue, then commits.
+        let other = ModelContext(fixture.container)
+        let entries = try other.fetch(FetchDescriptor<PlaylistEntry>(
+            predicate: #Predicate<PlaylistEntry> { $0.playlist != nil && $0.playlist!.id == selectedID }
+        ))
+        let defaultPlaylist = try XCTUnwrap(other.fetch(FetchDescriptor<Playlist>(
+            predicate: #Predicate<Playlist> { $0.id == defaultID }
+        )).first)
+        for entry in entries {
+            if entry.episode?.url == url0 {
+                other.delete(entry)
+            } else {
+                entry.playlist = defaultPlaylist
+            }
+        }
+        try other.save()
+
+        // The lookup never reads the row context's stale relationship graph.
+        await index.refreshNow()
+        XCTAssertEqual(index.membership(playlistID: selectedID, episodeURL: url0), .nonMember)
+        XCTAssertEqual(index.membership(playlistID: selectedID, episodeURL: url1), .nonMember)
+        XCTAssertEqual(index.membership(playlistID: defaultID, episodeURL: url1), .member)
+
+        // Actor-confirmed classification uses its own fresh context too.
+        let actor = try PlaylistModelActor(
+            modelContainer: fixture.container,
+            storeManager: fixture.storeManager,
+            playlistID: selectedID
+        )
+        let containsDeleted = try await actor.containsEpisodeURL(url0)
+        XCTAssertFalse(containsDeleted)
+        // Removing an already-deleted entry and re-adding it must not trap.
+        try await actor.remove(episodeURL: url0)
+        try await actor.add(episodeURL: url0, to: .front)
+        await index.refreshNow()
+        XCTAssertEqual(index.membership(playlistID: selectedID, episodeURL: url0), .member)
+    }
+
+    func testAddingOverDuplicateEntriesKeepsOneWithoutReadingDeletedRows() async throws {
+        let fixture = try makeFixture(selectedPlaylistTitle: "Selected")
+        try queueEpisodes([0, 1, 0], in: fixture.selectedPlaylist, fixture: fixture)
+        let url0 = try XCTUnwrap(fixture.episodes[0].url)
+        let actor = try PlaylistModelActor(
+            modelContainer: fixture.container,
+            storeManager: fixture.storeManager,
+            playlistID: fixture.selectedPlaylist.id
+        )
+
+        try await actor.add(episodeURL: url0, to: .end)
+
+        let orderedURLs = try await actor.orderedEpisodeURLs()
+        XCTAssertEqual(orderedURLs, [fixture.episodes[1].url, url0].compactMap { $0 })
+    }
+
+    func testOnlyPlaylistSavesInvalidateTheMembershipIndex() throws {
+        let fixture = try makeFixture(selectedPlaylistTitle: "Selected")
+        try queueEpisodes([0], in: fixture.selectedPlaylist, fixture: fixture)
+        let entryID = try XCTUnwrap(fixture.episodes[0].playlist?.first?.persistentModelID)
+        let episodeID = fixture.episodes[0].persistentModelID
+        let updated = ModelContext.NotificationKey.updatedIdentifiers.rawValue
+        let deleted = ModelContext.NotificationKey.deletedIdentifiers.rawValue
+
+        XCTAssertFalse(EpisodePlaylistMembershipIndex.saveTouchesMembership([updated: [episodeID]]))
+        XCTAssertTrue(EpisodePlaylistMembershipIndex.saveTouchesMembership([deleted: [entryID]]))
+        XCTAssertTrue(EpisodePlaylistMembershipIndex.saveTouchesMembership(nil))
+    }
+
     struct Fixture {
         let container: ModelContainer
         let storeManager: ModelContainerManager

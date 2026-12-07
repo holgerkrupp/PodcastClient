@@ -729,62 +729,89 @@ actor StorageManagementService {
         )
     }
 
-    private func makeCleanupPlan() async throws -> (filesToDelete: [StorageFileEntry], keptUpNextFileCount: Int) {
+    /// Scalar snapshot of an archived episode whose file may be under retention.
+    private struct ArchivedCleanupCandidate: Sendable {
+        let feed: URL?
+        let episodeURLString: String
+        let archivedAt: Date
+    }
+
+    /// Reads every cleanup input as values in one synchronous pass. The
+    /// context and its models die with this call, so no live Podcast/Episode
+    /// is held across the settings-actor await below (#552).
+    private static func snapshotCleanupCandidates(
+        in modelContainer: ModelContainer,
+        now: Date
+    ) throws -> (associations: [URL: FileAssociation], archived: [ArchivedCleanupCandidate]) {
         let context = ModelContext(modelContainer)
         let podcasts = try context.fetch(FetchDescriptor<Podcast>())
-        let now = Date()
+        var associations: [URL: FileAssociation] = [:]
+        var archived: [ArchivedCleanupCandidate] = []
 
-        var episodeAssociationsByFileURL: [URL: FileAssociation] = [:]
+        for podcast in podcasts {
+            let title = cleanedTitle(podcast.title, fallback: podcast.feed?.host ?? "Untitled Podcast")
+            let podcastID = podcast.feed?.absoluteString ?? "podcast:\(title)"
+            let feed = podcast.feed
+            for episode in podcast.episodes ?? [] {
+                let fileAssociation = FileAssociation(
+                    associatedEpisodeURL: episode.url,
+                    episodeTitle: cleanedTitle(episode.title, fallback: "Untitled Episode"),
+                    podcastID: podcastID,
+                    podcastTitle: title
+                )
+
+                if let localFile = episode.localFile?.standardizedFileURL {
+                    associations[localFile] = fileAssociation
+                }
+
+                if let metaData = episode.metaData,
+                   metaData.isArchived == true,
+                   let episodeURLString = episode.url?.absoluteString {
+                    archived.append(ArchivedCleanupCandidate(
+                        feed: feed,
+                        episodeURLString: episodeURLString,
+                        archivedAt: metaData.archivedAt
+                            ?? metaData.completionDate
+                            ?? metaData.lastPlayed
+                            ?? now
+                    ))
+                }
+            }
+        }
+        return (associations, archived)
+    }
+
+    private func makeCleanupPlan() async throws -> (filesToDelete: [StorageFileEntry], keptUpNextFileCount: Int) {
+        let now = Date()
+        let snapshot = try Self.snapshotCleanupCandidates(in: modelContainer, now: now)
+        CrashBreadcrumbs.shared.record(
+            "storage_cleanup_plan_snapshot",
+            details: "files=\(snapshot.associations.count) archived=\(snapshot.archived.count)"
+        )
+        let episodeAssociationsByFileURL = snapshot.associations
         var archiveRetentionProtectedEpisodeURLStrings: Set<String> = []
         var retentionDaysByFeedKey: [String: Int] = [:]
 
         let settingsActor = PodcastSettingsModelActor(modelContainer: modelContainer)
 
-        func retentionCacheKey(for feed: URL?) -> String {
-            feed?.absoluteString ?? "__global__"
-        }
+        for candidate in snapshot.archived {
+            let retentionKey = candidate.feed?.absoluteString ?? "__global__"
+            let retentionDays: Int
+            if let cached = retentionDaysByFeedKey[retentionKey] {
+                retentionDays = cached
+            } else {
+                let resolved = await settingsActor.getArchiveFileRetentionDays(for: candidate.feed)
+                retentionDaysByFeedKey[retentionKey] = resolved
+                retentionDays = resolved
+            }
+            let earliestDeletionDate = Calendar.current.date(
+                byAdding: .day,
+                value: retentionDays,
+                to: candidate.archivedAt
+            ) ?? candidate.archivedAt
 
-        func podcastKey(for podcast: Podcast) -> (id: String, title: String) {
-            let title = Self.cleanedTitle(podcast.title, fallback: podcast.feed?.host ?? "Untitled Podcast")
-            let id = podcast.feed?.absoluteString ?? "podcast:\(title)"
-            return (id, title)
-        }
-
-        for podcast in podcasts {
-            let key = podcastKey(for: podcast)
-            for episode in podcast.episodes ?? [] {
-                let fileAssociation = FileAssociation(
-                    associatedEpisodeURL: episode.url,
-                    episodeTitle: Self.cleanedTitle(episode.title, fallback: "Untitled Episode"),
-                    podcastID: key.id,
-                    podcastTitle: key.title
-                )
-
-                if let localFile = episode.localFile?.standardizedFileURL {
-                    episodeAssociationsByFileURL[localFile] = fileAssociation
-                }
-
-                if episode.metaData?.isArchived == true,
-                   let episodeURLString = episode.url?.absoluteString {
-                    let retentionKey = retentionCacheKey(for: podcast.feed)
-                    let retentionDays: Int
-                    if let cached = retentionDaysByFeedKey[retentionKey] {
-                        retentionDays = cached
-                    } else {
-                        let resolved = await settingsActor.getArchiveFileRetentionDays(for: podcast.feed)
-                        retentionDaysByFeedKey[retentionKey] = resolved
-                        retentionDays = resolved
-                    }
-                    let archivedAt = episode.metaData?.archivedAt
-                        ?? episode.metaData?.completionDate
-                        ?? episode.metaData?.lastPlayed
-                        ?? now
-                    let earliestDeletionDate = Calendar.current.date(byAdding: .day, value: retentionDays, to: archivedAt) ?? archivedAt
-
-                    if earliestDeletionDate > now {
-                        archiveRetentionProtectedEpisodeURLStrings.insert(episodeURLString)
-                    }
-                }
+            if earliestDeletionDate > now {
+                archiveRetentionProtectedEpisodeURLStrings.insert(candidate.episodeURLString)
             }
         }
 

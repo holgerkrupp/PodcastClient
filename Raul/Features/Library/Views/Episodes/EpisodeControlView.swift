@@ -96,8 +96,17 @@ struct EpisodeControlView: View {
         return playlist.title
     }
 
+    /// Value-only membership; never faults `PlaylistEntry.playlist` (#552).
+    private var membershipIndex: EpisodePlaylistMembershipIndex { .shared }
+
+    private func membership(in playlistID: UUID?) -> EpisodePlaylistMembership {
+        membershipIndex.membership(playlistID: playlistID, episodeURL: episode.url)
+    }
+
+    /// Unknown shows the neutral add affordance; it is not treated as a
+    /// confirmed non-member for feedback (the actor confirms that).
     private var isInResolvedPlaylist: Bool {
-        isEpisodeInPlaylist(resolvedPlaylistID)
+        membership(in: resolvedPlaylistID) == .member
     }
 
     private var contextualAction: EpisodeRowActionContext? {
@@ -184,6 +193,10 @@ struct EpisodeControlView: View {
             isSelectingEndPlaylist: $isSelectingEndPlaylist,
             onQueue: { startQueue(to: $0, position: $1) }
         )
+        .task(id: resolvedPlaylistID) {
+            guard let resolvedPlaylistID else { return }
+            membershipIndex.ensureLoaded(resolvedPlaylistID, in: modelContext.container)
+        }
     }
 
     @ViewBuilder
@@ -296,11 +309,6 @@ struct EpisodeControlView: View {
         return false
     }
 
-    private func isEpisodeInPlaylist(_ id: UUID?) -> Bool {
-        guard let id else { return false }
-        return episode.playlist?.contains { $0.playlist?.id == id } == true
-    }
-
     private func playlistTitle(_ id: UUID?) -> String {
         guard let id, let playlist = manualPlaylists.first(where: { $0.id == id }) else {
             return Playlist.defaultQueueDisplayName
@@ -310,13 +318,17 @@ struct EpisodeControlView: View {
 
     private func startQueue(to id: UUID?, position: Playlist.Position) {
         guard !isQueuePending else { return }
-        let operation: EpisodeQueueOperation = isEpisodeInPlaylist(id) ? .move : .add
+        // Immediate (#521) feedback uses the presentation snapshot as a guess;
+        // the actor's own read before the mutation decides add vs move.
+        let expected: EpisodeQueueOperation = membership(in: id) == .member ? .move : .add
         let title = playlistTitle(id)
-        queueFeedback = .pending(position, operation, title)
+        queueFeedback = .pending(position, expected, title)
         Task { @MainActor in
-            let success = await addEpisode(to: id, position: position)
-            guard case .pending(let p, let op, let t) = queueFeedback, p == position, op == operation, t == title else { return }
-            queueFeedback = success ? .confirmed(position, operation, title) : .failed(position, operation, title)
+            let result = await addEpisode(to: id, position: position)
+            guard case .pending(let p, let op, let t) = queueFeedback, p == position, op == expected, t == title else { return }
+            let operation: EpisodeQueueOperation = result.wasMember.map { $0 ? .move : .add } ?? expected
+            queueFeedback = result.success ? .confirmed(position, operation, title) : .failed(position, operation, title)
+            membershipIndex.invalidate()
             try? await Task.sleep(for: .seconds(1.8))
             switch queueFeedback {
             case .confirmed(let p, _, let t) where p == position && t == title:
@@ -329,22 +341,24 @@ struct EpisodeControlView: View {
         }
     }
 
-    private func addEpisode(to id: UUID?, position: Playlist.Position) async -> Bool {
-        guard let url = episode.url else { return false }
+    private func addEpisode(to id: UUID?, position: Playlist.Position) async -> (success: Bool, wasMember: Bool?) {
+        guard let url = episode.url else { return (false, nil) }
         let actor: PlaylistModelActor?
         if let id, let value = try? PlaylistModelActor(modelContainer: modelContext.container, playlistID: id) {
             actor = value
         } else {
             actor = try? PlaylistModelActor(modelContainer: modelContext.container)
         }
-        guard let actor else { return false }
+        guard let actor else { return (false, nil) }
+        var wasMember: Bool?
         do {
+            wasMember = try await actor.containsEpisodeURL(url)
             if position == .front { try await actor.insert(episodeURL: url, after: Player.shared.currentEpisodeURL) }
             else { try await actor.add(episodeURL: url, to: position) }
-            return try await actor.containsEpisodeURL(url)
+            return (try await actor.containsEpisodeURL(url), wasMember)
         } catch {
             AppDiagnostics.log("[Playlist] Episode queue action failed (\(String(describing: type(of: error))))")
-            return false
+            return (false, wasMember)
         }
     }
 
