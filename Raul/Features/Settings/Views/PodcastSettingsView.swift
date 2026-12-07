@@ -51,7 +51,7 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
         case .appearance:
             "Choose how Up Next looks on this device"
         case .integrations:
-            "Notifications, Shortcuts, and automations"
+            "Shortcuts, automations, and external services"
         case .privacy:
             "Control tracking protection for network requests"
         case .dataAndStorage:
@@ -745,6 +745,7 @@ struct PodcastSettingsView: View {
             appearanceSection
         case .integrations:
             integrationsSection
+            externalIntegrationsSection
         case .privacy:
             networkPrivacySection
         case .dataAndStorage:
@@ -1841,6 +1842,26 @@ struct PodcastSettingsView: View {
                     systemImage: "music.note.list"
                 )
             }
+        }
+    }
+
+    /// Optional connections to services outside Apple's ecosystem (#551).
+    private var externalIntegrationsSection: some View {
+        Section {
+            NavigationLink {
+                GPodderSettingsView()
+            } label: {
+                SettingsNavigationRow(
+                    title: "gpodder.net Sync",
+                    summary: "Optional sync with other podcast apps",
+                    detail: "Share public subscriptions and playback progress with a gpodder.net-compatible server.",
+                    systemImage: "arrow.triangle.2.circlepath"
+                )
+            }
+        } header: {
+            Text("External Services")
+        } footer: {
+            Text("Optional connections to services outside Up Next. Nothing is shared until you turn a service on.")
         }
     }
 

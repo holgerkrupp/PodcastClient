@@ -903,6 +903,9 @@ struct RaulApp: App {
             case .active:
                 launchHealthTask?.cancel()
                 launchHealthTask = nil
+                // Optional gpodder.net sync (#551): no-op without an account,
+                // delayed and throttled, never on the launch-critical path.
+                GPodderSyncService.shared.appDidBecomeActive()
                 foregroundCleanupTask?.cancel()
                 foregroundStorageTask?.cancel()
                 foregroundTranscriptionTask?.cancel()
