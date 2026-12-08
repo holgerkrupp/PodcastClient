@@ -229,6 +229,8 @@ struct ContentView: View {
                     selectedPlaylistID = playlistID
                 }
                 navigation.select(.queue)
+            case .listeningHistory:
+                navigation.select(.history)
             case .incomingSubscription(let url):
                 navigation.select(.search)
                 incomingPodcastSubscription.handleIncomingURL(url)

@@ -1857,6 +1857,16 @@
         }
       }
     },
+    "%lld of %lld episodes ready. The others are already on this device and appear after the next sync update, or tap Retry." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld episodes ready. The others are already on this device and appear after the next sync update, or tap Retry."
+          }
+        }
+      }
+    },
     "%lld of %lld episodes ready. Their podcast feeds didn’t include them or couldn’t be loaded." : {
       "localizations" : {
         "en" : {
@@ -25109,6 +25119,9 @@
       }
     },
     "Some Episodes Aren’t Available Yet" : {
+
+    },
+    "Some Episodes Aren’t Shown Yet" : {
 
     },
     "Some older lifetime listening is available only as an account total, so it cannot be assigned to a podcast or earlier date range." : {

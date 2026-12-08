@@ -330,7 +330,10 @@
           "fill-specializations" : [
             {
               "value" : {
-                "automatic-gradient" : "display-p3:0.27246,0.60842,0.84140,1.00000"
+                "linear-gradient" : [
+                  "display-p3:0.33398,0.67627,0.91406,1.00000",
+                  "display-p3:0.27246,0.60842,0.84140,1.00000"
+                ]
               }
             },
             {

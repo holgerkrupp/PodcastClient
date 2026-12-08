@@ -59,6 +59,7 @@ final class AppNavigationTests: XCTestCase {
             AppLink.parse(URL(string: "upnext://queue")!),
             .selectQueue(playlistID: nil)
         )
+        XCTAssertEqual(AppLink.parse(URL(string: "upnext://history")!), .listeningHistory)
     }
 
     @MainActor

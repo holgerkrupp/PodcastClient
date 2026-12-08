@@ -172,6 +172,7 @@ enum AppLink: Equatable {
     case incomingSubscription(URL)
     case podcastYear(URL)
     case showPodcast(URL)
+    case listeningHistory
 
     @MainActor
     static func parse(_ url: URL) -> AppLink? {
@@ -209,6 +210,8 @@ enum AppLink: Equatable {
             return episodeURL.map(AppLink.importSharedEpisode)
         case "queue", "playlist":
             return .selectQueue(playlistID: playlistID)
+        case "history":
+            return .listeningHistory
         default:
             // Do not turn unsupported or malformed custom routes into a
             // surprising queue navigation. Only routes emitted by the app
