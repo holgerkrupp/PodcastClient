@@ -2,6 +2,7 @@ import XCTest
 
 #if os(iOS)
 import Intents
+@testable import UpNext
 
 @MainActor
 final class SiriMediaInteractionTests: XCTestCase {
