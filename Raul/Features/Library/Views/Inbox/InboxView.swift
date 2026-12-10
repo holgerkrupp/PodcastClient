@@ -221,6 +221,9 @@ struct InboxListView: View {
                         }
                     }
                     .listStyle(.plain)
+#if SCREENSHOT_MODE
+                    .screenshotReady(.inbox, when: hasLoaded && groupedEpisodes.isEmpty == false)
+#endif
 #if !os(macOS)
                     .environment(\.editMode, $editMode)
 #endif

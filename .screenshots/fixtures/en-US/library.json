@@ -1,0 +1,147 @@
+{
+  "locale": "en-US",
+  "podcasts": [
+    {
+      "id": "harbor",
+      "title": "Harbor Lights",
+      "author": "Nora Whitfield",
+      "summary": "Stories from small coastal towns.",
+      "artworkFile": "en-US/artwork/harbor.png",
+      "episodes": [
+        {
+          "id": "harbor-1",
+          "title": "The Last Ferry of the Season",
+          "summary": "A skipper looks back on thirty winters on the water.",
+          "durationSeconds": 2712,
+          "ageHours": 26,
+          "inbox": false,
+          "downloaded": true,
+          "current": true,
+          "queuePosition": 0,
+          "playPositionSeconds": 754,
+          "chapters": [
+            {
+              "title": "Casting off",
+              "startSeconds": 0
+            },
+            {
+              "title": "The storm of 1998",
+              "startSeconds": 420
+            },
+            {
+              "title": "Why the route survived",
+              "startSeconds": 1310
+            },
+            {
+              "title": "What comes next",
+              "startSeconds": 2280
+            }
+          ]
+        },
+        {
+          "id": "harbor-2",
+          "title": "Fog Signals",
+          "summary": "How a retired keeper keeps the old horn running.",
+          "durationSeconds": 1893,
+          "ageHours": 49,
+          "inbox": false,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 3
+        },
+        {
+          "id": "harbor-3",
+          "title": "The Fish Market at Dawn",
+          "summary": "Four a.m., ice, and a lot of opinions.",
+          "durationSeconds": 2231,
+          "ageHours": 98,
+          "inbox": true,
+          "downloaded": false,
+          "current": false
+        }
+      ]
+    },
+    {
+      "id": "pocket",
+      "title": "Pocket Science",
+      "author": "Dr. Emil Garner",
+      "summary": "Big questions in short episodes.",
+      "artworkFile": "en-US/artwork/pocket.png",
+      "episodes": [
+        {
+          "id": "pocket-1",
+          "title": "Why Is the Night Sky Dark?",
+          "summary": "An old puzzle with a surprisingly deep answer.",
+          "durationSeconds": 1264,
+          "ageHours": 5,
+          "inbox": true,
+          "downloaded": true,
+          "current": false,
+          "queuePosition": 1
+        },
+        {
+          "id": "pocket-2",
+          "title": "Maps in a Bee's Head",
+          "summary": "What the waggle dance really encodes.",
+          "durationSeconds": 1108,
+          "ageHours": 53,
+          "inbox": true,
+          "downloaded": true,
+          "current": false,
+          "queuePosition": 4
+        },
+        {
+          "id": "pocket-3",
+          "title": "The Secret Life of Soil",
+          "summary": "A teaspoon of ground holds a whole city.",
+          "durationSeconds": 1320,
+          "ageHours": 150,
+          "inbox": false,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 5
+        }
+      ]
+    },
+    {
+      "id": "table",
+      "title": "The Long Table",
+      "author": "Priya Raman",
+      "summary": "Cooking, slowly and with friends.",
+      "artworkFile": "en-US/artwork/table.png",
+      "episodes": [
+        {
+          "id": "table-1",
+          "title": "Bread Without a Schedule",
+          "summary": "Let the dough decide when dinner is.",
+          "durationSeconds": 3156,
+          "ageHours": 30,
+          "inbox": true,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 2
+        },
+        {
+          "id": "table-2",
+          "title": "A Pot of Beans, Three Ways",
+          "summary": "One cheap bag, a week of good meals.",
+          "durationSeconds": 2840,
+          "ageHours": 75,
+          "inbox": true,
+          "downloaded": false,
+          "current": false
+        },
+        {
+          "id": "table-3",
+          "title": "Salt: A Beginner's Guide",
+          "summary": "When to add it and why it matters.",
+          "durationSeconds": 986,
+          "ageHours": 200,
+          "inbox": false,
+          "downloaded": false,
+          "current": false
+        }
+      ]
+    }
+  ]
+}

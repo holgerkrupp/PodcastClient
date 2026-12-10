@@ -132,6 +132,9 @@ struct PlayerView: View {
                 }
             }
             .esaResolveTheme(image: currentArtworkSource)
+#if SCREENSHOT_MODE
+            .screenshotReady(.player, when: player.currentArtworkImage != nil)
+#endif
             .onAppear {
                 PlayerOpeningPerformance.noteInteraction()
                 PlayerOpeningPerformance.firstMeaningfulFrame(artworkReady: player.currentArtworkImage != nil)

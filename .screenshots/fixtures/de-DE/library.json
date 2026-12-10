@@ -1,0 +1,147 @@
+{
+  "locale": "de-DE",
+  "podcasts": [
+    {
+      "id": "hafen",
+      "title": "Hafenlichter",
+      "author": "Jana Brodersen",
+      "summary": "Geschichten aus kleinen Küstenorten.",
+      "artworkFile": "de-DE/artwork/hafen.png",
+      "episodes": [
+        {
+          "id": "hafen-1",
+          "title": "Die letzte Fähre der Saison",
+          "summary": "Ein Kapitän blickt auf dreißig Winter auf dem Wasser zurück.",
+          "durationSeconds": 2712,
+          "ageHours": 26,
+          "inbox": false,
+          "downloaded": true,
+          "current": true,
+          "queuePosition": 0,
+          "playPositionSeconds": 754,
+          "chapters": [
+            {
+              "title": "Leinen los",
+              "startSeconds": 0
+            },
+            {
+              "title": "Der Sturm von 1998",
+              "startSeconds": 420
+            },
+            {
+              "title": "Warum die Linie blieb",
+              "startSeconds": 1310
+            },
+            {
+              "title": "Wie es weitergeht",
+              "startSeconds": 2280
+            }
+          ]
+        },
+        {
+          "id": "hafen-2",
+          "title": "Nebelsignale",
+          "summary": "Wie ein Leuchtturmwärter im Ruhestand das alte Horn pflegt.",
+          "durationSeconds": 1893,
+          "ageHours": 49,
+          "inbox": false,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 3
+        },
+        {
+          "id": "hafen-3",
+          "title": "Fischmarkt im Morgengrauen",
+          "summary": "Vier Uhr früh, Eis und viele Meinungen.",
+          "durationSeconds": 2231,
+          "ageHours": 98,
+          "inbox": true,
+          "downloaded": false,
+          "current": false
+        }
+      ]
+    },
+    {
+      "id": "wissen",
+      "title": "Wissen im Gepäck",
+      "author": "Dr. Felix Amsel",
+      "summary": "Große Fragen in kurzen Folgen.",
+      "artworkFile": "de-DE/artwork/wissen.png",
+      "episodes": [
+        {
+          "id": "wissen-1",
+          "title": "Warum ist der Nachthimmel dunkel?",
+          "summary": "Ein altes Rätsel mit überraschend tiefer Antwort.",
+          "durationSeconds": 1264,
+          "ageHours": 5,
+          "inbox": true,
+          "downloaded": true,
+          "current": false,
+          "queuePosition": 1
+        },
+        {
+          "id": "wissen-2",
+          "title": "Landkarten im Bienenkopf",
+          "summary": "Was der Schwänzeltanz wirklich verrät.",
+          "durationSeconds": 1108,
+          "ageHours": 53,
+          "inbox": true,
+          "downloaded": true,
+          "current": false,
+          "queuePosition": 4
+        },
+        {
+          "id": "wissen-3",
+          "title": "Das geheime Leben der Erde",
+          "summary": "Ein Teelöffel Boden ist eine ganze Stadt.",
+          "durationSeconds": 1320,
+          "ageHours": 150,
+          "inbox": false,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 5
+        }
+      ]
+    },
+    {
+      "id": "tafel",
+      "title": "Die lange Tafel",
+      "author": "Meral Yilmaz",
+      "summary": "Kochen, in Ruhe und mit Freunden.",
+      "artworkFile": "de-DE/artwork/tafel.png",
+      "episodes": [
+        {
+          "id": "tafel-1",
+          "title": "Brot ohne Zeitplan",
+          "summary": "Der Teig entscheidet, wann gegessen wird.",
+          "durationSeconds": 3156,
+          "ageHours": 30,
+          "inbox": true,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 2
+        },
+        {
+          "id": "tafel-2",
+          "title": "Ein Topf Bohnen, dreimal anders",
+          "summary": "Ein günstiger Beutel, eine Woche gutes Essen.",
+          "durationSeconds": 2840,
+          "ageHours": 75,
+          "inbox": true,
+          "downloaded": false,
+          "current": false
+        },
+        {
+          "id": "tafel-3",
+          "title": "Salz für Anfänger",
+          "summary": "Wann man salzt und warum es zählt.",
+          "durationSeconds": 986,
+          "ageHours": 200,
+          "inbox": false,
+          "downloaded": false,
+          "current": false
+        }
+      ]
+    }
+  ]
+}

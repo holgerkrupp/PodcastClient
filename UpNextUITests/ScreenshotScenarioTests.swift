@@ -1,0 +1,98 @@
+import XCTest
+
+/// ScreenshotTool contract v1. See `.screenshots/README.md`.
+final class ScreenshotScenarioTests: XCTestCase {
+    @MainActor
+    func testCaptureScenario() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let scenario = environment["SCREENSHOT_SCENARIO_ID"] else {
+            throw XCTSkip("Set SCREENSHOT_SCENARIO_ID (and the other contract values) to capture.")
+        }
+        func value(_ key: String) throws -> String {
+            try XCTUnwrap(environment[key], "Missing \(key)")
+        }
+        XCTAssertEqual(try value("SCREENSHOT_CONTRACT_VERSION"), "1", "Unsupported contract version")
+        let locale = try value("SCREENSHOT_LOCALE")
+        let displayClass = try value("SCREENSHOT_DISPLAY_CLASS")
+        let orientation = try value("SCREENSHOT_ORIENTATION")
+
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = orientation == "landscape" ? .landscapeLeft : .portrait
+        let app = ScreenshotApp.launch(
+            scenario: scenario,
+            locale: locale,
+            language: try value("SCREENSHOT_APPLE_LANGUAGE"),
+            appleLocale: try value("SCREENSHOT_APPLE_LOCALE"),
+            fixtureDirectory: try value("SCREENSHOT_FIXTURE_DIR")
+        )
+
+        let marker = try ScreenshotApp.waitForReadiness(of: scenario, in: app)
+        let screenshot = try ScreenshotApp.stableScreenshot()
+        XCTAssertEqual(marker.value as? String, "network=0", "The app attempted network requests")
+
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "screenshot--\(scenario)--\(locale)--\(displayClass)--\(orientation)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
+@MainActor
+enum ScreenshotApp {
+    static func launch(scenario: String, locale: String, language: String, appleLocale: String,
+                       fixtureDirectory: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-screenshot-mode", "-AppleLanguages", "(\(language))", "-AppleLocale", appleLocale]
+        app.launchEnvironment = [
+            "SCREENSHOT_CONTRACT_VERSION": "1",
+            "SCREENSHOT_SCENARIO_ID": scenario,
+            "SCREENSHOT_LOCALE": locale,
+            "SCREENSHOT_FIXTURE_DIR": fixtureDirectory,
+        ]
+        app.launch()
+        return app
+    }
+
+    static func waitForReadiness(of scenario: String, in app: XCUIApplication, timeout: TimeInterval = 30) throws -> XCUIElement {
+        let marker = app.descendants(matching: .any)["screenshot.ready.\(scenario)"]
+        let error = app.descendants(matching: .any)["screenshot.error"]
+        let found = expectation(timeout: timeout) { marker.exists || error.exists }
+        if error.exists {
+            throw Failure("Screenshot mode failed: \(error.label)")
+        }
+        guard found, marker.exists else {
+            throw Failure("'screenshot.ready.\(scenario)' did not appear within \(Int(timeout)) s.\n\(app.debugDescription)")
+        }
+        return marker
+    }
+
+    /// Readiness says the content exists; this waits until presentation animations and artwork
+    /// have settled, i.e. two consecutive frames are identical.
+    static func stableScreenshot(timeout: TimeInterval = 20) throws -> XCUIScreenshot {
+        var previous = XCUIScreen.main.screenshot()
+        var identicalFrames = 0
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "next frame")], timeout: 0.5)
+            let next = XCUIScreen.main.screenshot()
+            identicalFrames = next.pngRepresentation == previous.pngRepresentation ? identicalFrames + 1 : 0
+            previous = next
+            if identicalFrames == 2 { return next }
+        }
+        throw Failure("The screen did not stop changing within \(Int(timeout)) s.")
+    }
+
+    private static func expectation(timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            _ = XCTWaiter.wait(for: [XCTestExpectation(description: "poll")], timeout: 0.2)
+        }
+        return condition()
+    }
+
+    struct Failure: Error, CustomStringConvertible {
+        let description: String
+        init(_ description: String) { self.description = description }
+    }
+}

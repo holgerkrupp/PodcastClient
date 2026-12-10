@@ -123,14 +123,26 @@ struct ContentView: View {
             schedulePendingEpisodeImportRetries()
             await importPendingSharedEpisodeIfNeeded()
             didCompleteInitialContentLoad = true
+#if SCREENSHOT_MODE
+            // No time-dependent sheets over a screenshot.
+            if ScreenshotMode.isRequested { return }
+#endif
             try? await Task.sleep(for: .seconds(4))
             guard Task.isCancelled == false else { return }
             await podcastYearShareCoordinator.evaluateAppLaunch(modelContext: modelContext)
             CrashBreadcrumbs.shared.record("content_view_task_completed")
         }
         .task(id: phase) {
+#if SCREENSHOT_MODE
+            if ScreenshotMode.isRequested { return }
+#endif
             await considerRequestingAppReview()
         }
+#if SCREENSHOT_MODE
+        .task {
+            await ScreenshotSession.shared.route(navigation)
+        }
+#endif
         .task(id: visualDesignPresentationSignature) {
             evaluateVisualDesignWhatsNewIfNeeded()
         }

@@ -1302,6 +1302,19 @@ class ModelContainerManager: ObservableObject {
     }
 #endif
 
+#if SCREENSHOT_MODE
+    /// Replaces the runtime graph with the screenshot fixture's in-memory stores. Nothing on
+    /// disk is opened.
+    func installScreenshotStores(runtime: ModelContainer, userState: ModelContainer) {
+        preparedContainer = runtime
+        preparedUserStateContainer = userState
+        bootstrapMode = .builtLibrary
+        isRuntimeGraphFixture = true
+        didAttemptCacheOpen = true
+        runtimeStoreReadiness = .ready
+    }
+#endif
+
     nonisolated private init() {
 #if DEBUG
         Self.resetLocalStoreFilesIfRequested()

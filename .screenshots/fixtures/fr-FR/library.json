@@ -1,0 +1,147 @@
+{
+  "locale": "fr-FR",
+  "podcasts": [
+    {
+      "id": "port",
+      "title": "Les feux du port",
+      "author": "Camille Le Goff",
+      "summary": "Récits de petites villes du littoral.",
+      "artworkFile": "fr-FR/artwork/port.png",
+      "episodes": [
+        {
+          "id": "port-1",
+          "title": "Le dernier bac de la saison",
+          "summary": "Un capitaine revient sur trente hivers passés sur l’eau.",
+          "durationSeconds": 2712,
+          "ageHours": 26,
+          "inbox": false,
+          "downloaded": true,
+          "current": true,
+          "queuePosition": 0,
+          "playPositionSeconds": 754,
+          "chapters": [
+            {
+              "title": "Larguer les amarres",
+              "startSeconds": 0
+            },
+            {
+              "title": "La tempête de 1998",
+              "startSeconds": 420
+            },
+            {
+              "title": "Pourquoi la ligne a tenu",
+              "startSeconds": 1310
+            },
+            {
+              "title": "Et maintenant ?",
+              "startSeconds": 2280
+            }
+          ]
+        },
+        {
+          "id": "port-2",
+          "title": "Signaux de brume",
+          "summary": "Un gardien de phare à la retraite entretient la vieille corne.",
+          "durationSeconds": 1893,
+          "ageHours": 49,
+          "inbox": false,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 3
+        },
+        {
+          "id": "port-3",
+          "title": "La criée à l’aube",
+          "summary": "Quatre heures du matin, de la glace et des avis tranchés.",
+          "durationSeconds": 2231,
+          "ageHours": 98,
+          "inbox": true,
+          "downloaded": false,
+          "current": false
+        }
+      ]
+    },
+    {
+      "id": "poche",
+      "title": "Science de poche",
+      "author": "Dr Julien Mercier",
+      "summary": "De grandes questions en épisodes courts.",
+      "artworkFile": "fr-FR/artwork/poche.png",
+      "episodes": [
+        {
+          "id": "poche-1",
+          "title": "Pourquoi la nuit est-elle noire ?",
+          "summary": "Une vieille énigme à la réponse étonnamment profonde.",
+          "durationSeconds": 1264,
+          "ageHours": 5,
+          "inbox": true,
+          "downloaded": true,
+          "current": false,
+          "queuePosition": 1
+        },
+        {
+          "id": "poche-2",
+          "title": "La carte dans la tête des abeilles",
+          "summary": "Ce que raconte vraiment leur danse.",
+          "durationSeconds": 1108,
+          "ageHours": 53,
+          "inbox": true,
+          "downloaded": true,
+          "current": false,
+          "queuePosition": 4
+        },
+        {
+          "id": "poche-3",
+          "title": "La vie secrète du sol",
+          "summary": "Une cuillerée de terre abrite toute une ville.",
+          "durationSeconds": 1320,
+          "ageHours": 150,
+          "inbox": false,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 5
+        }
+      ]
+    },
+    {
+      "id": "tablee",
+      "title": "La grande tablée",
+      "author": "Inès Haddad",
+      "summary": "Cuisiner lentement, entre amis.",
+      "artworkFile": "fr-FR/artwork/tablee.png",
+      "episodes": [
+        {
+          "id": "tablee-1",
+          "title": "Le pain sans horaire",
+          "summary": "C’est la pâte qui décide de l’heure du repas.",
+          "durationSeconds": 3156,
+          "ageHours": 30,
+          "inbox": true,
+          "downloaded": false,
+          "current": false,
+          "queuePosition": 2
+        },
+        {
+          "id": "tablee-2",
+          "title": "Un pot de haricots, trois façons",
+          "summary": "Un sac bon marché, une semaine de bons plats.",
+          "durationSeconds": 2840,
+          "ageHours": 75,
+          "inbox": true,
+          "downloaded": false,
+          "current": false
+        },
+        {
+          "id": "tablee-3",
+          "title": "Le sel pour débutants",
+          "summary": "Quand saler, et pourquoi cela compte.",
+          "durationSeconds": 986,
+          "ageHours": 200,
+          "inbox": false,
+          "downloaded": false,
+          "current": false
+        }
+      ]
+    }
+  ]
+}

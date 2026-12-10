@@ -484,6 +484,9 @@ private struct ManualPlaylistPageView: View {
                     }
                 }
                 .listStyle(.plain)
+#if SCREENSHOT_MODE
+                .screenshotReady(.queue)
+#endif
                 .scrollEdgeEffectStyle(.automatic, for: .top)
                 .refreshesPlaylistRestoreStatus(
                     restoreStatus,

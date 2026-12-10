@@ -744,7 +744,9 @@ enum PredictedReleaseRefreshScheduler {
 #endif
 }
 
+#if !SCREENSHOT_MODE
 @main
+#endif
 struct RaulApp: App {
     @StateObject private var modelContainerManager = ModelContainerManager.shared
     @StateObject private var syncMonitor = SyncMonitor.default

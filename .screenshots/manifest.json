@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "appName": "UpNext",
+  "supportsIPad": false,
+  "uiTest": {
+    "scheme": "UpNext-Screenshots",
+    "configuration": "Screenshots",
+    "testIdentifier": "UpNextUITests/ScreenshotScenarioTests/testCaptureScenario"
+  },
+  "locales": [
+    { "appStore": "en-US", "appleLanguage": "en", "appleLocale": "en_US" },
+    { "appStore": "de-DE", "appleLanguage": "de", "appleLocale": "de_DE" },
+    { "appStore": "fr-FR", "appleLanguage": "fr", "appleLocale": "fr_FR" }
+  ],
+  "displayClasses": ["iphone-dynamic-island-medium"],
+  "scenarioDefaults": { "readiness": { "timeoutSeconds": 30 } },
+  "scenarios": [
+    { "id": "inbox", "entryPoint": "inbox", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.inbox" } },
+    { "id": "queue", "entryPoint": "queue", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.queue" } },
+    { "id": "player", "entryPoint": "player", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.player" } }
+  ]
+}
