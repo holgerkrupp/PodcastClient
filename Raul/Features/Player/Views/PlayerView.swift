@@ -134,6 +134,11 @@ struct PlayerView: View {
             .esaResolveTheme(image: currentArtworkSource)
 #if SCREENSHOT_MODE
             .screenshotReady(.player, when: player.currentArtworkImage != nil)
+            .onAppear {
+                if let screen = ScreenshotSession.shared.request?.scenario {
+                    contentTabRawValue = screen.playerTab
+                }
+            }
 #endif
             .onAppear {
                 PlayerOpeningPerformance.noteInteraction()
@@ -304,6 +309,9 @@ struct PlayerView: View {
                     .padding(.horizontal)
                     .padding(.bottom, 12)
 
+#if SCREENSHOT_MODE
+                Color.clear.frame(height: 0).id(ScreenshotSession.scrollTargetID)
+#endif
                 compactPlayerContent(episode: episode)
 
             }
@@ -357,6 +365,9 @@ struct PlayerView: View {
         .scrollIndicators(.automatic)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback controls and shownotes for \(episode.title)")
+#if SCREENSHOT_MODE
+        .modifier(ScreenshotScroll(screens: [.playerChapters, .playerTranscript], anchor: UnitPoint(x: 0.5, y: 0.28)))
+#endif
     }
 
     /// The pinned transport as a column in the vertical bar strip, below the
@@ -862,6 +873,9 @@ private struct PlayerChaptersTabContent: View {
                     showsTitle: false,
                     markersOverride: chapterMarkers
                 )
+#if SCREENSHOT_MODE
+                .screenshotReady(.playerChapters)
+#endif
             } else {
                 missingChaptersView
             }

@@ -29,12 +29,79 @@
               "startSeconds": 420
             },
             {
+              "title": "Sponsor: Tidewater Rope Co.",
+              "startSeconds": 1020,
+              "skipped": true
+            },
+            {
               "title": "Why the route survived",
               "startSeconds": 1310
             },
             {
               "title": "What comes next",
               "startSeconds": 2280
+            }
+          ],
+          "transcript": [
+            {
+              "speaker": "Mara",
+              "text": "So tell us about the night the harbour lights went out.",
+              "startSeconds": 728,
+              "endSeconds": 733.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "It was November, and the wind had been building since noon.",
+              "startSeconds": 734,
+              "endSeconds": 739.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "By nine you could not see the end of the pier.",
+              "startSeconds": 740,
+              "endSeconds": 745.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "The ferry was still out there with forty people on board.",
+              "startSeconds": 746,
+              "endSeconds": 751.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "I remember counting the seconds between the waves.",
+              "startSeconds": 752,
+              "endSeconds": 757.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "Then the whole quay went dark at once.",
+              "startSeconds": 758,
+              "endSeconds": 763.8
+            },
+            {
+              "speaker": "Mara",
+              "text": "What did you do next?",
+              "startSeconds": 764,
+              "endSeconds": 769.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "We lit every hand lamp we had and walked to the water.",
+              "startSeconds": 770,
+              "endSeconds": 775.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "Somebody started ringing the old bell by the customs house.",
+              "startSeconds": 776,
+              "endSeconds": 781.8
+            },
+            {
+              "speaker": "Captain Ole",
+              "text": "And that is how she found her way in.",
+              "startSeconds": 782,
+              "endSeconds": 787.8
             }
           ]
         },

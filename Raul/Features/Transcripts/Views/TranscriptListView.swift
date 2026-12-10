@@ -643,6 +643,9 @@ struct TranscriptPane: View {
                     episode: episode,
                     startFollowingPlayback: startFollowingPlayback
                 )
+#if SCREENSHOT_MODE
+                .screenshotReady(.playerTranscript)
+#endif
             case .loading:
                 ProgressView("Loading transcript…")
                     .controlSize(.small)

@@ -25,6 +25,35 @@ struct ScreenshotModeTests {
         }
     }
 
+    @Test func entryPointChoosesTheScreen() throws {
+        let environment = ["SCREENSHOT_SCENARIO_ID": "chapters-wide", "SCREENSHOT_ENTRY_POINT": "player-chapters",
+                           "SCREENSHOT_LOCALE": "en-US", "SCREENSHOT_FIXTURE_DIR": "/tmp"]
+        #expect(try ScreenshotRequest(environment: environment).scenario == .playerChapters)
+        #expect(throws: ScreenshotError.unknownScenario("chapters-wide")) {
+            try ScreenshotRequest(environment: environment.filter { $0.key != "SCREENSHOT_ENTRY_POINT" })
+        }
+    }
+
+    /// ScreenshotTool offers exactly the entry points the manifest declares.
+    @Test func manifestDeclaresTheScreensThisBuildHas() throws {
+        struct Manifest: Decodable {
+            struct EntryPoint: Decodable { var id: String }
+            struct Scenario: Decodable {
+                struct Readiness: Decodable { var accessibilityIdentifier: String }
+                var entryPoint: String
+                var readiness: Readiness
+            }
+            var entryPoints: [EntryPoint]
+            var scenarios: [Scenario]
+        }
+        let url = Self.fixtures.deletingLastPathComponent().appending(path: "manifest.json")
+        let manifest = try JSONDecoder().decode(Manifest.self, from: Data(contentsOf: url))
+        #expect(Set(manifest.entryPoints.map(\.id)) == Set(ScreenshotScenario.allCases.map(\.rawValue)))
+        for scenario in manifest.scenarios {
+            #expect(scenario.readiness.accessibilityIdentifier == "screenshot.ready.\(scenario.entryPoint)")
+        }
+    }
+
     @Test func missingFixtureFails() {
         #expect(throws: ScreenshotError.self) { try ScreenshotFixture.load(from: Self.fixtures, locale: "it-IT") }
     }
@@ -40,7 +69,7 @@ struct ScreenshotModeTests {
             return episodes.map { episode in
                 [episode.podcast?.title ?? "", episode.title, "\(episode.publishDate?.timeIntervalSince1970 ?? 0)",
                  "\(episode.metaData?.isInbox == true)", "\(episode.playlist?.first?.order ?? -1)",
-                 "\(episode.chapters?.count ?? 0)", "\(episode.metaData?.playPosition ?? 0)"].joined(separator: "|")
+                 "\(episode.chapters?.count ?? 0)", "\(episode.transcriptLines?.count ?? 0)", "\(episode.metaData?.playPosition ?? 0)"].joined(separator: "|")
             }
         }
         let first = try snapshot()

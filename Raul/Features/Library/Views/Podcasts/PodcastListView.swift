@@ -142,6 +142,11 @@ struct PodcastListView: View {
                     let firstID = visiblePodcasts.first?.persistentModelID
                     let lastID = visiblePodcasts.last?.persistentModelID
                     let isSingle = visiblePodcasts.count == 1
+#if SCREENSHOT_MODE
+                    Color.clear.frame(height: 0).listRowSeparator(.hidden).listRowInsets(.init())
+                        .screenshotReady(.library)
+                        .id(ScreenshotSession.scrollTargetID)
+#endif
                     ForEach(visiblePodcasts, id: \.persistentModelID) { podcast in
                         let podcastID = podcast.persistentModelID
                         ZStack {
@@ -221,6 +226,9 @@ struct PodcastListView: View {
         }
         .navigationTitle("Library")
         .listStyle(.plain)
+#if SCREENSHOT_MODE
+        .modifier(ScreenshotScroll(screens: [.library], anchor: .top))
+#endif
         .toolbar {
             ToolbarItemGroup(placement: .secondaryAction) {
                 Menu {

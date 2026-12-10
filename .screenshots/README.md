@@ -6,9 +6,25 @@ Input for [ScreenshotTool](https://github.com/holgerkrupp/ScreenshotTool), contr
 
 | Locales | Display classes | Orientation | Scenarios |
 | --- | --- | --- | --- |
-| en-US, de-DE, fr-FR | iPhone Dynamic Island, medium | portrait | inbox, queue, player |
+| en-US, de-DE, fr-FR | iPhone Dynamic Island, medium | portrait | inbox, queue, library, player, chapters, transcript |
 
 iPad is not supported: the app has no native iPad target (`TARGETED_DEVICE_FAMILY` is `1,6`).
+
+## Screens
+
+A scenario in `manifest.json` names an `entryPoint`, the screen the app opens. ScreenshotTool's
+screen list edits the scenarios and offers the declared `entryPoints`:
+
+| Entry point | Shows |
+| --- | --- |
+| `inbox`, `queue`, `library` | The tab; `library` is scrolled to the shows |
+| `player` | Full player with show notes |
+| `player-chapters` | Chapter list, one sponsor chapter switched off (`skipped` in the fixture) |
+| `player-transcript` | Transcript with the current word highlighted (`transcript` in the fixture) |
+
+A new entry point needs a case in `ScreenshotScenario` (`ScreenshotMode.swift`), its route and
+readiness identifier `screenshot.ready.<entryPoint>`, and a line in `entryPoints`; a test checks
+that the two lists match.
 
 ## How it works
 
@@ -21,8 +37,8 @@ iPad is not supported: the app has no native iPad target (`TARGETED_DEVICE_FAMIL
   counted; the capture test fails if the count is not zero. The blocker does not see traffic
   from `WKWebView`, `AVPlayer` or background sessions; the fixtures give them nothing remote.
 - Without `-screenshot-mode` this build shows a placeholder only.
-- An unknown scenario ID shows `screenshot.error` and fails the capture.
-- Readiness: `screenshot.ready.<scenario>`.
+- An unknown entry point shows `screenshot.error` and fails the capture.
+- Readiness: `screenshot.ready.<entryPoint>`, published after any scrolling the screen needs.
 
 All fixture content and artwork is invented. Episode dates are relative (`ageHours`), so
 "yesterday" stays "yesterday". Some app strings are not translated into German or French and
@@ -35,6 +51,7 @@ Use a simulator you can afford to modify. `TEST_RUNNER_` hands each value to the
 ```bash
 TEST_RUNNER_SCREENSHOT_CONTRACT_VERSION=1 \
 TEST_RUNNER_SCREENSHOT_SCENARIO_ID=inbox \
+TEST_RUNNER_SCREENSHOT_ENTRY_POINT=inbox \
 TEST_RUNNER_SCREENSHOT_LOCALE=en-US \
 TEST_RUNNER_SCREENSHOT_APPLE_LANGUAGE=en \
 TEST_RUNNER_SCREENSHOT_APPLE_LOCALE=en_US \

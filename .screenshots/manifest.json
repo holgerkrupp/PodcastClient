@@ -13,10 +13,21 @@
     { "appStore": "fr-FR", "appleLanguage": "fr", "appleLocale": "fr_FR" }
   ],
   "displayClasses": ["iphone-dynamic-island-medium"],
+  "entryPoints": [
+    { "id": "inbox", "title": "Inbox" },
+    { "id": "queue", "title": "Up Next queue" },
+    { "id": "library", "title": "Library" },
+    { "id": "player", "title": "Player" },
+    { "id": "player-chapters", "title": "Player: chapter list" },
+    { "id": "player-transcript", "title": "Player: transcript" }
+  ],
   "scenarioDefaults": { "readiness": { "timeoutSeconds": 30 } },
   "scenarios": [
     { "id": "inbox", "entryPoint": "inbox", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.inbox" } },
     { "id": "queue", "entryPoint": "queue", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.queue" } },
-    { "id": "player", "entryPoint": "player", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.player" } }
+    { "id": "player", "entryPoint": "player", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.player" } },
+    { "id": "library", "entryPoint": "library", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.library" } },
+    { "id": "player-chapters", "title": "Chapters", "entryPoint": "player-chapters", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.player-chapters" } },
+    { "id": "player-transcript", "title": "Transcript", "entryPoint": "player-transcript", "fixture": "library", "readiness": { "accessibilityIdentifier": "screenshot.ready.player-transcript" } }
   ]
 }

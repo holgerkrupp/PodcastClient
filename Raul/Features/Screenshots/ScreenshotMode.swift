@@ -26,7 +26,7 @@ enum ScreenshotError: Error, Equatable, CustomStringConvertible {
     var description: String {
         switch self {
         case .unknownScenario(let id):
-            "Unknown screenshot scenario '\(id)'. Known: \(ScreenshotScenario.allCases.map(\.rawValue).joined(separator: ", "))."
+            "Unknown screenshot entry point '\(id)'. Known: \(ScreenshotScenario.allCases.map(\.rawValue).joined(separator: ", "))."
         case .unsupportedContractVersion(let version): "Unsupported screenshot contract version '\(version)'."
         case .missingEnvironment(let key): "Missing environment value \(key)."
         case .invalidFixture(let reason): "Invalid screenshot fixture: \(reason)"
@@ -34,10 +34,27 @@ enum ScreenshotError: Error, Equatable, CustomStringConvertible {
     }
 }
 
+/// A screen this build can open. `.screenshots/manifest.json` declares the same IDs as
+/// `entryPoints`; any number of scenarios can use one.
 enum ScreenshotScenario: String, CaseIterable {
     case inbox
     case queue
+    case library
     case player
+    case playerChapters = "player-chapters"
+    case playerTranscript = "player-transcript"
+
+    /// The content sits below the fold, so the screen is not ready before it was scrolled into view.
+    var needsScroll: Bool { self == .library || self == .playerChapters || self == .playerTranscript }
+
+    /// Raw value of the player's content tab.
+    var playerTab: String {
+        switch self {
+        case .playerChapters: "chapters"
+        case .playerTranscript: "transcript"
+        default: "shownotes"
+        }
+    }
 
     init(id: String) throws {
         guard let scenario = ScreenshotScenario(rawValue: id) else { throw ScreenshotError.unknownScenario(id) }
@@ -58,7 +75,9 @@ struct ScreenshotRequest {
         if let version = environment["SCREENSHOT_CONTRACT_VERSION"], version != "1" {
             throw ScreenshotError.unsupportedContractVersion(version)
         }
-        scenario = try ScreenshotScenario(id: try value("SCREENSHOT_SCENARIO_ID"))
+        // Without an entry point the scenario ID names the screen.
+        let entryPoint = environment["SCREENSHOT_ENTRY_POINT"].flatMap { $0.isEmpty ? nil : $0 }
+        scenario = try ScreenshotScenario(id: try entryPoint ?? value("SCREENSHOT_SCENARIO_ID"))
         locale = try value("SCREENSHOT_LOCALE")
         fixtureDirectory = URL(fileURLWithPath: try value("SCREENSHOT_FIXTURE_DIR"), isDirectory: true)
     }

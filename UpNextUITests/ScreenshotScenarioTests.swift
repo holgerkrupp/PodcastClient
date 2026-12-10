@@ -12,6 +12,8 @@ final class ScreenshotScenarioTests: XCTestCase {
             try XCTUnwrap(environment[key], "Missing \(key)")
         }
         XCTAssertEqual(try value("SCREENSHOT_CONTRACT_VERSION"), "1", "Unsupported contract version")
+        // The screen to open; the scenario ID only names the output.
+        let entryPoint = environment["SCREENSHOT_ENTRY_POINT"].flatMap { $0.isEmpty ? nil : $0 } ?? scenario
         let locale = try value("SCREENSHOT_LOCALE")
         let displayClass = try value("SCREENSHOT_DISPLAY_CLASS")
         let orientation = try value("SCREENSHOT_ORIENTATION")
@@ -20,13 +22,14 @@ final class ScreenshotScenarioTests: XCTestCase {
         XCUIDevice.shared.orientation = orientation == "landscape" ? .landscapeLeft : .portrait
         let app = ScreenshotApp.launch(
             scenario: scenario,
+            entryPoint: entryPoint,
             locale: locale,
             language: try value("SCREENSHOT_APPLE_LANGUAGE"),
             appleLocale: try value("SCREENSHOT_APPLE_LOCALE"),
             fixtureDirectory: try value("SCREENSHOT_FIXTURE_DIR")
         )
 
-        let marker = try ScreenshotApp.waitForReadiness(of: scenario, in: app)
+        let marker = try ScreenshotApp.waitForReadiness(of: entryPoint, in: app)
         let screenshot = try ScreenshotApp.stableScreenshot()
         XCTAssertEqual(marker.value as? String, "network=0", "The app attempted network requests")
 
@@ -39,13 +42,14 @@ final class ScreenshotScenarioTests: XCTestCase {
 
 @MainActor
 enum ScreenshotApp {
-    static func launch(scenario: String, locale: String, language: String, appleLocale: String,
+    static func launch(scenario: String, entryPoint: String, locale: String, language: String, appleLocale: String,
                        fixtureDirectory: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-screenshot-mode", "-AppleLanguages", "(\(language))", "-AppleLocale", appleLocale]
         app.launchEnvironment = [
             "SCREENSHOT_CONTRACT_VERSION": "1",
             "SCREENSHOT_SCENARIO_ID": scenario,
+            "SCREENSHOT_ENTRY_POINT": entryPoint,
             "SCREENSHOT_LOCALE": locale,
             "SCREENSHOT_FIXTURE_DIR": fixtureDirectory,
         ]

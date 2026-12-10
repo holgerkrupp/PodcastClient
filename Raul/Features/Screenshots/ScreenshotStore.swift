@@ -63,7 +63,15 @@ enum ScreenshotStore {
                 for chapter in entry.chapters ?? [] {
                     let marker = Marker(start: chapter.startSeconds, title: chapter.title, type: .podlove)
                     context.insert(marker)
+                    marker.shouldPlay = chapter.skipped != true
                     marker.episode = episode
+                }
+                for line in entry.transcript ?? [] {
+                    let transcriptLine = TranscriptLineAndTime(
+                        speaker: line.speaker, text: line.text, startTime: line.startSeconds, endTime: line.endSeconds,
+                        source: .publisher, timedSpans: wordSpans(line))
+                    context.insert(transcriptLine)
+                    transcriptLine.episode = episode
                 }
                 if let order = entry.queuePosition {
                     let playlistEntry = PlaylistEntry(episode: episode, order: order)
@@ -76,6 +84,21 @@ enum ScreenshotStore {
         try context.save()
         guard let currentEpisodeURL else { throw ScreenshotError.invalidFixture("no current episode") }
         return Library(runtime: runtime, userState: userState, defaultPlaylistID: queue.id, currentEpisodeURL: currentEpisodeURL)
+    }
+
+    /// Word timings spread over the cue by length, so the current word can be highlighted.
+    private static func wordSpans(_ line: ScreenshotFixture.TranscriptLine) -> [TranscriptTimedSpan] {
+        let text = line.text as NSString
+        guard text.length > 0 else { return [] }
+        let perUnit = (line.endSeconds - line.startSeconds) / Double(text.length)
+        var spans: [TranscriptTimedSpan] = []
+        text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byWords) { _, range, _, _ in
+            spans.append(TranscriptTimedSpan(
+                location: range.location, length: range.length,
+                startTime: line.startSeconds + Double(range.location) * perUnit,
+                endTime: line.startSeconds + Double(range.location + range.length) * perUnit))
+        }
+        return spans
     }
 
     /// A silent 8 kHz mono WAV at the app's normal download location, so the episode

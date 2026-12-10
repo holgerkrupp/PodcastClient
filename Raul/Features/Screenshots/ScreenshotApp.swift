@@ -32,10 +32,12 @@ struct ScreenshotIdleApp: App {
 @Observable
 final class ScreenshotSession {
     static let shared = ScreenshotSession()
+    static let scrollTargetID = "screenshot.scrollTarget"
 
     private(set) var request: ScreenshotRequest?
     private(set) var library: ScreenshotStore.Library?
     private(set) var failure: String?
+    var hasScrolled = false
 
     private init() {}
 
@@ -79,7 +81,10 @@ final class ScreenshotSession {
         case .queue:
             await loadCurrentEpisode(library)
             navigation.select(.queue)
-        case .player:
+        case .library:
+            await loadCurrentEpisode(library)
+            navigation.select(.library)
+        case .player, .playerChapters, .playerTranscript:
             navigation.select(.queue)
             await loadCurrentEpisode(library)
             navigation.isPlayerPresented = true
@@ -131,12 +136,32 @@ private struct ScreenshotRootView: View {
     }
 }
 
+/// Brings content that sits further down, such as the player's chapter list, into view.
+struct ScreenshotScroll: ViewModifier {
+    let screens: Set<ScreenshotScenario>
+    let anchor: UnitPoint
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.task {
+                guard let screen = ScreenshotSession.shared.request?.scenario, screens.contains(screen) else { return }
+                // The content has to exist first. Readiness is only published after the scroll,
+                // so the capture cannot run ahead of it.
+                try? await Task.sleep(for: .seconds(2))
+                proxy.scrollTo(ScreenshotSession.scrollTargetID, anchor: anchor)
+                ScreenshotSession.shared.hasScrolled = true
+            }
+        }
+    }
+}
+
 extension View {
     /// Publishes `screenshot.ready.<scenario>` once the requested screen shows its content.
     /// The value reports how many network requests were attempted.
     func screenshotReady(_ scenario: ScreenshotScenario, when ready: Bool = true) -> some View {
         overlay(alignment: .topLeading) {
-            if ready, ScreenshotSession.shared.request?.scenario == scenario {
+            if ready, ScreenshotSession.shared.request?.scenario == scenario,
+               scenario.needsScroll == false || ScreenshotSession.shared.hasScrolled {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     Color.clear
                         .frame(width: 1, height: 1)

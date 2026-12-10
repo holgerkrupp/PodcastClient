@@ -29,12 +29,79 @@
               "startSeconds": 420
             },
             {
+              "title": "Sponsor : Corderie des Marées",
+              "startSeconds": 1020,
+              "skipped": true
+            },
+            {
               "title": "Pourquoi la ligne a tenu",
               "startSeconds": 1310
             },
             {
               "title": "Et maintenant ?",
               "startSeconds": 2280
+            }
+          ],
+          "transcript": [
+            {
+              "speaker": "Mara",
+              "text": "Racontez-nous la nuit où les feux du port se sont éteints.",
+              "startSeconds": 728,
+              "endSeconds": 733.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "C’était en novembre, le vent montait depuis midi.",
+              "startSeconds": 734,
+              "endSeconds": 739.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "À neuf heures, on ne voyait plus le bout de la jetée.",
+              "startSeconds": 740,
+              "endSeconds": 745.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "Le bac était encore dehors, avec quarante personnes à bord.",
+              "startSeconds": 746,
+              "endSeconds": 751.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "Je me souviens d’avoir compté les secondes entre les vagues.",
+              "startSeconds": 752,
+              "endSeconds": 757.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "Puis tout le quai s’est retrouvé dans le noir d’un coup.",
+              "startSeconds": 758,
+              "endSeconds": 763.8
+            },
+            {
+              "speaker": "Mara",
+              "text": "Qu’avez-vous fait ensuite ?",
+              "startSeconds": 764,
+              "endSeconds": 769.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "Nous avons allumé toutes nos lampes et marché jusqu’à l’eau.",
+              "startSeconds": 770,
+              "endSeconds": 775.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "Quelqu’un s’est mis à sonner la vieille cloche de la douane.",
+              "startSeconds": 776,
+              "endSeconds": 781.8
+            },
+            {
+              "speaker": "Capitaine Ole",
+              "text": "Et c’est ainsi qu’il a retrouvé son chemin.",
+              "startSeconds": 782,
+              "endSeconds": 787.8
             }
           ]
         },

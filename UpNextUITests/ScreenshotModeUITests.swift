@@ -14,7 +14,7 @@ final class ScreenshotModeUITests: XCTestCase {
         try XCTSkipUnless(isScreenshotBuild, "Requires -configuration Screenshots")
         let app = launch(scenario: "does-not-exist")
         XCTAssertThrowsError(try ScreenshotApp.waitForReadiness(of: "does-not-exist", in: app)) { error in
-            XCTAssertTrue("\(error)".contains("Unknown screenshot scenario"), "\(error)")
+            XCTAssertTrue("\(error)".contains("Unknown screenshot entry point"), "\(error)")
         }
         XCTAssertEqual(app.tabBars.count, 0)
     }
@@ -43,7 +43,7 @@ final class ScreenshotModeUITests: XCTestCase {
 
     @MainActor
     private func launch(scenario: String) -> XCUIApplication {
-        ScreenshotApp.launch(scenario: scenario, locale: "en-US", language: "en", appleLocale: "en_US",
+        ScreenshotApp.launch(scenario: scenario, entryPoint: scenario, locale: "en-US", language: "en", appleLocale: "en_US",
                              fixtureDirectory: Self.fixtureDirectory)
     }
 }

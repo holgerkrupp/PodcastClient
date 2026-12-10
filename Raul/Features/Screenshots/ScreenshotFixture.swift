@@ -5,6 +5,15 @@ struct ScreenshotFixture: Decodable, Equatable {
     struct Chapter: Decodable, Equatable {
         var title: String
         var startSeconds: Double
+        /// Switched off, so playback skips it.
+        var skipped: Bool?
+    }
+
+    struct TranscriptLine: Decodable, Equatable {
+        var speaker: String?
+        var text: String
+        var startSeconds: Double
+        var endSeconds: Double
     }
 
     struct Episode: Decodable, Equatable {
@@ -20,6 +29,7 @@ struct ScreenshotFixture: Decodable, Equatable {
         var current: Bool?
         var downloaded: Bool?
         var chapters: [Chapter]?
+        var transcript: [TranscriptLine]?
     }
 
     struct Podcast: Decodable, Equatable {
