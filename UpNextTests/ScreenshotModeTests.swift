@@ -58,6 +58,20 @@ struct ScreenshotModeTests {
         #expect(titles[1].isDisjoint(with: titles[2]))
     }
 
+    /// The user's library lives in the normal app's container and App Group. This build can
+    /// reach neither, and the fixture stores never touch disk.
+    @Test func screenshotBuildCannotReachTheNormalStore() throws {
+        #expect(Bundle.main.bundleIdentifier?.hasSuffix(".screenshots") == true)
+        #expect(FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ModelContainerManager.appGroupID) == nil)
+        let fixture = try ScreenshotFixture.load(from: Self.fixtures, locale: "en-US")
+        let library = try ScreenshotStore.build(fixture: fixture, directory: Self.fixtures)
+        for container in [library.runtime, library.userState] {
+            #expect(container.configurations.isEmpty == false)
+            let onDisk = container.configurations.filter { $0.isStoredInMemoryOnly == false }
+            #expect(onDisk.isEmpty)
+        }
+    }
+
     @Test func networkRequestsFailAndAreCounted() async {
         ScreenshotNetworkBlocker.install()
         let sessions = [URLSession.shared,
