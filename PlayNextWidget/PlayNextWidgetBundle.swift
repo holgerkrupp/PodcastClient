@@ -6,5 +6,8 @@ struct PlayNextWidgetBundle: WidgetBundle {
     var body: some Widget {
         PlayNextQueueWidget()
         UpNextNowPlayingWidget()
+        UpNextSkipForwardWidget()
+        UpNextSkipBackWidget()
+        UpNextPlayPauseWidget()
     }
 }

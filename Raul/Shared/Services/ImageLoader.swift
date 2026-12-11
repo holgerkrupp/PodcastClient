@@ -14,25 +14,39 @@ actor ArtworkLoadConcurrencyLimiter {
 
     private let maximumConcurrentLoads: Int
     private var activeLoads = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private struct Waiter {
+        let id: UUID
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+    private var waiters: [Waiter] = []
 
     init(maximumConcurrentLoads: Int) {
         self.maximumConcurrentLoads = max(maximumConcurrentLoads, 1)
     }
 
-    func withPermit<T: Sendable>(_ operation: @Sendable () async throws -> T) async rethrows -> T {
-        await acquire()
+    func withPermit<T: Sendable>(_ operation: @Sendable () async throws -> T) async throws -> T {
+        guard await acquire() else { throw CancellationError() }
         defer { release() }
         return try await operation()
     }
 
-    private func acquire() async {
+    private func acquire() async -> Bool {
+        guard Task.isCancelled == false else { return false }
         if activeLoads < maximumConcurrentLoads {
             activeLoads += 1
-            return
+            return true
         }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                } else {
+                    waiters.append(Waiter(id: id, continuation: continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id: id) }
         }
     }
 
@@ -40,8 +54,13 @@ actor ArtworkLoadConcurrencyLimiter {
         if waiters.isEmpty {
             activeLoads -= 1
         } else {
-            waiters.removeFirst().resume()
+            waiters.removeFirst().continuation.resume(returning: true)
         }
+    }
+
+    private func cancelWaiter(id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(returning: false)
     }
 }
 

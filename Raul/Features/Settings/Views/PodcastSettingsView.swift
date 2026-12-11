@@ -156,6 +156,7 @@ struct PodcastSettingsView: View {
     @State private var settingsInitializationFailed = false
     @State private var pendingAutoDownloadPolicyChanged = false
     @State private var selectedGlobalCategory: GlobalSettingsCategory? = .playback
+    @AppStorage(DownloadInboxCompletionPolicy.userDefaultsKey) private var removeInboxAfterSuccessfulDownload = false
     @State private var showCreatePlaylistFromSettings = false
     @State private var showDeleteAllDataConfirmation = false
     @State private var isDeletingAllData = false
@@ -1091,6 +1092,16 @@ struct PodcastSettingsView: View {
                     onSave: { saveAndNotify(autoDownloadPolicyChanged: true) }
                 )
             }
+        }
+
+        Section("Inbox") {
+            Toggle(
+                "Remove downloaded episodes from Inbox",
+                isOn: $removeInboxAfterSuccessfulDownload
+            )
+            Text("When enabled, a fully downloaded and verified episode is dismissed from Inbox. It remains in your library, playlists, and Downloads. This setting applies only on this device and is off by default.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
 
         Section("Episode Handling") {

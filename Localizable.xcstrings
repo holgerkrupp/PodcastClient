@@ -2402,6 +2402,9 @@
         }
       }
     },
+    "Account" : {
+
+    },
     "Actions" : {
       "localizations" : {
         "de" : {
@@ -3009,6 +3012,9 @@
         }
       }
     },
+    "Add to server: %lld" : {
+
+    },
     "Add to the end of %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3059,6 +3065,9 @@
           }
         }
       }
+    },
+    "Add to Up Next: %lld" : {
+
     },
     "Add, remove, list, and play episodes in a named playlist." : {
       "localizations" : {
@@ -3833,6 +3842,9 @@
           }
         }
       }
+    },
+    "Another app unsubscribed from these podcasts. Up Next never removes podcasts on its own. Keep adds them back on the server." : {
+
     },
     "Any (OR)" : {
 
@@ -7872,6 +7884,9 @@
         }
       }
     },
+    "Device" : {
+
+    },
     "Diagnostics Copied" : {
       "localizations" : {
         "de" : {
@@ -7908,6 +7923,15 @@
 
     },
     "Discard Rule Changes?" : {
+
+    },
+    "Disconnect" : {
+
+    },
+    "Disconnect from gpodder.net?" : {
+
+    },
+    "Disconnecting removes the password and sync records from this device. Your library, playback progress, and the server account are not changed." : {
 
     },
     "Discover" : {
@@ -8708,6 +8732,9 @@
         }
       }
     },
+    "Enter your username and password." : {
+
+    },
     "Environment" : {
       "localizations" : {
         "de" : {
@@ -9395,6 +9422,9 @@
         }
       }
     },
+    "External Services" : {
+
+    },
     "extremely" : {
       "localizations" : {
         "de" : {
@@ -9809,6 +9839,9 @@
           }
         }
       }
+    },
+    "First Sync" : {
+
     },
     "Fix Authentication" : {
       "extractionState" : "stale",
@@ -10645,6 +10678,9 @@
           }
         }
       }
+    },
+    "gpodder.net Sync" : {
+
     },
     "Group by" : {
       "localizations" : {
@@ -11756,6 +11792,9 @@
         }
       }
     },
+    "Keep" : {
+
+    },
     "Keep available" : {
       "localizations" : {
         "de" : {
@@ -12028,6 +12067,9 @@
           }
         }
       }
+    },
+    "Last Sync" : {
+
     },
     "Last updated: %@" : {
       "localizations" : {
@@ -13540,6 +13582,9 @@
         }
       }
     },
+    "Merge Subscriptions" : {
+
+    },
     "Metadata Details" : {
       "localizations" : {
         "de" : {
@@ -14696,6 +14741,9 @@
         }
       }
     },
+    "No connection to the server. Sync will try again when you're online." : {
+
+    },
     "No current or upcoming chapter has a known end time." : {
       "localizations" : {
         "de" : {
@@ -15560,6 +15608,9 @@
         }
       }
     },
+    "Not Now" : {
+
+    },
     "Not Started" : {
       "localizations" : {
         "de" : {
@@ -15640,6 +15691,9 @@
           }
         }
       }
+    },
+    "Nothing is removed on either side. Private feeds stay on this device." : {
+
     },
     "Nothing Playing" : {
       "extractionState" : "stale",
@@ -15965,6 +16019,9 @@
           }
         }
       }
+    },
+    "Only HTTPS servers are supported. The password is stored in this device's Keychain." : {
+
     },
     "Only publisher-provided transcripts are eligible. On-device AI transcripts and transcripts with unknown origin are left unchanged. Turning this off immediately restores original transcript timing." : {
       "extractionState" : "stale",
@@ -17068,6 +17125,12 @@
           }
         }
       }
+    },
+    "Optional connections to services outside Up Next. Nothing is shared until you turn a service on." : {
+
+    },
+    "Optionally sync your subscriptions and listening progress with other podcast apps, such as AntennaPod or gPodder, through a gpodder.net-compatible server. iCloud sync between your Apple devices is unaffected." : {
+
     },
     "Options and availability" : {
       "localizations" : {
@@ -18392,6 +18455,9 @@
           }
         }
       }
+    },
+    "Playback sync shares positions from listening after you turn it on. It doesn't download, delete, or queue episodes." : {
+
     },
     "Playback will stop after this episode." : {
       "localizations" : {
@@ -21107,6 +21173,9 @@
     "Remove download failed" : {
 
     },
+    "Remove downloaded episodes from Inbox" : {
+
+    },
     "Remove episode from Inbox" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -21253,6 +21322,9 @@
         }
       }
     },
+    "Remove Podcast" : {
+
+    },
     "Remove podcast credentials?" : {
       "localizations" : {
         "de" : {
@@ -21317,6 +21389,9 @@
         }
       }
     },
+    "Remove this podcast from your library?" : {
+
+    },
     "Removed %@ from %@." : {
       "localizations" : {
         "de" : {
@@ -21368,6 +21443,9 @@
           }
         }
       }
+    },
+    "Removed on Server" : {
+
     },
     "Removes recognized tracking parameters before connecting. Some servers can still identify requests. A few podcasts may need the original link." : {
       "localizations" : {
@@ -22292,6 +22370,12 @@
       }
     },
     "Review Rules" : {
+
+    },
+    "Review Subscription Merge" : {
+
+    },
+    "Review the first subscription merge to start syncing subscriptions." : {
 
     },
     "Reviewing episode text…" : {
@@ -23224,6 +23308,9 @@
           }
         }
       }
+    },
+    "Server" : {
+
     },
     "Set a sleep timer in Up Next" : {
       "localizations" : {
@@ -24363,6 +24450,12 @@
     "Sign In" : {
 
     },
+    "Sign In and Enable Sync" : {
+
+    },
+    "Sign in to a gpodder.net account first." : {
+
+    },
     "Sign-In Needed" : {
 
     },
@@ -24525,6 +24618,9 @@
           }
         }
       }
+    },
+    "Skip back by your configured interval." : {
+
     },
     "Skip back in Up Next" : {
       "localizations" : {
@@ -24701,6 +24797,9 @@
           }
         }
       }
+    },
+    "Skip forward by your configured interval." : {
+
     },
     "Skip forward in the current episode." : {
       "localizations" : {
@@ -25434,6 +25533,9 @@
         }
       }
     },
+    "Start Syncing" : {
+
+    },
     "Start the first episode in the Up Next queue." : {
       "localizations" : {
         "de" : {
@@ -25639,6 +25741,9 @@
           }
         }
       }
+    },
+    "Status" : {
+
     },
     "Status Unknown" : {
       "localizations" : {
@@ -26188,6 +26293,9 @@
         }
       }
     },
+    "Subscriptions start syncing after you review what will be added on each side." : {
+
+    },
     "Succeeded" : {
       "localizations" : {
         "de" : {
@@ -26460,6 +26568,12 @@
           }
         }
       }
+    },
+    "Sync Playback Progress" : {
+
+    },
+    "Sync Subscriptions" : {
+
     },
     "Synced" : {
       "localizations" : {
@@ -27129,6 +27243,24 @@
         }
       }
     },
+    "The server address must start with https://." : {
+
+    },
+    "The server asked Up Next to slow down. Sync will try again later." : {
+
+    },
+    "The server is temporarily unavailable. Sync will try again later." : {
+
+    },
+    "The server redirected to an unexpected address, so Up Next did not send your credentials." : {
+
+    },
+    "The server rejected the username or password. Check them and sign in again." : {
+
+    },
+    "The server sent a response Up Next couldn't read." : {
+
+    },
     "The side-loaded file is unavailable." : {
       "localizations" : {
         "de" : {
@@ -27555,6 +27687,9 @@
           }
         }
       }
+    },
+    "This is the same as deleting the podcast from your Library, including its downloaded episodes. Listening history is kept." : {
+
     },
     "This item cannot be shared on macOS yet." : {
       "extractionState" : "stale",
@@ -29219,6 +29354,9 @@
         }
       }
     },
+    "Up Next couldn't access the password in secure storage. Unlock your device and try again." : {
+
+    },
     "Up Next couldn’t save this podcast’s credentials in secure storage on this device. Unlock your device and try again." : {
 
     },
@@ -30117,6 +30255,9 @@
         }
       }
     },
+    "Waiting to Upload" : {
+
+    },
     "Watch Storage" : {
       "localizations" : {
         "de" : {
@@ -30280,6 +30421,9 @@
         }
       }
     },
+    "When enabled, a fully downloaded and verified episode is dismissed from Inbox. It remains in your library, playlists, and Downloads. This setting applies only on this device and is off by default." : {
+
+    },
     "When enabled, the app can start on-device transcription automatically after downloads finish. Podcasts that publish their own transcripts are never transcribed on device — their transcript is imported instead." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -30312,6 +30456,9 @@
           }
         }
       }
+    },
+    "When enabled, the feed addresses of your public subscriptions and your playback positions for their episodes are sent to the server you choose. Private, premium, and password-protected feeds are never shared. Up Next registers this device with a random identifier, not your device name." : {
+
     },
     "When enabled, Up Next uses bounded checks of downloaded episodes for positively classified sponsor ranges. The choice is stored only for this podcast on this device." : {
 
@@ -30779,6 +30926,9 @@
           }
         }
       }
+    },
+    "Your subscriptions already match the server." : {
+
     },
     "Your subscriptions and playlists can come back from iCloud. Anything that was only on this device stays missing unless its library returns." : {
       "localizations" : {

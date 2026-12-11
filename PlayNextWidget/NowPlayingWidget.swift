@@ -6,7 +6,7 @@ import WidgetKit
 import UIKit
 #endif
 
-private struct NowPlayingSnapshot: Decodable {
+struct NowPlayingSnapshot: Decodable {
     let schemaVersion: Int
     let updatedAt: Date
     let episodeID: String?
@@ -55,7 +55,7 @@ private struct NowPlayingSnapshot: Decodable {
     }
 }
 
-private struct NowPlayingEntry: TimelineEntry {
+struct NowPlayingEntry: TimelineEntry {
     let date: Date
     let snapshot: NowPlayingSnapshot?
     let visualStyle: String
@@ -65,7 +65,7 @@ private struct NowPlayingEntry: TimelineEntry {
     }
 }
 
-private struct NowPlayingProvider: TimelineProvider {
+struct NowPlayingProvider: TimelineProvider {
     func placeholder(in context: Context) -> NowPlayingEntry { .empty }
 
     func getSnapshot(in context: Context, completion: @escaping (NowPlayingEntry) -> Void) {

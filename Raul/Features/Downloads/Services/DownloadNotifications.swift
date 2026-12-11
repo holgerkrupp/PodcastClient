@@ -15,3 +15,11 @@ enum EpisodeChapterExtractionNotificationKey {
     static let didChange = "didChange"
     static let chapterCount = "chapterCount"
 }
+
+enum DownloadInboxCompletionPolicy {
+    static let userDefaultsKey = "RemoveInboxAfterSuccessfulDownload"
+
+    static var removesInboxMembership: Bool {
+        UserDefaults.standard.bool(forKey: userDefaultsKey)
+    }
+}
