@@ -212,6 +212,12 @@ struct PodcastEpisodeImportResult: Sendable {
     var missingDurationEpisodes: [PersistentIdentifier] = []
     var feedDataChanged = false
     var newestImportedPublishDate: Date?
+    /// New episodes this import left in the Inbox.
+    var inboxEpisodeCount = 0
+
+    /// A catch-up refresh or a rebuilt library can find weeks of episodes at
+    /// once. Only the newest ones per show and refresh are treated as new.
+    static let inboxLimitPerRefresh = 3
 }
 
 enum PodcastEpisodeImportClassification: Sendable, Equatable {
@@ -2358,6 +2364,7 @@ actor PodcastModelActor {
         do {
             var initialPageNewEpisodeCount = 0
             var initialPageFeedDataChanged = false
+            var initialPageInboxEpisodeCount = 0
             var newestImportedPublishDate: Date?
             refreshStage = "initial_page_import"
             if endpointChanged == false,
@@ -2396,6 +2403,7 @@ actor PodcastModelActor {
                     )
                     initialPageNewEpisodeCount = seedImportResult.newEpisodeCount
                     initialPageFeedDataChanged = seedImportResult.feedDataChanged
+                    initialPageInboxEpisodeCount = seedImportResult.inboxEpisodeCount
                     newestImportedPublishDate = seedImportResult.newestImportedPublishDate
                     let seedPostCreationURLs = seedImportResult.postCreationEpisodeURLs
                     try modelContext.commitChangesIfNeeded()
@@ -2522,7 +2530,8 @@ actor PodcastModelActor {
                     progress: progress,
                     writerAlreadyHeld: true,
                     deferAutomaticDownloadPolicy: true, deferCommit: true,
-                    recoveryUserStateContainer: recoveryState, previousFeedURL: feedURL
+                    recoveryUserStateContainer: recoveryState, previousFeedURL: feedURL,
+                    inboxLimit: PodcastEpisodeImportResult.inboxLimitPerRefresh - initialPageInboxEpisodeCount
                 )
                 os_signpost(.end, log: Self.refreshSignpostLog, name: "Podcast refresh store commit", signpostID: writeSignpostID)
             } catch {
@@ -2753,7 +2762,8 @@ actor PodcastModelActor {
         deferAutomaticDownloadPolicy: Bool = false,
         deferCommit: Bool = false,
         recoveryUserStateContainer: ModelContainer? = nil,
-        previousFeedURL: URL? = nil
+        previousFeedURL: URL? = nil,
+        inboxLimit: Int = PodcastEpisodeImportResult.inboxLimitPerRefresh
     ) async throws -> PodcastEpisodeImportResult {
         let commitCoordinator = PodcastFeedCommitCoordinator.shared
         if writerAlreadyHeld == false {
@@ -2919,6 +2929,7 @@ actor PodcastModelActor {
             )
             var globalCacheHits = 0
             var globalCacheMisses = 0
+            var newlyPublishedEpisodes: [Episode] = []
 
             for (index, episodeData) in episodesData.enumerated() {
                 // Commit the feed graph as one transaction. Failure must not
@@ -3077,15 +3088,24 @@ actor PodcastModelActor {
 
                     } else {
                         print("episode is new")
-                        if let episodeURL = episode.url {
-                            importResult.postCreationEpisodeURLs.append(episodeURL)
-
-                        }
+                        newlyPublishedEpisodes.append(episode)
                     }
                 } else {
                     suppressFromInbox(episode, reason: .backCatalogImport)
                 }
             }
+
+            // Feed order is not guaranteed, so pick the newest after the loop.
+            // The rest get neither the Inbox nor post-creation processing.
+            newlyPublishedEpisodes.sort {
+                ($0.publishDate ?? .distantPast) > ($1.publishDate ?? .distantPast)
+            }
+            let inboxEpisodes = newlyPublishedEpisodes.prefix(max(0, inboxLimit))
+            for episode in newlyPublishedEpisodes.dropFirst(inboxEpisodes.count) {
+                suppressFromInbox(episode, reason: .backCatalogImport)
+            }
+            importResult.inboxEpisodeCount = inboxEpisodes.count
+            importResult.postCreationEpisodeURLs += inboxEpisodes.compactMap(\.url)
 
             if unresolvedIdentifiers.isEmpty == false || unresolvedURLs.isEmpty == false {
                 let feedID = podcast.feed.map { Self.feedCorrelationID($0) } ?? "unknown"

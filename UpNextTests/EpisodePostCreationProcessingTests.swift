@@ -119,6 +119,30 @@ final class EpisodePostCreationProcessingTests: XCTestCase {
         ), .backCatalog)
     }
 
+    func testCatchUpImportLeavesOnlyNewestEpisodesInInbox() async throws {
+        // A pending backfill, which the test host may report, hides every episode.
+        let backfillWasPending = StoreRuntimeProjection.isLibraryBackfillPending
+        StoreRuntimeProjection.isLibraryBackfillPending = false
+        defer { StoreRuntimeProjection.isLibraryBackfillPending = backfillWasPending }
+        let fixture = try makeFixture()
+        let metadata = PodcastMetaData()
+        fixture.context.insert(metadata)
+        fixture.podcast.metaData = metadata
+        metadata.isSubscribed = true
+        metadata.subscriptionDate = Date().addingTimeInterval(-30 * 24 * 60 * 60)
+        try fixture.context.save()
+
+        let result = try await PodcastModelActor(modelContainer: fixture.container)
+            .importDaysAgo([5, 1, 4, 2, 3], into: fixture.podcast.persistentModelID)
+
+        XCTAssertEqual(result.newEpisodeCount, 5)
+        XCTAssertEqual(result.inboxEpisodeCount, 3)
+        XCTAssertEqual(result.postCreationEpisodeURLs.count, 3)
+        let episodes = try ModelContext(fixture.container).fetch(FetchDescriptor<Episode>())
+        let inbox = episodes.filter { $0.metaData?.isInbox == true }.map(\.title)
+        XCTAssertEqual(inbox.sorted(), ["1", "2", "3"])
+    }
+
     func testBulkInboxClearPreservesOtherStateAndUnselectedEpisodes() async throws {
         let fixture = try makeFixture()
         var urls: [URL] = []
@@ -215,4 +239,33 @@ final class EpisodePostCreationProcessingTests: XCTestCase {
         )
     }
 
+}
+
+private extension PodcastModelActor {
+    /// Builds the feed dictionary inside the actor; it is not Sendable.
+    func importDaysAgo(
+        _ days: [Int],
+        into podcastID: PersistentIdentifier
+    ) async throws -> PodcastEpisodeImportResult {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
+        let episodes: [[String: Any]] = days.map { day in
+            [
+                "title": "\(day)",
+                "guid": "catch-up-\(day)",
+                "pubDate": formatter.string(from: Date().addingTimeInterval(-Double(day) * 24 * 60 * 60)),
+                "enclosure": [["url": "https://example.com/catch-up-\(day).m4a", "type": "audio/mp4"]]
+            ]
+        }
+        guard let podcast: Podcast = modelContext.existingModel(for: podcastID) else {
+            throw CocoaError(.coderValueNotFound)
+        }
+        return try await updateDetails(
+            podcast,
+            fullPodcast: ["title": "Example", "episodes": episodes],
+            silent: true,
+            deferAutomaticDownloadPolicy: true
+        )
+    }
 }
