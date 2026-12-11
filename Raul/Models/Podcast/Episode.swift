@@ -637,7 +637,7 @@ class EpisodeDownloadStatus{
     /// runs for every subscribed podcast; on the FK index alone SQLite still had
     /// to sort, which is what blocked the main thread through the suspension
     /// deadline.
-    #Index<Episode>([\.publishDate], [\.podcast, \.publishDate])
+    #Index<Episode>([\.publishDate], [\.podcast, \.publishDate], [\.url])
 
     var guid: String?
     var title: String = ""

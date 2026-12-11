@@ -629,7 +629,7 @@ struct AddEpisodesToUpNextIntent: UndoableIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let player = try await preparedIntentPlayer()
-        guard let playlistActor = player.playlistActor else {
+        guard let playlistActor = await player.playlistActor else {
             throw AppIntentError(description: "Up Next is unavailable.")
         }
 

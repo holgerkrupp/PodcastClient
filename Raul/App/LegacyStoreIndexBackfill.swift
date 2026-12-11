@@ -41,6 +41,11 @@ enum LegacyStoreIndexBackfill {
             columns: ["ZPODCAST", "ZPUBLISHDATE"]
         ),
         Index(
+            name: "Z_Episode_SwiftDataIndexOnBinaryurl",
+            table: "ZEPISODE",
+            columns: ["ZURL"]
+        ),
+        Index(
             name: "Z_PlaySession_SwiftDataIndexOnBinarystartTime",
             table: "ZPLAYSESSION",
             columns: ["ZSTARTTIME"]
@@ -53,7 +58,7 @@ enum LegacyStoreIndexBackfill {
     ]
 
     /// Bump when `indexes` gains an entry, so existing stores get it too.
-    private static let version = 1
+    private static let version = 2
     private static let completedVersionKey = "legacyStoreIndexBackfill.completedVersion"
 
     /// Best effort, and deliberately silent on failure: a store that is missing,

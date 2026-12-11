@@ -119,7 +119,7 @@ struct PlayPodcastAudioIntent: AudioPlaybackIntent {
         let player = try await preparedIntentPlayer()
 
         if let queueLocation {
-            guard let playlistActor = player.playlistActor else {
+            guard let playlistActor = await player.playlistActor else {
                 throw AppIntentError(description: "Up Next is unavailable.")
             }
             try await playlistActor.add(episodeURL: episodeURL, to: queueLocation.playlistPosition)

@@ -1,5 +1,6 @@
 import Foundation
 import SQLite3
+import SwiftData
 import XCTest
 @testable import UpNext
 
@@ -26,36 +27,53 @@ final class StoreLibraryConvergenceStepTests: XCTestCase {
     // MARK: Index backfill
 
     func testBackfillRunsOnceThenLeavesTheStoreUnopened() throws {
-        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)"])
+        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)"])
 
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
-        XCTAssertEqual(try indexCount(), 4)
+        XCTAssertEqual(try indexCount(), 5)
 
         try execute("DROP INDEX Z_PlaylistEntry_SwiftDataIndexOnBinaryorder")
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        XCTAssertEqual(try indexCount(), 3)
+        XCTAssertEqual(try indexCount(), 4)
     }
 
     func testBackfillRetriesWhileATableIsMissing() throws {
-        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST)", "ZPLAYSESSION(ZSTARTTIME)"])
+        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)"])
 
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
-        XCTAssertEqual(try indexCount(), 3)
+        XCTAssertEqual(try indexCount(), 4)
 
         try execute("CREATE TABLE ZPLAYLISTENTRY(ZORDER)")
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        XCTAssertEqual(try indexCount(), 4)
+        XCTAssertEqual(try indexCount(), 5)
     }
 
     func testBackfillRetriesWhenTheStoreIsMissing() throws {
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)"])
+        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)"])
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        XCTAssertEqual(try indexCount(), 4)
+        XCTAssertEqual(try indexCount(), 5)
+    }
+
+    /// The backfill must name its URL index exactly as SwiftData does, or a
+    /// new store and an upgraded one end up different.
+    func testSwiftDataCreatesTheEpisodeURLIndexUnderTheBackfilledName() throws {
+        let configuration = ModelConfiguration(url: storeURL, cloudKitDatabase: .none)
+        let container = try ModelContainer(for: Episode.self, configurations: configuration)
+
+        var handle: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(storeURL.path, &handle), SQLITE_OK)
+        defer { sqlite3_close(handle) }
+        var statement: OpaquePointer?
+        let sql = "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'Z_Episode_SwiftDataIndexOnBinaryurl' AND sql LIKE '%ZURL%'"
+        XCTAssertEqual(sqlite3_prepare_v2(handle, sql, -1, &statement, nil), SQLITE_OK)
+        defer { sqlite3_finalize(statement) }
+        XCTAssertEqual(sqlite3_step(statement), SQLITE_ROW)
+        withExtendedLifetime(container) {}
     }
 
     // MARK: Library origin

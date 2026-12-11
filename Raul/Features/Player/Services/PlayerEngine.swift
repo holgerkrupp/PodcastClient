@@ -11,6 +11,12 @@ enum PlaybackInterruptionEvent: Sendable {
     case mediaServicesReset
 }
 
+/// Milestones reported once after `observeNextAudioStart`.
+enum PlaybackStartStage: Sendable {
+    case sessionActive
+    case audioStarted
+}
+
 enum AudioSessionActivationRetryPolicy {
     /// Audio-session ownership can lag slightly behind the app becoming active
     /// again. Keep the retry window short so a genuine higher-priority session
@@ -86,6 +92,8 @@ final class PlayerEngine {
     private var playbackRequestID: UInt64 = 0
     private var playerGeneration: UInt64 = 0
     private var activationRetryTask: Task<Void, Never>?
+    private var startHandler: (@MainActor @Sendable (PlaybackStartStage) -> Void)?
+    private var startObserver: Any?
     /// An explicit playback request is still acquiring audio-session ownership.
     /// A temporarily paused AVPlayer must not clear the UI's play intent yet.
     private(set) var isActivatingPlayback = false
@@ -207,6 +215,7 @@ final class PlayerEngine {
             return
         }
         invalidatePendingPlaybackRequests()
+        cancelAudioStartObservation()
         removeBoundaryTimeObserver()
         removeOutroBoundaryTimeObserver()
         removeEndObserver()
@@ -222,6 +231,7 @@ final class PlayerEngine {
         playerGeneration &+= 1
         let generation = playerGeneration
         invalidatePendingPlaybackRequests()
+        cancelAudioStartObservation()
         removeBoundaryTimeObserver()
         removeOutroBoundaryTimeObserver()
         removeEndObserver()
@@ -338,7 +348,48 @@ final class PlayerEngine {
         attemptPlaybackActivation(requestID: requestID, rate: rate, attempt: 1)
 #else
         avPlayer.playImmediately(atRate: rate)
+        armAudioStartObserver()
 #endif
+    }
+
+    /// Reports when the next playback request owns the audio session and when
+    /// the playhead first moves. `AVPlayer` reports `.playing` before any sound
+    /// with `automaticallyWaitsToMinimizeStalling` off, so watch time instead.
+    func observeNextAudioStart(
+        _ handler: @escaping @MainActor @Sendable (PlaybackStartStage) -> Void
+    ) {
+        cancelAudioStartObservation()
+        startHandler = handler
+    }
+
+    private func armAudioStartObserver() {
+        removeAudioStartObserver()
+        guard startHandler != nil else { return }
+        let position = avPlayer.currentTime()
+        let start = position.isNumeric ? position : .zero
+        let threshold = CMTimeAdd(start, CMTime(seconds: 0.1, preferredTimescale: 600))
+        startObserver = avPlayer.addBoundaryTimeObserver(
+            forTimes: [NSValue(time: threshold)],
+            queue: .main
+        ) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, let handler = self.startHandler else { return }
+                self.cancelAudioStartObservation()
+                handler(.audioStarted)
+            }
+        }
+    }
+
+    private func removeAudioStartObserver() {
+        if let startObserver {
+            avPlayer.removeTimeObserver(startObserver)
+            self.startObserver = nil
+        }
+    }
+
+    private func cancelAudioStartObservation() {
+        removeAudioStartObserver()
+        startHandler = nil
     }
 
 #if os(iOS)
@@ -349,7 +400,9 @@ final class PlayerEngine {
                 guard let failureDescription else {
                     self.activationRetryTask = nil
                     self.isActivatingPlayback = false
+                    self.startHandler?(.sessionActive)
                     self.avPlayer.playImmediately(atRate: rate)
+                    self.armAudioStartObserver()
                     return
                 }
 
@@ -386,6 +439,7 @@ final class PlayerEngine {
 
     func pause() {
         invalidatePendingPlaybackRequests()
+        cancelAudioStartObservation()
         avPlayer.pause()
     }
 

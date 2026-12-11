@@ -536,40 +536,30 @@ class Player {
     // Intents, notification actions, and background entry points can construct
     // Player before SwiftData has finished opening the runtime container.
     // Resolve them lazily once the manager publishes a prepared container.
-    private var storedEpisodeActor: EpisodeActor?
-    private var storedChapterActor: ChapterModelActor?
-    private var storedPlaylistActor: PlaylistModelActor?
-    private var storedSettingsActor: PodcastSettingsModelActor?
-    private var storedPlaySessionTracker: PlaySessionTrackerActor?
-    private var modelActorPreparationTask: Task<Void, Never>?
+    private var modelActors: PlayerModelActorSet?
+    private var modelActorPreparationTask: Task<PlayerModelActorSet, Never>?
     private var modelActorContainerID: ObjectIdentifier?
 
     var episodeActor: EpisodeActor? {
-        prepareModelActorsIfPossible()
-        return storedEpisodeActor
+        get async { await preparedModelActors()?.episode }
     }
 
     var chapterActor: ChapterModelActor? {
-        prepareModelActorsIfPossible()
-        return storedChapterActor
+        get async { await preparedModelActors()?.chapter }
     }
 
     var playlistActor: PlaylistModelActor? {
-        prepareModelActorsIfPossible()
-        return storedPlaylistActor
+        get async { await preparedModelActors()?.playlist }
     }
 
     var settingsActor: PodcastSettingsModelActor? {
-        prepareModelActorsIfPossible()
-        return storedSettingsActor
+        get async { await preparedModelActors()?.settings }
     }
 
     // Added PlaySessionTrackerActor for session tracking integration.
     var playSessionTracker: PlaySessionTrackerActor? {
-        prepareModelActorsIfPossible()
-        return storedPlaySessionTracker
+        get async { await preparedModelActors()?.playSessionTracker }
     }
-
     
 
     
@@ -589,6 +579,7 @@ class Player {
     private var currentPlaybackUsesAlternateMedia = false
     private var playbackLoadGeneration: UInt64 = 0
     private var playEpisodeRequestGeneration: UInt64 = 0
+    private var playbackStartTimer: PlaybackStartTimer?
     private var siriMediaInteractionGeneration: UInt64 = 0
     private var pendingSiriMediaPlaybackSnapshot: SiriMediaPlaybackSnapshot?
     private let siriMediaInteractionDonationCoordinator = SiriMediaInteractionDonationCoordinator(
@@ -1164,12 +1155,6 @@ class Player {
 
     
      init()  {
-        storedEpisodeActor = nil
-        storedChapterActor = nil
-        storedPlaylistActor = nil
-        storedSettingsActor = nil
-        storedPlaySessionTracker = nil
-
         restorePersistedSkipProtectionUndo()
         Task {
             await retryPendingFinishedEpisode()
@@ -1356,44 +1341,55 @@ class Player {
 #endif
 
     /// Creates the SwiftData-backed actors only after the runtime container is
-    /// available. Keeping this check synchronous lets all callers safely touch
-    /// `Player.shared` during cold extension launches; callers that need data
-    /// still await the container preparation barrier before doing work.
-    private func prepareModelActorsIfPossible() {
+    /// available, and never on the main thread: a model context created there
+    /// runs all of its actor's database work on the main queue. Returns nil
+    /// until the container exists, so callers that need data still await the
+    /// container preparation barrier first.
+    private func preparedModelActors() async -> PlayerModelActorSet? {
         guard let container = ModelContainerManager.shared.preparedContainer else {
-            return
+            return nil
+        }
+        let containerID = ObjectIdentifier(container)
+        if modelActorContainerID == containerID {
+            if let modelActors { return modelActors }
+            if let modelActorPreparationTask {
+                return await modelActorPreparationTask.value
+            }
         }
 
-        if storedEpisodeActor == nil {
-            storedEpisodeActor = EpisodeActor(modelContainer: container)
+        let task = Task { @MainActor in
+            await ModelActorBootstrap.makeOffMain(label: "PlayerModelActors", priority: .userInitiated) {
+                PlayerModelActorSet(
+                    episode: EpisodeActor(modelContainer: container),
+                    chapter: ChapterModelActor(modelContainer: container),
+                    playlist: try? PlaylistModelActor(modelContainer: container),
+                    settings: PodcastSettingsModelActor(modelContainer: container),
+                    playSessionTracker: PlaySessionTrackerActor(modelContainer: container)
+                )
+            }
         }
-        if storedChapterActor == nil {
-            storedChapterActor = ChapterModelActor(modelContainer: container)
+        modelActorContainerID = containerID
+        modelActors = nil
+        modelActorPreparationTask = task
+        let actors = await task.value
+        if modelActorContainerID == containerID {
+            modelActors = actors
         }
-        if storedPlaylistActor == nil {
-            storedPlaylistActor = try? PlaylistModelActor(modelContainer: container)
-        }
-        if storedSettingsActor == nil {
-            storedSettingsActor = PodcastSettingsModelActor(modelContainer: container)
-        }
-        if storedPlaySessionTracker == nil {
-            storedPlaySessionTracker = PlaySessionTrackerActor(modelContainer: container)
-        }
+        return actors
     }
 
     func startRecoveryIfNeeded() {
         guard !hasStartedRecovery else { return }
         guard StoreDevelopmentConfiguration.newStoreReadsEnabled == false else { return }
         guard shouldRunPlaySessionRecoveryNow() else { return }
-        guard let playSessionTracker else { return }
+        guard ModelContainerManager.shared.preparedContainer != nil else { return }
         hasStartedRecovery = true
 
-        Task.detached(priority: .background) { [playSessionTracker] in
-            try? await Task.sleep(nanoseconds: Self.playSessionRecoveryStartupDelayNanoseconds)
+        Task(priority: .background) { [weak self] in
+            try? await Task.sleep(for: .nanoseconds(Self.playSessionRecoveryStartupDelayNanoseconds))
+            guard let playSessionTracker = await self?.playSessionTracker else { return }
             await playSessionTracker.startRecovery()
-            await MainActor.run {
-                UserDefaults.standard.setValue(Date().timeIntervalSince1970, forKey: Self.playSessionRecoveryLastRunKey)
-            }
+            UserDefaults.standard.setValue(Date().timeIntervalSince1970, forKey: Self.playSessionRecoveryLastRunKey)
         }
     }
 
@@ -1940,14 +1936,13 @@ class Player {
         }
     }
 
-    private func reloadPlaybackSpeedForCurrentPodcast() async {
-        await loadPlaybackSpeed(using: beginPlaybackSpeedLoad())
-    }
-
     private func loadPlaybackSpeed(using token: PlaybackSpeedLoadToken) async {
         // A missing settings actor is not evidence that the user prefers 1.0×.
-        guard let settingsActor else { return }
-        let savedRate = await settingsActor.getPlaybackSpeed(for: token.feedURL)
+        guard let settingsActor = await settingsActor else { return }
+        applySavedPlaybackSpeed(await settingsActor.getPlaybackSpeed(for: token.feedURL), using: token)
+    }
+
+    private func applySavedPlaybackSpeed(_ savedRate: Float, using token: PlaybackSpeedLoadToken) {
         guard savedRate.isFinite, savedRate > 0,
               token.isCurrent(
                 feedURL: currentEpisode?.podcast?.feed,
@@ -1965,12 +1960,16 @@ class Player {
     func loadSkipDurations() {
         Task {
             let podcastFeed = currentEpisode?.podcast?.feed
-            skipForwardStep = await settingsActor?.getSkipForwardStep(for: podcastFeed) ?? .thirty
-            skipBackStep = await settingsActor?.getSkipBackStep(for: podcastFeed) ?? .fifteen
-            skipForwardBehavior = await settingsActor?.getSkipForwardBehavior(for: podcastFeed) ?? .seconds
-            skipBackBehavior = await settingsActor?.getSkipBackBehavior(for: podcastFeed) ?? .seconds
-            RemoteCommandCenter.shared.updateSkipIntervals()
+            applySkipSettings(await settingsActor?.effectiveSettings(for: podcastFeed))
         }
+    }
+
+    private func applySkipSettings(_ settings: EffectivePodcastSettings?) {
+        skipForwardStep = settings.flatMap { SkipSteps(rawValue: $0.skipForward) } ?? .thirty
+        skipBackStep = settings.flatMap { SkipSteps(rawValue: $0.skipBack) } ?? .fifteen
+        skipForwardBehavior = settings?.skipForwardBehavior ?? .seconds
+        skipBackBehavior = settings?.skipBackBehavior ?? .seconds
+        RemoteCommandCenter.shared.updateSkipIntervals()
     }
 
     private func loadPlaybackAudioProcessingSettings() async {
@@ -1979,11 +1978,19 @@ class Player {
     }
 
     private func playbackAudioProcessingSettings(for podcastFeed: URL?) async -> PlaybackAudioProcessingSettings {
+        playbackAudioProcessingSettings(from: await settingsActor?.effectiveSettings(for: podcastFeed))
+    }
+
+    private func playbackAudioProcessingSettings(from settings: EffectivePodcastSettings?) -> PlaybackAudioProcessingSettings {
         PlaybackAudioProcessingSettings(
-            reduceSilenceGapsEnabled: await settingsActor?.getReduceSilenceGapsEnabled(for: podcastFeed) ?? false,
-            silenceGapReductionLevel: await settingsActor?.getSilenceGapReductionLevel(for: podcastFeed) ?? .low,
-            voiceEnhancementEnabled: await settingsActor?.getVoiceEnhancementEnabled(for: podcastFeed) ?? false,
-            equalizerPreset: await settingsActor?.getEqualizerPreset(for: podcastFeed) ?? .flat
+            reduceSilenceGapsEnabled: settings?.reduceSilenceGapsEnabled ?? false,
+            silenceGapReductionLevel: settings.flatMap {
+                SilenceGapReductionLevel(rawValue: $0.silenceGapReductionLevelRawValue)
+            } ?? .low,
+            voiceEnhancementEnabled: settings?.voiceEnhancementEnabled ?? false,
+            equalizerPreset: settings.flatMap {
+                EqualizerPreset(rawValue: $0.equalizerPresetRawValue)
+            } ?? .flat
         )
     }
 
@@ -1997,10 +2004,17 @@ class Player {
     @discardableResult
     private func loadPlaybackTrimSettings(
         for podcastFeed: URL? = nil,
-        applyToCurrentPlayback: Bool
+        applyToCurrentPlayback: Bool,
+        preloaded: EffectivePodcastSettings? = nil
     ) async -> PodcastPlaybackTrim {
         let resolvedFeed = podcastFeed ?? currentEpisode?.podcast?.feed
-        let trim = await settingsActor?.getPlaybackTrim(for: resolvedFeed) ?? PodcastPlaybackTrim()
+        var settings = preloaded
+        if settings == nil {
+            settings = await settingsActor?.effectiveSettings(for: resolvedFeed)
+        }
+        let trim = settings.map {
+            PodcastPlaybackTrim(introSkipSeconds: Double($0.cutFront), outroSkipSeconds: Double($0.cutEnd))
+        } ?? PodcastPlaybackTrim()
         introSkipSeconds = trim.introSkipSeconds
         outroSkipSeconds = trim.outroSkipSeconds
         configureOutroBoundaryObserver()
@@ -2222,7 +2236,8 @@ class Player {
     private func schedulePlaybackAudioProcessing(
         for item: AVPlayerItem,
         episodeURL: URL,
-        generation: UInt64
+        generation: UInt64,
+        preloaded: EffectivePodcastSettings? = nil
     ) {
         let podcastFeed = currentEpisode?.podcast?.feed
         Task(priority: .utility) { [weak self] in
@@ -2230,7 +2245,11 @@ class Player {
             guard isCurrentPlaybackLoad(generation, episodeURL: episodeURL, item: item) else {
                 return
             }
-            let settings = await playbackAudioProcessingSettings(for: podcastFeed)
+            let settings = if let preloaded {
+                playbackAudioProcessingSettings(from: preloaded)
+            } else {
+                await playbackAudioProcessingSettings(for: podcastFeed)
+            }
             guard isCurrentPlaybackLoad(generation, episodeURL: episodeURL, item: item) else {
                 return
             }
@@ -2245,7 +2264,7 @@ class Player {
     func fetchEpisode(with url: URL?) async -> Episode? {
         do {
             let descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.url == url })
-            return try  episodeActor?.modelContainer.mainContext.fetch(descriptor).first
+            return try  ModelContainerManager.shared.preparedContainer?.mainContext.fetch(descriptor).first
         } catch {
             return nil
         }
@@ -2621,7 +2640,7 @@ class Player {
             return wasPlayable[id] == true && marker.shouldPlay == false
         }) {
             episode.refresh.toggle()
-            episodeActor?.modelContainer.mainContext.saveIfNeeded()
+            ModelContainerManager.shared.preparedContainer?.mainContext.saveIfNeeded()
         }
     }
 
@@ -3421,10 +3440,16 @@ class Player {
         func isLatestRequest() -> Bool {
             requestGeneration == playEpisodeRequestGeneration
         }
+        if playDirectly {
+            playbackStartTimer = PlaybackStartTimer(
+                kind: currentEpisodeURL == episodeURL ? "reload" : "episode"
+            )
+        }
 
         guard let episodeURL,
               let episode = await fetchEpisode(with: episodeURL),
               isLatestRequest() else { return }
+        markPlaybackStart("lookup")
 
         // Do not let a manual switch discard a completion that still needs its
         // queue mutation. Retrying here also covers a transient store failure
@@ -3440,6 +3465,7 @@ class Player {
             ? currentPlaybackPlaylistID
             : await capturePlaybackPlaylistID(for: episodeURL)
         guard isLatestRequest() else { return }
+        markPlaybackStart("playlist")
         let previousProtectionOrigin = pendingSkipProtectionOrigin
             ?? currentSkipProtectionOrigin()
         let fastSwitchUnloadSnapshot: EpisodeUnloadSnapshot?
@@ -3503,11 +3529,19 @@ class Player {
         finishingEpisodeURL = nil
         currentPlaybackPlaylistID = playbackPlaylistID
         mediaSelection = selectedMedia
+        markPlaybackStart("unload")
+        // One settings read serves trim, skip buttons, audio processing and
+        // speed. The speed token predates it so a newer user choice wins.
+        let speedToken = previousPodcastFeed != episode.podcast?.feed ? beginPlaybackSpeedLoad() : nil
+        let settings = await settingsActor?.effectiveSettings(for: episode.podcast?.feed)
+        guard isLatestRequest() else { return }
         let playbackTrim = await loadPlaybackTrimSettings(
             for: episode.podcast?.feed,
-            applyToCurrentPlayback: false
+            applyToCurrentPlayback: false,
+            preloaded: settings
         )
         guard isLatestRequest() else { return }
+        markPlaybackStart("settings")
         if playDirectly {
             if currentEpisode?.metaData == nil {
                 let metadata = EpisodeMetaData()
@@ -3519,7 +3553,7 @@ class Player {
                 await episodeActor?.setLastPlayed(episodeURL: episodeURL)
             }
         }
-        loadSkipDurations()
+        applySkipSettings(settings)
         lastProgressSaveDate = Date()
 
         updateChapters()
@@ -3548,6 +3582,7 @@ class Player {
 
         let snapshot = await episodeActor?.playbackStateSnapshot(for: episodeURL)
         guard isLatestRequest() else { return }
+        markPlaybackStart("saved_position")
         let cachedProgress = cachedPlaybackProgress(for: episodeURL)
         if currentEpisode?.metaData == nil {
             let metadata = EpisodeMetaData()
@@ -3591,7 +3626,8 @@ class Player {
         schedulePlaybackAudioProcessing(
             for: item,
             episodeURL: episodeURL,
-            generation: playbackGeneration
+            generation: playbackGeneration,
+            preloaded: settings
         )
 
         AppDiagnostics.log(
@@ -3623,6 +3659,7 @@ class Player {
         // seeking to our own resume position would move the group instead.
         let loadingForSharedSession = isInSharedListeningSession && playDirectly == false
         isLoadingEpisodePosition = true
+        markPlaybackStart("load_item")
         if targetStartTime > 0, loadingForSharedSession == false {
             await jumpTo(time: targetStartTime, protectLargeSeek: false)
             guard isLatestRequest() else { return }
@@ -3633,6 +3670,7 @@ class Player {
             updateChapterProgress()
             cacheCurrentPlaybackState()
         }
+        markPlaybackStart("seek")
         _ = updateCurrentChapter()
         await skipOverChapters()
         guard isLatestRequest() else { return }
@@ -3644,9 +3682,8 @@ class Player {
         setupStaticNowPlayingInfo()
         // Switching podcasts may select a different speed; ordinary pause/resume
         // must keep the current in-memory selection without reloading settings.
-        if previousPodcastFeed != episode.podcast?.feed {
-            await reloadPlaybackSpeedForCurrentPodcast()
-            guard isLatestRequest() else { return }
+        if let speedToken, let settings {
+            applySavedPlaybackSpeed(settings.playbackSpeed, using: speedToken)
         }
         if playDirectly {
             armSiriMediaPlaybackDonationIfNeeded(origin: playbackOrigin)
@@ -3704,7 +3741,7 @@ class Player {
 
         episode.duration = duration
         episode.refresh.toggle()
-        episodeActor?.modelContainer.mainContext.saveIfNeeded()
+        ModelContainerManager.shared.preparedContainer?.mainContext.saveIfNeeded()
         configureOutroBoundaryObserver()
         updateNowPlayingInfo()
     }
@@ -3733,7 +3770,7 @@ class Player {
         )
         _ = ChapterSkipKeywordPolicy.apply(skipRules, to: episode.chapters ?? [])
         episode.refresh.toggle()
-        episodeActor?.modelContainer.mainContext.saveIfNeeded()
+        ModelContainerManager.shared.preparedContainer?.mainContext.saveIfNeeded()
         updateChapters()
         _ = updateCurrentChapter()
         updateChapterProgress()
@@ -4354,7 +4391,11 @@ class Player {
         startSleepTimer()
     }
 
-    private func transitionToPlaying(updateEngineRate: Bool, preparePlaybackSource: Bool) {
+    private func transitionToPlaying(
+        updateEngineRate: Bool,
+        preparePlaybackSource: Bool,
+        reloadSkipDurations: Bool = true
+    ) {
         unexpectedPauseReconciliationTask?.cancel()
         unexpectedPauseReconciliationTask = nil
         let desiredRate = playbackRate
@@ -4376,7 +4417,9 @@ class Player {
             await PlayNextWidgetSync.publishPlaybackState()
             await publishPlaybackSessionIfChanged()
         }
-        loadSkipDurations()
+        if reloadSkipDurations {
+            loadSkipDurations()
+        }
         startPlaybackUpdates()
         initRemoteCommandCenter()
         WatchSyncCoordinator.refreshSoon(force: true)
@@ -4489,13 +4532,37 @@ class Player {
         play(origin: .interruptionRecovery)
     }
     
+    private func markPlaybackStart(_ stage: String) {
+        playbackStartTimer?.mark(stage)
+    }
+
+    private func observePlaybackStartInEngine() {
+        guard playbackStartTimer != nil else { return }
+        engine.observeNextAudioStart { [weak self] stage in
+            guard let self else { return }
+            switch stage {
+            case .sessionActive:
+                markPlaybackStart("audio_session")
+            case .audioStarted:
+                markPlaybackStart("buffering")
+                guard let summary = playbackStartTimer?.summary else { return }
+                playbackStartTimer = nil
+                AppDiagnostics.log("playback_start \(summary)")
+                CrashBreadcrumbs.shared.record("playback_start", details: summary)
+            }
+        }
+    }
+
     func play(origin: PlaybackRequestOrigin = .userInitiated){
         StoreLaunchTimer.recordMilestone("play_command")
+        playbackStartTimer = PlaybackStartTimer(kind: "resume")
         if origin == .userInitiated {
             armSiriMediaPlaybackDonationIfNeeded(origin: origin)
         } else {
             pendingSiriMediaPlaybackSnapshot = nil
         }
+        observePlaybackStartInEngine()
+        markPlaybackStart("prepare")
         transitionToPlaying(updateEngineRate: true, preparePlaybackSource: true)
     }
 
@@ -4539,8 +4606,14 @@ class Player {
     }
 
     private func playPreparedEpisode() async {
+        observePlaybackStartInEngine()
+        markPlaybackStart("prepare")
         engine.resume(atRate: playbackRate)
-        transitionToPlaying(updateEngineRate: false, preparePlaybackSource: true)
+        transitionToPlaying(
+            updateEngineRate: false,
+            preparePlaybackSource: true,
+            reloadSkipDurations: false
+        )
     }
     
     
@@ -4848,7 +4921,7 @@ class Player {
                 playbackRate: playbackRate,
                 libraryContainer: libraryContainer,
                 episodeActor: worker,
-                settingsActor: self.settingsActor
+                settingsActor: await self.settingsActor
             )
         }
     }
@@ -5007,7 +5080,7 @@ class Player {
         isSkippingChapters = true
         defer { isSkippingChapters = false }
 
-        let chapterActor = self.chapterActor
+        let chapterActor = await self.chapterActor
         for id in segment.chapterIDs {
             Task.detached(priority: .background) {
                 await chapterActor?.markChapterAsSkipped(id)
@@ -5051,8 +5124,8 @@ class Player {
         configureChapterBoundaryObserver()
 
         if let id = chapter.uuid {
-            let chapterActor = self.chapterActor
-            Task.detached(priority: .background) {
+            Task(priority: .background) {
+                let chapterActor = await self.chapterActor
                 await chapterActor?.setShouldPlay(shouldPlay, for: id)
             }
         }
@@ -5244,7 +5317,7 @@ class Player {
         finalPlaybackPosition: Double,
         playlistID: UUID?
     ) async throws -> URL? {
-        guard let episodeActor else {
+        guard let episodeActor = await episodeActor else {
             throw EpisodeCompletionError.episodeNotFound(episodeURL)
         }
 

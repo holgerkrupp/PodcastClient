@@ -192,7 +192,7 @@ struct PlayFirstUpNextIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let player = try await preparedIntentPlayer()
-        guard let playlistActor = player.playlistActor else {
+        guard let playlistActor = await player.playlistActor else {
             return .result()
         }
 
@@ -213,7 +213,7 @@ struct PlayNextUpNextIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let player = try await preparedIntentPlayer()
-        guard let playlistActor = player.playlistActor else {
+        guard let playlistActor = await player.playlistActor else {
             return .result()
         }
 
@@ -423,7 +423,7 @@ struct MoveCurrentEpisodeToEndIntent: UndoableIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let player = try await preparedIntentPlayer()
-        guard let playlistActor = player.playlistActor else {
+        guard let playlistActor = await player.playlistActor else {
             return .result()
         }
         guard let currentEpisodeURL = player.currentEpisodeURL else {
@@ -450,7 +450,7 @@ struct RemoveCurrentFromUpNextIntent: UndoableIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let player = try await preparedIntentPlayer()
-        guard let playlistActor = player.playlistActor else {
+        guard let playlistActor = await player.playlistActor else {
             return .result()
         }
         guard let currentEpisodeURL = player.currentEpisodeURL else {
