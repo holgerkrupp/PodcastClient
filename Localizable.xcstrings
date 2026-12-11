@@ -7555,6 +7555,22 @@
         }
       }
     },
+    "Delete Unprotected Files removes downloaded episodes only. Delete All Stored Files also removes covers and other cached files. Both keep your subscriptions and playback history." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Ungeschützte Dateien löschen“ entfernt nur heruntergeladene Episoden. „Alle gespeicherten Dateien löschen“ entfernt auch Cover und andere zwischengespeicherte Dateien. Deine Abonnements und dein Wiedergabeverlauf bleiben in beiden Fällen erhalten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Supprimer les fichiers non protégés » supprime uniquement les épisodes téléchargés. « Supprimer tous les fichiers stockés » supprime aussi les pochettes et les autres fichiers en cache. Dans les deux cas, vos abonnements et votre historique de lecture sont conservés."
+          }
+        }
+      }
+    },
     "Delete “%@”?" : {
       "localizations" : {
         "de" : {
@@ -27938,22 +27954,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette émission ne peut pas être ouverte depuis sa source actuelle. Réessayez ou consultez son site."
-          }
-        }
-      }
-    },
-    "This removes downloaded media and cache files, but keeps your SwiftData database, subscriptions, and playback history." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dadurch werden heruntergeladene Medien- und Cache-Dateien entfernt. Deine SwiftData-Datenbank, Abonnements und dein Wiedergabeverlauf bleiben erhalten."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cela supprime les médias téléchargés et les fichiers de cache, mais conserve votre base de données SwiftData, vos abonnements et votre historique de lecture."
           }
         }
       }

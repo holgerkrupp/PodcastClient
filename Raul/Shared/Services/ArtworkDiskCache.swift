@@ -43,8 +43,11 @@ actor ArtworkDiskCache {
         self.pruneInterval = max(pruneInterval, 1)
     }
 
-    func cachedData(for sourceURL: URL, variant: Variant) -> Data? {
-        guard let fileURL = fileURL(for: sourceURL, variant: variant),
+    nonisolated static let directoryName = "ArtworkImages-v\(cacheVersion)"
+
+    /// `profileID` scopes protected artwork to the access profile that fetched it.
+    func cachedData(for sourceURL: URL, variant: Variant, profileID: String? = nil) -> Data? {
+        guard let fileURL = fileURL(for: sourceURL, variant: variant, profileID: profileID),
               let data = try? Data(contentsOf: fileURL, options: [.mappedIfSafe]) else {
             return nil
         }
@@ -53,11 +56,11 @@ actor ArtworkDiskCache {
         return data
     }
 
-    func store(_ data: Data, for sourceURL: URL, variant: Variant) {
+    func store(_ data: Data, for sourceURL: URL, variant: Variant, profileID: String? = nil) {
         guard data.isEmpty == false,
               Int64(data.count) <= byteLimit,
               let directoryURL,
-              let fileURL = fileURL(for: sourceURL, variant: variant) else {
+              let fileURL = fileURL(for: sourceURL, variant: variant, profileID: profileID) else {
             return
         }
 
@@ -90,8 +93,10 @@ actor ArtworkDiskCache {
         hasPrunedThisSession = false
     }
 
-    nonisolated static func cacheKey(for sourceURL: URL, variant: Variant) -> String {
-        let input = "v\(cacheVersion)|\(variant.identifier)|\(sourceURL.absoluteString)"
+    nonisolated static func cacheKey(for sourceURL: URL, variant: Variant, profileID: String? = nil) -> String {
+        // Public keys keep their original form so existing entries stay valid.
+        let scope = profileID.map { "profile:\($0)|" } ?? ""
+        let input = "v\(cacheVersion)|\(scope)\(variant.identifier)|\(sourceURL.absoluteString)"
         return SHA256.hash(data: Data(input.utf8))
             .map { String(format: "%02x", $0) }
             .joined()
@@ -101,12 +106,12 @@ actor ArtworkDiskCache {
         FileManager.default
             .urls(for: .cachesDirectory, in: .userDomainMask)
             .first?
-            .appendingPathComponent("ArtworkImages-v\(cacheVersion)", isDirectory: true)
+            .appendingPathComponent(directoryName, isDirectory: true)
     }
 
-    private func fileURL(for sourceURL: URL, variant: Variant) -> URL? {
+    private func fileURL(for sourceURL: URL, variant: Variant, profileID: String?) -> URL? {
         directoryURL?.appendingPathComponent(
-            Self.cacheKey(for: sourceURL, variant: variant),
+            Self.cacheKey(for: sourceURL, variant: variant, profileID: profileID),
             isDirectory: false
         )
     }

@@ -829,17 +829,12 @@ actor StorageManagementService {
             }
         }
 
-        let filesToDelete = files.filter { file in
-            guard let episodeURLString = file.associatedEpisodeURL?.absoluteString else {
-                return true
-            }
-            if upNextEpisodeURLStrings.contains(episodeURLString) {
-                return false
-            }
-            if archiveRetentionProtectedEpisodeURLStrings.contains(episodeURLString) {
-                return false
-            }
-            return true
+        let filesToDelete = files.filter {
+            Self.isCleanupCandidate(
+                $0,
+                upNext: upNextEpisodeURLStrings,
+                retained: archiveRetentionProtectedEpisodeURLStrings
+            )
         }
 
         return (filesToDelete: filesToDelete, keptUpNextFileCount: keptUpNextFileCount)
@@ -891,21 +886,33 @@ extension StorageManagementService {
         root != .shared || belongsToEpisode
     }
 
+    /// What cleanup may remove: downloaded episodes, and the audio copies made
+    /// for ad detection. Everything else in these folders (covers, transcript
+    /// progress, the network cache) is limited or removed by its own feature.
+    static func isEpisodeAudioFile(_ url: URL, in root: StorageFileRoot) -> Bool {
+        guard root == .caches else { return false }
+        if DownloadedFilesManager.isManagedDownloadFile(url) { return true }
+        return url.pathComponents.dropLast().suffix(2) == ["AdDetection", "Assets"]
+    }
+
+    private static func isCleanupCandidate(
+        _ file: StorageFileEntry,
+        upNext: Set<String>,
+        retained: Set<String>
+    ) -> Bool {
+        guard isEpisodeAudioFile(file.url, in: file.root) else { return false }
+        guard let episodeURLString = file.associatedEpisodeURL?.absoluteString else { return true }
+        return upNext.contains(episodeURLString) == false
+            && retained.contains(episodeURLString) == false
+    }
+
     static func filesOutsideUpNext(in report: StorageUsageReport) -> [StorageFileEntry] {
-        uniqueFiles(report.files.filter { file in
-            guard let episodeURLString = file.associatedEpisodeURL?.absoluteString else {
-                return true
-            }
-
-            if report.upNextEpisodeURLStrings.contains(episodeURLString) {
-                return false
-            }
-
-            if report.archiveRetentionProtectedEpisodeURLStrings.contains(episodeURLString) {
-                return false
-            }
-
-            return true
+        uniqueFiles(report.files.filter {
+            isCleanupCandidate(
+                $0,
+                upNext: report.upNextEpisodeURLStrings,
+                retained: report.archiveRetentionProtectedEpisodeURLStrings
+            )
         })
     }
 

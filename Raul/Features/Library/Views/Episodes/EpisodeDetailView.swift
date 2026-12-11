@@ -233,7 +233,7 @@ struct EpisodeDetailView: View {
                 episodeURL: episode.imageURL,
                 podcastURL: episode.podcast?.imageURL
             ),
-            profile: podcastAccessProfile,
+            profile: SharedImageRepository.artworkProfile(podcastAccessProfile),
             localFile: localFile
         )
     }

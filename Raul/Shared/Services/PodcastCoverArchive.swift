@@ -31,7 +31,8 @@ actor PodcastCoverArchive {
         let image: UIImage?
         if let persisted = await ImageLoaderAndCache.loadPersistedUIImage(
             from: imageURL,
-            maxPixelSize: Self.maxPixelSize
+            maxPixelSize: Self.maxPixelSize,
+            profileID: SharedImageRepository.artworkProfile(profile)?.id
         ) {
             image = persisted
         } else {

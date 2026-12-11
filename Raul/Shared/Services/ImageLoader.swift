@@ -164,12 +164,19 @@ actor SharedImageRepository {
         return width * height * 4
     }
 
+    /// A `publicFeed` profile carries no credential, so its artwork is ordinary
+    /// public artwork: same cache namespace, same URL cache.
+    nonisolated static func artworkProfile(_ profile: PodcastAccessProfile?) -> PodcastAccessProfile? {
+        profile?.kind == .publicFeed ? nil : profile
+    }
+
     func image(
         for url: URL,
         maxPixelSize: CGFloat = ImageLoaderAndCache.defaultMaxPixelSize,
         saveTo: URL? = nil,
         profile: PodcastAccessProfile? = nil
     ) async -> UIImage? {
+        let profile = Self.artworkProfile(profile)
         let profileID = profile?.id
         if let cached = Self.cachedImage(
             for: url,
@@ -191,10 +198,10 @@ actor SharedImageRepository {
         // A visible cover should not inherit the lower priority of a decorative
         // blurred-image request that happened to reach the repository first.
         let task = Task<UIImage?, Never>(priority: .userInitiated) {
-            if profile == nil,
-               let image = await Self.loadPersistedImage(
+            if let image = await Self.loadPersistedImage(
                    for: url,
-                   maxPixelSize: maxPixelSize
+                   maxPixelSize: maxPixelSize,
+                   profileID: profileID
                ) {
                 Self.store(
                     image,
@@ -208,10 +215,7 @@ actor SharedImageRepository {
 
             let loadResult = await self.imageData(for: url, profile: profile)
             guard case .success(let data) = loadResult else { return nil }
-            guard let image = ImageLoaderAndCache.makeUIImage(
-                from: data,
-                maxPixelSize: maxPixelSize
-            ) else {
+            guard let image = await Self.decode(data, maxPixelSize: maxPixelSize) else {
                     await ArtworkRecoveryCoordinator.shared.recordFailure(
                         Self.recoveryKey(for: url, profileID: profileID),
                         failure: .invalidContent
@@ -234,13 +238,12 @@ actor SharedImageRepository {
                 cost: Self.memoryCost(for: image),
                 profileID: profileID
             )
-            if profile == nil {
-                await Self.persist(
-                    image,
-                    sourceURL: url,
-                    variant: .image(maxPixelSize: maxPixelSize)
-                )
-            }
+            await Self.persist(
+                image,
+                sourceURL: url,
+                variant: .image(maxPixelSize: maxPixelSize),
+                profileID: profileID
+            )
             return image
         }
 
@@ -273,16 +276,19 @@ actor SharedImageRepository {
         return image
     }
 
+    /// Memory or disk only; never starts a download.
     func persistedImage(
         for url: URL,
-        maxPixelSize: CGFloat = ImageLoaderAndCache.defaultMaxPixelSize
+        maxPixelSize: CGFloat = ImageLoaderAndCache.defaultMaxPixelSize,
+        profileID: String? = nil
     ) async -> UIImage? {
-        if let cached = Self.cachedImage(for: url, maxPixelSize: maxPixelSize) {
+        if let cached = Self.cachedImage(for: url, maxPixelSize: maxPixelSize, profileID: profileID) {
             return cached
         }
         guard let image = await Self.loadPersistedImage(
             for: url,
-            maxPixelSize: maxPixelSize
+            maxPixelSize: maxPixelSize,
+            profileID: profileID
         ) else {
             return nil
         }
@@ -290,7 +296,8 @@ actor SharedImageRepository {
             image,
             for: url,
             maxPixelSize: maxPixelSize,
-            cost: Self.memoryCost(for: image)
+            cost: Self.memoryCost(for: image),
+            profileID: profileID
         )
         return image
     }
@@ -302,6 +309,7 @@ actor SharedImageRepository {
         saveTo: URL? = nil,
         profile: PodcastAccessProfile? = nil
     ) async -> UIImage? {
+        let profile = Self.artworkProfile(profile)
         let profileID = profile?.id
         let key = Self.blurredCacheKey(
             for: url,
@@ -318,11 +326,11 @@ actor SharedImageRepository {
         }
 
         let task = Task<UIImage?, Never>(priority: .utility) {
-            if profile == nil,
-               let image = await Self.loadPersistedBlurredImage(
+            if let image = await Self.loadPersistedBlurredImage(
                    for: url,
                    radius: radius,
-                   maxPixelSize: maxPixelSize
+                   maxPixelSize: maxPixelSize,
+                   profileID: profileID
                ) {
                 Self.storeBlurredImage(image, for: key, cost: Self.memoryCost(for: image))
                 return image
@@ -348,7 +356,7 @@ actor SharedImageRepository {
                 )
             }
             guard let sourceImage = decodedSource,
-                  let blurredImage = Self.makeBlurredImage(
+                  let blurredImage = await Self.blur(
                     from: sourceImage,
                     radius: radius,
                     maxPixelSize: maxPixelSize
@@ -357,13 +365,15 @@ actor SharedImageRepository {
             }
 
             Self.storeBlurredImage(blurredImage, for: key, cost: Self.memoryCost(for: blurredImage))
-            if profile == nil {
-                await Self.persist(
-                    blurredImage,
-                    sourceURL: url,
-                    variant: .blurred(radius: radius, maxPixelSize: maxPixelSize)
-                )
-            }
+            await Self.persist(
+                blurredImage,
+                sourceURL: url,
+                variant: .blurred(radius: radius, maxPixelSize: maxPixelSize),
+                profileID: profileID,
+                // Core Image output always has an alpha channel. Only keep it
+                // (as a much larger PNG) when the source really had one.
+                isOpaque: Self.hasAlpha(sourceImage) == false
+            )
             return blurredImage
         }
 
@@ -399,16 +409,18 @@ actor SharedImageRepository {
     func persistedBlurredImage(
         for url: URL,
         radius: CGFloat,
-        maxPixelSize: CGFloat = ImageLoaderAndCache.defaultMaxPixelSize
+        maxPixelSize: CGFloat = ImageLoaderAndCache.defaultMaxPixelSize,
+        profileID: String? = nil
     ) async -> UIImage? {
-        let key = Self.blurredCacheKey(for: url, radius: radius, maxPixelSize: maxPixelSize)
+        let key = Self.blurredCacheKey(for: url, radius: radius, maxPixelSize: maxPixelSize, profileID: profileID)
         if let cached = Self.cachedBlurredImage(for: key) {
             return cached
         }
         guard let image = await Self.loadPersistedBlurredImage(
             for: url,
             radius: radius,
-            maxPixelSize: maxPixelSize
+            maxPixelSize: maxPixelSize,
+            profileID: profileID
         ) else {
             return nil
         }
@@ -468,70 +480,92 @@ actor SharedImageRepository {
         return UIImage(cgImage: cgImage, scale: image.scale, orientation: image.imageOrientation)
     }
 
+    // Reading, decoding, blurring and encoding are `@concurrent` so that one
+    // slow cover never queues every other cover behind this actor.
+
+    @concurrent
+    private static func decode(_ data: Data, maxPixelSize: CGFloat) async -> UIImage? {
+        ImageLoaderAndCache.makeUIImage(from: data, maxPixelSize: maxPixelSize)
+    }
+
+    @concurrent
+    private static func blur(
+        from image: UIImage,
+        radius: CGFloat,
+        maxPixelSize: CGFloat
+    ) async -> UIImage? {
+        makeBlurredImage(from: image, radius: radius, maxPixelSize: maxPixelSize)
+    }
+
+    @concurrent
     private static func loadPersistedImage(
         for url: URL,
-        maxPixelSize: CGFloat
+        maxPixelSize: CGFloat,
+        profileID: String?
     ) async -> UIImage? {
         guard url.isFileURL == false else { return nil }
 
-        if let data = await ArtworkDiskCache.shared.cachedData(
+        // A larger stored variant (for example the 512 px row cover, or the
+        // full-size one kept for downloaded episodes) serves smaller requests.
+        let sizes = [maxPixelSize] + reusableSourcePixelSizes.filter { $0 > maxPixelSize }
+        for size in sizes {
+            if let data = await ArtworkDiskCache.shared.cachedData(
                 for: url,
-                variant: .image(maxPixelSize: maxPixelSize)
-              ) {
-            return ImageLoaderAndCache.makeUIImage(from: data, maxPixelSize: maxPixelSize)
+                variant: .image(maxPixelSize: size),
+                profileID: profileID
+            ) {
+                return ImageLoaderAndCache.makeUIImage(from: data, maxPixelSize: maxPixelSize)
+            }
         }
-
-        // Downloaded episodes retain a full-size display variant. Smaller row
-        // requests can reuse it while offline instead of requiring a duplicate.
-        guard maxPixelSize < ImageLoaderAndCache.defaultMaxPixelSize,
-              let fallbackData = await ArtworkDiskCache.shared.cachedData(
-                for: url,
-                variant: .image(maxPixelSize: ImageLoaderAndCache.defaultMaxPixelSize)
-              ) else {
-            return nil
-        }
-        return ImageLoaderAndCache.makeUIImage(from: fallbackData, maxPixelSize: maxPixelSize)
+        return nil
     }
 
+    @concurrent
     private static func loadPersistedBlurredImage(
         for url: URL,
         radius: CGFloat,
-        maxPixelSize: CGFloat
+        maxPixelSize: CGFloat,
+        profileID: String?
     ) async -> UIImage? {
         guard url.isFileURL == false,
               let data = await ArtworkDiskCache.shared.cachedData(
                 for: url,
-                variant: .blurred(radius: radius, maxPixelSize: maxPixelSize)
+                variant: .blurred(radius: radius, maxPixelSize: maxPixelSize),
+                profileID: profileID
               ) else {
             return nil
         }
         return ImageLoaderAndCache.makeUIImage(from: data, maxPixelSize: maxPixelSize)
     }
 
+    @concurrent
     private static func persist(
         _ image: UIImage,
         sourceURL: URL,
-        variant: ArtworkDiskCache.Variant
+        variant: ArtworkDiskCache.Variant,
+        profileID: String?,
+        isOpaque: Bool = false
     ) async {
         guard sourceURL.isFileURL == false,
-              let data = encodedCacheData(for: image) else {
+              let data = encodedCacheData(for: image, isOpaque: isOpaque) else {
             return
         }
-        await ArtworkDiskCache.shared.store(data, for: sourceURL, variant: variant)
+        await ArtworkDiskCache.shared.store(data, for: sourceURL, variant: variant, profileID: profileID)
     }
 
-    nonisolated private static func encodedCacheData(for image: UIImage) -> Data? {
-        guard let alphaInfo = image.cgImage?.alphaInfo else {
-            return image.jpegData(compressionQuality: 0.82)
-        }
-        switch alphaInfo {
+    nonisolated private static func hasAlpha(_ image: UIImage) -> Bool {
+        switch image.cgImage?.alphaInfo {
         case .first, .last, .premultipliedFirst, .premultipliedLast:
-            return image.pngData()
-        case .none, .noneSkipFirst, .noneSkipLast, .alphaOnly:
-            return image.jpegData(compressionQuality: 0.82)
-        @unknown default:
-            return image.jpegData(compressionQuality: 0.82)
+            true
+        default:
+            false
         }
+    }
+
+    nonisolated static func encodedCacheData(for image: UIImage, isOpaque: Bool = false) -> Data? {
+        isOpaque == false && hasAlpha(image)
+            ? image.pngData()
+            : image.jpegData(compressionQuality: 0.82)
     }
 }
 
@@ -727,11 +761,13 @@ class ImageLoaderAndCache: ObservableObject {
 
     nonisolated static func loadPersistedUIImage(
         from url: URL,
-        maxPixelSize: CGFloat = defaultMaxPixelSize
+        maxPixelSize: CGFloat = defaultMaxPixelSize,
+        profileID: String? = nil
     ) async -> UIImage? {
         await SharedImageRepository.shared.persistedImage(
             for: url,
-            maxPixelSize: maxPixelSize
+            maxPixelSize: maxPixelSize,
+            profileID: profileID
         )
     }
 
@@ -754,12 +790,14 @@ class ImageLoaderAndCache: ObservableObject {
     nonisolated static func loadPersistedBlurredUIImage(
         from url: URL,
         radius: CGFloat,
-        maxPixelSize: CGFloat = defaultMaxPixelSize
+        maxPixelSize: CGFloat = defaultMaxPixelSize,
+        profileID: String? = nil
     ) async -> UIImage? {
         await SharedImageRepository.shared.persistedBlurredImage(
             for: url,
             radius: radius,
-            maxPixelSize: maxPixelSize
+            maxPixelSize: maxPixelSize,
+            profileID: profileID
         )
     }
 }

@@ -1847,7 +1847,7 @@ class Player {
             Task { @MainActor [weak self] in
                 guard let self, let episode = currentEpisode else { return }
                 await ArtworkRecoveryCoordinator.shared.resetAuthenticationFailures(
-                    profileID: accessProfile(for: episode)?.id
+                    profileID: SharedImageRepository.artworkProfile(accessProfile(for: episode))?.id
                 )
                 scheduleCurrentArtworkUpdate()
             }
@@ -5616,7 +5616,7 @@ class Player {
             episodeURL: episode.imageURL,
             podcastURL: podcastImageURL
         )
-        let profile = accessProfile(for: episode)
+        let profile = SharedImageRepository.artworkProfile(accessProfile(for: episode))
         let localArtworkURL: URL? = {
             guard mediaSelection == .primary,
                   episode.source == .sideLoaded || episode.metaData?.isAvailableLocally == true,

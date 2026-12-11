@@ -128,7 +128,7 @@ class DownloadedFilesManager: @unchecked Sendable {
         }
     }
 
-    private static func isManagedDownloadFile(_ url: URL) -> Bool {
+    static func isManagedDownloadFile(_ url: URL) -> Bool {
         let fileName = url.lastPathComponent
         guard let separatorIndex = fileName.index(
             fileName.startIndex,

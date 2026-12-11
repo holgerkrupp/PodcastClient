@@ -88,10 +88,13 @@ struct CoverImageView: View {
                 return
             }
 
-            // Memory was checked above. A configured row delay must protect
-            // disk reads and decodes too: rows that only flash past during a
-            // fast scroll are cancelled before any I/O. The repository then
-            // checks disk before network.
+            // A cover already on disk is a small off-main read, so it does not
+            // wait. The row delay below only protects downloads: rows that
+            // flash past during a fast scroll never start one.
+            await seedFromDiskIfPossible(for: key)
+            if lastAppliedKey == key {
+                return
+            }
             guard await ArtworkLoadDeferral.waitForDeferWindow(loadDelay) else { return }
             while !Task.isCancelled, key == imageKey {
                 await loadImage(for: key)
@@ -140,6 +143,10 @@ struct CoverImageView: View {
     }
 
     private var accessProfile: PodcastAccessProfile? {
+        SharedImageRepository.artworkProfile(storedAccessProfile)
+    }
+
+    private var storedAccessProfile: PodcastAccessProfile? {
         if let accessProfileOverride {
             return accessProfileOverride
         }
@@ -194,6 +201,26 @@ struct CoverImageView: View {
         let hasUnresolvedChapterData = activeChapter?.imageData?.isEmpty == false
         for (index, url) in remoteImageCandidates.enumerated() {
             guard let uiImage = cachedUIImage(for: url) else { continue }
+            loadedImage = Image(uiImage: uiImage)
+            if index == 0, !hasUnresolvedChapterData {
+                lastAppliedKey = key
+            }
+            return
+        }
+    }
+
+    @MainActor
+    private func seedFromDiskIfPossible(for key: String) async {
+        guard loadedImage == nil else { return }
+        let hasUnresolvedChapterData = activeChapter?.imageData?.isEmpty == false
+        let profileID = accessProfile?.id
+        for (index, url) in remoteImageCandidates.enumerated() {
+            guard let uiImage = await ImageLoaderAndCache.loadPersistedUIImage(
+                from: url,
+                maxPixelSize: maxPixelSize,
+                profileID: profileID
+            ) else { continue }
+            guard !Task.isCancelled, key == imageKey else { return }
             loadedImage = Image(uiImage: uiImage)
             if index == 0, !hasUnresolvedChapterData {
                 lastAppliedKey = key
@@ -366,8 +393,12 @@ struct BlurredCoverImageView: View {
                 return
             }
 
-            // Defer disk reads and blur generation until the row survives
-            // its delay window; memory was checked above.
+            // An already generated blur is read from disk right away; only
+            // downloading and blurring wait for the row's delay window.
+            await seedFromDiskIfPossible(for: imageKey)
+            if lastAppliedKey == imageKey {
+                return
+            }
             guard await ArtworkLoadDeferral.waitForDeferWindow(loadDelay) else { return }
             while !Task.isCancelled {
                 await loadImage(for: imageKey)
@@ -406,6 +437,10 @@ struct BlurredCoverImageView: View {
     }
 
     private var accessProfile: PodcastAccessProfile? {
+        SharedImageRepository.artworkProfile(storedAccessProfile)
+    }
+
+    private var storedAccessProfile: PodcastAccessProfile? {
         if let accessProfileOverride {
             return accessProfileOverride
         }
@@ -447,6 +482,20 @@ struct BlurredCoverImageView: View {
     }
 
     @MainActor
+    private func seedFromDiskIfPossible(for key: String) async {
+        guard let resolvedURL,
+              let uiImage = await ImageLoaderAndCache.loadPersistedBlurredUIImage(
+                  from: resolvedURL,
+                  radius: radius,
+                  maxPixelSize: maxPixelSize,
+                  profileID: accessProfile?.id
+              ),
+              !Task.isCancelled, key == imageKey else { return }
+        loadedImage = Image(uiImage: uiImage)
+        lastAppliedKey = key
+    }
+
+    @MainActor
     private func loadImage(for key: String) async {
         guard key != lastAppliedKey else { return }
         guard let resolvedURL else {
@@ -468,8 +517,8 @@ struct BlurredCoverImageView: View {
     }
 }
 
-/// Ordering helper for deferred artwork loads: callers check the in-memory
-/// cache first, then wait here, and only start disk/network/blur work when
+/// Ordering helper for deferred artwork loads: callers check the memory and
+/// disk caches first, then wait here, and only start network/blur work when
 /// this returns `true`.
 enum ArtworkLoadDeferral {
     static func waitForDeferWindow(_ delay: Duration) async -> Bool {

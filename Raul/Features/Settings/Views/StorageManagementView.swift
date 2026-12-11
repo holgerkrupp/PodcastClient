@@ -513,7 +513,7 @@ struct StorageManagementView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Text("This removes downloaded media and cache files, but keeps your SwiftData database, subscriptions, and playback history.")
+                Text("Delete Unprotected Files removes downloaded episodes only. Delete All Stored Files also removes covers and other cached files. Both keep your subscriptions and playback history.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

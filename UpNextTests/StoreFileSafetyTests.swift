@@ -20,6 +20,29 @@ final class StoreFileSafetyTests: XCTestCase {
         XCTAssertTrue(StorageManagementService.isManagedFile(in: .documents, belongsToEpisode: false))
     }
 
+    func testCleanupRemovesOnlyEpisodeAudio() {
+        let caches = URL.cachesDirectory
+        let download = EpisodeDownloadDestination.fileURL(
+            for: URL(string: "https://example.com/episode.mp3")!,
+            in: caches
+        )
+
+        XCTAssertTrue(StorageManagementService.isEpisodeAudioFile(download, in: .caches))
+        XCTAssertTrue(StorageManagementService.isEpisodeAudioFile(
+            caches.appending(path: "AdDetection/Assets/123.audio"), in: .caches
+        ))
+        XCTAssertFalse(StorageManagementService.isEpisodeAudioFile(download, in: .documents))
+        for path in [
+            "\(ArtworkDiskCache.directoryName)/0123abc",
+            "SideLoadedArtwork/abc.jpg",
+            "TranscriptionCheckpoints/0123abc.jsonl",
+            "PublisherTranscriptTimingOverlay-v1/index.plist",
+            "de.holgerkrupp.PodcastClient/Cache.db"
+        ] {
+            XCTAssertFalse(StorageManagementService.isEpisodeAudioFile(caches.appending(path: path), in: .caches), path)
+        }
+    }
+
     func testAReadableDirectoryWithoutAKnownStoreReportsWhichIsMissing() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
