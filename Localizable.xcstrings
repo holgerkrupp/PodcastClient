@@ -26309,6 +26309,22 @@
         }
       }
     },
+    "Subscriptions from your other devices appear here once iCloud has delivered them to this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abos von deinen anderen Geräten erscheinen hier, sobald iCloud sie auf dieses Gerät übertragen hat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les abonnements de vos autres appareils apparaissent ici dès qu’iCloud les a transmis à cet appareil."
+          }
+        }
+      }
+    },
     "Subscriptions start syncing after you review what will be added on each side." : {
 
     },
@@ -30202,7 +30218,20 @@
 
     },
     "Waiting for iCloud" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warten auf iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente d’iCloud"
+          }
+        }
+      }
     },
     "Waiting for Store Import" : {
       "localizations" : {
@@ -30754,18 +30783,18 @@
         }
       }
     },
-    "You have not subscribed to any podcasts yet. Tap the %@ button in the bottom right corner to subscribe to some podcasts. You can import an OPML file, search the directory or browse for trending podcasts in different languages." : {
+    "You have not subscribed to any podcasts yet. Tap %@ to search and subscribe. You can import an OPML file, search the directory or browse for trending podcasts in different languages." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du hast noch keine Podcasts abonniert. Tippe unten rechts auf die Taste %@, um Podcasts zu abonnieren. Du kannst eine OPML-Datei importieren, das Verzeichnis durchsuchen oder angesagte Podcasts in verschiedenen Sprachen entdecken."
+            "value" : "Du hast noch keine Podcasts abonniert. Tippe auf %@, um zu suchen und zu abonnieren. Du kannst eine OPML-Datei importieren, das Verzeichnis durchsuchen oder angesagte Podcasts in verschiedenen Sprachen entdecken."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vous n'êtes abonné à aucun podcast. Appuyez sur le bouton %@ en bas à droite pour vous abonner à des podcasts. Vous pouvez importer un fichier OPML, rechercher dans le répertoire ou parcourir les podcasts tendance dans différentes langues."
+            "value" : "Vous n’êtes encore abonné à aucun podcast. Touchez %@ pour rechercher et vous abonner. Vous pouvez importer un fichier OPML, parcourir l’annuaire ou découvrir les podcasts tendance en différentes langues."
           }
         }
       }
@@ -30893,7 +30922,20 @@
 
     },
     "Your saved episodes appear here when iCloud delivers them to this device." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine gespeicherten Episoden erscheinen hier, sobald iCloud sie auf dieses Gerät überträgt."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos épisodes enregistrés apparaissent ici dès qu’iCloud les transmet à cet appareil."
+          }
+        }
+      }
     },
     "Your saved library has not been reset, but opening is still in progress. Close and reopen Up Next to retry. If it keeps happening, copy or share diagnostics." : {
       "localizations" : {

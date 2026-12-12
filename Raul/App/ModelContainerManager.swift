@@ -1068,6 +1068,13 @@ class ModelContainerManager: ObservableObject {
     }
     @Published private(set) var runtimeStoreReadiness: RuntimeStoreReadiness = .unopened
     @Published private(set) var requiresInitialCloudImport = false
+    /// True on a new install until this process has seen UserState arrive, so
+    /// empty screens don't claim there is nothing to restore.
+    var isAwaitingInitialCloudImport: Bool {
+        requiresInitialCloudImport
+            && StoreCloudKitActivityMonitor.shared
+                .diagnostics(for: .userState)?.lastSuccessfulImportAt == nil
+    }
     @Published private(set) var currentSplitStoreJobDescription: String?
     @Published private(set) var pendingSplitStoreWorkReason: String?
     @Published private(set) var lastSplitStoreReconcileSummary: String?

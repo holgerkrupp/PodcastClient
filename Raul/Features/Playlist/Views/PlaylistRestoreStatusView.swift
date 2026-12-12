@@ -39,7 +39,7 @@ final class PlaylistRestoreStatusModel {
             unprojectedCount: facts.readFailed ? 0 : facts.unprojectedCount,
             cloudReferenceCount: StoreSplitPlaylistPresenceStore
                 .cloudReferenceCount(forDefaultQueue: isDefaultQueue),
-            awaitingInitialImport: manager.requiresInitialCloudImport,
+            awaitingInitialImport: manager.isAwaitingInitialCloudImport,
             pendingFeedCount: facts.pendingFeedCount,
             waitingFeedCount: facts.waitingFeedCount,
             loginFeedCount: facts.loginFeedCount,

@@ -8,12 +8,24 @@
 import SwiftUI
 
 struct PodcastsEmptyView: View {
+    // Re-evaluates the empty state when the first iCloud import finishes.
+    @ObservedObject private var storeMonitor = StoreCloudKitActivityMonitor.shared
+
     var body: some View {
         VStack{
             Text("Your Library is empty")
                 .font(.headline)
             Divider()
-            Text("You have not subscribed to any podcasts yet. Tap the \(Image(systemName: "magnifyingglass")) button in the bottom right corner to subscribe to some podcasts. You can import an OPML file, search the directory or browse for trending podcasts in different languages.")
+            // Search sits in the tab bar or the sidebar depending on width.
+            Text("You have not subscribed to any podcasts yet. Tap \(Image(systemName: "magnifyingglass")) to search and subscribe. You can import an OPML file, search the directory or browse for trending podcasts in different languages.")
+            if ModelContainerManager.shared.isAwaitingInitialCloudImport {
+                // Added to, not instead of, the text above: without an iCloud
+                // account no import ever arrives (#443).
+                Text("Subscriptions from your other devices appear here once iCloud has delivered them to this device.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 8)
+            }
         }
         .padding()
     }
