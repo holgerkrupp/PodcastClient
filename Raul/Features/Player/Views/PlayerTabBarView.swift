@@ -10,18 +10,20 @@ import SwiftUI
 extension View {
     func platformPlayerAccessory(isVisible: Bool = true) -> some View {
 #if os(iOS)
-        return self
-            .tabBarMinimizeBehavior(.automatic)
-            .tabViewBottomAccessory {
+        let tabs = self.tabBarMinimizeBehavior(.automatic)
+        // Without `isEnabled` (iOS 26.1) an empty accessory is still drawn as
+        // a blank capsule above the tab bar while nothing is loaded.
+        if #available(iOS 26.1, *) {
+            return tabs.tabViewBottomAccessory(isEnabled: isVisible) {
+                MiniPlayerAccessory()
+            }
+        } else {
+            return tabs.tabViewBottomAccessory {
                 if isVisible {
-                    PlayerTabBarView()
-                        // The iPad regular-width accessory can propose the full
-                        // detail height. Keep the mini player intrinsically compact
-                        // instead of allowing its progress background to fill it.
-                        .frame(height: 48)
-                        .clipped()
+                    MiniPlayerAccessory()
                 }
             }
+        }
 #else
         return VStack(spacing: 0) {
             self
@@ -33,6 +35,19 @@ extension View {
 #endif
     }
 }
+
+#if os(iOS)
+private struct MiniPlayerAccessory: View {
+    var body: some View {
+        PlayerTabBarView()
+            // The iPad regular-width accessory can propose the full detail
+            // height. Keep the mini player intrinsically compact instead of
+            // allowing its progress background to fill it.
+            .frame(height: 48)
+            .clipped()
+    }
+}
+#endif
 
 @available(iOS 26.0, *)
 struct PlayerTabBarView: View {
