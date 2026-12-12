@@ -8,6 +8,9 @@
 import SwiftUI
 import SwiftData
 import StoreKit
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+import CoreSpotlight
+#endif
 import ESADesignKit
 
 
@@ -211,43 +214,20 @@ struct ContentView: View {
             restoredSelection = newValue.rawValue
         }
         .onOpenURL { url in
-            CrashBreadcrumbs.shared.record("on_open_url", details: url.redactedPodcastURLString)
-            guard let appLink = AppLink.parse(url) else { return }
-
-            switch appLink {
-            case .showPodcast(let feedURL):
-                navigation.select(.library)
-                navigation.pathBinding(for: .library).wrappedValue.append(AppRoute.podcast(feedURL))
-            case .podcastYear(let url):
-                navigation.select(.library)
-                Task {
-                    _ = await podcastYearShareCoordinator.handleOpenURL(url, modelContext: modelContext)
-                }
-            case .playEpisode(let episodeURL):
-                Task {
-                    await Player.shared.playEpisode(episodeURL, playDirectly: true)
-                }
-            case .showEpisode(let episodeURL, let playlistID):
-                if let playlistID {
-                    selectedPlaylistID = playlistID
-                }
-                navigation.openPlaylistEpisode(episodeURL)
-            case .importSharedEpisode(let sharedEpisodeURL):
-                Task {
-                    await importSharedEpisode(from: sharedEpisodeURL)
-                }
-            case .selectQueue(let playlistID):
-                if let playlistID {
-                    selectedPlaylistID = playlistID
-                }
-                navigation.select(.queue)
-            case .listeningHistory:
-                navigation.select(.history)
-            case .incomingSubscription(let url):
-                navigation.select(.search)
-                incomingPodcastSubscription.handleIncomingURL(url)
+            openAppLink(url)
+        }
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+            Task {
+                guard let url = await LocalSpotlightIndexer.destination(
+                    forItemIdentifier: identifier,
+                    container: modelContext.container
+                ) else { return }
+                openAppLink(url)
             }
         }
+#endif
         .task(id: modelContainerManager.preparedUserStateContainer != nil) {
             if let userStateContainer = modelContainerManager.preparedUserStateContainer {
                 await PodcastCollectionWorkspace.shared.configure(userStateContainer: userStateContainer)
@@ -317,6 +297,45 @@ struct ContentView: View {
         }
         
 
+    }
+
+    private func openAppLink(_ url: URL) {
+        CrashBreadcrumbs.shared.record("on_open_url", details: url.redactedPodcastURLString)
+        guard let appLink = AppLink.parse(url) else { return }
+
+        switch appLink {
+        case .showPodcast(let feedURL):
+            navigation.select(.library)
+            navigation.pathBinding(for: .library).wrappedValue.append(AppRoute.podcast(feedURL))
+        case .podcastYear(let url):
+            navigation.select(.library)
+            Task {
+                _ = await podcastYearShareCoordinator.handleOpenURL(url, modelContext: modelContext)
+            }
+        case .playEpisode(let episodeURL):
+            Task {
+                await Player.shared.playEpisode(episodeURL, playDirectly: true)
+            }
+        case .showEpisode(let episodeURL, let playlistID):
+            if let playlistID {
+                selectedPlaylistID = playlistID
+            }
+            navigation.openPlaylistEpisode(episodeURL, playlistID: playlistID)
+        case .importSharedEpisode(let sharedEpisodeURL):
+            Task {
+                await importSharedEpisode(from: sharedEpisodeURL)
+            }
+        case .selectQueue(let playlistID):
+            if let playlistID {
+                selectedPlaylistID = playlistID
+            }
+            navigation.selectQueue(playlistID: playlistID)
+        case .listeningHistory:
+            navigation.select(.history)
+        case .incomingSubscription(let url):
+            navigation.select(.search)
+            incomingPodcastSubscription.handleIncomingURL(url)
+        }
     }
 
     func setGoingToBackgroundDate() {

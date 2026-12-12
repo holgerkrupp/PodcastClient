@@ -158,6 +158,7 @@ struct AppSectionHost: View {
             AppSectionDestinationView(
                 section: section,
                 requestedPlaylistEpisodeURL: $navigation.requestedPlaylistEpisodeURL,
+                requestedPlaylistID: $navigation.requestedPlaylistID,
                 search: $search
             )
                 .navigationDestination(for: AppRoute.self) { route in
@@ -175,12 +176,16 @@ struct AppSectionHost: View {
 private struct AppSectionDestinationView: View {
     let section: AppSection
     @Binding var requestedPlaylistEpisodeURL: URL?
+    @Binding var requestedPlaylistID: String?
     @Binding var search: String
 
     var body: some View {
         switch section {
         case .queue:
-            PlaylistView(requestedEpisodeURL: $requestedPlaylistEpisodeURL)
+            PlaylistView(
+                requestedEpisodeURL: $requestedPlaylistEpisodeURL,
+                requestedPlaylistID: $requestedPlaylistID
+            )
         case .inbox:
             InboxView()
         case .library:

@@ -116,12 +116,24 @@ enum LocalSpotlightIndexer {
         }
     }
 
-    private static func searchableItem(kind: String, identity: String, title: String, keywords: [String]) -> CSSearchableItem {
+    /// The `upnext://` route for a tapped Spotlight result. The system only
+    /// hands back the item identifier, so it is matched against the library.
+    @MainActor
+    static func destination(forItemIdentifier identifier: String, container: ModelContainer) async -> URL? {
+        let entries = (try? await LocalSpotlightQueryActor(modelContainer: container).entries()) ?? []
+        return entries.first { itemIdentifier(kind: $0.kind, identity: $0.identity) == identifier }?.destination
+    }
+
+    static func itemIdentifier(kind: String, identity: String) -> String {
         let digest = SHA256.hash(data: Data(identity.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "\(kind).\(digest)"
+    }
+
+    private static func searchableItem(kind: String, identity: String, title: String, keywords: [String]) -> CSSearchableItem {
         let attributes = CSSearchableItemAttributeSet(contentType: .item)
         attributes.title = title
         attributes.keywords = keywords
-        return CSSearchableItem(uniqueIdentifier: "\(kind).\(digest)", domainIdentifier: domain, attributeSet: attributes)
+        return CSSearchableItem(uniqueIdentifier: itemIdentifier(kind: kind, identity: identity), domainIdentifier: domain, attributeSet: attributes)
     }
 
     fileprivate static func appURL(host: String, name: String, value: String) -> URL? {

@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import UpNext
 
@@ -29,6 +30,45 @@ final class AppNavigationTests: XCTestCase {
         XCTAssertEqual(navigation.selectedSection, .queue)
         XCTAssertEqual(navigation.requestedPlaylistEpisodeURL, episodeURL)
     }
+
+    @MainActor
+    func testQueueLinkPlaylistIsRequestedForThisSceneOnly() {
+        let navigation = AppNavigationModel(selectedSection: .library)
+        let otherWindow = AppNavigationModel(selectedSection: .inbox)
+        let playlistID = UUID().uuidString
+
+        navigation.selectQueue(playlistID: playlistID)
+
+        XCTAssertEqual(navigation.selectedSection, .queue)
+        XCTAssertEqual(navigation.requestedPlaylistID, playlistID)
+        XCTAssertNil(otherWindow.requestedPlaylistID)
+        XCTAssertEqual(otherWindow.selectedSection, .inbox)
+    }
+
+#if canImport(CoreSpotlight)
+    @MainActor
+    func testSpotlightResultResolvesToItsPodcastRoute() async throws {
+        let container = try ModelContainer(
+            for: Podcast.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        )
+        let feedURL = URL(string: "https://example.com/feed.xml")!
+        container.mainContext.insert(Podcast(feed: feedURL))
+        try container.mainContext.save()
+
+        let destination = await LocalSpotlightIndexer.destination(
+            forItemIdentifier: LocalSpotlightIndexer.itemIdentifier(kind: "podcast", identity: feedURL.absoluteString),
+            container: container
+        )
+        let unknown = await LocalSpotlightIndexer.destination(
+            forItemIdentifier: "podcast.unknown",
+            container: container
+        )
+
+        XCTAssertEqual(destination.flatMap(AppLink.parse), .showPodcast(feedURL))
+        XCTAssertNil(unknown)
+    }
+#endif
 
     @MainActor
     func testParsesWidgetEpisodeLinkWithPlaylist() throws {

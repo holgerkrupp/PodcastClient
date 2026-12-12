@@ -126,6 +126,9 @@ final class AppNavigationModel {
 
     var selectedSection: AppSection
     var requestedPlaylistEpisodeURL: URL?
+    /// A link's playlist, applied by this scene's Queue only, so other windows
+    /// keep the filter they are showing.
+    var requestedPlaylistID: String?
     var isPlayerPresented = false
 
     private var paths: [AppSection: NavigationPath] = [:]
@@ -149,9 +152,13 @@ final class AppNavigationModel {
         selectedSection = section
     }
 
-    func openPlaylistEpisode(_ url: URL) {
-        SystemPressureGate.shared.noteUserInteraction()
-        selectedSection = .queue
+    func selectQueue(playlistID: String?) {
+        select(.queue)
+        if let playlistID { requestedPlaylistID = playlistID }
+    }
+
+    func openPlaylistEpisode(_ url: URL, playlistID: String? = nil) {
+        selectQueue(playlistID: playlistID)
         requestedPlaylistEpisodeURL = url
     }
 

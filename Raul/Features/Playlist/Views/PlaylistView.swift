@@ -27,6 +27,7 @@ struct PlaylistView: View {
 
     @AppStorage(PlaylistPreferenceKeys.selectedPlaylistID) private var storedPlaylistID: String = ""
     @Binding var requestedEpisodeURL: URL?
+    @Binding var requestedPlaylistID: String?
 
     @State private var selectedPlaylistID: String = ""
     @State private var showCreatePlaylistSheet: Bool = false
@@ -147,6 +148,7 @@ struct PlaylistView: View {
         .task {
             ensureDefaultPlaylist()
             syncSelectionWithStorage()
+            selectRequestedPlaylistIfNeeded()
             openRequestedEpisodeIfNeeded()
         }
         .onChange(of: visiblePlaylists.map(\.id)) { _, _ in
@@ -154,6 +156,9 @@ struct PlaylistView: View {
         }
         .onChange(of: selectedPlaylistID) { _, newValue in
             storedPlaylistID = newValue
+        }
+        .onChange(of: requestedPlaylistID) { _, _ in
+            selectRequestedPlaylistIfNeeded()
         }
         .onChange(of: requestedEpisodeURL) { _, _ in
             openRequestedEpisodeIfNeeded()
@@ -227,6 +232,15 @@ struct PlaylistView: View {
         )
         selectedPlaylistID = playlist.id.uuidString
         storedPlaylistID = selectedPlaylistID
+    }
+
+    private func selectRequestedPlaylistIfNeeded() {
+        guard let requestedPlaylistID, visiblePlaylists.isEmpty == false else { return }
+        if let id = Playlist.resolvePlaylistID(from: requestedPlaylistID),
+           let playlist = visiblePlaylists.first(where: { $0.id == id }) {
+            selectPlaylist(playlist)
+        }
+        self.requestedPlaylistID = nil
     }
 
     private func openRequestedEpisodeIfNeeded() {
