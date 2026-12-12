@@ -63,6 +63,8 @@ actor StoreSplitWorkCoordinator {
     private var pendingReconcile: ReconcileRequest?
     private var pendingPlaybackIdleReconcile = false
     private var runnerTask: Task<Void, Never>?
+    /// Re-runs a CloudKit import that arrived inside the recency throttle.
+    private var throttledReconcileTask: Task<Void, Never>?
     private var nextHeavyWorkAllowedAt = Date.distantPast
     private var backoffSeconds: TimeInterval = 0.25
     private var cloudKitCoolDownUntil = Date.distantPast
@@ -94,6 +96,9 @@ actor StoreSplitWorkCoordinator {
     }
 
     func pauseForBackground() async {
+        // The pending-import ledger keeps the request for the next activation.
+        throttledReconcileTask?.cancel()
+        throttledReconcileTask = nil
         runnerTask?.cancel()
         runnerTask = nil
         currentJob = nil
@@ -103,6 +108,8 @@ actor StoreSplitWorkCoordinator {
     /// Stops reconciliation work so a full reset can clear its durable inputs
     /// and queue without an already scheduled pass recreating old state.
     func pauseForFullReset() async {
+        throttledReconcileTask?.cancel()
+        throttledReconcileTask = nil
         runnerTask?.cancel()
         await runnerTask?.value
         runnerTask = nil
@@ -196,6 +203,37 @@ actor StoreSplitWorkCoordinator {
         }
     }
 
+    /// A late CloudKit import (subscriptions, bookmarks, preferences or history
+    /// arriving shortly after an earlier pass) must not wait for the next app
+    /// activation, so it is deferred rather than dropped.
+    private func scheduleThrottledReconcile(
+        _ request: ReconcileRequest,
+        after delay: TimeInterval
+    ) {
+        throttledReconcileTask?.cancel()
+        throttledReconcileTask = Task {
+            do {
+                try await Task.sleep(for: .seconds(delay + 1))
+            } catch {
+                return
+            }
+            await self.resumeThrottledReconcile(request)
+        }
+    }
+
+    private func resumeThrottledReconcile(_ request: ReconcileRequest) async {
+        guard Task.isCancelled == false else { return }
+        throttledReconcileTask = nil
+        enqueueReconcile(
+            authoritativePlaylists: request.authoritativePlaylists,
+            force: request.force,
+            refreshMissingFeeds: request.refreshMissingFeeds,
+            reason: request.reason
+        )
+        await publishPendingState()
+        startRunnerIfNeeded()
+    }
+
     private func startRunnerIfNeeded() {
         guard runnerTask == nil else { return }
         runnerTask = Task {
@@ -264,6 +302,9 @@ actor StoreSplitWorkCoordinator {
                     outcomeName = "deferred_for_playback"
                 case .skipped:
                     outcomeName = "skipped"
+                case .throttled(let retryAfter):
+                    outcomeName = "throttled"
+                    scheduleThrottledReconcile(request, after: retryAfter)
                 }
                 if case .deferredForPlayback = result {
                     pendingPlaybackIdleReconcile = true

@@ -3770,6 +3770,9 @@ class ModelContainerManager: ObservableObject {
         case completed
         case deferredForPlayback
         case skipped
+        /// A pass ran too recently. The pending import is still due and must be
+        /// retried after `retryAfter` seconds.
+        case throttled(retryAfter: TimeInterval)
     }
 
     func performSplitStoreReconcile(
@@ -3827,7 +3830,11 @@ class ModelContainerManager: ObservableObject {
                 return .deferredForPlayback
             }
             lastSplitStoreReconcileSummary = "Skipped reconcile: \(reason)"
-            return .skipped
+            guard let remaining = Self.userStateImportThrottleRemaining(
+                lastImportAt: lastUserStateImportAt,
+                minimumInterval: minimumForegroundUserStateImportInterval
+            ) else { return .skipped }
+            return .throttled(retryAfter: remaining)
         }
         let result = await applySyncedUserStateIfPossible(
             authoritativePlaylists: authoritativePlaylists,
@@ -4998,6 +5005,17 @@ class ModelContainerManager: ObservableObject {
 #endif
     }
 
+    /// Seconds until another unforced import may run, or nil when it may now.
+    nonisolated static func userStateImportThrottleRemaining(
+        lastImportAt: Date?,
+        now: Date = .now,
+        minimumInterval: TimeInterval
+    ) -> TimeInterval? {
+        guard let lastImportAt else { return nil }
+        let remaining = minimumInterval - now.timeIntervalSince(lastImportAt)
+        return remaining > 0 ? remaining : nil
+    }
+
     private func shouldRunUserStateImport(
         force: Bool,
         reason: String
@@ -5014,9 +5032,10 @@ class ModelContainerManager: ObservableObject {
             return false
         }
 
-        if let lastUserStateImportAt,
-           Date().timeIntervalSince(lastUserStateImportAt)
-            < minimumForegroundUserStateImportInterval {
+        if Self.userStateImportThrottleRemaining(
+            lastImportAt: lastUserStateImportAt,
+            minimumInterval: minimumForegroundUserStateImportInterval
+        ) != nil {
             CrashBreadcrumbs.shared.record(
                 "store_split_user_state_import_skipped",
                 details: "\(reason):recently_ran"
