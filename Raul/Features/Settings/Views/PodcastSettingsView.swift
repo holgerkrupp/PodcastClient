@@ -129,6 +129,8 @@ struct PodcastSettingsView: View {
     let destination: SettingsDestination
     let chapterRuleSuggestion: ChapterSkipRuleSuggestion?
     let onOpenAllSettings: (() -> Void)?
+    /// Shows a Done button on the root page of the embedded stack.
+    let onDone: (() -> Void)?
 
     @Bindable private var player = Player.shared
     @State private var useCustomSettings: Bool
@@ -189,13 +191,15 @@ struct PodcastSettingsView: View {
         embedInNavigationStack: Bool = false,
         destination: SettingsDestination = .main,
         chapterRuleSuggestion: ChapterSkipRuleSuggestion? = nil,
-        onOpenAllSettings: (() -> Void)? = nil
+        onOpenAllSettings: (() -> Void)? = nil,
+        onDone: (() -> Void)? = nil
     ) {
         self.podcastID = podcastID
         self.embedInNavigationStack = embedInNavigationStack
         self.destination = destination
         self.chapterRuleSuggestion = chapterRuleSuggestion
         self.onOpenAllSettings = onOpenAllSettings
+        self.onDone = onDone
         _ = modelContainer
         self._useCustomSettings = State(initialValue: false)
     }
@@ -206,13 +210,15 @@ struct PodcastSettingsView: View {
         embedInNavigationStack: Bool = false,
         destination: SettingsDestination = .main,
         chapterRuleSuggestion: ChapterSkipRuleSuggestion? = nil,
-        onOpenAllSettings: (() -> Void)? = nil
+        onOpenAllSettings: (() -> Void)? = nil,
+        onDone: (() -> Void)? = nil
     ) {
         self.podcastID = podcast?.persistentModelID
         self.embedInNavigationStack = embedInNavigationStack
         self.destination = destination
         self.chapterRuleSuggestion = chapterRuleSuggestion
         self.onOpenAllSettings = onOpenAllSettings
+        self.onDone = onDone
         _ = modelContainer
         self._useCustomSettings = State(initialValue: podcast?.settings?.isEnabled == true)
     }
@@ -306,6 +312,15 @@ struct PodcastSettingsView: View {
                     NavigationStack {
                         settingsContent
                             .id(viewIdentity)
+                            // Has to sit inside the stack to reach its bar.
+                            .toolbar {
+                                if let onDone {
+                                    ToolbarItem(placement: .confirmationAction) {
+                                        Button("Done", action: onDone)
+                                            .keyboardShortcut(.cancelAction)
+                                    }
+                                }
+                            }
                     }
                 }
             } else {

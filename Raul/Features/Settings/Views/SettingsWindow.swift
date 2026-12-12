@@ -119,21 +119,21 @@ struct SettingsWindowContent: View {
             embedInNavigationStack: true,
             destination: request.destination,
             chapterRuleSuggestion: request.chapterRuleSuggestion,
-            onOpenAllSettings: onOpenAllSettings
+            onOpenAllSettings: onOpenAllSettings,
+            onDone: doneAction
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// iPad sheets need a visible way back; iPhone swipes down and the Mac
+    /// has its window controls.
+    private var doneAction: (() -> Void)? {
 #if os(iOS) && !targetEnvironment(macCatalyst)
-        .toolbar {
-            if PlatformSupport.isPhone == false {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        dismiss()
-                    }
-                    .keyboardShortcut(.cancelAction)
-                }
-            }
+        if PlatformSupport.isPhone == false {
+            return { dismiss() }
         }
 #endif
+        return nil
     }
 }
 
