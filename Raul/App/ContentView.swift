@@ -38,7 +38,6 @@ struct ContentView: View {
     @State private var showVisualDesignWhatsNew = false
     @State private var didEvaluateOnboardingLaunch = false
     @State private var didCompleteInitialContentLoad = false
-    @State private var isImportingSharedEpisodes = false
     @State private var sharedEpisodeRecovery: SharedEpisodeRecovery?
     @State private var sharedSubscriptionError: String?
     @StateObject private var podcastYearShareCoordinator = PodcastYearShareCoordinator()
@@ -447,12 +446,14 @@ struct ContentView: View {
 
     @MainActor
     private func importPendingSharedEpisodeIfNeeded() async {
-        guard isImportingSharedEpisodes == false else { return }
+        // Every iPad window becomes active on its own; the pending actions are
+        // shared, so only one window may work through them.
+        guard SharedImportGate.isImporting == false else { return }
         let actions = PendingSharedEpisodeImportStore.pendingActions()
         guard actions.isEmpty == false else { return }
 
-        isImportingSharedEpisodes = true
-        defer { isImportingSharedEpisodes = false }
+        SharedImportGate.isImporting = true
+        defer { SharedImportGate.isImporting = false }
 
         for action in actions {
             await handlePendingSharedEpisodeAction(action)
@@ -661,6 +662,11 @@ struct ContentView: View {
         ].joined(separator: ":")
     }
 
+}
+
+@MainActor
+private enum SharedImportGate {
+    static var isImporting = false
 }
 
 private struct AppLaunchCounts: Sendable {

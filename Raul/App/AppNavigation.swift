@@ -422,10 +422,13 @@ struct IOSAppCommands: Commands {
             }
 
             CommandMenu("Playback") {
+                // The shared `Player` flag is observed by every window, so
+                // the command targets the focused scene instead.
                 Button("Open Player") {
-                    Player.shared.isPlayerSheetPresented = true
+                    navigation?.isPlayerPresented = true
                 }
                 .keyboardShortcut("p", modifiers: [.command, .shift])
+                .disabled(navigation == nil)
 
                 Button("Play/Pause") {
                     if Player.shared.isPlaying {
