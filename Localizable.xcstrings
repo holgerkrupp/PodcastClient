@@ -464,6 +464,7 @@
       }
     },
     "%@, %lld transcript matches" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -540,6 +541,7 @@
       }
     },
     "%@%@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -808,6 +810,7 @@
       }
     },
     "%lld episodes · %lld matches" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -1655,6 +1658,7 @@
       }
     },
     "%lld matches" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -1739,6 +1743,12 @@
           }
         }
       }
+    },
+    "%lld matching episodes" : {
+
+    },
+    "%lld matching passages" : {
+
     },
     "%lld minutes" : {
       "localizations" : {
@@ -2201,6 +2211,7 @@
       }
     },
     "1 match" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2215,6 +2226,12 @@
           }
         }
       }
+    },
+    "1 matching episode" : {
+
+    },
+    "1 matching passage" : {
+
     },
     "1.5×" : {
       "localizations" : {
@@ -3536,6 +3553,9 @@
           }
         }
       }
+    },
+    "All" : {
+
     },
     "All (AND)" : {
 
@@ -5488,6 +5508,9 @@
           }
         }
       }
+    },
+    "Chapter at %@" : {
+
     },
     "Chapter link" : {
       "localizations" : {
@@ -7555,22 +7578,6 @@
         }
       }
     },
-    "Delete Unprotected Files removes downloaded episodes only. Delete All Stored Files also removes covers and other cached files. Both keep your subscriptions and playback history." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„Ungeschützte Dateien löschen“ entfernt nur heruntergeladene Episoden. „Alle gespeicherten Dateien löschen“ entfernt auch Cover und andere zwischengespeicherte Dateien. Deine Abonnements und dein Wiedergabeverlauf bleiben in beiden Fällen erhalten."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "« Supprimer les fichiers non protégés » supprime uniquement les épisodes téléchargés. « Supprimer tous les fichiers stockés » supprime aussi les pochettes et les autres fichiers en cache. Dans les deux cas, vos abonnements et votre historique de lecture sont conservés."
-          }
-        }
-      }
-    },
     "Delete “%@”?" : {
       "localizations" : {
         "de" : {
@@ -7779,6 +7786,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer les fichiers non protégés"
+          }
+        }
+      }
+    },
+    "Delete Unprotected Files removes downloaded episodes only. Delete All Stored Files also removes covers and other cached files. Both keep your subscriptions and playback history." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Ungeschützte Dateien löschen“ entfernt nur heruntergeladene Episoden. „Alle gespeicherten Dateien löschen“ entfernt auch Cover und andere zwischengespeicherte Dateien. Deine Abonnements und dein Wiedergabeverlauf bleiben in beiden Fällen erhalten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Supprimer les fichiers non protégés » supprime uniquement les épisodes téléchargés. « Supprimer tous les fichiers stockés » supprime aussi les pochettes et les autres fichiers en cache. Dans les deux cas, vos abonnements et votre historique de lecture sont conservés."
           }
         }
       }
@@ -10984,6 +11007,9 @@
         }
       }
     },
+    "Hide results for %@" : {
+
+    },
     "Hide the transcript" : {
       "localizations" : {
         "de" : {
@@ -12818,6 +12844,9 @@
         }
       }
     },
+    "Load More" : {
+
+    },
     "Loading" : {
       "localizations" : {
         "de" : {
@@ -13416,7 +13445,23 @@
         }
       }
     },
+    "Matched in author" : {
+
+    },
+    "Matched in chapter" : {
+
+    },
+    "Matched in episode title" : {
+
+    },
+    "Matched in podcast author" : {
+
+    },
+    "Matched in podcast description" : {
+
+    },
     "Matched in podcast metadata" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13431,6 +13476,15 @@
           }
         }
       }
+    },
+    "Matched in podcast title" : {
+
+    },
+    "Matched in show notes" : {
+
+    },
+    "Matched in transcript" : {
+
     },
     "Matches App Defaults" : {
       "localizations" : {
@@ -15644,7 +15698,6 @@
       }
     },
     "Not Subscribed" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17800,6 +17853,7 @@
       }
     },
     "Play from transcript match" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23142,6 +23196,9 @@
         }
       }
     },
+    "Searching for more results…" : {
+
+    },
     "Searching Library..." : {
       "localizations" : {
         "de" : {
@@ -23800,6 +23857,12 @@
         }
       }
     },
+    "Show %lld more episodes" : {
+
+    },
+    "Show %lld more matches" : {
+
+    },
     "Show ${playlist}" : {
       "localizations" : {
         "de" : {
@@ -24038,6 +24101,9 @@
         }
       }
     },
+    "Show results for %@" : {
+
+    },
     "Show summary" : {
       "localizations" : {
         "de" : {
@@ -24085,6 +24151,12 @@
           }
         }
       }
+    },
+    "Showing %lld matching episodes" : {
+
+    },
+    "Showing %lld matching passages" : {
+
     },
     "Showing previous results while searching" : {
       "localizations" : {
@@ -27259,6 +27331,9 @@
     "The saved credentials were rejected. Choose Sign in again to update access." : {
 
     },
+    "The search could not be completed." : {
+
+    },
     "The selected ratio is applied to every share picture preview and export." : {
       "localizations" : {
         "de" : {
@@ -28077,6 +28152,7 @@
       }
     },
     "This transcript is available, but the episode is no longer available in the local library." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28533,6 +28609,9 @@
         }
       }
     },
+    "Transcript at %@" : {
+
+    },
     "Transcript Error" : {
       "localizations" : {
         "de" : {
@@ -28809,6 +28888,9 @@
           }
         }
       }
+    },
+    "Transcripts" : {
+
     },
     "Tries removing the downloaded media again" : {
 
@@ -29639,6 +29721,7 @@
       }
     },
     "Updating search results..." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
