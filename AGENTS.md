@@ -362,3 +362,7 @@ validation run unless they are deliberately being retained for debugging.
 - **Correct Surface:** Use `AppIntent` for system/cross-app surfaces (Siri, Shortcuts, Spotlight, Apple Intelligence). Use the **Foundation Models `Tool` protocol** only for in-app LLM tool calling.
 - **Testing (iOS 27+):** Validate intent execution and system pathways using the **App Intents Testing framework** in unit tests rather than relying on UI automation.
 ---
+
+## Platform development documentation
+
+Before changing user-facing behavior, a platform target, or an integration, use the [platform development guide](Docs/platform-development.md). Keep checked-in target settings and more specific product guidance authoritative. Update the linked validation or integration document when the change affects it.
