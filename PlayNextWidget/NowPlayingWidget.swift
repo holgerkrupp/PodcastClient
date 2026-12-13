@@ -159,7 +159,8 @@ struct UpNextNowPlayingWidget: Widget {
             NowPlayingWidgetView(entry: entry)
                 .widgetVisualDesign(
                     style: entry.visualStyle,
-                    artwork: WidgetVisualDesign.artwork(named: entry.snapshot?.backgroundFileName ?? entry.snapshot?.coverFileName)
+                    artwork: WidgetVisualDesign.artwork(named: entry.snapshot?.backgroundFileName ?? entry.snapshot?.coverFileName),
+                    showsSharpCover: true
                 )
                 .containerBackground(for: .widget) {
                     WidgetVisualDesignBackground(

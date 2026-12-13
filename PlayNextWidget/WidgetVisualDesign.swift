@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreGraphics
+import ESADesignKit
 import ImageIO
 import WidgetKit
 #if canImport(UIKit)
@@ -45,6 +46,8 @@ enum WidgetVisualDesign {
         let schemaVersion: Int
         let visualStyle: String
         let uniformColorRGB: String?
+        /// Missing from older v1 snapshots; use the standard blur.
+        let artworkBlurLevel: Int?
     }
 
     private static var appearance: AppearanceSnapshot? {
@@ -56,6 +59,11 @@ enum WidgetVisualDesign {
 
     static var selectedStyle: String {
         appearance?.visualStyle ?? "artwork"
+    }
+
+    static var artworkBlurLevel: ESAArtworkBlurLevel {
+        ESAArtworkBlurLevel(rawValue: appearance?.artworkBlurLevel ?? ESAArtworkBlurLevel.standard.rawValue)
+            ?? .standard
     }
 
     static var systemBackground: Color {
@@ -221,11 +229,12 @@ private struct WidgetVisualDesignModifier: ViewModifier {
     @Environment(\.widgetRenderingMode) private var renderingMode
     let style: String
     let artwork: WidgetPlatformImage?
+    let showsSharpCover: Bool
 
     /// False whenever the system drops or tints the background, so the content
     /// keeps its own cover and system colors there.
     private var showsCover: Bool {
-        style == "artwork" && artwork != nil
+        showsSharpCover && style == "artwork" && artwork != nil
             && showsContainerBackground && renderingMode == .fullColor
             && colorSchemeContrast != .increased && !reduceTransparency
     }
@@ -255,8 +264,8 @@ private struct WidgetVisualDesignModifier: ViewModifier {
 }
 
 extension View {
-    func widgetVisualDesign(style: String, artwork: WidgetPlatformImage?) -> some View {
-        modifier(WidgetVisualDesignModifier(style: style, artwork: artwork))
+    func widgetVisualDesign(style: String, artwork: WidgetPlatformImage?, showsSharpCover: Bool = false) -> some View {
+        modifier(WidgetVisualDesignModifier(style: style, artwork: artwork, showsSharpCover: showsSharpCover))
     }
 }
 
@@ -266,8 +275,9 @@ struct WidgetVisualDesignBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let style: String
     let artwork: WidgetPlatformImage?
-    /// Lists need the whole cover dimmed; otherwise only the lower part is.
-    var dimsWholeCover = false
+    /// Blurs and frosts the cover like the app's episode rows; otherwise it
+    /// stays sharp with a darkened lower part.
+    var isFrosted = false
 
     var body: some View {
         if style != "artwork" {
@@ -278,8 +288,9 @@ struct WidgetVisualDesignBackground: View {
                     WidgetVisualDesign.image(artwork)
                         .resizable()
                         .scaledToFill()
+                        .blur(radius: isFrosted ? WidgetVisualDesign.artworkBlurLevel.rowBlurRadius : 0, opaque: true)
                 }
-                .overlay { scrim }
+                .overlay { overlay }
                 .clipped()
         } else {
             WidgetVisualDesign.systemBackground
@@ -287,9 +298,9 @@ struct WidgetVisualDesignBackground: View {
     }
 
     @ViewBuilder
-    private var scrim: some View {
-        if dimsWholeCover {
-            Color.black.opacity(0.68)
+    private var overlay: some View {
+        if isFrosted {
+            Rectangle().fill(WidgetVisualDesign.artworkBlurLevel.rowMaterial)
         } else {
             LinearGradient(
                 stops: [

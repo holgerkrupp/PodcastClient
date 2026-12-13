@@ -366,7 +366,7 @@ struct PlayNextQueueWidget: Widget {
                         style: entry.visualStyle,
                         artwork: WidgetVisualDesign.artwork(named: entry.snapshot.currentItem?.coverFileName
                             ?? entry.snapshot.items.first?.coverFileName),
-                        dimsWholeCover: true
+                        isFrosted: true
                     )
                 }
         }
