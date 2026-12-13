@@ -1,6 +1,326 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Adding to this list…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird dieser Liste hinzugefügt …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajout à cette liste…"
+          }
+        }
+      }
+    },
+    "Not available from its feed yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Feed noch nicht verfügbar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore disponible dans son flux"
+          }
+        }
+      }
+    },
+    "Sign-in needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldung erforderlich"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion requise"
+          }
+        }
+      }
+    },
+    "Waiting for a connection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf eine Verbindung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente d’une connexion"
+          }
+        }
+      }
+    },
+    "Waiting to load" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf das Laden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de chargement"
+          }
+        }
+      }
+    },
+    "Loading episode…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode wird geladen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de l’épisode…"
+          }
+        }
+      }
+    },
+    "Podcast not loaded yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast noch nicht geladen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast pas encore chargé"
+          }
+        }
+      }
+    },
+    "Episode not loaded yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode noch nicht geladen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Épisode pas encore chargé"
+          }
+        }
+      }
+    },
+    "Your podcasts are loading on this device. Episodes appear as they arrive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Podcasts werden auf diesem Gerät geladen. Episoden erscheinen, sobald sie eintreffen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos podcasts se chargent sur cet appareil. Les épisodes apparaissent au fur et à mesure."
+          }
+        }
+      }
+    },
+    "This device is offline. Restoring continues when it’s back online." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät ist offline. Die Wiederherstellung wird fortgesetzt, sobald es wieder online ist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil est hors connexion. La restauration reprendra lorsqu’il sera de nouveau en ligne."
+          }
+        }
+      }
+    },
+    "iCloud hasn’t delivered your data yet. Up Next tries again automatically." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud hat deine Daten noch nicht geliefert. Up Next versucht es automatisch erneut."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud n’a pas encore transmis vos données. Up Next réessaie automatiquement."
+          }
+        }
+      }
+    },
+    "Checking iCloud for saved episodes. You can keep using the app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud wird nach gesicherten Episoden durchsucht. Du kannst die App weiter benutzen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche des épisodes enregistrés dans iCloud. Vous pouvez continuer à utiliser l’app."
+          }
+        }
+      }
+    },
+    "Restoring Your Inbox" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Eingang wird wiederhergestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration de votre boîte de réception"
+          }
+        }
+      }
+    },
+    "Restoring Your Playlist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Wiedergabeliste wird wiederhergestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration de votre playlist"
+          }
+        }
+      }
+    },
+    "Restoring Your Up Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Up Next wird wiederhergestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration de votre Up Next"
+          }
+        }
+      }
+    },
+    "Loading your podcasts on this device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Podcasts werden auf diesem Gerät geladen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de vos podcasts sur cet appareil"
+          }
+        }
+      }
+    },
+    "Loading your podcasts on this device: %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Podcasts werden auf diesem Gerät geladen: %1$lld von %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de vos podcasts sur cet appareil : %1$lld sur %2$lld"
+          }
+        }
+      }
+    },
+    "Offline. Restoring continues when you’re back online." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Die Wiederherstellung wird fortgesetzt, sobald du wieder online bist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors connexion. La restauration reprendra dès que vous serez de nouveau en ligne."
+          }
+        }
+      }
+    },
+    "iCloud is taking longer than usual. Trying again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud braucht länger als gewöhnlich. Neuer Versuch läuft."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud met plus de temps que d’habitude. Nouvelle tentative en cours."
+          }
+        }
+      }
+    },
+    "Checking iCloud for your Up Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud wird nach deinem Up Next durchsucht"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de votre Up Next dans iCloud"
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "de" : {
@@ -13075,7 +13395,20 @@
       }
     },
     "Loads the missing podcast feeds again" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lädt die fehlenden Podcast-Feeds erneut"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recharge les flux de podcasts manquants"
+          }
+        }
+      }
     },
     "Local Inventory" : {
 
@@ -22228,7 +22561,20 @@
       }
     },
     "Retrying…" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neuer Versuch …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle tentative…"
+          }
+        }
+      }
     },
     "Return an episode transcript as a text file for use in Shortcuts." : {
       "localizations" : {
@@ -24536,7 +24882,20 @@
       }
     },
     "Sign In" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmelden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se connecter"
+          }
+        }
+      }
     },
     "Sign In and Enable Sync" : {
 

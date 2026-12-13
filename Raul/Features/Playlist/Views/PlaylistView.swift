@@ -344,6 +344,8 @@ private struct ManualPlaylistPageView: View {
     @State private var smartShuffleMessage: String?
     @State private var filterState = QueueFilterState.all
     @State private var restoreStatus = PlaylistRestoreStatusModel()
+    /// Membership identity of each projection entry, in the same order.
+    @State private var localMemberKeys: [String] = []
     private let reorderTip = ReorderPlaylistTip()
     init(playlist: Playlist) {
         self.playlist = playlist
@@ -387,6 +389,10 @@ private struct ManualPlaylistPageView: View {
             displayedEpisodes.map { ($0.stableEpisodeIdentityKey, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+        localMemberKeys = projection.entries.map { value in
+            episodesByIdentity[value.stableIdentityKey]
+                .map(PlaylistMembershipResolver.identityKey(for:)) ?? value.stableIdentityKey
+        }
         let previousCount = hasBuiltProjection ? recordedEntryCount : nil
         hasBuiltProjection = true
         if previousCount != projection.count {
@@ -396,18 +402,31 @@ private struct ManualPlaylistPageView: View {
     }
 
     var body: some View {
-        QueuePageLayout(projection: projection, filterState: $filterState) {
+        let rows = displayRows
+        let isRestoringLibrary = LibraryBootstrapMonitor.shared.phase.isRestoring
+        QueuePageLayout(
+            projection: projection,
+            filterState: $filterState,
+            // "0 episodes" would be a false claim while entries are still coming.
+            hidesEmptySummary: isRestoringLibrary || rows.isEmpty == false
+        ) {
             if hasBuiltProjection == false {
                 Color.clear
-            } else if projection.entries.isEmpty {
-                PlaylistEmptyView(
-                    title: playlist.displayTitle,
-                    isSmartPlaylist: false,
-                    isDefaultQueue: isDefaultQueue,
-                    playlistID: playlist.id,
-                    playlistSyncID: playlist.storeSplitSyncID
-                )
-            } else if filteredEntries.isEmpty {
+            } else if projection.entries.isEmpty && rows.isEmpty {
+                if isRestoringLibrary {
+                    LibraryRestoringView(content: isDefaultQueue ? .upNext : .playlist)
+                } else if restoreStatus.hasLoadedFacts == false {
+                    Color.clear
+                } else {
+                    PlaylistEmptyView(
+                        title: playlist.displayTitle,
+                        isSmartPlaylist: false,
+                        isDefaultQueue: isDefaultQueue,
+                        playlistID: playlist.id,
+                        playlistSyncID: playlist.storeSplitSyncID
+                    )
+                }
+            } else if filteredEntries.isEmpty && (filterState.isFiltering || rows.isEmpty) {
                 ContentUnavailableView {
                     Label("No Matching Episodes", systemImage: "line.3.horizontal.decrease.circle")
                 } description: {
@@ -422,49 +441,33 @@ private struct ManualPlaylistPageView: View {
                     TipView(reorderTip, arrowEdge: .none)
                         .listRowSeparator(.hidden)
 
-                    ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, value in
-                        if let episode = episodesByIdentity[value.stableIdentityKey] {
-                            ZStack {
-                                EpisodeRowView(
-                                    episode: episode,
-                                    actionContext: .manualPlaylist(playlist.id),
-                                    usesLivePlaybackProgress: index == 0,
-                                    groupPosition: EpisodeRowGroupPosition(index: index, count: filteredEntries.count)
-                                )
-                                NavigationLink(destination: EpisodeDetailView(episode: episode)) {
-                                    EmptyView()
-                                }
-                                .opacity(0)
-                            }
-                            .buttonStyle(.plain)
-                            .episodeRowSwipeActions(for: episode)
-                            .accessibilityLabel("Open episode \(episode.title)")
-                            .accessibilityHint("Opens this episode details screen")
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) {
-                                    Task {
-                                        await removeEpisodeFromPlaylist(episode)
-                                    }
-                                } label: {
-                                    Label("Remove from Playlist", systemImage: "minus.circle")
-                                }
-
-                            }
+                    ForEach(rows) { item in
+                        switch item.row {
+                        case .local(let index):
+                            episodeRow(at: index, position: item.position, count: rows.count)
+                        case .placeholder(let member):
+                            QueuePlaceholderRow(
+                                member: member,
+                                isRetrying: restoreStatus.isRetrying,
+                                onRetry: retryRestore
+                            )
+                            .moveDisabled(true)
+                            .deleteDisabled(true)
                             .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
-                            .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
                         }
                     }
                     .onMove { indices, newOffset in
                         guard filterState.isFiltering == false,
-                              let visibleFromIndex = indices.first,
-                              filteredEntries.indices.contains(visibleFromIndex) else { return }
-                        let fromIndex = filteredEntries[visibleFromIndex].orderIndex
+                              let source = indices.first,
+                              let move = QueueRestoreRows.localMove(rows.map(\.row), from: source, to: newOffset),
+                              filteredEntries.indices.contains(move.source) else { return }
+                        let fromIndex = filteredEntries[move.source].orderIndex
                         let destinationIndex: Int
-                        if newOffset >= filteredEntries.count {
+                        if move.destination >= filteredEntries.count {
                             destinationIndex = (filteredEntries.last?.orderIndex ?? fromIndex) + 1
                         } else {
-                            destinationIndex = filteredEntries[newOffset].orderIndex
+                            destinationIndex = filteredEntries[move.destination].orderIndex
                         }
                         Task {
                             if let actor = try? PlaylistModelActor(modelContainer: modelContext.container, playlistID: playlist.id) {
@@ -474,7 +477,6 @@ private struct ManualPlaylistPageView: View {
                         ReorderPlaylistTip.hasUserReorderedBefore = true
                         reorderTip.invalidate(reason: .actionPerformed)
                     }
-                    .moveDisabled(filterState.isFiltering)
                     // `initial: true` so the rule sees the current count, not just later changes;
                     // otherwise a playlist that never changes size never becomes eligible.
                     .onChange(of: filteredEntries.count, initial: true) { _, newCount in
@@ -486,12 +488,6 @@ private struct ManualPlaylistPageView: View {
                 .screenshotReady(.queue)
 #endif
                 .scrollEdgeEffectStyle(.automatic, for: .top)
-                .refreshesPlaylistRestoreStatus(
-                    restoreStatus,
-                    playlistSyncID: playlist.storeSplitSyncID,
-                    isDefaultQueue: isDefaultQueue,
-                    resolvedCount: projection.count
-                )
                 .toolbar {
                     if projection.count > 1 {
                         ToolbarItem(placement: .primaryAction) {
@@ -520,6 +516,12 @@ private struct ManualPlaylistPageView: View {
                 }
             }
         }
+        .refreshesPlaylistRestoreStatus(
+            restoreStatus,
+            playlistSyncID: playlist.storeSplitSyncID,
+            isDefaultQueue: isDefaultQueue,
+            resolvedCount: projection.count
+        )
         .onChange(of: playlist.id) { _, _ in
             filterState.clear()
         }
@@ -543,6 +545,70 @@ private struct ManualPlaylistPageView: View {
 
     private var isDefaultQueue: Bool {
         playlist.title == Playlist.defaultQueueTitle
+    }
+
+    private struct DisplayRow: Identifiable {
+        let id: String
+        let position: Int
+        let row: QueueRestoreRow
+    }
+
+    /// Local rows with the not yet loaded members in their saved places.
+    /// Filters only ever apply to local episodes.
+    private var displayRows: [DisplayRow] {
+        let entries = filteredEntries
+        let rows: [QueueRestoreRow] = filterState.isFiltering
+            ? entries.indices.map(QueueRestoreRow.local)
+            : QueueRestoreRows.merge(
+                localKeys: localMemberKeys,
+                members: restoreStatus.facts.members
+            )
+        return rows.enumerated().compactMap { position, row in
+            switch row {
+            case .local(let index):
+                guard entries.indices.contains(index) else { return nil }
+                return DisplayRow(id: "\(entries[index].id)", position: position, row: row)
+            case .placeholder(let member):
+                return DisplayRow(id: "placeholder-\(member.id)", position: position, row: row)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func episodeRow(at index: Int, position: Int, count: Int) -> some View {
+        if filteredEntries.indices.contains(index),
+           let episode = episodesByIdentity[filteredEntries[index].stableIdentityKey] {
+            ZStack {
+                EpisodeRowView(
+                    episode: episode,
+                    actionContext: .manualPlaylist(playlist.id),
+                    usesLivePlaybackProgress: index == 0,
+                    groupPosition: EpisodeRowGroupPosition(index: position, count: count)
+                )
+                NavigationLink(destination: EpisodeDetailView(episode: episode)) {
+                    EmptyView()
+                }
+                .opacity(0)
+            }
+            .buttonStyle(.plain)
+            .episodeRowSwipeActions(for: episode)
+            .accessibilityLabel("Open episode \(episode.title)")
+            .accessibilityHint("Opens this episode details screen")
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                Button(role: .destructive) {
+                    Task {
+                        await removeEpisodeFromPlaylist(episode)
+                    }
+                } label: {
+                    Label("Remove from Playlist", systemImage: "minus.circle")
+                }
+
+            }
+            .moveDisabled(filterState.isFiltering)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+        }
     }
 
     private func retryRestore() {

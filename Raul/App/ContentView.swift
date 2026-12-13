@@ -101,20 +101,9 @@ struct ContentView: View {
         .environment(\.userGuideNavigation, navigation)
         .hostsPlayerPresentation(navigation: navigation)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if modelContainerManager.runtimeStoreReadiness == .settling {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Opening your library…")
-                        .font(.subheadline)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .background(.thinMaterial)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.updatesFrequently)
-            }
+            LibraryStatusStrip(
+                isOpeningLibrary: modelContainerManager.runtimeStoreReadiness == .settling
+            )
         }
 #if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
         .focusedSceneValue(\.appNavigationModel, navigation)

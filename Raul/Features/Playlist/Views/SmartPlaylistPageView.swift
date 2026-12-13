@@ -96,6 +96,8 @@ struct SmartPlaylistPageView: View {
                     } actions: {
                         Button("Try Again") { refreshGeneration &+= 1 }
                     }
+                } else if LibraryBootstrapMonitor.shared.phase.isRestoring {
+                    LibraryRestoringView(content: .playlist)
                 } else {
                     ContentUnavailableView(
                         "No Matching Episodes",

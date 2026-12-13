@@ -27,7 +27,7 @@ enum DeleteAllDataServiceError: LocalizedError {
 /// The small CloudKit control record is deliberately retained: it fences stale
 /// UserState and subscription-manifest copies on devices that reconnect later.
 enum DeleteAllDataService {
-    private static let cloudContainerID = "iCloud.de.holgerkrupp.PodcastClient"
+    static let cloudContainerID = "iCloud.de.holgerkrupp.PodcastClient"
     private static let fenceRecordType = "UpNextLibraryResetFence"
     private static let fenceRecordName = "library-reset-v1"
     private static let appGroup = ModelContainerManager.appGroupID

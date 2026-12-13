@@ -1388,6 +1388,83 @@ actor PodcastModelActor {
     }
 
     
+    /// A queue or playback reference to a feed this device doesn't subscribe
+    /// to (#562): read its episodes without subscribing. Unsubscribed episodes
+    /// never enter the Inbox and nothing is downloaded. Returns false for a
+    /// subscribed podcast, which the ordinary refresh handles.
+    func importReferencedFeed(
+        _ feedURL: URL,
+        client: PodcastHTTPClient = .shared,
+        userStateContainer: ModelContainer? = nil
+    ) async throws -> Bool {
+        if let podcast = await fetchPodcast(byFeed: feedURL), podcast.isSubscribed { return false }
+        try await PodcastMutationCoordinator.shared.withExclusive(feedURL: feedURL) {
+            try await self.performImportReferencedFeed(
+                feedURL, client: client, userStateContainer: userStateContainer
+            )
+        }
+        return true
+    }
+
+    private func performImportReferencedFeed(
+        _ feedURL: URL,
+        client: PodcastHTTPClient,
+        userStateContainer: ModelContainer?
+    ) async throws {
+        let existing = await fetchPodcast(byFeed: feedURL)
+        guard existing?.isSubscribed != true else { return }
+        let profile = existing.flatMap { accessProfile(for: $0.metaData, feedURL: $0.feed) }
+        // Parse before inserting, so a failed fetch leaves no empty podcast.
+        let prepared = try await PodcastRefreshNetworkPreparer.preparePages(
+            from: feedURL,
+            knownEpisodeIdentifiers: KnownPodcastEpisodeIdentifiers(),
+            profile: profile,
+            firstPage: nil,
+            startingAt: nil,
+            client: client
+        )
+        let parsed = try prepared.feed.importDictionary
+        // Episodes must arrive with their synced state, not as "unplayed".
+        let recoveryState = await preparedRecoveryUserStateContainer(userStateContainer)
+
+        let gate = PodcastFeedCommitCoordinator.shared
+        try await gate.acquire()
+        do {
+            try Task.checkCancellation()
+            let podcast: Podcast
+            if let current = await fetchPodcast(byFeed: feedURL) {
+                guard current.isSubscribed == false else {
+                    await gate.release()
+                    return
+                }
+                podcast = current
+            } else {
+                podcast = Podcast(feed: feedURL)
+                modelContext.insert(podcast)
+                let metadata = ensureMetadata(for: podcast)
+                metadata.isSubscribed = false
+                metadata.subscriptionDate = nil
+            }
+            let result = try await updateDetails(
+                podcast,
+                fullPodcast: parsed,
+                silent: true,
+                resolveExistingMissingDurations: false,
+                writerAlreadyHeld: true,
+                deferAutomaticDownloadPolicy: true,
+                deferCommit: true,
+                recoveryUserStateContainer: recoveryState
+            )
+            try modelContext.commitChangesIfNeeded()
+            await gate.release()
+            await publishFeedImportInvalidations(newEpisodeCount: result.newEpisodeCount, feed: feedURL)
+        } catch {
+            modelContext.rollback()
+            await gate.release()
+            throw error
+        }
+    }
+
     func fetchPodcast(byFeed podcastFeed: URL) async -> Podcast? {
         let storedFeedURL = podcastFeed.isLikelyPrivatePodcastURL
             ? podcastFeed.podcastNonSecretURL

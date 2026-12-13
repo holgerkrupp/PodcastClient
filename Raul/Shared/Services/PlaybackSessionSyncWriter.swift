@@ -15,6 +15,7 @@ struct RemotePlaybackSession: Sendable, Equatable {
     let position: Double
     let isPlaying: Bool
     let updatedAt: Date
+    var feedURL: String = ""
 }
 
 enum PlaybackSessionSyncPolicy {
@@ -50,7 +51,8 @@ enum PlaybackSessionSyncPolicy {
             episodeURL: row.episodeURL,
             position: row.position,
             isPlaying: row.isPlaying,
-            updatedAt: row.updatedAt
+            updatedAt: row.updatedAt,
+            feedURL: row.feedURL
         )
     }
 }

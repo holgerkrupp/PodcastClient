@@ -3041,10 +3041,22 @@ class Player {
                 session,
                 handledThrough: PlaybackSessionSyncPolicy.handledThrough
               ),
-              let episodeURL = URL(string: session.episodeURL),
-              // Not in this library yet: retry after a later import brings it in.
-              let episode = await fetchEpisode(with: episodeURL),
-              isPlaying == false else { return }
+              let episodeURL = URL(string: session.episodeURL) else { return }
+        guard let episode = await fetchEpisode(with: episodeURL) else {
+            // Not in this library yet: retry after a later import or feed fetch
+            // brings it in. A first restore asks for its feed right away (#562).
+            if LibraryBootstrapMonitor.shared.phase.isRestoring,
+               let feed = URL(string: session.feedURL) {
+                Task {
+                    await ModelContainerManager.shared.hydratePendingSubscriptions(
+                        requestedFeeds: [feed],
+                        reason: "current_playback"
+                    )
+                }
+            }
+            return
+        }
+        guard isPlaying == false else { return }
 
         PlaybackSessionSyncPolicy.handledThrough = session.updatedAt
         guard episode.metaData?.completionDate == nil else { return }

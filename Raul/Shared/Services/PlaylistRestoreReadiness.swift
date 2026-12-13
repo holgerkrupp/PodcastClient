@@ -130,6 +130,34 @@ enum PlaylistRestoreReadiness: Sendable, Equatable {
     }
 }
 
+/// One canonical playlist member in the saved order. Members with a
+/// `localKey` are shown by the local row with that identity; the others can
+/// only be shown as non-playable placeholders. Display data only (#562).
+struct PlaylistRestoreMember: Identifiable, Sendable, Equatable {
+    enum Status: Sendable, Equatable {
+        /// Its feed has not been fetched here and may be fetched now.
+        case pending
+        /// Its feed is in retry backoff.
+        case waiting
+        case needsLogin
+        case unavailable
+        /// The episode is in this library but not yet projected.
+        case notShownYet
+    }
+
+    /// Canonical identity key (`PlaylistMembershipResolver.Reference`).
+    let id: String
+    /// Identity key of the local row showing this member, if there is one.
+    var localKey: String? = nil
+    var status: Status = .pending
+    var episodeTitle: String? = nil
+    var podcastTitle: String? = nil
+    var artworkURL: URL? = nil
+    var feed: URL? = nil
+    /// Normalized feed key, matched against hydration's in-flight feeds.
+    var feedKey: String? = nil
+}
+
 /// Facts about one playlist's canonical membership, read off the main actor.
 struct PlaylistRestoreFacts: Sendable, Equatable {
     /// The UserState references could not be read (store missing or fetch
@@ -157,6 +185,9 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
     var loginFeed: URL?
     /// Referenced feeds a targeted Retry should fetch again.
     var retryFeeds: [URL] = []
+    /// Canonical members in saved order, filled only while some member has no
+    /// local row, so a complete playlist costs nothing extra.
+    var members: [PlaylistRestoreMember] = []
 
     /// Bounded reads: this playlist's canonical `PlaylistEntrySync` records,
     /// its local entries, and the library podcasts that missing members name
@@ -233,10 +264,12 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
         // Only canonical members count: local-only rows neither inflate the
         // total nor hide a missing member.
         var matchedLocal = Set<String>()
+        var localKeyByReference: [String: String] = [:]
         var unresolved: [PlaylistMembershipResolver.Reference] = []
         for reference in effective.values {
             if localIdentities.contains(reference.identityKey) {
                 matchedLocal.insert(reference.identityKey)
+                localKeyByReference[reference.identityKey] = reference.identityKey
             } else {
                 unresolved.append(reference)
             }
@@ -251,11 +284,14 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                   matchedLocal.contains(localKey) == false,
                   effective[localKey] == nil else { return false }
             matchedLocal.insert(localKey)
+            localKeyByReference[reference.identityKey] = localKey
             return true
         }
         facts.resolvedCount = matchedLocal.count
         facts.localOnlyCount = localIdentities.subtracting(matchedLocal).count
         var referenceCount = effective.count
+
+        var placeholders: [String: PlaylistRestoreMember] = [:]
 
         // Episodes already in this library need no feed, only projection. A
         // member the importer deliberately does not project (a completion
@@ -269,14 +305,35 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                     return false
                 case .staleCompletion?:
                     referenceCount -= 1
-                case .available?:
+                case .available(let episodeTitle, let podcastTitle, let artworkURL)?:
                     facts.unprojectedCount += 1
+                    placeholders[reference.identityKey] = PlaylistRestoreMember(
+                        id: reference.identityKey,
+                        status: .notShownYet,
+                        episodeTitle: episodeTitle,
+                        podcastTitle: podcastTitle,
+                        artworkURL: artworkURL
+                    )
                 }
                 return true
             }
         }
         facts.referenceCount = referenceCount
-        guard unresolved.isEmpty == false else { return facts }
+
+        // Canonical order; a stale completion has neither a local row nor a
+        // placeholder and drops out here.
+        func orderedMembers() -> [PlaylistRestoreMember] {
+            PlaylistMembershipResolver.ordered(effective).compactMap { reference in
+                if let localKey = localKeyByReference[reference.identityKey] {
+                    return PlaylistRestoreMember(id: reference.identityKey, localKey: localKey)
+                }
+                return placeholders[reference.identityKey]
+            }
+        }
+        guard unresolved.isEmpty == false else {
+            if placeholders.isEmpty == false { facts.members = orderedMembers() }
+            return facts
+        }
 
         var feedStrings: [String] = []
         var seenFeeds = Set<String>()
@@ -293,7 +350,9 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                 podcastByKey[key] = podcast
             }
         }
-        var classifiedPodcasts = Set<PersistentIdentifier>()
+        var statusByPodcast: [PersistentIdentifier: PlaylistRestoreMember.Status] = [:]
+        var statusByFeed: [String: PlaylistRestoreMember.Status] = [:]
+        var podcastByFeed: [String: Podcast] = [:]
         for feedString in feedStrings {
             guard let feed = URL(string: feedString) else { continue }
             facts.unresolvedFeedKeys.insert(PodcastFeedIdentity.normalizedFeedURLString(feed))
@@ -306,10 +365,15 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                 // as an indefinite "restoring".
                 facts.failedFeedCount += 1
                 facts.retryFeeds.append(feed)
+                statusByFeed[feedString] = .unavailable
                 continue
             }
             let podcastID = podcast.persistentModelID
-            guard classifiedPodcasts.insert(podcastID).inserted else { continue }
+            podcastByFeed[feedString] = podcast
+            if let status = statusByPodcast[podcastID] {
+                statusByFeed[feedString] = status
+                continue
+            }
             let podcastFeed = podcast.feed ?? feed
             facts.unresolvedFeedKeys.insert(PodcastFeedIdentity.normalizedFeedURLString(podcastFeed))
             var count = FetchDescriptor<Episode>(
@@ -319,18 +383,22 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
             let hasEpisodes = ((try? libraryContext.fetchCount(count)) ?? 0) > 0
             let metadata = podcast.metaData
             let credential = metadata?.credentialState ?? .available
+            let status: PlaylistRestoreMember.Status
             if hasEpisodes {
                 // Fetched, but without these episodes: nothing more arrives
                 // unless a fetch is running for it (see in-flight) or Retry.
                 facts.failedFeedCount += 1
                 facts.retryFeeds.append(podcastFeed)
+                status = .unavailable
             } else if credential != .available, credential != .unsupported {
                 facts.loginFeedCount += 1
                 if facts.loginFeed == nil { facts.loginFeed = podcastFeed }
+                status = .needsLogin
             } else if metadata?.lastFeedFailureDate == nil, metadata?.feedUpdateCheckDate != nil {
                 // Fetched successfully but still empty.
                 facts.failedFeedCount += 1
                 facts.retryFeeds.append(podcastFeed)
+                status = .unavailable
             } else if metadata?.lastFeedFailureDate != nil {
                 let candidate = SubscriptionHydrationScheduler.Candidate(
                     feed: podcastFeed,
@@ -344,20 +412,38 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                 if SubscriptionHydrationScheduler.mayAttempt(candidate, now: now) {
                     // Due again: the next hydration pass picks it up.
                     facts.pendingFeedCount += 1
+                    status = .pending
                 } else {
                     facts.waitingFeedCount += 1
+                    status = .waiting
                 }
                 facts.retryFeeds.append(podcastFeed)
             } else {
                 facts.pendingFeedCount += 1
                 facts.retryFeeds.append(podcastFeed)
+                status = .pending
             }
+            statusByPodcast[podcastID] = status
+            statusByFeed[feedString] = status
         }
+        for reference in unresolved {
+            let podcast = podcastByFeed[reference.feedURL]
+            let feed = podcast?.feed ?? URL(string: reference.feedURL)
+            placeholders[reference.identityKey] = PlaylistRestoreMember(
+                id: reference.identityKey,
+                status: statusByFeed[reference.feedURL] ?? .unavailable,
+                podcastTitle: podcast?.title,
+                artworkURL: podcast?.imageURL,
+                feed: feed,
+                feedKey: feed.map(PodcastFeedIdentity.normalizedFeedURLString)
+            )
+        }
+        facts.members = orderedMembers()
         return facts
     }
 
     private enum LocalAvailability {
-        case available
+        case available(episodeTitle: String?, podcastTitle: String?, artworkURL: URL?)
         case staleCompletion
     }
 
@@ -416,7 +502,11 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
             guard let episode else { continue }
             found[reference.identityKey] = PlaylistMembershipResolver.isStaleCompletion(
                 for: episode, addedAt: reference.addedAt
-            ) ? .staleCompletion : .available
+            ) ? .staleCompletion : .available(
+                episodeTitle: episode.title,
+                podcastTitle: episode.podcast?.title,
+                artworkURL: episode.imageURL ?? episode.podcast?.imageURL
+            )
         }
         return found
     }
@@ -544,10 +634,93 @@ final class LibraryConnectivityMonitor: @unchecked Sendable {
             guard previous != available else { return }
             Task { @MainActor in
                 LibraryRestoreMonitor.shared.connectivityChanged(isOffline: available == false)
+                ModelContainerManager.shared.refreshLibraryBootstrap()
                 if available, previous == false { onRecovered() }
             }
         }
         monitor.start(queue: queue)
+    }
+}
+
+// MARK: - First-device bootstrap (#562)
+
+/// What a new installation is still doing before "empty" can be trusted.
+/// Anything other than `.settled` means Queue and Inbox must not claim to be
+/// empty. It never blocks navigation and never implies deletion.
+enum LibraryBootstrapPhase: Equatable, Sendable {
+    /// Normal operation: empty states mean what they say.
+    case settled
+    /// No successful iCloud import yet; we don't know whether there is data.
+    case checkingICloud
+    /// The import failed for now and will be retried.
+    case iCloudDelayed
+    /// Offline with restore work outstanding.
+    case offline
+    /// Portable state arrived; this device is still reading podcast feeds.
+    case loadingPodcasts(completed: Int, total: Int)
+
+    var isRestoring: Bool { self != .settled }
+
+    struct Inputs: Equatable, Sendable {
+        var isInitialRestorePending = false
+        var isICloudAvailable = true
+        var hasImportedUserState = false
+        var didImportFail = false
+        var isOffline = false
+        /// True only once subscriptions have been reconciled locally and no
+        /// first fetch is running or due. Failed and login-required feeds count
+        /// as finished; they have their own status.
+        var hasFinishedLoadingFeeds = false
+        var completedFeeds = 0
+        var totalFeeds = 0
+    }
+
+    static func derive(_ inputs: Inputs) -> LibraryBootstrapPhase {
+        guard inputs.isInitialRestorePending, inputs.isICloudAvailable else { return .settled }
+        if inputs.hasImportedUserState, inputs.hasFinishedLoadingFeeds { return .settled }
+        if inputs.isOffline { return .offline }
+        if inputs.hasImportedUserState == false {
+            return inputs.didImportFail ? .iCloudDelayed : .checkingICloud
+        }
+        return .loadingPodcasts(completed: inputs.completedFeeds, total: inputs.totalFeeds)
+    }
+}
+
+/// Observable bootstrap phase for the app shell and empty states. The store
+/// layer feeds it; views only read `phase`.
+@MainActor
+@Observable
+final class LibraryBootstrapMonitor {
+    static let shared = LibraryBootstrapMonitor()
+
+    /// Persisted so a relaunch in the middle of the first restore keeps the state.
+    static let pendingDefaultsKey = "LibraryBootstrap.initialRestorePending"
+
+    /// A relaunch mid-restore starts restoring, so empty states never flash
+    /// before the store layer's first update.
+    private(set) var phase: LibraryBootstrapPhase = UserDefaults.standard.bool(
+        forKey: LibraryBootstrapMonitor.pendingDefaultsKey
+    ) ? .checkingICloud : .settled
+
+    var isInitialRestorePending: Bool {
+        UserDefaults.standard.bool(forKey: Self.pendingDefaultsKey)
+    }
+
+    private init() {}
+
+    func beginInitialRestore() {
+        UserDefaults.standard.set(true, forKey: Self.pendingDefaultsKey)
+        if phase == .settled { phase = .checkingICloud }
+    }
+
+    func update(_ inputs: LibraryBootstrapPhase.Inputs) {
+        var inputs = inputs
+        inputs.isInitialRestorePending = isInitialRestorePending
+        let next = LibraryBootstrapPhase.derive(inputs)
+        if inputs.isInitialRestorePending, inputs.hasImportedUserState, inputs.hasFinishedLoadingFeeds {
+            UserDefaults.standard.set(false, forKey: Self.pendingDefaultsKey)
+        }
+        if next != phase { phase = next }
     }
 }
 

@@ -440,32 +440,68 @@ enum StoreRuntimeProjection {
     /// from the start, or their next write would publish "unplayed" as the truth.
     nonisolated(unsafe) static var fillUserStateContainer: ModelContainer?
 
+    /// Feeds the resume target and queue reference are filled first (#562).
+    nonisolated static func fillOrder(
+        _ feeds: [URL],
+        priorities: SubscriptionHydrationScheduler.ReferencePriorities
+    ) -> [(feed: URL, priority: SubscriptionHydrationScheduler.Priority)] {
+        SubscriptionHydrationScheduler.orderedRequests(
+            feeds.map { (key: $0.absoluteString, feed: $0) },
+            priorities: priorities
+        ).map { (feed: $0.feed, priority: $0.priority) }
+    }
+
     /// Fetches each subscribed feed once in full, which writes its episodes to the
     /// runtime graph and PodcastCache. A feed that fails, for example offline, is
     /// tried again next launch, three passes at most; after that ordinary refresh
     /// takes over.
     /// Returns false while another pass is still due.
-    static func fillFromFeeds(runtime: ModelContainer) async -> Bool {
+    static func fillFromFeeds(
+        runtime: ModelContainer,
+        maxConcurrent: Int = 1,
+        feedFinished: @escaping @Sendable (URL, SubscriptionHydrationScheduler.Priority, Bool) async -> Void = { _, _, _ in }
+    ) async -> Bool {
         let feeds = ((try? ModelContext(runtime).fetch(FetchDescriptor<Podcast>())) ?? [])
             .filter { $0.metaData?.isSubscribed == true }
             .compactMap(\.feed)
-            .sorted { $0.absoluteString < $1.absoluteString }
-        let actor = PodcastModelActor(modelContainer: runtime)
         var done = Set(defaults.stringArray(forKey: feedFillDoneKey) ?? [])
+        let priorities = fillUserStateContainer.map {
+            SubscriptionHydrationScheduler.referencePriorities(userState: $0)
+        } ?? SubscriptionHydrationScheduler.ReferencePriorities()
+        var remaining = fillOrder(
+            feeds.filter { done.contains($0.absoluteString) == false },
+            priorities: priorities
+        )[...]
         var anyFailed = false
-        for feed in feeds where done.contains(feed.absoluteString) == false {
-            guard Task.isCancelled == false else { return false }
-            do {
-                _ = try await actor.updatePodcast(
-                    feed,
-                    policy: .forceFullFetch,
-                    silent: true,
-                    resolveExistingMissingDurations: false
-                )
-                done.insert(feed.absoluteString)
-                defaults.set(Array(done), forKey: feedFillDoneKey)
-            } catch {
-                anyFailed = true
+        await withTaskGroup(of: (URL, SubscriptionHydrationScheduler.Priority, Bool).self) { group in
+            var inFlight = 0
+            while true {
+                while inFlight < max(1, maxConcurrent), Task.isCancelled == false,
+                      let item = remaining.popFirst() {
+                    group.addTask {
+                        do {
+                            _ = try await PodcastModelActor(modelContainer: runtime).updatePodcast(
+                                item.feed,
+                                policy: .forceFullFetch,
+                                silent: true,
+                                resolveExistingMissingDurations: false
+                            )
+                            return (item.feed, item.priority, true)
+                        } catch {
+                            return (item.feed, item.priority, false)
+                        }
+                    }
+                    inFlight += 1
+                }
+                guard let (feed, priority, succeeded) = await group.next() else { break }
+                inFlight -= 1
+                if succeeded {
+                    done.insert(feed.absoluteString)
+                    defaults.set(Array(done), forKey: feedFillDoneKey)
+                } else {
+                    anyFailed = true
+                }
+                await feedFinished(feed, priority, succeeded)
             }
         }
         guard Task.isCancelled == false else { return false }

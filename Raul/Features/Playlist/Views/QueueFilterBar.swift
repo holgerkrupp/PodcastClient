@@ -5,15 +5,18 @@ import SwiftUI
 struct QueuePageLayout<Content: View>: View {
     let projection: QueueProjection
     @Binding var filterState: QueueFilterState
+    let hidesEmptySummary: Bool
     let content: Content
 
     init(
         projection: QueueProjection,
         filterState: Binding<QueueFilterState>,
+        hidesEmptySummary: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
         self.projection = projection
         _filterState = filterState
+        self.hidesEmptySummary = hidesEmptySummary
         self.content = content()
     }
 
@@ -21,7 +24,11 @@ struct QueuePageLayout<Content: View>: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .safeAreaBar(edge: .top, alignment: .leading, spacing: 0) {
-                QueueFilterBar(projection: projection, filterState: $filterState)
+                QueueFilterBar(
+                    projection: projection,
+                    filterState: $filterState,
+                    hidesEmptySummary: hidesEmptySummary
+                )
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -33,6 +40,7 @@ struct QueuePageLayout<Content: View>: View {
 struct QueueFilterBar: View {
     let projection: QueueProjection
     @Binding var filterState: QueueFilterState
+    var hidesEmptySummary = false
     @State private var showingCustomDuration = false
     @State private var customDurationText = ""
 
@@ -96,17 +104,19 @@ struct QueueFilterBar: View {
                 .padding(.horizontal)
             }
 
-            Text(
-                QueueProjectionFormatting.countAndDuration(
-                    count: filteredProjection.count,
-                    duration: filteredProjection.knownRemainingDuration,
-                    hasUnknownDuration: filteredProjection.hasUnknownDuration
+            if hidesEmptySummary == false || projection.count > 0 {
+                Text(
+                    QueueProjectionFormatting.countAndDuration(
+                        count: filteredProjection.count,
+                        duration: filteredProjection.knownRemainingDuration,
+                        hasUnknownDuration: filteredProjection.hasUnknownDuration
+                    )
                 )
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal)
-            .accessibilityLabel(summaryAccessibilityLabel)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal)
+                .accessibilityLabel(summaryAccessibilityLabel)
+            }
         }
         .padding(.vertical, 8)
         .sheet(isPresented: $showingCustomDuration) {

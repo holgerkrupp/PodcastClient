@@ -12,6 +12,9 @@ final class PlaylistRestoreStatusModel {
     private(set) var readiness: PlaylistRestoreReadiness = .empty
     private(set) var facts = PlaylistRestoreFacts()
     private(set) var isRetrying = false
+    /// False until the first read, so a page does not claim "empty" before it
+    /// knows whether saved members are still missing.
+    private(set) var hasLoadedFacts = false
     private var didRequestAutomaticReconcile = false
 
     func refresh(playlistSyncID: String, isDefaultQueue: Bool, resolvedCount: Int) async {
@@ -60,6 +63,7 @@ final class PlaylistRestoreStatusModel {
         // re-reads the same counts never invalidates the list.
         if self.facts != facts { self.facts = facts }
         if self.readiness != readiness { self.readiness = readiness }
+        if hasLoadedFacts == false { hasLoadedFacts = true }
     }
 
     /// The user's explicit Retry: re-fetches this playlist's missing feeds,
@@ -247,7 +251,7 @@ struct PlaylistRestoreStatusView: View {
 
 /// Opens the podcast whose feed needs a sign-in; its detail screen hosts the
 /// existing secure credential repair (#480).
-private struct RestoreSignInDestination: View {
+struct RestoreSignInDestination: View {
     @Query private var podcasts: [Podcast]
 
     init(feed: URL) {

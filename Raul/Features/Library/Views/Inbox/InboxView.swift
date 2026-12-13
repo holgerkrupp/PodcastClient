@@ -71,6 +71,7 @@ struct InboxListView: View {
     @AppStorage("inbox.cleanup.keepLatest") private var cleanupKeepLatest = 10
     @State private var hasLoaded = false
     @State private var loadGeneration = 0
+    @State private var didObserveRestore = false
 
     @State private var errorMessage: String?
     @State private var liveNotificationFeed: URL?
@@ -172,7 +173,9 @@ struct InboxListView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if inboxProjections.isEmpty {
                 if episodes.isEmpty {
-                    if refreshProgress.isRefreshing {
+                    if LibraryBootstrapMonitor.shared.phase.isRestoring {
+                        LibraryRestoringView(content: .inbox)
+                    } else if refreshProgress.isRefreshing {
                         InboxRefreshPlaceholderView(
                             completed: refreshProgress.completed,
                             total: refreshProgress.total
@@ -240,6 +243,22 @@ struct InboxListView: View {
         .navigationTitle("Inbox")
         .task {
             if !hasLoaded {
+                await loadEpisodes()
+            }
+        }
+        // Restored episodes don't announce themselves as Inbox changes, so
+        // re-read while the first restore runs and once when it ends.
+        .task(id: LibraryBootstrapMonitor.shared.phase.isRestoring) {
+            guard LibraryBootstrapMonitor.shared.phase.isRestoring else {
+                if didObserveRestore {
+                    didObserveRestore = false
+                    await loadEpisodes()
+                }
+                return
+            }
+            didObserveRestore = true
+            while Task.isCancelled == false {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
                 await loadEpisodes()
             }
         }

@@ -136,6 +136,89 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         )
     }
 
+    // MARK: First-device bootstrap (#562)
+
+    func testBootstrapPhaseOnlySettlesWhenEmptyCanBeTrusted() {
+        var inputs = LibraryBootstrapPhase.Inputs()
+        // An established install, including one that never synced.
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .settled)
+
+        inputs.isInitialRestorePending = true
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .checkingICloud)
+        inputs.didImportFail = true
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .iCloudDelayed)
+        inputs.isOffline = true
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .offline)
+        inputs.isICloudAvailable = false
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .settled)
+
+        // Relaunch after the import, with feeds still to read.
+        inputs = .init()
+        inputs.isInitialRestorePending = true
+        inputs.hasImportedUserState = true
+        inputs.completedFeeds = 1
+        inputs.totalFeeds = 4
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .loadingPodcasts(completed: 1, total: 4))
+        inputs.isOffline = true
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .offline)
+
+        // A new user: one successful import and nothing to load.
+        inputs.isOffline = false
+        inputs.totalFeeds = 0
+        inputs.completedFeeds = 0
+        inputs.hasFinishedLoadingFeeds = true
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .settled)
+    }
+
+    func testFirstLibraryFillFetchesResumeTargetAndQueueFirst() {
+        let feeds = ["a", "b", "c", "d"].map { URL(string: "https://example.com/\($0).xml")! }
+        let priorities = Scheduler.ReferencePriorities(
+            currentFeeds: [feeds[3].absoluteString],
+            queueFeedsInOrder: [feeds[2].absoluteString],
+            playlistFeeds: []
+        )
+        XCTAssertEqual(
+            StoreRuntimeProjection.fillOrder(feeds, priorities: priorities).map(\.feed),
+            [feeds[3], feeds[2], feeds[0], feeds[1]]
+        )
+    }
+
+    private struct ReferencedFeedTransport: PodcastHTTPTransport {
+        func data(
+            for request: URLRequest,
+            profile: PodcastAccessProfile?,
+            resolver: PodcastAccessResolver
+        ) async throws -> (Data, URLResponse) {
+            let url = try XCTUnwrap(request.url)
+            let xml = "<rss><channel><title>Referenced</title><item><guid>episode-1</guid><title>One</title><enclosure url=\"https://example.com/one.mp3\" type=\"audio/mpeg\" /></item></channel></rss>"
+            return (
+                Data(xml.utf8),
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/rss+xml"])!
+            )
+        }
+    }
+
+    @MainActor
+    func testReferencedUnsubscribedFeedLoadsWithoutSubscribingOrFillingTheInbox() async throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let feed = URL(string: "https://example.com/referenced.xml")!
+
+        let handled = try await PodcastModelActor(modelContainer: library).importReferencedFeed(
+            feed,
+            client: PodcastHTTPClient(transport: ReferencedFeedTransport()),
+            userStateContainer: userState
+        )
+
+        XCTAssertTrue(handled)
+        let context = ModelContext(library)
+        let podcast = try XCTUnwrap(context.fetch(FetchDescriptor<Podcast>()).first)
+        XCTAssertFalse(podcast.isSubscribed)
+        let episode = try XCTUnwrap(context.fetch(FetchDescriptor<Episode>()).first)
+        XCTAssertEqual(episode.guid, "episode-1")
+        XCTAssertNotEqual(episode.metaData?.isInbox, true)
+    }
+
     // MARK: Bounded concurrency
 
     private actor ConcurrencyProbe {

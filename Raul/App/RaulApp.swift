@@ -1423,6 +1423,11 @@ struct RaulApp: App {
             // hydrated. Calling directly avoids losing an import event
             // behind an app-side readiness check.
             _ = await modelContainerManager.synchronizeRemoteDeleteAllFenceIfNeeded()
+            // On a first restore, don't leave the resume target behind the
+            // whole queue's hydration (#562).
+            if LibraryBootstrapMonitor.shared.phase.isRestoring {
+                Task { await Player.shared.followRemotePlaybackSessionIfNeeded() }
+            }
             await modelContainerManager.reconcileSplitRuntimePlaylists()
             await modelContainerManager.importRemotePlaybackState()
             if StoreDevelopmentConfiguration.userStateImportEnabled {
