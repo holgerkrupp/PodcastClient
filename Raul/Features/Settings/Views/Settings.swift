@@ -188,6 +188,8 @@ class PodcastSettings {
     // Secret Settings that should only be applied on global way:
     var markAsPlayedAfterSubscribe: Bool = true
     var playSumAdjustedbyPlayspeed: Bool = false
+    /// Presentation-only duration projection; media timestamps stay unchanged.
+    var accountForSkippedChaptersInTimeDisplay: Bool = false
     var enableLockscreenSlider:Bool = true
     var enableInAppSlider:Bool = true
     var enableSkipProtection: Bool = false

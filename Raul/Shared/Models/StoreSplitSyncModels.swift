@@ -326,6 +326,7 @@ final class PodcastPreferenceSync: Identifiable {
     var skipBackBehaviorRawValue: String?
     var markAsPlayedAfterSubscribe: Bool = true
     var playSumAdjustedByPlaySpeed: Bool = false
+    var accountForSkippedChaptersInTimeDisplay: Bool = false
     var enableLockscreenSlider: Bool = true
     var enableInAppSlider: Bool = true
     var continuousPlayEnabled: Bool = true
@@ -372,6 +373,7 @@ final class PodcastPreferenceSync: Identifiable {
         skipBackBehaviorRawValue: String? = nil,
         markAsPlayedAfterSubscribe: Bool = true,
         playSumAdjustedByPlaySpeed: Bool = false,
+        accountForSkippedChaptersInTimeDisplay: Bool = false,
         enableLockscreenSlider: Bool = true,
         enableInAppSlider: Bool = true,
         continuousPlayEnabled: Bool = true,
@@ -416,6 +418,7 @@ final class PodcastPreferenceSync: Identifiable {
         self.skipBackBehaviorRawValue = skipBackBehaviorRawValue
         self.markAsPlayedAfterSubscribe = markAsPlayedAfterSubscribe
         self.playSumAdjustedByPlaySpeed = playSumAdjustedByPlaySpeed
+        self.accountForSkippedChaptersInTimeDisplay = accountForSkippedChaptersInTimeDisplay
         self.enableLockscreenSlider = enableLockscreenSlider
         self.enableInAppSlider = enableInAppSlider
         self.continuousPlayEnabled = continuousPlayEnabled

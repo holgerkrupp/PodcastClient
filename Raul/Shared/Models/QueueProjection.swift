@@ -33,6 +33,15 @@ struct QueueEpisodeValue: Identifiable, Equatable, Hashable, Sendable {
         return max(0, duration - position)
     }
 
+    func remainingDuration(settings: PodcastSettings) -> TimeInterval? {
+        PlaybackTimeCalculator.project(
+            duration: duration,
+            position: playPosition,
+            playbackRate: Double(settings.playbackSpeed ?? 1),
+            accountForPlaybackRate: settings.playSumAdjustedbyPlayspeed
+        )?.remaining
+    }
+
     var progress: Double {
         guard let duration, duration.isFinite, duration > 0 else { return 0 }
         let position = max(max(playPosition, maxPlayPosition), 0)

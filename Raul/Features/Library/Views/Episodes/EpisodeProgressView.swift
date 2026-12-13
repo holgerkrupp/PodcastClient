@@ -6,11 +6,13 @@
 //
 
 import SwiftUI
+import SwiftData
 
 struct EpisodeProgressView: View {
 
     @Bindable var episode: Episode
     @Bindable private var player = Player.shared
+    @Query(filter: PodcastSettingsView.defaultSettingsFilter) private var defaultSettings: [PodcastSettings]
 
     private var progress: Double {
         guard let episodeURL = episode.url,
@@ -21,13 +23,14 @@ struct EpisodeProgressView: View {
     }
 
     private var timeSummary: String? {
-        if let remainingTime = episode.displayRemainingTime,
-           remainingTime != episode.duration,
+        let projection = episode.playbackTimeProjection(settings: defaultSettings.first ?? PodcastSettings())
+        if let remainingTime = projection?.remaining ?? episode.displayRemainingTime,
+           remainingTime != (projection?.total ?? episode.duration),
            remainingTime > 0 {
             return Duration.seconds(remainingTime).formatted(.units(width: .narrow)) + " remaining"
         }
 
-        guard let duration = episode.duration, duration > 0 else { return nil }
+        guard let duration = projection?.total ?? episode.duration, duration > 0 else { return nil }
         return Duration.seconds(duration).formatted(.units(width: .narrow))
     }
 

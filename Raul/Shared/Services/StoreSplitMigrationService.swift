@@ -2852,6 +2852,7 @@ actor StoreSplitMigrationService {
             skipBackBehaviorRawValue: setting.skipBackBehaviorRawValue,
             markAsPlayedAfterSubscribe: setting.markAsPlayedAfterSubscribe,
             playSumAdjustedByPlaySpeed: setting.playSumAdjustedbyPlayspeed,
+            accountForSkippedChaptersInTimeDisplay: setting.accountForSkippedChaptersInTimeDisplay,
             enableLockscreenSlider: setting.enableLockscreenSlider,
             enableInAppSlider: setting.enableInAppSlider,
             continuousPlayEnabled: setting.getContinuousPlay,
@@ -2896,6 +2897,7 @@ actor StoreSplitMigrationService {
         destination.skipBackBehaviorRawValue = source.skipBackBehaviorRawValue
         destination.markAsPlayedAfterSubscribe = source.markAsPlayedAfterSubscribe
         destination.playSumAdjustedByPlaySpeed = source.playSumAdjustedByPlaySpeed
+        destination.accountForSkippedChaptersInTimeDisplay = source.accountForSkippedChaptersInTimeDisplay
         destination.enableLockscreenSlider = source.enableLockscreenSlider
         destination.enableInAppSlider = source.enableInAppSlider
         destination.continuousPlayEnabled = source.continuousPlayEnabled

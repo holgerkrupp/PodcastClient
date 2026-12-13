@@ -735,6 +735,20 @@ class EpisodeDownloadStatus{
         return remaining > 0 ? remaining : nil
     }
 
+    func playbackTimeProjection(
+        settings: PodcastSettings,
+        skippedIntervals: [PlaybackTimeCalculator.Interval] = []
+    ) -> PlaybackTimeCalculator.Projection? {
+        PlaybackTimeCalculator.project(
+            duration: duration,
+            position: metaData?.playPosition ?? 0,
+            skippedIntervals: skippedIntervals,
+            accountForSkips: settings.accountForSkippedChaptersInTimeDisplay,
+            playbackRate: Double(settings.playbackSpeed ?? 1),
+            accountForPlaybackRate: settings.playSumAdjustedbyPlayspeed
+        )
+    }
+
     var displayProgress: Double {
         hasPlaybackHistory ? maxPlayProgress : 0
     }

@@ -31,6 +31,7 @@ struct PortablePodcastPreferenceSnapshot: Sendable {
     var skipBackBehaviorRawValue: String?
     var markAsPlayedAfterSubscribe: Bool
     var playSumAdjustedByPlaySpeed: Bool
+    var accountForSkippedChaptersInTimeDisplay: Bool
     var enableLockscreenSlider: Bool
     var enableInAppSlider: Bool
     var continuousPlayEnabled: Bool
@@ -88,6 +89,7 @@ struct PortablePodcastPreferenceSnapshot: Sendable {
             skipBackBehaviorRawValue: settings.skipBackBehaviorRawValue,
             markAsPlayedAfterSubscribe: settings.markAsPlayedAfterSubscribe,
             playSumAdjustedByPlaySpeed: settings.playSumAdjustedbyPlayspeed,
+            accountForSkippedChaptersInTimeDisplay: settings.accountForSkippedChaptersInTimeDisplay,
             enableLockscreenSlider: settings.enableLockscreenSlider,
             enableInAppSlider: settings.enableInAppSlider,
             continuousPlayEnabled: settings.getContinuousPlay,
@@ -133,6 +135,7 @@ actor StoreSplitPreferenceSyncWriter {
             skipBackBehaviorRawValue: value.skipBackBehaviorRawValue,
             markAsPlayedAfterSubscribe: value.markAsPlayedAfterSubscribe,
             playSumAdjustedByPlaySpeed: value.playSumAdjustedByPlaySpeed,
+            accountForSkippedChaptersInTimeDisplay: value.accountForSkippedChaptersInTimeDisplay,
             enableLockscreenSlider: value.enableLockscreenSlider,
             enableInAppSlider: value.enableInAppSlider,
             continuousPlayEnabled: value.continuousPlayEnabled,
@@ -189,6 +192,7 @@ actor StoreSplitPreferenceSyncWriter {
                 current.skipBackBehaviorRawValue = candidate.skipBackBehaviorRawValue
                 current.markAsPlayedAfterSubscribe = candidate.markAsPlayedAfterSubscribe
                 current.playSumAdjustedByPlaySpeed = candidate.playSumAdjustedByPlaySpeed
+                current.accountForSkippedChaptersInTimeDisplay = candidate.accountForSkippedChaptersInTimeDisplay
                 current.enableLockscreenSlider = candidate.enableLockscreenSlider
                 current.enableInAppSlider = candidate.enableInAppSlider
                 current.continuousPlayEnabled = candidate.continuousPlayEnabled

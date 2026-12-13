@@ -2,6 +2,51 @@ import XCTest
 @testable import UpNext
 
 final class ChapterSkipPlanTests: XCTestCase {
+    func testPlaybackProjectionMatchesIssueExample() throws {
+        let skips = [
+            PlaybackTimeCalculator.Interval(start: 15 * 60, end: 20 * 60)!,
+            PlaybackTimeCalculator.Interval(start: 20 * 60, end: 25 * 60)!
+        ]
+
+        let projection = try XCTUnwrap(PlaybackTimeCalculator.project(
+            duration: 60 * 60,
+            position: 20 * 60,
+            skippedIntervals: skips,
+            accountForSkips: true,
+            playbackRate: 1.5,
+            accountForPlaybackRate: true
+        ))
+
+        XCTAssertEqual(projection.total, 2_000, accuracy: 0.001)
+        XCTAssertEqual(projection.elapsed, 600, accuracy: 0.001)
+        XCTAssertEqual(projection.remaining, 1_400, accuracy: 0.001)
+        XCTAssertEqual(projection.progress, 0.3, accuracy: 0.001)
+    }
+
+    func testProjectionMergesAndClipsIntervals() throws {
+        let intervals = [
+            PlaybackTimeCalculator.Interval(start: -10, end: 20)!,
+            PlaybackTimeCalculator.Interval(start: 20, end: 40)!,
+            PlaybackTimeCalculator.Interval(start: 35, end: 120)!
+        ]
+        let normalized = PlaybackTimeCalculator.normalize(intervals, duration: 100)
+        XCTAssertEqual(normalized, [PlaybackTimeCalculator.Interval(start: 0, end: 100)!])
+    }
+
+    func testRateDoesNotChangePassiveProgressAndPositionInsideSkipDoesNotJump() throws {
+        let skip = [PlaybackTimeCalculator.Interval(start: 10, end: 20)!]
+        let projection = try XCTUnwrap(PlaybackTimeCalculator.project(
+            duration: 100,
+            position: 15,
+            skippedIntervals: skip,
+            accountForSkips: true,
+            playbackRate: 2,
+            accountForPlaybackRate: true
+        ))
+        XCTAssertEqual(projection.progress, 5.0 / 90.0, accuracy: 0.001)
+        XCTAssertEqual(projection.elapsed, 2.5, accuracy: 0.001)
+    }
+
     func testConsecutiveSkippedChaptersBecomeOneImmediateSeek() throws {
         let firstID = UUID()
         let secondID = UUID()

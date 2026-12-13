@@ -152,3 +152,80 @@ struct ChapterSkipPlan: Equatable {
         segments.last { $0.start <= position && $0.contains(position) }
     }
 }
+
+/// Presentation-only playback time projection.
+///
+/// The media position and all playback APIs remain on original media time. This
+/// type is deliberately a value-only calculation so list/player surfaces can
+/// share the same rules without making SwiftData or AVFoundation part of the
+/// presentation path.
+struct PlaybackTimeCalculator {
+    struct Interval: Equatable, Sendable {
+        let start: TimeInterval
+        let end: TimeInterval
+
+        init?(start: TimeInterval, end: TimeInterval) {
+            guard start.isFinite, end.isFinite, end > start else { return nil }
+            self.start = start
+            self.end = end
+        }
+    }
+
+    struct Projection: Equatable, Sendable {
+        let total: TimeInterval
+        let elapsed: TimeInterval
+        let remaining: TimeInterval
+        let progress: Double
+    }
+
+    static func normalize(
+        _ intervals: [Interval],
+        duration: TimeInterval
+    ) -> [Interval] {
+        guard duration.isFinite, duration > 0 else { return [] }
+        let clipped = intervals.compactMap { interval -> Interval? in
+            let start = min(max(interval.start, 0), duration)
+            let end = min(max(interval.end, 0), duration)
+            return Interval(start: start, end: end)
+        }.sorted { $0.start < $1.start }
+
+        var merged: [Interval] = []
+        for interval in clipped {
+            guard let last = merged.last else {
+                merged.append(interval)
+                continue
+            }
+            if interval.start <= last.end {
+                merged[merged.count - 1] = Interval(start: last.start, end: max(last.end, interval.end))!
+            } else {
+                merged.append(interval)
+            }
+        }
+        return merged
+    }
+
+    static func project(
+        duration: TimeInterval?,
+        position: TimeInterval,
+        skippedIntervals: [Interval] = [],
+        accountForSkips: Bool = false,
+        playbackRate: Double = 1,
+        accountForPlaybackRate: Bool = false
+    ) -> Projection? {
+        guard let duration, duration.isFinite, duration > 0 else { return nil }
+        let safeDuration = duration
+        let safePosition = min(max(position.isFinite ? position : 0, 0), safeDuration)
+        let skips = accountForSkips ? normalize(skippedIntervals, duration: safeDuration) : []
+        let skippedBefore = skips.reduce(0) { total, interval in
+            total + max(0, min(interval.end, safePosition) - interval.start)
+        }
+        let playableTotal = safeDuration - skips.reduce(0) { $0 + ($1.end - $1.start) }
+        let playableElapsed = max(0, safePosition - skippedBefore)
+        let rate = accountForPlaybackRate && playbackRate.isFinite && playbackRate > 0 ? playbackRate : 1
+        let total = playableTotal / rate
+        let elapsed = playableElapsed / rate
+        let remaining = max(0, total - elapsed)
+        let progress = playableTotal > 0 ? min(max(playableElapsed / playableTotal, 0), 1) : 0
+        return Projection(total: total, elapsed: elapsed, remaining: remaining, progress: progress)
+    }
+}

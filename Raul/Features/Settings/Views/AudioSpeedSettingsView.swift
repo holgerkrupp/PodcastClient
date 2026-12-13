@@ -122,12 +122,45 @@ struct AudioSpeedSettingsSection: View {
                         in: 0.5...3.0,
                         step: 0.1
                     )
+
                     .labelsHidden()
                 }
             } label: {
                 AudioSpeedControlLabel(
                     title: "Playback speed",
                     detail: "Used when a new playback item starts."
+                )
+            }
+            .disabled(isEditable == false)
+
+            Toggle(
+                isOn: Binding(
+                    get: { settings.playSumAdjustedbyPlayspeed },
+                    set: {
+                        settings.playSumAdjustedbyPlayspeed = $0
+                        onChange()
+                    }
+                )
+            ) {
+                AudioSpeedControlLabel(
+                    title: "Account for playback speed",
+                    detail: "Show estimated listening time at the selected speed. Playback timestamps are unchanged."
+                )
+            }
+            .disabled(isEditable == false)
+
+            Toggle(
+                isOn: Binding(
+                    get: { settings.accountForSkippedChaptersInTimeDisplay },
+                    set: {
+                        settings.accountForSkippedChaptersInTimeDisplay = $0
+                        onChange()
+                    }
+                )
+            ) {
+                AudioSpeedControlLabel(
+                    title: "Account for skipped chapters",
+                    detail: "Exclude chapters that automatic playback skipping will omit."
                 )
             }
             .disabled(isEditable == false)

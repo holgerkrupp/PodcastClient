@@ -827,6 +827,7 @@ actor StoreSplitUserStateImporter {
         setIfChanged(settings, \.skipBackBehaviorRawValue, record.skipBackBehaviorRawValue)
         setIfChanged(settings, \.markAsPlayedAfterSubscribe, record.markAsPlayedAfterSubscribe)
         setIfChanged(settings, \.playSumAdjustedbyPlayspeed, record.playSumAdjustedByPlaySpeed)
+        setIfChanged(settings, \.accountForSkippedChaptersInTimeDisplay, record.accountForSkippedChaptersInTimeDisplay)
         setIfChanged(settings, \.enableLockscreenSlider, record.enableLockscreenSlider)
         setIfChanged(settings, \.enableInAppSlider, record.enableInAppSlider)
         setIfChanged(settings, \.getContinuousPlay, record.continuousPlayEnabled)

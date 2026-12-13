@@ -59,6 +59,7 @@ struct EpisodeRowView: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.esaVisualStyle) private var visualStyle
     @Environment(\.esaArtworkBlurLevel) private var artworkBlurLevel
+    @Query(filter: PodcastSettingsView.defaultSettingsFilter) private var defaultSettings: [PodcastSettings]
     @AppStorage("SimplifiedRows") private var simplifiedRowsEnabled = false
 
     @Bindable var episode: Episode
@@ -96,9 +97,12 @@ struct EpisodeRowView: View {
         let podcastTitle = episode.displayPodcastTitle ?? ""
         let publishText = episode.publishDate?.formatted(.relative(presentation: .named)) ?? ""
         let duration = episode.duration ?? 0.0
-        let remainingTime = episode.displayRemainingTime
-        let showRemaining = remainingTime != nil && remainingTime != duration && (remainingTime ?? 0) > 0
-        let timeText = Duration.seconds(showRemaining ? (remainingTime ?? 0) : duration).formatted(.units(width: .narrow))
+        let settings = defaultSettings.first ?? PodcastSettings()
+        let projection = episode.playbackTimeProjection(settings: settings)
+        let remainingTime = projection?.remaining ?? episode.displayRemainingTime
+        let effectiveDuration = projection?.total ?? duration
+        let showRemaining = remainingTime != nil && remainingTime != effectiveDuration && (remainingTime ?? 0) > 0
+        let timeText = Duration.seconds(showRemaining ? (remainingTime ?? 0) : effectiveDuration).formatted(.units(width: .narrow))
         let timeDisplay = showRemaining ? timeText + " remaining" : timeText
         let completionDate = episode.metaData?.completionDate
         let isDownloaded = isDownloaded(downloadedFiles: downloadedFiles)
