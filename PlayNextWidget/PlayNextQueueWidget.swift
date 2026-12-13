@@ -365,7 +365,8 @@ struct PlayNextQueueWidget: Widget {
                     WidgetVisualDesignBackground(
                         style: entry.visualStyle,
                         artwork: WidgetVisualDesign.artwork(named: entry.snapshot.currentItem?.coverFileName
-                            ?? entry.snapshot.items.first?.coverFileName)
+                            ?? entry.snapshot.items.first?.coverFileName),
+                        dimsWholeCover: true
                     )
                 }
         }
@@ -807,18 +808,8 @@ private struct QueueCover: View {
     }
 
     private var localImage: Image? {
-        #if canImport(UIKit)
-        guard let fileName,
-              let url = FileManager.default
-                .containerURL(forSecurityApplicationGroupIdentifier: QueueProvider.appGroupID)?
-                .appendingPathComponent(fileName),
-              let image = UIImage(contentsOfFile: url.path)
-        else { return nil }
-
-        return Image(uiImage: image)
-        #else
-        return nil
-        #endif
+        WidgetVisualDesign.artwork(named: fileName, maxPixelSize: Int(size * 3))
+            .map { WidgetVisualDesign.image($0) }
     }
 
     private var fallbackIcon: some View {

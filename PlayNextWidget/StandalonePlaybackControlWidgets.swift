@@ -5,11 +5,16 @@ import WidgetKit
 private struct StandalonePlaybackControlWidgetView<Intent: AudioPlaybackIntent>: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.widgetDesignPalette) private var palette
 
     let entry: NowPlayingEntry
     let intent: Intent
     let systemImage: String
     let label: String
+
+    private var artwork: WidgetPlatformImage? {
+        WidgetVisualDesign.artwork(named: entry.snapshot?.coverFileName)
+    }
 
     var body: some View {
         Button(intent: intent) {
@@ -32,10 +37,14 @@ private struct StandalonePlaybackControlWidgetView<Intent: AudioPlaybackIntent>:
             }
         }
         .buttonStyle(.plain)
-        .foregroundStyle(renderingMode == .fullColor ? Color.primary : Color.white)
+        .foregroundStyle(renderingMode == .fullColor && !palette.showsCover ? Color.primary : Color.white)
         .accessibilityLabel(label)
         .containerBackground(for: .widget) {
-            Color.clear
+            if family == .systemSmall, entry.visualStyle == "artwork" {
+                WidgetVisualDesignBackground(style: entry.visualStyle, artwork: artwork, dimsWholeCover: true)
+            } else {
+                Color.clear
+            }
         }
     }
 }
@@ -48,6 +57,10 @@ struct UpNextSkipForwardWidget: Widget {
                 intent: WidgetSkipForwardIntent(),
                 systemImage: entry.snapshot?.skipForwardSymbol ?? "30.arrow.trianglehead.clockwise",
                 label: "Skip forward \(entry.snapshot?.skipForwardSeconds ?? 30) seconds"
+            )
+            .widgetVisualDesign(
+                style: entry.visualStyle == "artwork" ? entry.visualStyle : "system",
+                artwork: WidgetVisualDesign.artwork(named: entry.snapshot?.coverFileName)
             )
         }
         .configurationDisplayName("Skip Forward")
@@ -66,6 +79,10 @@ struct UpNextSkipBackWidget: Widget {
                 systemImage: entry.snapshot?.skipBackSymbol ?? "15.arrow.trianglehead.counterclockwise",
                 label: "Skip back \(entry.snapshot?.skipBackSeconds ?? 15) seconds"
             )
+            .widgetVisualDesign(
+                style: entry.visualStyle == "artwork" ? entry.visualStyle : "system",
+                artwork: WidgetVisualDesign.artwork(named: entry.snapshot?.coverFileName)
+            )
         }
         .configurationDisplayName("Skip Back")
         .description("Skip back by your configured interval.")
@@ -82,6 +99,10 @@ struct UpNextPlayPauseWidget: Widget {
                 intent: WidgetPlayPauseIntent(),
                 systemImage: entry.snapshot?.isPlaying == true ? "pause.fill" : "play.fill",
                 label: entry.snapshot?.isPlaying == true ? "Pause playback" : "Play or resume playback"
+            )
+            .widgetVisualDesign(
+                style: entry.visualStyle == "artwork" ? entry.visualStyle : "system",
+                artwork: WidgetVisualDesign.artwork(named: entry.snapshot?.coverFileName)
             )
         }
         .configurationDisplayName("Play or Pause")

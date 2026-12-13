@@ -259,7 +259,7 @@ enum PlayNextWidgetSync {
     }
 
     private static func cachedCoverThumbnailName(for coverURL: URL) -> String? {
-        let name = "\(coverThumbnailCacheKey(for: coverURL)).jpg"
+        let name = thumbnailFileName(for: coverURL)
         let relativePath = "play-next-widget-covers/\(name)"
         guard let directory = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID),
               FileManager.default.fileExists(atPath: directory.appendingPathComponent(relativePath).path) else {
@@ -389,7 +389,7 @@ enum PlayNextWidgetSync {
               let directoryURL = coverThumbnailDirectoryURL()
         else { return nil }
 
-        let fileName = "\(coverThumbnailCacheKey(for: coverURL)).jpg"
+        let fileName = thumbnailFileName(for: coverURL)
         let relativePath = "play-next-widget-covers/\(fileName)"
         let fileURL = directoryURL.appendingPathComponent(fileName)
 
@@ -429,6 +429,14 @@ enum PlayNextWidgetSync {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Covers fill the whole widget, so the size is part of the name: smaller
+    /// thumbnails cached by earlier builds are not reused.
+    private static let coverThumbnailPixelSize = 600
+
+    private static func thumbnailFileName(for coverURL: URL) -> String {
+        "\(coverThumbnailCacheKey(for: coverURL))-\(coverThumbnailPixelSize).jpg"
+    }
+
     private static func publicWidgetEpisodeID(_ url: URL) -> String? {
         guard url.isLikelyPrivatePodcastURL == false else { return nil }
         return url.absoluteString
@@ -443,7 +451,7 @@ enum PlayNextWidgetSync {
     #if canImport(UIKit)
     @MainActor
     private static func coverThumbnailData(from image: UIImage) -> Data? {
-        let size = CGSize(width: 96, height: 96)
+        let size = CGSize(width: coverThumbnailPixelSize, height: coverThumbnailPixelSize)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true

@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreGraphics
-import ESADesignKit
+import ImageIO
+import WidgetKit
 #if canImport(UIKit)
 import UIKit
 typealias WidgetPlatformImage = UIImage
@@ -15,6 +16,8 @@ struct WidgetDesignPalette {
     let secondary: Color
     let control: Color
     let accent: Color
+    /// The sharp cover fills the widget behind the content.
+    var showsCover = false
 }
 
 private struct WidgetDesignPaletteKey: EnvironmentKey {
@@ -42,8 +45,6 @@ enum WidgetVisualDesign {
         let schemaVersion: Int
         let visualStyle: String
         let uniformColorRGB: String?
-        /// Missing from older v1 snapshots; use the original 50pt blur.
-        let artworkBlurLevel: Int?
     }
 
     private static var appearance: AppearanceSnapshot? {
@@ -57,11 +58,6 @@ enum WidgetVisualDesign {
         appearance?.visualStyle ?? "artwork"
     }
 
-    static var artworkBlurLevel: ESAArtworkBlurLevel {
-        ESAArtworkBlurLevel(rawValue: appearance?.artworkBlurLevel ?? ESAArtworkBlurLevel.standard.rawValue)
-            ?? .standard
-    }
-
     static var systemBackground: Color {
         #if canImport(UIKit)
         Color(uiColor: .systemBackground)
@@ -72,15 +68,21 @@ enum WidgetVisualDesign {
         #endif
     }
 
-    static func artwork(named fileName: String?) -> WidgetPlatformImage? {
+    /// Decodes no more pixels than needed; widgets have a small memory budget.
+    static func artwork(named fileName: String?, maxPixelSize: Int = 600) -> WidgetPlatformImage? {
         guard let fileName,
               let url = FileManager.default
                 .containerURL(forSecurityApplicationGroupIdentifier: appGroupID)?
-                .appendingPathComponent(fileName) else { return nil }
+                .appendingPathComponent(fileName),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+              ] as CFDictionary) else { return nil }
         #if canImport(UIKit)
-        return UIImage(contentsOfFile: url.path)
+        return UIImage(cgImage: cgImage)
         #elseif canImport(AppKit)
-        return NSImage(contentsOf: url)
+        return NSImage(cgImage: cgImage, size: .zero)
         #else
         return nil
         #endif
@@ -213,11 +215,33 @@ enum WidgetVisualDesign {
 
 private struct WidgetVisualDesignModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.showsWidgetContainerBackground) private var showsContainerBackground
+    @Environment(\.widgetRenderingMode) private var renderingMode
     let style: String
     let artwork: WidgetPlatformImage?
 
+    /// False whenever the system drops or tints the background, so the content
+    /// keeps its own cover and system colors there.
+    private var showsCover: Bool {
+        style == "artwork" && artwork != nil
+            && showsContainerBackground && renderingMode == .fullColor
+            && colorSchemeContrast != .increased && !reduceTransparency
+    }
+
     private var palette: WidgetDesignPalette {
-        WidgetVisualDesign.palette(style: style, artwork: artwork, colorScheme: colorScheme)
+        guard showsCover else {
+            return WidgetVisualDesign.palette(style: style, artwork: artwork, colorScheme: colorScheme)
+        }
+        return WidgetDesignPalette(
+            background: .black,
+            primary: .white,
+            secondary: .white.opacity(0.85),
+            control: .white,
+            accent: Color("AccentColor"),
+            showsCover: true
+        )
     }
 
     func body(content: Content) -> some View {
@@ -225,6 +249,8 @@ private struct WidgetVisualDesignModifier: ViewModifier {
             .foregroundStyle(palette.primary)
             .tint(palette.accent)
             .environment(\.widgetDesignPalette, palette)
+            // Keeps gauge tracks and placeholders legible on the dimmed cover.
+            .environment(\.colorScheme, showsCover ? .dark : colorScheme)
     }
 }
 
@@ -240,33 +266,40 @@ struct WidgetVisualDesignBackground: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let style: String
     let artwork: WidgetPlatformImage?
-
-    private var palette: WidgetDesignPalette {
-        WidgetVisualDesign.palette(style: style, artwork: artwork, colorScheme: colorScheme)
-    }
+    /// Lists need the whole cover dimmed; otherwise only the lower part is.
+    var dimsWholeCover = false
 
     var body: some View {
-        if style == "artwork", colorSchemeContrast == .increased || reduceTransparency {
-            WidgetVisualDesign.systemBackground
-        } else if style == "artwork", let artwork {
-            ZStack {
-                WidgetVisualDesign.systemBackground
-                WidgetVisualDesign.image(artwork)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: WidgetVisualDesign.artworkBlurLevel.fullBackgroundBlurRadius)
-                    .opacity(0.5)
-                // Match ESADesignKit's frosted artwork surfaces. The unblurred
-                // episode covers remain in the foreground widget content.
-                Rectangle()
-                    .fill(WidgetVisualDesign.artworkBlurLevel.rowMaterial)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
-        } else if style == "artwork" {
-            WidgetVisualDesign.systemBackground
+        if style != "artwork" {
+            WidgetVisualDesign.palette(style: style, artwork: artwork, colorScheme: colorScheme).background
+        } else if let artwork, colorSchemeContrast != .increased, !reduceTransparency {
+            Color.black
+                .overlay {
+                    WidgetVisualDesign.image(artwork)
+                        .resizable()
+                        .scaledToFill()
+                }
+                .overlay { scrim }
+                .clipped()
         } else {
-            palette.background
+            WidgetVisualDesign.systemBackground
+        }
+    }
+
+    @ViewBuilder
+    private var scrim: some View {
+        if dimsWholeCover {
+            Color.black.opacity(0.68)
+        } else {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.2),
+                    .init(color: .black.opacity(0.65), location: 0.55),
+                    .init(color: .black.opacity(0.88), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
         }
     }
 }

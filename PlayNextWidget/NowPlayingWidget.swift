@@ -201,7 +201,11 @@ private struct NowPlayingWidgetView: View {
 
     private var smallLayout: some View {
         VStack(alignment: .center, spacing: 4) {
-            artwork(size: 58)
+            if palette.showsCover {
+                Spacer(minLength: 0)
+            } else {
+                artwork(size: 58)
+            }
             episodeText(titleLineLimit: 1, showMetadata: false)
             HStack(spacing: 12) {
                 skipBackButton(size: 36)
@@ -216,11 +220,18 @@ private struct NowPlayingWidgetView: View {
 
     private var mediumLayout: some View {
         HStack(spacing: 14) {
-            artwork(size: 132)
-                .frame(maxWidth: 132, maxHeight: 132)
+            if !palette.showsCover {
+                artwork(size: 132)
+                    .frame(maxWidth: 132, maxHeight: 132)
+            }
             VStack(alignment: .leading, spacing: 7) {
-                episodeText(titleLineLimit: 3, showMetadata: true)
-                Spacer(minLength: 0)
+                if palette.showsCover {
+                    Spacer(minLength: 0)
+                }
+                episodeText(titleLineLimit: palette.showsCover ? 2 : 3, showMetadata: true)
+                if !palette.showsCover {
+                    Spacer(minLength: 0)
+                }
                 HStack(alignment: .center, spacing: 5) {
                     skipBackButton(size: 40)
                     transportButton(size: 30)
@@ -271,7 +282,7 @@ private struct NowPlayingWidgetView: View {
                         .minimumScaleFactor(0.8)
                 }
             }
-            .frame(height: family == .systemSmall ? 18 : 60)
+            .frame(height: family == .systemSmall ? 18 : (palette.showsCover ? 42 : 60))
             if showMetadata, let podcast = snapshot?.podcastTitle, podcast.isEmpty == false {
                 Text(podcast)
                     .font(.caption)
@@ -315,7 +326,7 @@ private struct NowPlayingWidgetView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: size, height: size)
                 .contentShape(Rectangle())
-                .background(palette.control.opacity(0.10), in: Circle())
+                .background(controlFill, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Skip back \(snapshot?.skipBackSeconds ?? 15) seconds")
@@ -327,10 +338,14 @@ private struct NowPlayingWidgetView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .frame(width: size, height: size)
                 .contentShape(Rectangle())
-                .background(palette.control.opacity(0.10), in: Circle())
+                .background(controlFill, in: Circle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Skip forward \(snapshot?.skipForwardSeconds ?? 30) seconds")
+    }
+
+    private var controlFill: Color {
+        palette.showsCover ? .white.opacity(0.22) : palette.control.opacity(0.10)
     }
 
     private var progress: Double {
