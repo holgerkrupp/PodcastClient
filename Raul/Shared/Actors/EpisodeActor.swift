@@ -2292,19 +2292,25 @@ actor EpisodeActor {
     func maintainChapterImageStorage() async -> ChapterImageMaintenanceResult {
         let upNextEpisodeURLs = await currentUpNextEpisodeURLs()
         var result = ChapterImageMaintenanceResult()
+        let start = ContinuousClock.now
         do {
-            result = try optimizeStoredChapterImages(excluding: upNextEpisodeURLs)
+            try await optimizeStoredChapterImages(excluding: upNextEpisodeURLs, into: &result)
         } catch {
             AppDiagnostics.log("Chapter image compaction failed")
             CrashBreadcrumbs.shared.record("chapter_image_compaction_failed")
         }
+        AppDiagnostics.log(
+            "chapter image compaction: examined \(result.examinedImageCount) images in \(result.savedBatchCount) batches, optimized \(result.optimizedImageCount), cancelled \(Task.isCancelled), duration \(ContinuousClock.now - start)"
+        )
 
         // Only value identities cross restoration's network/file awaits. Keeping
         // a fetched episode array here can leave chapter faults pointing at rows
         // replaced or deleted while restoration is suspended.
         for episodeURL in upNextEpisodeURLs {
+            guard Task.isCancelled == false else { break }
             result.restoredImageCount += await restoreFullSizeChapterImages(for: episodeURL)
         }
+        result.wasCancelled = Task.isCancelled
         return result
     }
 
@@ -2627,42 +2633,92 @@ actor EpisodeActor {
         }
     }
 
-    private func optimizeStoredChapterImages(excluding upNextEpisodeURLs: Set<URL>) throws -> ChapterImageMaintenanceResult {
-        // A short-lived context and a direct chapter fetch avoid stale to-many
-        // relationship faults in the actor's previously loaded episode graph.
-        // This entire read/modify/save phase must remain synchronous.
-        let context = ModelContext(modelContainer)
-        context.autosaveEnabled = false
-        let chapters = try context.fetch(FetchDescriptor<Marker>())
-        var result = ChapterImageMaintenanceResult()
-        var refreshedEpisodeIDs = Set<PersistentIdentifier>()
+    /// Compacts chapter artwork in small, individually saved batches. A library
+    /// can hold gigabytes of these blobs: one context for all of them kept every
+    /// blob resident until a single final save (#539).
+    private func optimizeStoredChapterImages(
+        excluding upNextEpisodeURLs: Set<URL>,
+        into result: inout ChapterImageMaintenanceResult
+    ) async throws {
+        // Identifiers only, so this does not load any artwork.
+        let chapterIDs = try ModelContext(modelContainer).fetchIdentifiers(
+            FetchDescriptor<Marker>(
+                predicate: #Predicate<Marker> { $0.imageData != nil && $0.episode != nil }
+            )
+        )
+        let batchSize = ChapterImageStorageConfiguration.compactionBatchSize
 
-        for chapter in chapters {
-            guard let episode = chapter.episode,
-                  let episodeURL = episode.url,
-                  !upNextEpisodeURLs.contains(episodeURL),
-                  let currentData = chapter.imageData,
-                  let downscaledData = downscaledChapterImageData(from: currentData),
-                  downscaledData.count < currentData.count else {
-                continue
-            }
-
-            chapter.imageData = downscaledData
-            result.optimizedImageCount += 1
-            result.optimizedBytesSaved += Int64(currentData.count - downscaledData.count)
-            if refreshedEpisodeIDs.insert(episode.persistentModelID).inserted {
-                episode.refresh.toggle()
-            }
+        for batchStart in stride(from: 0, to: chapterIDs.count, by: batchSize) {
+            // Cancelled when the app leaves the foreground. Saved batches stay
+            // compacted, so the next run has less to do.
+            guard Task.isCancelled == false else { return }
+            let batch = chapterIDs[batchStart..<min(batchStart + batchSize, chapterIDs.count)]
+            try compactChapterImages(batch, excluding: upNextEpisodeURLs, into: &result)
+            await Task.yield()
         }
+    }
 
-        try context.commitChangesIfNeeded()
-        return result
+    /// Stays synchronous: the context, and with it every loaded blob, is
+    /// released on return and no model is held across a suspension.
+    private func compactChapterImages(
+        _ chapterIDs: ArraySlice<PersistentIdentifier>,
+        excluding upNextEpisodeURLs: Set<URL>,
+        into result: inout ChapterImageMaintenanceResult
+    ) throws {
+        try autoreleasepool {
+            // A short-lived context and a direct chapter fetch avoid stale
+            // to-many relationship faults in the actor's loaded episode graph.
+            let context = ModelContext(modelContainer)
+            context.autosaveEnabled = false
+            var optimizedCount = 0
+            var bytesSaved: Int64 = 0
+            var refreshedEpisodeIDs = Set<PersistentIdentifier>()
+
+            for chapterID in chapterIDs {
+                var descriptor = FetchDescriptor<Marker>(
+                    predicate: #Predicate<Marker> { $0.persistentModelID == chapterID }
+                )
+                descriptor.fetchLimit = 1
+                guard let chapter = try context.fetch(descriptor).first else { continue }
+                result.examinedImageCount += 1
+
+                autoreleasepool {
+                    guard let episode = chapter.episode,
+                          let episodeURL = episode.url,
+                          !upNextEpisodeURLs.contains(episodeURL),
+                          let currentData = chapter.imageData,
+                          let downscaledData = downscaledChapterImageData(from: currentData) else {
+                        return
+                    }
+
+                    chapter.imageData = downscaledData
+                    optimizedCount += 1
+                    bytesSaved += Int64(currentData.count - downscaledData.count)
+                    if refreshedEpisodeIDs.insert(episode.persistentModelID).inserted {
+                        episode.refresh.toggle()
+                    }
+                }
+            }
+
+            guard context.hasChanges else { return }
+            try context.save()
+            result.savedBatchCount += 1
+            result.optimizedImageCount += optimizedCount
+            result.optimizedBytesSaved += bytesSaved
+        }
     }
 
     private func downscaledChapterImageData(from data: Data) -> Data? {
         let maxDimension = imageMaxDimension(for: data)
         guard maxDimension > ChapterImageStorageConfiguration.compactMaxPixelSize
                 || data.count > ChapterImageStorageConfiguration.minimumCandidateBytes else {
+            return nil
+        }
+
+        // A compact JPEG is finished. Re-encoding it each run only loses quality
+        // and, on a large library, costs most of the pass again.
+        if maxDimension <= ChapterImageStorageConfiguration.compactMaxPixelSize,
+           data.starts(with: [0xFF, 0xD8]) {
             return nil
         }
 
@@ -4264,6 +4320,9 @@ struct ChapterImageMaintenanceResult: Sendable {
     var optimizedImageCount: Int = 0
     var optimizedBytesSaved: Int64 = 0
     var restoredImageCount: Int = 0
+    var examinedImageCount: Int = 0
+    var savedBatchCount: Int = 0
+    var wasCancelled = false
 
     var hasChanges: Bool {
         optimizedImageCount > 0 || optimizedBytesSaved > 0 || restoredImageCount > 0
@@ -4317,6 +4376,7 @@ private struct EpisodeChapterSourceSnapshot: Sendable {
 private enum ChapterImageStorageConfiguration {
     static let compactMaxPixelSize: CGFloat = 240
     static let jpegQuality: CGFloat = 0.62
+    static let compactionBatchSize = 20
     static let minimumCandidateBytes = 30 * 1024
     static let minimumRestoreByteGain = 4 * 1024
     static let minimumRestorePixelGain: CGFloat = 24

@@ -1582,7 +1582,11 @@ struct RaulApp: App {
                 .deleteFilesOutsideUpNext()
             let chapterImageResult = await EpisodeActor(modelContainer: container)
                 .maintainChapterImageStorage()
-            setLastStorageCleanupDate()
+            // An interrupted run is not recorded, so the next activation
+            // finishes it.
+            if chapterImageResult.wasCancelled == false {
+                setLastStorageCleanupDate()
+            }
             downloadedFilesManager.rescanDownloadedFiles()
             CrashBreadcrumbs.shared.record(
                 "storage_cleanup_completed",

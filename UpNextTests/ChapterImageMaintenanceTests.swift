@@ -102,5 +102,53 @@ final class ChapterImageMaintenanceTests: XCTestCase {
         XCTAssertEqual(finalOutside.chapters?.map(\.title), ["Replacement"])
         XCTAssertEqual(finalOutside.bookmarks?.first?.imageData, imageData)
     }
+
+    /// #539: one context held every artwork blob until a single final save.
+    func testCompactionSavesInBatchesAndStopsWhenCancelled() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ChapterImages-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let container = try ModelContainer(
+            for: Podcast.self, PodcastMetaData.self, Episode.self, EpisodeMetaData.self,
+            Playlist.self, PlaylistEntry.self, Marker.self, Bookmark.self,
+            configurations: ModelConfiguration(
+                url: directory.appendingPathComponent("Library.sqlite"),
+                cloudKitDatabase: .none
+            )
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let imageData = try XCTUnwrap(UIGraphicsImageRenderer(size: CGSize(width: 800, height: 800), format: format)
+            .image { context in
+                UIColor.orange.setFill()
+                context.fill(CGRect(x: 0, y: 0, width: 800, height: 800))
+            }.pngData())
+        let writer = ModelContext(container)
+        let episode = Episode(title: "Many chapters", url: URL(string: "https://example.com/many.mp3")!)
+        writer.insert(episode)
+        episode.chapters = (0..<45).map {
+            Marker(start: Double($0), title: "Chapter \($0)", type: .mp3, imageData: imageData)
+        }
+        try writer.save()
+        let actor = EpisodeActor(modelContainer: container)
+
+        let cancelled = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await actor.maintainChapterImageStorage()
+        }.value
+        XCTAssertTrue(cancelled.wasCancelled)
+        XCTAssertEqual(cancelled.examinedImageCount, 0)
+
+        let completed = await actor.maintainChapterImageStorage()
+        XCTAssertFalse(completed.wasCancelled)
+        XCTAssertEqual(completed.optimizedImageCount, 45)
+        XCTAssertEqual(completed.savedBatchCount, 3)
+
+        // Already compact: nothing is rewritten.
+        let repeated = await actor.maintainChapterImageStorage()
+        XCTAssertEqual(repeated.optimizedImageCount, 0)
+        XCTAssertEqual(repeated.savedBatchCount, 0)
+    }
 }
 #endif
