@@ -51,9 +51,9 @@ final class TranscriptSearchPerformanceTests: XCTestCase {
         var remaining = lineCount
         for episodeIndex in 0..<episodeCount {
             let episode = Episode(
-                guid: "performance-(episodeIndex)",
-                title: "Performance episode (episodeIndex)",
-                url: URL(string: "https://example.com/performance-(episodeIndex).mp3")!,
+                guid: "performance-\(episodeIndex)",
+                title: "Performance episode \(episodeIndex)",
+                url: URL(string: "https://example.com/performance-\(episodeIndex).mp3")!,
                 podcast: podcast
             )
             context.insert(episode)
@@ -72,38 +72,38 @@ final class TranscriptSearchPerformanceTests: XCTestCase {
         }
         try context.save()
 
-        let service = TranscriptSearchActor(modelContainer: container)
+        let service = await TranscriptSearchActor.make(modelContainer: container)
+        func page(
+            _ scope: TranscriptSearchScope,
+            after cursor: TranscriptSearchCursor? = nil
+        ) async throws -> TranscriptSearchPage {
+            try await service.page(TranscriptPageRequest(
+                query: "performance marker", scope: scope, cursor: cursor, limit: 25
+            ))
+        }
+
         let firstStart = Date()
-        let firstPage = try await service.search(
-            TranscriptSearchQuery(text: "performance marker", scope: .library, limit: 25)
-        )
+        let firstPage = try await page(.library)
         let firstPageMilliseconds = Date().timeIntervalSince(firstStart) * 1_000
 
         let podcastStart = Date()
-        let podcastPage = try await service.search(
-            TranscriptSearchQuery(text: "performance marker", scope: .podcast(podcast.stablePodcastIdentityKey), limit: 25)
-        )
+        let podcastPage = try await page(.podcast(podcast.stablePodcastIdentityKey))
         let podcastMilliseconds = Date().timeIntervalSince(podcastStart) * 1_000
 
-        let repeatStart = Date()
-        _ = try await service.search(
-            TranscriptSearchQuery(text: "performance marker", scope: .library, limit: 25, offset: 25)
-        )
-        let repeatMilliseconds = Date().timeIntervalSince(repeatStart) * 1_000
+        let nextStart = Date()
+        _ = try await page(.library, after: firstPage.next)
+        let repeatMilliseconds = Date().timeIntervalSince(nextStart) * 1_000
 
         let cancellationStart = Date()
         let cancelledSearch = Task {
-            try await service.search(
-                TranscriptSearchQuery(text: "performance marker", scope: .library, limit: 25)
-            )
+            try await service.page(TranscriptPageRequest(query: "no such phrase", scope: .library))
         }
         cancelledSearch.cancel()
         _ = try? await cancelledSearch.value
         let cancellationMilliseconds = Date().timeIntervalSince(cancellationStart) * 1_000
 
-        XCTAssertFalse(firstPage.groups.isEmpty)
-        XCTAssertEqual(firstPage.totalMatches, podcastPage.totalMatches)
-        XCTAssertGreaterThanOrEqual(firstPage.totalMatches, 1)
+        XCTAssertFalse(firstPage.passages.isEmpty)
+        XCTAssertFalse(podcastPage.passages.isEmpty)
 
         let measurements = "lines=\(lineCount) first_page_ms=\(firstPageMilliseconds) podcast_page_ms=\(podcastMilliseconds) repeat_page_ms=\(repeatMilliseconds) cancellation_ms=\(cancellationMilliseconds)"
         print("Canonical transcript search benchmark: \(measurements)")

@@ -1,18 +1,23 @@
-import SwiftUI
 import SwiftData
+import SwiftUI
 
 struct TranscriptSearchView: View {
+    private static let pageSize = 50
+
     let scope: TranscriptSearchScope
     let title: String
     let emptyDescription: String
 
     @Environment(\.modelContext) private var modelContext
     @State private var query = ""
-    @State private var snapshot: TranscriptSearchSnapshot?
+    @State private var groups: [LibrarySearchGroup] = []
+    @State private var nextCursor: TranscriptSearchCursor?
     @State private var isSearching = false
-    @State private var errorMessage: String?
+    @State private var didFail = false
+    @State private var wasInterrupted = false
     @State private var searchTask: Task<Void, Never>?
-    @State private var expandedEpisodeIDs: Set<String> = []
+    @State private var searchActor: TranscriptSearchActor?
+    @State private var disclosure = SearchGroupDisclosure()
 
     init(
         scope: TranscriptSearchScope = .library,
@@ -29,262 +34,157 @@ struct TranscriptSearchView: View {
     }
 
     var body: some View {
-        Group {
-            if trimmedQuery.isEmpty {
-                ContentUnavailableView {
-                    Label(title, systemImage: "text.magnifyingglass")
-                } description: {
-                    Text(emptyDescription)
-                } actions: {
-                    Text("Search stays on this device and opens exact playback timestamps.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-            } else if let snapshot, snapshot.groups.isEmpty == false {
-                resultsList(snapshot)
-            } else if isSearching {
-                ProgressView("Searching transcripts…")
-            } else if let errorMessage {
-                ContentUnavailableView(
-                    "Transcript Search Unavailable",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(errorMessage)
-                )
-            } else {
-                ContentUnavailableView(
-                    "No Transcript Matches",
-                    systemImage: "text.magnifyingglass",
-                    description: Text("No transcript matches for \"\(trimmedQuery)\".")
-                )
+        content
+            .navigationTitle(title)
+            .searchable(text: $query, prompt: "Search transcripts")
+            .onChange(of: trimmedQuery) { restart() }
+            .onAppear {
+                guard wasInterrupted else { return }
+                wasInterrupted = false
+                // Loaded results stay; Load More continues from the cursor.
+                if groups.isEmpty { restart() }
             }
-        }
-        .navigationTitle(title)
-        .searchable(text: $query, prompt: "Search transcripts")
-        .onChange(of: query) { _, _ in
-            scheduleSearch()
-        }
-        .onDisappear {
-            searchTask?.cancel()
-        }
+            .onDisappear {
+                guard isSearching else { return }
+                searchTask?.cancel()
+                isSearching = false
+                wasInterrupted = true
+            }
     }
 
     @ViewBuilder
-    private func resultsList(_ snapshot: TranscriptSearchSnapshot) -> some View {
-        List {
-            ForEach(snapshot.groups) { podcast in
-                Section {
-                    ForEach(podcast.episodes) { episode in
-                        DisclosureGroup(
-                            isExpanded: episodeBinding(for: episode.id),
-                            content: {
-                                ForEach(episode.passages) { passage in
-                                    TranscriptSearchPassageRow(
-                                        passage: passage,
-                                        query: trimmedQuery
-                                    )
-                                }
-                            },
-                            label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(episode.episodeTitle)
-                                        .font(.headline)
-                                        .lineLimit(2)
-                                    HStack(spacing: 8) {
-                                        if let publishDate = episode.publishDate {
-                                            Text(publishDate.formatted(date: .abbreviated, time: .omitted))
-                                        }
-                                        Text(episode.passages.count == 1 ? "1 match" : "\(episode.passages.count) matches")
-                                    }
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                }
-                                .accessibilityElement(children: .combine)
-                                .accessibilityLabel("\(episode.episodeTitle), \(episode.passages.count) transcript matches")
-                            }
-                        )
-                    }
-                } header: {
-                    HStack(spacing: 10) {
-                        CoverImageView(
-                            imageURL: podcast.podcastImageURL,
-                            cornerRadius: GroupedListRowStyle.artworkCornerRadius
-                        )
-                            .frame(width: 42, height: 42)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(podcast.podcastTitle)
-                                .font(.headline)
-                            Text("\(podcast.episodes.count) episodes · \(podcast.passageCount) matches")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+    private var content: some View {
+        if trimmedQuery.isEmpty {
+            ContentUnavailableView {
+                Label(title, systemImage: "text.magnifyingglass")
+            } description: {
+                Text(emptyDescription)
+            } actions: {
+                Text("Search stays on this device and opens exact playback timestamps.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
-        }
-        .listStyle(.plain)
-        .overlay(alignment: .bottom) {
-            if isSearching {
-                ProgressView()
-                    .padding(10)
-                    .background(.thinMaterial, in: Capsule())
-                    .padding()
+        } else if groups.isEmpty == false {
+            SearchResultsList(
+                groups: groups,
+                query: trimmedQuery,
+                countStyle: .passages,
+                isPartial: isSearching || nextCursor != nil,
+                isSearching: isSearching,
+                hasMore: nextCursor != nil,
+                disclosure: $disclosure,
+                loadMore: { loadMore() }
+            )
+        } else if isSearching {
+            ProgressView("Searching transcripts…")
+        } else if didFail {
+            ContentUnavailableView {
+                Label("Transcript Search Unavailable", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text("The search could not be completed.")
+            } actions: {
+                Button("Try Again") { restart() }
             }
+        } else {
+            ContentUnavailableView(
+                "No Transcript Matches",
+                systemImage: "text.magnifyingglass",
+                description: Text("No transcript matches for \"\(trimmedQuery)\".")
+            )
         }
     }
 
-    private func episodeBinding(for id: String) -> Binding<Bool> {
-        Binding(
-            get: { expandedEpisodeIDs.contains(id) },
-            set: { expanded in
-                if expanded { expandedEpisodeIDs.insert(id) }
-                else { expandedEpisodeIDs.remove(id) }
-            }
-        )
-    }
-
-    private func scheduleSearch() {
+    /// Latest request wins; rows of the previous query are dropped at once.
+    private func restart() {
         searchTask?.cancel()
+        groups = []
+        nextCursor = nil
+        didFail = false
+        disclosure = SearchGroupDisclosure()
         let requestedQuery = trimmedQuery
-        guard requestedQuery.isEmpty == false else {
-            snapshot = nil
-            isSearching = false
-            errorMessage = nil
-            return
-        }
-        isSearching = true
-        let modelContainer = modelContext.container
+        isSearching = requestedQuery.isEmpty == false
+        guard isSearching else { return }
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(180))
             guard Task.isCancelled == false else { return }
-            do {
-                let result = try await TranscriptSearchActor(modelContainer: modelContainer).search(
-                    TranscriptSearchQuery(text: requestedQuery, scope: scope)
-                )
+            await load(requestedQuery, from: nil)
+        }
+    }
+
+    private func loadMore() {
+        guard isSearching == false, let cursor = nextCursor else { return }
+        isSearching = true
+        didFail = false
+        let requestedQuery = trimmedQuery
+        searchTask = Task {
+            await load(requestedQuery, from: cursor)
+        }
+    }
+
+    /// Pages may be partial or empty, so continue until a full page or the end.
+    private func load(_ requestedQuery: String, from start: TranscriptSearchCursor?) async {
+        let service: TranscriptSearchActor
+        if let searchActor {
+            service = searchActor
+        } else {
+            service = await TranscriptSearchActor.make(modelContainer: modelContext.container)
+            searchActor = service
+        }
+
+        var cursor = start
+        var found = 0
+        do {
+            repeat {
+                try Task.checkCancellation()
+                let page = try await service.page(TranscriptPageRequest(
+                    query: requestedQuery,
+                    scope: scope,
+                    cursor: cursor,
+                    limit: Self.pageSize - found
+                ))
                 guard Task.isCancelled == false else { return }
-                await MainActor.run {
-                    snapshot = result
-                    errorMessage = nil
-                    isSearching = false
-                    expandedEpisodeIDs = Set(result.groups.flatMap { $0.episodes.map(\.id) })
-                }
-            } catch {
-                guard Task.isCancelled == false else { return }
-                await MainActor.run {
-                    snapshot = nil
-                    errorMessage = error.localizedDescription
-                    isSearching = false
-                }
-            }
+                found += page.passages.count
+                cursor = page.next
+                nextCursor = cursor
+                append(page.passages)
+            } while found < Self.pageSize && cursor != nil
+            isSearching = false
+        } catch {
+            guard Task.isCancelled == false else { return }
+            didFail = true
+            isSearching = false
         }
     }
 
-}
-
-private struct TranscriptSearchPassageRow: View {
-    let passage: TranscriptSearchPassage
-    let query: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            NavigationLink(
-                destination: TranscriptSearchEpisodeDestinationView(
-                    passage: passage,
-                    query: query
-                )
-            ) {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Text(Duration.seconds(passage.startTime).formatted(.units(width: .abbreviated)))
-                            .font(.caption.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.accent)
-                        if let speaker = passage.speaker, speaker.isEmpty == false {
-                            Text(speaker)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    highlightedSnippet
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .buttonStyle(.plain)
-
-            if let episodeURL = passage.episodeURL {
-                Button {
-                    let audioTime = TranscriptSynchronizationStore.shared.audioTime(
-                        forTranscriptTime: passage.startTime,
-                        episodeURL: passage.episodeURL
-                    ) ?? passage.startTime
-                    Task {
-                        await Player.shared.playEpisode(
-                            episodeURL,
-                            playDirectly: true,
-                            startingAt: audioTime
-                        )
-                    }
-                } label: {
-                    Image(systemName: "play.fill")
-                        .frame(width: 34, height: 34)
-                }
-                .buttonStyle(.plain)
-                .background(.thinMaterial, in: Circle())
-                .accessibilityLabel("Play from \(Duration.seconds(passage.startTime).formatted(.units(width: .abbreviated)))")
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .contain)
-    }
-
-    private var highlightedSnippet: Text {
-        let parts = passage.snippet.split(separator: "[", omittingEmptySubsequences: false)
-        var result = Text("")
-        for part in parts {
-            let pieces = part.split(separator: "]", maxSplits: 1, omittingEmptySubsequences: false)
-            if pieces.count == 2 {
-                result = Text("\(result)\(Text(String(pieces[0])).bold().underline())\(Text(String(pieces[1])))")
+    /// Keeps the service's order: episodes newest first, passages by time.
+    private func append(_ passages: [TranscriptSearchPassage]) {
+        guard passages.isEmpty == false else { return }
+        var updated = groups
+        for passage in passages {
+            let evidence = SearchEvidence(
+                id: "transcript-\(passage.id)",
+                field: .transcript,
+                quality: passage.quality,
+                snippet: passage.snippet,
+                startTime: passage.startTime,
+                speaker: passage.speaker
+            )
+            let groupIndex: Int
+            if let index = updated.firstIndex(where: { $0.id == passage.podcast.key }) {
+                groupIndex = index
             } else {
-                result = Text("\(result)\(Text(String(part)))")
+                groupIndex = updated.endIndex
+                updated.append(LibrarySearchGroup(podcast: passage.podcast, podcastEvidence: [], episodes: []))
             }
-        }
-        return result
-    }
-}
-
-private struct TranscriptSearchEpisodeDestinationView: View {
-    let passage: TranscriptSearchPassage
-    let query: String
-    @Environment(\.modelContext) private var modelContext
-    @State private var episode: Episode?
-
-    var body: some View {
-        Group {
-            if let episode {
-                EpisodeDetailView(
-                    episode: episode,
-                    transcriptSearchNavigation: TranscriptSearchNavigation(
-                        episodeID: passage.episodeID,
-                        timestamp: passage.startTime,
-                        query: query
-                    )
-                )
+            if let index = updated[groupIndex].episodes.firstIndex(where: { $0.id == passage.episode.key }) {
+                updated[groupIndex].episodes[index].evidence.append(evidence)
             } else {
-                ContentUnavailableView(
-                    "Episode Unavailable",
-                    systemImage: "quote.bubble",
-                    description: Text("This transcript is available, but the episode is no longer available in the local library.")
+                updated[groupIndex].episodes.append(
+                    LibrarySearchEpisodeResult(episode: passage.episode, evidence: [evidence])
                 )
             }
         }
-        .task {
-            guard let episodeURL = passage.episodeURL else { return }
-            episode = try? modelContext.fetch(
-                FetchDescriptor<Episode>(predicate: #Predicate { $0.url == episodeURL })
-            ).first
-        }
+        groups = updated
     }
 }

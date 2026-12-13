@@ -336,8 +336,8 @@ struct TranscriptListView: View {
         let canSeek = !usesPublisherAlignment || !synchronizationStore.isActive
             || synchronizationStore.audioTime(forTranscriptTime: row.startTime, episodeURL: viewedEpisodeURL) != nil
         let caption = row.segment.highlightedText(selectionActive ? frozenActive : tracker.active)
-        let displayedCaption = !searchText.isEmpty && TranscriptSearchText.matches(row.text, query: searchText)
-            ? caption.underline() : caption
+        let isSearchMatch = SearchTextMatcher(query: searchText)?.matches(row.text) == true
+        let displayedCaption = isSearchMatch ? caption.underline() : caption
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -378,7 +378,7 @@ struct TranscriptListView: View {
             SelectableTranscriptText(
                 segment: row.segment,
                 active: selectionActive ? frozenActive : tracker.active,
-                underlineForSearch: !searchText.isEmpty && TranscriptSearchText.matches(row.text, query: searchText),
+                underlineForSearch: isSearchMatch,
                 onSelectionChange: { selecting in
                     if selecting && !selectionActive {
                         frozenActive = tracker.active
@@ -554,13 +554,12 @@ struct TranscriptListView: View {
 
     nonisolated private static func makeDisplayRows(from segments: [TranscriptSegment], matching searchText: String) -> [TranscriptDisplayRow] {
         let filteredSegments: [TranscriptSegment]
-        if searchText.isEmpty {
-            filteredSegments = segments
-        } else {
+        if let matcher = SearchTextMatcher(query: searchText) {
             filteredSegments = segments.filter { segment in
-                TranscriptSearchText.matches(segment.text, query: searchText) ||
-                (segment.speaker.map { TranscriptSearchText.matches($0, query: searchText) } ?? false)
+                matcher.matches(segment.text) || (segment.speaker.map(matcher.matches) ?? false)
             }
+        } else {
+            filteredSegments = segments
         }
 
         var rows: [TranscriptDisplayRow] = []

@@ -258,12 +258,12 @@ final class TranscriptPresentationSnapshotTests: XCTestCase {
         let raw = TranscriptPreparedSnapshot.make(from: lines(words: false))
         let worded = TranscriptPreparedSnapshot.make(from: lines(words: true))
         for query in ["strasse", "CAFE", " café ", "entirely", "missing", ""] {
-            let before = raw.segments.filter { TranscriptSearchText.matches($0.text, query: query) }.map(\.id)
-            let after = worded.segments.filter { TranscriptSearchText.matches($0.text, query: query) }.map(\.id)
+            let before = raw.segments.filter { SearchTextMatcher(query: query)?.matches($0.text) == true }.map(\.id)
+            let after = worded.segments.filter { SearchTextMatcher(query: query)?.matches($0.text) == true }.map(\.id)
             XCTAssertEqual(before, after, query)
         }
-        XCTAssertEqual(raw.segments.filter { TranscriptSearchText.matches($0.text, query: "strasse") }.map(\.id), [ids[0]])
-        XCTAssertTrue(raw.segments.filter { TranscriptSearchText.matches($0.text, query: "  ") }.isEmpty)
+        XCTAssertEqual(raw.segments.filter { SearchTextMatcher(query: "strasse")?.matches($0.text) == true }.map(\.id), [ids[0]])
+        XCTAssertTrue(raw.segments.filter { SearchTextMatcher(query: "  ")?.matches($0.text) == true }.isEmpty)
     }
 
     // MARK: #493 tracker lookup on stable IDs

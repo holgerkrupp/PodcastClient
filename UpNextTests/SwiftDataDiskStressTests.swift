@@ -120,30 +120,20 @@ final class SwiftDataDiskStressTests: XCTestCase {
         let libraryHasTranscripts = try await search.hasSearchableTranscripts(in: .library)
         XCTAssertTrue(libraryHasTranscripts, label)
 
-        let firstResults = try await search.search(TranscriptSearchQuery(text: query, scope: scope, limit: 80))
-        XCTAssertEqual(firstResults.totalMatches, expectedLines.count, label)
-        XCTAssertEqual(
-            Self.passageIDs(firstResults),
-            Set(expectedLines.prefix(80).map(\.id.uuidString)),
-            label
-        )
-        let offsetResults = try await search.search(
-            TranscriptSearchQuery(text: query, scope: scope, limit: 3, offset: 1)
-        )
-        XCTAssertEqual(
-            Self.passageIDs(offsetResults),
-            Set(expectedLines.dropFirst(1).prefix(3).map(\.id.uuidString)),
-            "\(label): offset page"
-        )
+        let results = try await Self.allPassages(search, query: query, scope: scope, limit: 80)
+        XCTAssertEqual(results.count, expectedLines.count, label)
+        XCTAssertEqual(Set(results.map(\.id)), Set(expectedLines.map(\.id.uuidString)), label)
+        let smallPages = try await Self.allPassages(search, query: query, scope: scope, limit: 3)
+        XCTAssertEqual(smallPages.map(\.id), results.map(\.id), "\(label): continuation")
 
         if let firstSelected = selectedEpisodes.first(where: { $0.guid == "s-0" }) {
             let episodeScope = TranscriptSearchScope.episode(firstSelected.stableEpisodeIdentity.key)
-            let episodeResults = try await search.search(TranscriptSearchQuery(text: query, scope: episodeScope))
+            let episodeResults = try await Self.allPassages(search, query: query, scope: episodeScope)
             let expectedEpisodeLines = expectedLines.filter {
                 $0.episode?.persistentModelID == firstSelected.persistentModelID
             }
-            XCTAssertEqual(episodeResults.totalMatches, expectedEpisodeLines.count, label)
-            XCTAssertEqual(episodeResults.totalMatches, 2, label)
+            XCTAssertEqual(episodeResults.count, expectedEpisodeLines.count, label)
+            XCTAssertEqual(episodeResults.count, 2, label)
         }
     }
 
@@ -371,8 +361,8 @@ final class SwiftDataDiskStressTests: XCTestCase {
             let expectedLineCount = try truthContext.fetch(FetchDescriptor<TranscriptLineAndTime>()).filter {
                 $0.episode?.podcast?.persistentModelID == selectedID
             }.count
-            let results = try await search.search(TranscriptSearchQuery(text: "needle", scope: scope))
-            XCTAssertEqual(results.totalMatches, expectedLineCount, label)
+            let results = try await Self.allPassages(search, query: "needle", scope: scope)
+            XCTAssertEqual(results.count, expectedLineCount, label)
         }
     }
 
@@ -394,8 +384,20 @@ final class SwiftDataDiskStressTests: XCTestCase {
         )
     }
 
-    private static func passageIDs(_ snapshot: TranscriptSearchSnapshot) -> Set<String> {
-        Set(snapshot.groups.flatMap { $0.episodes.flatMap { $0.passages.map(\.id) } })
+    private static func allPassages(
+        _ search: TranscriptSearchActor,
+        query: String,
+        scope: TranscriptSearchScope,
+        limit: Int = 50
+    ) async throws -> [TranscriptSearchPassage] {
+        var passages: [TranscriptSearchPassage] = []
+        var cursor: TranscriptSearchCursor?
+        repeat {
+            let page = try await search.page(TranscriptPageRequest(query: query, scope: scope, cursor: cursor, limit: limit))
+            passages += page.passages
+            cursor = page.next
+        } while cursor != nil
+        return passages
     }
 }
 

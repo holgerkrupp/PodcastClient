@@ -7,76 +7,102 @@ enum TranscriptSearchScope: Hashable, Sendable {
     case library
 }
 
-struct TranscriptSearchQuery: Sendable {
-    let text: String
+struct TranscriptPageRequest: Sendable {
+    let query: String
     let scope: TranscriptSearchScope
+    let libraryScope: LibrarySearchScope
+    let cursor: TranscriptSearchCursor?
     let limit: Int
-    let offset: Int
 
-    init(text: String, scope: TranscriptSearchScope, limit: Int = 80, offset: Int = 0) {
-        self.text = text
+    init(
+        query: String,
+        scope: TranscriptSearchScope,
+        libraryScope: LibrarySearchScope = .all,
+        cursor: TranscriptSearchCursor? = nil,
+        limit: Int = 50
+    ) {
+        self.query = query
         self.scope = scope
+        self.libraryScope = libraryScope
+        self.cursor = cursor
         self.limit = max(1, min(limit, 250))
-        self.offset = max(0, offset)
     }
 }
 
-enum TranscriptSearchText {
-    static func matches(_ text: String, query: String) -> Bool {
-        let normalizedText = text
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            .replacingOccurrences(of: "ß", with: "ss")
-        let normalizedQuery = query
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
-            .replacingOccurrences(of: "ß", with: "ss")
-        guard normalizedQuery.isEmpty == false else { return false }
-        return normalizedText.range(of: normalizedQuery) != nil
+/// Where the next page starts. Episodes are consumed newest first (undated
+/// last) using the publish date as a key, so newly imported episodes neither
+/// duplicate nor hide results of a running search.
+struct TranscriptSearchCursor: Sendable, Hashable {
+    fileprivate enum Stream: Sendable, Hashable {
+        case library
+        case podcast(PersistentIdentifier)
+        case episode(PersistentIdentifier)
+    }
+
+    /// Last passage returned from an episode that has more matches.
+    fileprivate struct Position: Sendable, Hashable {
+        let episodeID: PersistentIdentifier
+        let startTime: TimeInterval
+        let passageID: String
+    }
+
+    fileprivate var streams: [Stream]
+    fileprivate var streamIndex = 0
+    fileprivate var undated = false
+    fileprivate var date = Date.distantFuture
+    /// Episodes already consumed at `date` (or in the undated phase).
+    fileprivate var consumed = 0
+    fileprivate var position: Position?
+
+    fileprivate var stream: Stream? {
+        streams.indices.contains(streamIndex) ? streams[streamIndex] : nil
+    }
+
+    fileprivate mutating func consumeEpisode(publishDate: Date?) {
+        position = nil
+        if case .episode = stream {
+            consumed += 1
+        } else if undated == false, let publishDate, publishDate != date {
+            date = publishDate
+            consumed = 1
+        } else {
+            consumed += 1
+        }
+    }
+
+    fileprivate mutating func finishPhase() {
+        if case .episode = stream {
+            streamIndex += 1
+        } else if undated {
+            streamIndex += 1
+            undated = false
+            date = .distantFuture
+        } else {
+            undated = true
+        }
+        consumed = 0
+        position = nil
     }
 }
 
 struct TranscriptSearchPassage: Identifiable, Hashable, Sendable {
+    /// Transcript line or live cue UUID.
     let id: String
-    let podcastID: String
-    let podcastTitle: String
-    let podcastImageURL: URL?
-    let episodeID: String
-    let episodeTitle: String
-    let episodeURL: URL?
-    let episodeImageURL: URL?
-    let publishDate: Date?
+    let podcast: SearchPodcastSummary
+    let episode: SearchEpisodeSummary
     let text: String
-    let snippet: String
+    let snippet: SearchSnippet
+    let quality: SearchMatchQuality
     let speaker: String?
     let startTime: TimeInterval
     let endTime: TimeInterval?
-    let matchedTerms: [String]
 }
 
-struct TranscriptSearchEpisodeGroup: Identifiable, Hashable, Sendable {
-    let episodeID: String
-    let episodeTitle: String
-    let episodeURL: URL?
-    let episodeImageURL: URL?
-    let publishDate: Date?
+/// Ordered by episode (newest first), then time. A page may hold fewer than
+/// the requested passages, even none, and still have a continuation.
+struct TranscriptSearchPage: Sendable {
     let passages: [TranscriptSearchPassage]
-
-    var id: String { episodeID }
-}
-
-struct TranscriptSearchPodcastGroup: Identifiable, Hashable, Sendable {
-    let podcastID: String
-    let podcastTitle: String
-    let podcastImageURL: URL?
-    let episodes: [TranscriptSearchEpisodeGroup]
-
-    var id: String { podcastID }
-    var passageCount: Int { episodes.reduce(0) { $0 + $1.passages.count } }
-}
-
-struct TranscriptSearchSnapshot: Sendable {
-    let groups: [TranscriptSearchPodcastGroup]
-    let totalMatches: Int
+    let next: TranscriptSearchCursor?
 }
 
 enum TranscriptSearchError: LocalizedError {
@@ -91,7 +117,7 @@ enum TranscriptSearchError: LocalizedError {
 }
 
 protocol TranscriptSearching: Sendable {
-    func search(_ request: TranscriptSearchQuery) async throws -> TranscriptSearchSnapshot
+    func page(_ request: TranscriptPageRequest) async throws -> TranscriptSearchPage
     func hasSearchableTranscripts(in scope: TranscriptSearchScope) async throws -> Bool
 }
 
@@ -100,62 +126,287 @@ protocol TranscriptSearching: Sendable {
 /// text for search.
 @ModelActor
 actor TranscriptSearchActor: TranscriptSearching {
-    func search(_ request: TranscriptSearchQuery) async throws -> TranscriptSearchSnapshot {
-        let query = request.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.isEmpty == false else { throw TranscriptSearchError.invalidQuery }
+    private struct Candidate {
+        let id: String
+        let text: String
+        let speaker: String?
+        let startTime: TimeInterval
+        let endTime: TimeInterval?
+    }
+
+    private static let episodeBatchSize = 40
+    private static let episodesPerPage = 500
+    private static let pageTimeBudget = Duration.milliseconds(200)
+
+    /// The model context belongs to the thread that creates it, so UI callers
+    /// use this to keep searching off the main actor.
+    static func make(modelContainer: ModelContainer) async -> TranscriptSearchActor {
+        await Task.detached { TranscriptSearchActor(modelContainer: modelContainer) }.value
+    }
+
+    /// Lines are only indexed by their episode, so a library-wide sort by time
+    /// would scan and sort every line. Instead episodes are walked newest first
+    /// with one indexed query each, and the page ends after a bounded amount of
+    /// work so that results appear progressively.
+    func page(_ request: TranscriptPageRequest) async throws -> TranscriptSearchPage {
+        guard let matcher = SearchTextMatcher(query: request.query) else {
+            throw TranscriptSearchError.invalidQuery
+        }
         try Task.checkCancellation()
 
-        let livePassages = try livePassages(matching: query, scope: request.scope)
-        let window = request.offset > Int.max - request.limit ? Int.max : request.offset + request.limit
-        let canonicalMatches: Int
-        var lines: [TranscriptLineAndTime]
-        if case .podcast(let identity) = request.scope {
-            // Two-step podcast scope: resolve the podcast's episodes by scalar
-            // key, then query lines per episode by persistent ID. This avoids
-            // compiling the nested optional `line.episode?.podcast?.feed`
-            // predicate, a #348 build-560 candidate.
-            let episodeIDs = try episodeIDs(inPodcastScope: identity)
-            (canonicalMatches, lines) = try podcastLines(
-                matching: query,
-                episodeIDs: episodeIDs,
-                window: window
-            )
-            if livePassages.isEmpty {
-                lines = Array(lines.dropFirst(request.offset).prefix(request.limit))
-            }
-        } else {
-            let predicate = try transcriptPredicate(query: query, scope: request.scope)
-            canonicalMatches = try modelContext.fetchCount(
-                FetchDescriptor<TranscriptLineAndTime>(predicate: predicate)
-            )
-            try Task.checkCancellation()
+        var cursor = try request.cursor ?? TranscriptSearchCursor(streams: streams(for: request.scope))
+        var passages: [TranscriptSearchPassage] = []
+        var examined = 0
+        let clock = ContinuousClock()
+        let deadline = clock.now + Self.pageTimeBudget
 
+        while cursor.stream != nil {
+            try Task.checkCancellation()
+            let batch = try episodes(at: cursor)
+            if batch.isEmpty {
+                cursor.finishPhase()
+                continue
+            }
+            for episode in batch {
+                try Task.checkCancellation()
+                if passages.count >= request.limit
+                    || examined >= Self.episodesPerPage
+                    || (examined > 0 && clock.now >= deadline) {
+                    return TranscriptSearchPage(passages: passages, next: cursor)
+                }
+                examined += 1
+
+                let result = try matches(
+                    in: episode,
+                    matcher: matcher,
+                    libraryScope: request.libraryScope,
+                    position: cursor.position,
+                    count: request.limit - passages.count
+                )
+                passages += result.passages
+                if let position = result.more {
+                    cursor.position = position
+                    return TranscriptSearchPage(passages: passages, next: cursor)
+                }
+                cursor.consumeEpisode(publishDate: episode.publishDate)
+            }
+        }
+        return TranscriptSearchPage(passages: passages, next: nil)
+    }
+
+    private func streams(for scope: TranscriptSearchScope) throws -> [TranscriptSearchCursor.Stream] {
+        switch scope {
+        case .library:
+            return [.library]
+        case .podcast(let identity):
+            return try podcastIDs(inPodcastScope: identity).map { .podcast($0) }
+        case .episode(let identity):
+            return try resolveEpisodePersistentID(for: identity).map { [.episode($0)] } ?? []
+        }
+    }
+
+    /// The next bounded batch of the cursor's current stream and phase.
+    private func episodes(at cursor: TranscriptSearchCursor) throws -> [Episode] {
+        let date = cursor.date
+        let predicate: Predicate<Episode>
+        guard let stream = cursor.stream else { return [] }
+        switch stream {
+        case .episode(let id):
+            guard cursor.consumed == 0 else { return [] }
+            var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.persistentModelID == id })
+            descriptor.fetchLimit = 1
+            return try modelContext.fetch(descriptor)
+        case .library:
+            if cursor.undated {
+                predicate = #Predicate { $0.publishDate == nil }
+            } else {
+                predicate = #Predicate { $0.publishDate != nil && $0.publishDate! <= date }
+            }
+        case .podcast(let podcastID):
+            if cursor.undated {
+                predicate = #Predicate {
+                    $0.podcast != nil && $0.podcast!.persistentModelID == podcastID && $0.publishDate == nil
+                }
+            } else {
+                predicate = #Predicate {
+                    $0.podcast != nil && $0.podcast!.persistentModelID == podcastID
+                        && $0.publishDate != nil && $0.publishDate! <= date
+                }
+            }
+        }
+        var descriptor = FetchDescriptor<Episode>(
+            predicate: predicate,
+            sortBy: cursor.undated ? [] : [SortDescriptor(\.publishDate, order: .reverse)]
+        )
+        descriptor.fetchLimit = Self.episodeBatchSize
+        descriptor.fetchOffset = cursor.consumed
+        return try modelContext.fetch(descriptor)
+    }
+
+    /// Up to `count` passages of one episode after `position`, and the new
+    /// position if the episode has more.
+    private func matches(
+        in episode: Episode,
+        matcher: SearchTextMatcher,
+        libraryScope: LibrarySearchScope,
+        position: TranscriptSearchCursor.Position?,
+        count: Int
+    ) throws -> (passages: [TranscriptSearchPassage], more: TranscriptSearchCursor.Position?) {
+        let episodeID = episode.persistentModelID
+        let after = position?.episodeID == episodeID ? position : nil
+        var candidates = try canonicalCandidates(
+            episodeID: episodeID,
+            variants: matcher.storeQueryVariants,
+            after: after,
+            need: count + 1
+        )
+        // A saved full transcript always wins over the live partial one.
+        if candidates.isEmpty, episode.liveTranscriptData != nil, try hasLines(forEpisodeID: episodeID) == false {
+            for cue in liveCues(of: episode) {
+                try Task.checkCancellation()
+                if matcher.matches(cue.text) {
+                    candidates.append(Candidate(
+                        id: cue.id.uuidString, text: cue.text, speaker: nil,
+                        startTime: cue.start, endTime: cue.end
+                    ))
+                }
+            }
+        }
+        if let after {
+            candidates.removeAll { ($0.startTime, $0.id) <= (after.startTime, after.passageID) }
+        }
+        guard candidates.isEmpty == false,
+              let podcast = episode.podcast,
+              Self.includes(podcast, in: libraryScope) else { return ([], nil) }
+        candidates.sort { ($0.startTime, $0.id) < ($1.startTime, $1.id) }
+
+        let podcastSummary = SearchPodcastSummary(
+            persistentID: podcast.persistentModelID,
+            key: podcast.stablePodcastIdentityKey,
+            title: podcast.title,
+            author: podcast.author,
+            imageURL: podcast.imageURL
+        )
+        let episodeSummary = SearchEpisodeSummary(
+            persistentID: episodeID,
+            key: episode.stableEpisodeIdentity.key,
+            title: episode.title,
+            publishDate: episode.publishDate,
+            url: episode.url,
+            imageURL: episode.imageURL
+        )
+        let passages = candidates.prefix(count).map {
+            Self.passage($0, matcher: matcher, podcast: podcastSummary, episode: episodeSummary)
+        }
+        var more: TranscriptSearchCursor.Position?
+        if candidates.count > count, let last = passages.last {
+            more = .init(episodeID: episodeID, startTime: last.startTime, passageID: last.id)
+        }
+        return (passages, more)
+    }
+
+    /// Matching lines of one episode from `after` onwards: at least `need` of
+    /// the earliest ones if there are that many. Lines sharing a start time are
+    /// always loaded together so that paging by (time, ID) loses nothing.
+    private func canonicalCandidates(
+        episodeID: PersistentIdentifier,
+        variants: [String],
+        after: TranscriptSearchCursor.Position?,
+        need: Int
+    ) throws -> [Candidate] {
+        var found: [String: Candidate] = [:]
+        func add(_ lines: [TranscriptLineAndTime]) {
+            for line in lines {
+                let id = line.id.uuidString
+                found[id] = Candidate(
+                    id: id, text: line.text, speaker: line.speaker,
+                    startTime: line.startTime, endTime: line.endTime
+                )
+            }
+        }
+        for variant in variants {
+            try Task.checkCancellation()
+            if let after {
+                add(try lines(episodeID: episodeID, matching: variant, at: after.startTime))
+            }
+            let time = after?.startTime ?? -Double.greatestFiniteMagnitude
             var descriptor = FetchDescriptor<TranscriptLineAndTime>(
-                predicate: predicate,
+                predicate: #Predicate { line in
+                    line.episode != nil && line.episode!.persistentModelID == episodeID
+                        && line.startTime > time
+                        && (line.text.localizedStandardContains(variant)
+                            || line.speaker?.localizedStandardContains(variant) == true)
+                },
                 sortBy: [SortDescriptor(\.startTime)]
             )
-            if livePassages.isEmpty {
-                descriptor.fetchLimit = request.limit
-                descriptor.fetchOffset = request.offset
-            } else {
-                descriptor.fetchLimit = window
+            descriptor.fetchLimit = need
+            let later = try modelContext.fetch(descriptor)
+            add(later)
+            if later.count == need, let boundary = later.last?.startTime {
+                add(try lines(episodeID: episodeID, matching: variant, at: boundary))
             }
-            lines = try modelContext.fetch(descriptor)
         }
-        var passages: [TranscriptSearchPassage] = []
-        passages.reserveCapacity(lines.count)
-        for line in lines {
-            try Task.checkCancellation()
-            guard let episode = line.episode, let podcast = episode.podcast else { continue }
-            passages.append(makePassage(line: line, episode: episode, podcast: podcast, query: query))
-        }
+        return Array(found.values)
+    }
 
-        if !livePassages.isEmpty {
-            passages += livePassages
-            passages.sort { $0.startTime == $1.startTime ? $0.id < $1.id : $0.startTime < $1.startTime }
-            passages = Array(passages.dropFirst(request.offset).prefix(request.limit))
+    private func lines(
+        episodeID: PersistentIdentifier,
+        matching variant: String,
+        at time: TimeInterval
+    ) throws -> [TranscriptLineAndTime] {
+        try modelContext.fetch(FetchDescriptor<TranscriptLineAndTime>(
+            predicate: #Predicate { line in
+                line.episode != nil && line.episode!.persistentModelID == episodeID
+                    && line.startTime == time
+                    && (line.text.localizedStandardContains(variant)
+                        || line.speaker?.localizedStandardContains(variant) == true)
+            }
+        ))
+    }
+
+    private func liveCues(of episode: Episode) -> [LiveTranscriptState.Cue] {
+        guard let data = episode.liveTranscriptData,
+              let state = try? JSONDecoder().decode(LiveTranscriptState.self, from: data) else { return [] }
+        return state.cues
+    }
+
+    private static func includes(_ podcast: Podcast, in scope: LibrarySearchScope) -> Bool {
+        switch scope {
+        case .all: true
+        case .subscribed: podcast.metaData?.isSubscribed != false
+        case .unsubscribed: podcast.metaData?.isSubscribed == false
         }
-        return TranscriptSearchSnapshot(groups: Self.group(passages), totalMatches: canonicalMatches + livePassages.count)
+    }
+
+    private static func passage(
+        _ candidate: Candidate,
+        matcher: SearchTextMatcher,
+        podcast: SearchPodcastSummary,
+        episode: SearchEpisodeSummary
+    ) -> TranscriptSearchPassage {
+        let quality: SearchMatchQuality
+        let snippet: SearchSnippet
+        if let match = matcher.match(in: candidate.text) {
+            quality = match.quality
+            snippet = match.snippet
+        } else {
+            // Only the speaker matched: show the line without highlights.
+            quality = candidate.speaker.flatMap { matcher.match(in: $0)?.quality } ?? .substring
+            var text = String(candidate.text.prefix(140))
+            if text.count < candidate.text.count { text += "…" }
+            snippet = SearchSnippet(text: text, highlights: [])
+        }
+        return TranscriptSearchPassage(
+            id: candidate.id,
+            podcast: podcast,
+            episode: episode,
+            text: candidate.text,
+            snippet: snippet,
+            quality: quality,
+            speaker: candidate.speaker,
+            startTime: candidate.startTime,
+            endTime: candidate.endTime
+        )
     }
 
     func hasSearchableTranscripts(in scope: TranscriptSearchScope) async throws -> Bool {
@@ -170,76 +421,40 @@ actor TranscriptSearchActor: TranscriptSearching {
                 count: resultCount
             )
         }
-        let hasLines = try hasCanonicalLines(in: scope) || !liveEpisodes(in: scope).isEmpty
+        let hasLines = try hasCanonicalLines(in: scope) || hasLiveCues(in: scope)
         resultCount = hasLines ? 1 : 0
         return hasLines
     }
 
-    private func liveEpisodes(in scope: TranscriptSearchScope) throws -> [Episode] {
-        let predicate: Predicate<Episode>
+    /// Only consulted when the scope has no canonical lines, so any live cue
+    /// makes it searchable.
+    private func hasLiveCues(in scope: TranscriptSearchScope) throws -> Bool {
+        let predicates: [Predicate<Episode>]
         switch scope {
         case .library:
-            predicate = #Predicate { $0.liveTranscriptData != nil }
+            predicates = [#Predicate { $0.liveTranscriptData != nil }]
         case .podcast(let identity):
-            var episodes: [Episode] = []
-            for podcastID in try podcastIDs(inPodcastScope: identity) {
-                episodes += try modelContext.fetch(FetchDescriptor<Episode>(predicate: #Predicate {
+            predicates = try podcastIDs(inPodcastScope: identity).map { podcastID in
+                #Predicate<Episode> {
                     $0.liveTranscriptData != nil && $0.podcast != nil && $0.podcast!.persistentModelID == podcastID
-                }))
+                }
             }
-            return episodes.filter(Self.hasOnlyLiveTranscript)
         case .episode(let identity):
-            guard let id = try resolveEpisodePersistentID(for: identity) else { return [] }
-            predicate = #Predicate { $0.liveTranscriptData != nil && $0.persistentModelID == id }
+            guard let id = try resolveEpisodePersistentID(for: identity) else { return false }
+            predicates = [#Predicate { $0.liveTranscriptData != nil && $0.persistentModelID == id }]
         }
-        return try modelContext.fetch(FetchDescriptor<Episode>(predicate: predicate)).filter(Self.hasOnlyLiveTranscript)
-    }
-
-    private static func hasOnlyLiveTranscript(_ episode: Episode) -> Bool {
-        episode.transcriptLines?.isEmpty != false
-            && episode.liveTranscriptData.flatMap { try? JSONDecoder().decode(LiveTranscriptState.self, from: $0) }?.cues.isEmpty == false
-    }
-
-    private func livePassages(matching query: String, scope: TranscriptSearchScope) throws -> [TranscriptSearchPassage] {
-        try liveEpisodes(in: scope).flatMap { episode -> [TranscriptSearchPassage] in
-            guard let data = episode.liveTranscriptData,
-                  let state = try? JSONDecoder().decode(LiveTranscriptState.self, from: data),
-                  let podcast = episode.podcast else { return [] }
-            return state.cues.filter { TranscriptSearchText.matches($0.text, query: query) }.map { cue in
-                TranscriptSearchPassage(id: cue.id.uuidString, podcastID: podcast.stablePodcastIdentityKey,
-                    podcastTitle: podcast.title, podcastImageURL: podcast.imageURL,
-                    episodeID: episode.stableEpisodeIdentity.key, episodeTitle: episode.title,
-                    episodeURL: episode.url, episodeImageURL: episode.imageURL, publishDate: episode.publishDate,
-                    text: cue.text, snippet: makeSnippet(from: cue.text, query: query), speaker: nil,
-                    startTime: cue.start, endTime: cue.end, matchedTerms: queryTerms(from: query))
-            }
+        for predicate in predicates {
+            var descriptor = FetchDescriptor<Episode>(predicate: predicate)
+            descriptor.fetchLimit = 20
+            var batch: [Episode]
+            repeat {
+                try Task.checkCancellation()
+                batch = try modelContext.fetch(descriptor)
+                if batch.contains(where: { liveCues(of: $0).isEmpty == false }) { return true }
+                descriptor.fetchOffset = (descriptor.fetchOffset ?? 0) + batch.count
+            } while batch.count == 20
         }
-    }
-
-    private func transcriptPredicate(
-        query: String,
-        scope: TranscriptSearchScope
-    ) throws -> Predicate<TranscriptLineAndTime> {
-        switch scope {
-        case .library:
-            return #Predicate<TranscriptLineAndTime> { line in
-                line.text.localizedStandardContains(query)
-                    || line.speaker?.localizedStandardContains(query) == true
-            }
-        case .podcast:
-            // Not used: search() resolves the podcast scope per episode with
-            // podcastLines(matching:episodeIDs:window:).
-            return #Predicate<TranscriptLineAndTime> { _ in false }
-        case .episode(let episodeID):
-            guard let episodePersistentID = try resolveEpisodePersistentID(for: episodeID) else {
-                return #Predicate<TranscriptLineAndTime> { _ in false }
-            }
-            return #Predicate<TranscriptLineAndTime> { line in
-                (line.text.localizedStandardContains(query)
-                    || line.speaker?.localizedStandardContains(query) == true)
-                    && line.episode != nil && line.episode!.persistentModelID == episodePersistentID
-            }
-        }
+        return false
     }
 
     /// Existence check for canonical transcript lines. Library scope has no
@@ -305,69 +520,6 @@ actor TranscriptSearchActor: TranscriptSearching {
             ))
         }
         return result
-    }
-
-    /// Matching lines of a podcast, ordered by `startTime`, limited to the
-    /// first `window` rows (offset + limit), plus the exact total count.
-    ///
-    /// Each episode is queried by persistent ID. Once `window` candidates are
-    /// held, later episodes only fetch lines starting no later than the
-    /// current window boundary, so materialization stays bounded by `window`
-    /// per matching episode rather than by the podcast's total match count.
-    private func podcastLines(
-        matching query: String,
-        episodeIDs: [PersistentIdentifier],
-        window: Int
-    ) throws -> (count: Int, lines: [TranscriptLineAndTime]) {
-        var total = 0
-        var candidates: [(line: TranscriptLineAndTime, order: Int)] = []
-        var order = 0
-        for episodeID in episodeIDs {
-            try Task.checkCancellation()
-            let matchCount = try modelContext.fetchCount(FetchDescriptor<TranscriptLineAndTime>(
-                predicate: #Predicate { line in
-                    line.episode != nil && line.episode!.persistentModelID == episodeID
-                        && (line.text.localizedStandardContains(query)
-                            || line.speaker?.localizedStandardContains(query) == true)
-                }
-            ))
-            guard matchCount > 0 else { continue }
-            total += matchCount
-
-            var descriptor: FetchDescriptor<TranscriptLineAndTime>
-            if candidates.count >= window, let boundary = candidates.last?.line.startTime {
-                descriptor = FetchDescriptor(
-                    predicate: #Predicate { line in
-                        line.episode != nil && line.episode!.persistentModelID == episodeID
-                            && line.startTime <= boundary
-                            && (line.text.localizedStandardContains(query)
-                                || line.speaker?.localizedStandardContains(query) == true)
-                    },
-                    sortBy: [SortDescriptor(\.startTime)]
-                )
-            } else {
-                descriptor = FetchDescriptor(
-                    predicate: #Predicate { line in
-                        line.episode != nil && line.episode!.persistentModelID == episodeID
-                            && (line.text.localizedStandardContains(query)
-                                || line.speaker?.localizedStandardContains(query) == true)
-                    },
-                    sortBy: [SortDescriptor(\.startTime)]
-                )
-            }
-            descriptor.fetchLimit = min(matchCount, window)
-            for line in try modelContext.fetch(descriptor) {
-                candidates.append((line, order))
-                order += 1
-            }
-            candidates.sort {
-                $0.line.startTime == $1.line.startTime ? $0.order < $1.order : $0.line.startTime < $1.line.startTime
-            }
-            if candidates.count > window {
-                candidates.removeLast(candidates.count - window)
-            }
-        }
-        return (total, candidates.map(\.line))
     }
 
     private func resolveEpisodePersistentID(for identityKey: String) throws -> PersistentIdentifier? {
@@ -437,113 +589,6 @@ actor TranscriptSearchActor: TranscriptSearching {
             return (nil, components[1])
         }
         return (URL(string: identity), nil)
-    }
-
-    private func makePassage(
-        line: TranscriptLineAndTime,
-        episode: Episode,
-        podcast: Podcast,
-        query: String
-    ) -> TranscriptSearchPassage {
-        TranscriptSearchPassage(
-            id: line.id.uuidString,
-            podcastID: podcast.stablePodcastIdentityKey,
-            podcastTitle: podcast.title,
-            podcastImageURL: podcast.imageURL,
-            episodeID: episode.stableEpisodeIdentity.key,
-            episodeTitle: episode.title,
-            episodeURL: episode.url,
-            episodeImageURL: episode.imageURL,
-            publishDate: episode.publishDate,
-            text: line.text,
-            snippet: makeSnippet(from: line.text, query: query),
-            speaker: line.speaker,
-            startTime: line.startTime,
-            endTime: line.endTime,
-            matchedTerms: queryTerms(from: query)
-        )
-    }
-
-    private func makeSnippet(from text: String, query: String, maxLength: Int = 180) -> String {
-        let cleaned = text.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard cleaned.count > maxLength else { return markDirectMatch(in: cleaned, query: query) }
-        guard let range = cleaned.range(
-            of: query,
-            options: [.caseInsensitive, .diacriticInsensitive],
-            range: nil,
-            locale: .current
-        ) else {
-            return String(cleaned.prefix(maxLength))
-        }
-        let offset = cleaned.distance(from: cleaned.startIndex, to: range.lowerBound)
-        let startOffset = max(0, offset - maxLength / 2)
-        let startIndex = cleaned.index(cleaned.startIndex, offsetBy: startOffset)
-        let length = min(maxLength, cleaned.distance(from: startIndex, to: cleaned.endIndex))
-        let endIndex = cleaned.index(startIndex, offsetBy: length)
-        let clipped = String(cleaned[startIndex..<endIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
-        return (startOffset == 0 ? "" : "…") + markDirectMatch(in: clipped, query: query)
-    }
-
-    private func markDirectMatch(in text: String, query: String) -> String {
-        guard let range = text.range(
-            of: query,
-            options: [.caseInsensitive, .diacriticInsensitive],
-            range: nil,
-            locale: .current
-        ) else { return text }
-        return String(text[..<range.lowerBound])
-            + "[" + String(text[range]) + "]" + String(text[range.upperBound...])
-    }
-
-    private func queryTerms(from query: String) -> [String] {
-        query.split(whereSeparator: { $0.isWhitespace || $0.isPunctuation })
-            .map { String($0) }
-    }
-
-    private static func group(_ results: [TranscriptSearchPassage]) -> [TranscriptSearchPodcastGroup] {
-        var episodesByPodcast: [String: [String: [TranscriptSearchPassage]]] = [:]
-        var podcastMetadata: [String: (String, URL?)] = [:]
-        var episodeMetadata: [String: (String, URL?, URL?, Date?)] = [:]
-
-        for result in results {
-            episodesByPodcast[result.podcastID, default: [:]][result.episodeID, default: []].append(result)
-            podcastMetadata[result.podcastID] = (result.podcastTitle, result.podcastImageURL)
-            episodeMetadata[result.episodeID] = (
-                result.episodeTitle,
-                result.episodeURL,
-                result.episodeImageURL,
-                result.publishDate
-            )
-        }
-
-        return episodesByPodcast.keys.sorted { lhs, rhs in
-            (podcastMetadata[lhs]?.0 ?? "").localizedCaseInsensitiveCompare(podcastMetadata[rhs]?.0 ?? "") == .orderedAscending
-        }.compactMap { podcastID in
-            guard let metadata = podcastMetadata[podcastID] else { return nil }
-            let episodes = episodesByPodcast[podcastID, default: [:]].keys.sorted { lhs, rhs in
-                let left = episodeMetadata[lhs]?.3 ?? .distantPast
-                let right = episodeMetadata[rhs]?.3 ?? .distantPast
-                if left != right { return left > right }
-                return (episodeMetadata[lhs]?.0 ?? "").localizedCaseInsensitiveCompare(episodeMetadata[rhs]?.0 ?? "") == .orderedAscending
-            }.compactMap { episodeID -> TranscriptSearchEpisodeGroup? in
-                guard let episode = episodeMetadata[episodeID] else { return nil }
-                return TranscriptSearchEpisodeGroup(
-                    episodeID: episodeID,
-                    episodeTitle: episode.0,
-                    episodeURL: episode.1,
-                    episodeImageURL: episode.2,
-                    publishDate: episode.3,
-                    passages: episodesByPodcast[podcastID]?[episodeID] ?? []
-                )
-            }
-            return TranscriptSearchPodcastGroup(
-                podcastID: podcastID,
-                podcastTitle: metadata.0,
-                podcastImageURL: metadata.1,
-                episodes: episodes
-            )
-        }
     }
 }
 
