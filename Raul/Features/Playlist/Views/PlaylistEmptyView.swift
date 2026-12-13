@@ -51,25 +51,9 @@ struct PlaylistEmptyView: View {
         return playlistID?.uuidString
     }
 
-    private var showsRestoreStatus: Bool {
-        syncID != nil
-            && modelContainerManager.userStateInitializationError == nil
-            && restoreStatus.readiness.isVisible
-    }
-
     var body: some View {
         Group {
-            if showsRestoreStatus {
-                PlaylistRestoreStatusView(
-                    readiness: restoreStatus.readiness,
-                    loginFeed: restoreStatus.facts.loginFeed,
-                    isDefaultQueue: isDefaultQueue,
-                    isRetrying: restoreStatus.isRetrying,
-                    style: .page,
-                    onRetry: retry
-                )
-                .accessibilityElement(children: .contain)
-            } else if allPodcasts.isEmpty {
+            if allPodcasts.isEmpty {
                 PodcastsEmptyView()
             } else {
                 VStack {

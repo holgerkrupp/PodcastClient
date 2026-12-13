@@ -422,22 +422,6 @@ private struct ManualPlaylistPageView: View {
                     TipView(reorderTip, arrowEdge: .none)
                         .listRowSeparator(.hidden)
 
-                    // Already restored entries stay playable while the rest
-                    // of the synced queue is still on its way (#483).
-                    if restoreStatus.readiness.isVisible {
-                        PlaylistRestoreStatusView(
-                            readiness: restoreStatus.readiness,
-                            loginFeed: restoreStatus.facts.loginFeed,
-                            isDefaultQueue: isDefaultQueue,
-                            isRetrying: restoreStatus.isRetrying,
-                            style: .row,
-                            onRetry: retryRestore
-                        )
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    }
-
                     ForEach(Array(filteredEntries.enumerated()), id: \.element.id) { index, value in
                         if let episode = episodesByIdentity[value.stableIdentityKey] {
                             ZStack {

@@ -12,6 +12,7 @@ final class PlaylistRestoreStatusModel {
     private(set) var readiness: PlaylistRestoreReadiness = .empty
     private(set) var facts = PlaylistRestoreFacts()
     private(set) var isRetrying = false
+    private var didRequestAutomaticReconcile = false
 
     func refresh(playlistSyncID: String, isDefaultQueue: Bool, resolvedCount: Int) async {
         let manager = ModelContainerManager.shared
@@ -49,6 +50,12 @@ final class PlaylistRestoreStatusModel {
             isOffline: monitor.isOffline,
             readFailed: facts.readFailed && resolved == 0
         ))
+        // Repair locally resolvable canonical members silently. The manager
+        // serializes the importer work and the flag coalesces view refreshes.
+        if facts.unprojectedCount > 0, didRequestAutomaticReconcile == false {
+            didRequestAutomaticReconcile = true
+            await manager.reconcileSplitRuntimePlaylists()
+        }
         // Assign only on change, so unrelated hydration or sync activity that
         // re-reads the same counts never invalidates the list.
         if self.facts != facts { self.facts = facts }
