@@ -490,131 +490,130 @@ private struct PlayerSleepTimerControl: View {
 
 private struct PlayerSleepTimerSheet: View {
     @Bindable private var player = Player.shared
+    /// Computed once per presentation: the options are expensive and must not
+    /// be rebuilt on every countdown tick.
+    @State private var chapterOptions: [ChapterSleepTimerOption] = []
 
     var body: some View {
         List {
-            Section(header: Label("Sleep timer", systemImage: "zzz")) {
-                if player.isStopAfterChapterEnabled {
-                    HStack {
-                        Label(
-                            "Stop at end of \(player.stopAfterChapterTitle ?? "chapter")",
-                            systemImage: "bookmark"
-                        )
-                        Spacer()
-                        Text(Duration.seconds(player.remainingTime ?? 0).formatted(.units(width: .narrow)))
-                            .monospacedDigit()
-                            .accessibilityLabel("Time remaining")
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+            SleepTimerStatusSection()
+            SleepTimerRestartSection()
 
-                
-                if player.isStopAfterChapterEnabled || player.remainingTime != nil || player.stopAfterEpisode {
-                    
-                        Button("Off / Cancel sleep timer", systemImage: "xmark.circle", role: .destructive) {
-                            player.cancelSleepTimer()
-                        }
-                        .accessibilityHint("Turns off timed, chapter, and episode-end sleep modes")
-                    
-                }else{
-                    Text("Choose a duration, chapter, or episode end. Selecting one replaces the active sleep mode.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .listRowSeparator(.hidden)
-                }
-            }
-
-            if player.canRestartLastSleepTimer == true,
-               player.isStopAfterChapterEnabled == false,
-               player.remainingTime == nil,
-               player.stopAfterEpisode == false {
-                Section(header: Label("Recent timer", systemImage: "arrow.clockwise")) {
-                    Button {
-                        _ = player.restartLastSleepTimer()
-                    } label: {
-                        Label(
-                            "Restart Last Timer",
-                            systemImage: "arrow.clockwise.circle"
-                        )
-                    }
-                    .accessibilityValue(player.lastSleepTimerSummary ?? "")
-                    .accessibilityHint("Restores the last sleep timer setting")
-                }
-            }
-
-            
-
-            Section(header: Label("Timed sleep", systemImage: "clock")) {
+            Section("Timed sleep") {
                 SleepTimerView()
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    .listRowInsets(.init(top: 8, leading: 16, bottom: 8, trailing: 16))
 
-                Toggle(isOn: $player.stopAfterEpisode) {
-                    Text("Stop after this episode")
-                }
-                .tint(.accent)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .listRowInsets(.init(top: 0, leading: 8, bottom: 0, trailing: 8))
+                Toggle("Stop after this episode", isOn: $player.stopAfterEpisode)
             }
-            Section(header: Label("Stop after chapter", systemImage: "bookmark")) {
-                if player.chapterSleepTimerOptions.isEmpty {
+
+            Section("Stop after chapter") {
+                if chapterOptions.isEmpty {
                     Text("No current or upcoming chapter has a known end time.")
                         .foregroundStyle(.secondary)
                 } else {
-                    ForEach(player.chapterSleepTimerOptions) { option in
-                        Button {
-                            _ = player.stopAfterChapter(option)
-                        } label: {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack(spacing: 6) {
-                                        Text(option.title)
-                                            .lineLimit(2)
-                                        if option.isCurrent {
-                                            Text("Current")
-                                                .font(.caption.weight(.semibold))
-                                                .foregroundStyle(.secondary)
-                                        }
-                                    }
-                                    Text(Duration.seconds(option.start).formatted(.units(width: .narrow)))
-                                        .font(.caption)
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Spacer(minLength: 8)
-
-                                if player.isSelectedChapter(option) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(.tint)
-                                        .accessibilityHidden(true)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(
-                            option.isCurrent ? "\(option.title), current chapter" : option.title
-                        )
-                        .accessibilityValue(
-                            player.isSelectedChapter(option) ? "Selected" : "Starts at \(Duration.seconds(option.start).formatted(.units(width: .wide)))"
-                        )
-                        .accessibilityHint("Stops playback at the end of this chapter")
+                    ForEach(chapterOptions) { option in
+                        SleepTimerChapterRow(option: option)
                     }
                 }
             }
-            
         }
-        .listStyle(.plain)
-        .padding()
         .presentationDragIndicator(.visible)
-        .presentationBackground(.ultraThinMaterial)
+        .task { chapterOptions = player.chapterSleepTimerOptions }
         .onAppear { PlayerOpeningPerformance.interactionVisible(.sleepSheet) }
 #if os(iOS)
         .presentationDetents([.medium, .large])
         .presentationContentInteraction(.scrolls)
 #endif
+    }
+}
+
+/// Own view so the per-second countdown only redraws this section.
+private struct SleepTimerStatusSection: View {
+    private var player: Player { .shared }
+
+    var body: some View {
+        let isActive = player.isStopAfterChapterEnabled || player.remainingTime != nil || player.stopAfterEpisode
+        Section {
+            if player.isStopAfterChapterEnabled {
+                HStack {
+                    Label("Stop at end of \(player.stopAfterChapterTitle ?? "chapter")", systemImage: "bookmark")
+                    Spacer()
+                    Text(Duration.seconds(player.remainingTime ?? 0).formatted(.units(width: .narrow)))
+                        .monospacedDigit()
+                        .accessibilityLabel("Time remaining")
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if isActive {
+                Button("Off / Cancel sleep timer", systemImage: "xmark.circle", role: .destructive) {
+                    player.cancelSleepTimer()
+                }
+                .accessibilityHint("Turns off timed, chapter, and episode-end sleep modes")
+            } else {
+                Text("Choose a duration, chapter, or episode end. Selecting one replaces the active sleep mode.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct SleepTimerRestartSection: View {
+    private var player: Player { .shared }
+
+    var body: some View {
+        if player.isStopAfterChapterEnabled == false,
+           player.remainingTime == nil,
+           player.stopAfterEpisode == false,
+           player.canRestartLastSleepTimer {
+            Section("Recent timer") {
+                Button("Restart Last Timer", systemImage: "arrow.clockwise.circle") {
+                    _ = player.restartLastSleepTimer()
+                }
+                .accessibilityValue(player.lastSleepTimerSummary ?? "")
+                .accessibilityHint("Restores the last sleep timer setting")
+            }
+        }
+    }
+}
+
+private struct SleepTimerChapterRow: View {
+    private var player: Player { .shared }
+    let option: ChapterSleepTimerOption
+
+    var body: some View {
+        let isSelected = player.isSelectedChapter(option)
+        Button {
+            _ = player.stopAfterChapter(option)
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text(option.title)
+                            .lineLimit(2)
+                        if option.isCurrent {
+                            Text("Current")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Text(Duration.seconds(option.start).formatted(.units(width: .narrow)))
+                        .font(.caption)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(option.isCurrent ? "\(option.title), current chapter" : option.title)
+        .accessibilityValue(isSelected ? "Selected" : "Starts at \(Duration.seconds(option.start).formatted(.units(width: .wide)))")
+        .accessibilityHint("Stops playback at the end of this chapter")
     }
 }
 
