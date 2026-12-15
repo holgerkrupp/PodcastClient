@@ -426,8 +426,18 @@ private struct PlayerSleepTimerControl: View {
             PlayerOpeningPerformance.beginInteraction(.sleepSheet)
             showSleepTimerSettings = true
         } label: {
-            Image(systemName: "zzz")
-                .tint(player.remainingTime == nil && player.stopAfterEpisode == false ? .primary : .accent)
+            HStack(spacing: 4) {
+                Image(systemName: isTimerActive ? "moon.zzz.fill" : "zzz")
+                    .tint(isTimerActive ? .accent : .primary)
+                if let status = activeStatusText {
+                    Text(status)
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(.accent)
+                }
+            }
         }
         .buttonStyle(.glass)
         .accessibilityLabel("Sleep timer")
@@ -435,6 +445,29 @@ private struct PlayerSleepTimerControl: View {
         .accessibilityHint("Opens sleep timer controls")
         .help("Stop playback after a set time or at the end of the episode")
         .accessibilityInputLabels([Text("Sleep timer"), Text("Timer")])
+    }
+
+    private var isTimerActive: Bool {
+        player.remainingTime != nil || player.stopAfterEpisode || player.isStopAfterChapterEnabled
+    }
+
+    /// Compact visible status next to the icon; nil when no timer runs.
+    /// Chapter countdowns are media time (shown at the current speed, so
+    /// real time is shorter); episode end has no invented countdown.
+    private var activeStatusText: String? {
+        if player.isStopAfterChapterEnabled {
+            let media = player.remainingTime ?? 0
+            let rate = max(Double(player.playbackRate), 0.1)
+            let text = Duration.seconds(media / rate).formatted(.units(width: .narrow, maximumUnitCount: 2))
+            return String(localized: "Chapter end \(text)")
+        }
+        if let remaining = player.remainingTime {
+            return Duration.seconds(remaining).formatted(.units(width: .narrow, maximumUnitCount: 2))
+        }
+        if player.stopAfterEpisode {
+            return String(localized: "Episode end")
+        }
+        return nil
     }
 
     private var sleepTimerAccessibilityValue: String {
