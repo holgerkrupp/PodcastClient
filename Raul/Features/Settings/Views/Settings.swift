@@ -604,8 +604,16 @@ final class SideloadingCoordinator: NSObject {
     private var pendingDownloadRequests: Set<URL> = []
     private var folderPresenter: SideloadingFolderPresenter?
 
+    /// The container root; discovery scans it recursively so older layouts keep working.
     private(set) var folderURL: URL?
+    /// What iCloud Drive shows in Files as "Up Next" is the container's
+    /// `Documents` directory, so new files and imports go there.
+    var userVisibleFolderURL: URL? {
+        folderURL?.appendingPathComponent("Documents", isDirectory: true)
+    }
     private(set) var isRunning = false
+    /// True when the last attempt to prepare the iCloud folder failed.
+    private(set) var enableFailed = false
     private(set) var isMonitoring = false
 
     func syncEnabledState(_ enabled: Bool) async throws {
@@ -621,9 +629,17 @@ final class SideloadingCoordinator: NSObject {
             return
         }
 
-        let folderURL = try await resolveFolderURL()
-        try createFolderIfNeeded(at: folderURL)
-        try createVisibilityMarkerIfNeeded(at: folderURL)
+        let folderURL: URL
+        do {
+            folderURL = try await resolveFolderURL()
+        } catch {
+            enableFailed = true
+            throw error
+        }
+        enableFailed = false
+        let visibleFolderURL = folderURL.appendingPathComponent("Documents", isDirectory: true)
+        try createFolderIfNeeded(at: visibleFolderURL)
+        try createVisibilityMarkerIfNeeded(at: visibleFolderURL)
         self.folderURL = folderURL
         isRunning = true
         clearMissingState()
@@ -773,9 +789,11 @@ final class SideloadingCoordinator: NSObject {
             )
 
         if didChange {
-            NotificationCenter.default.post(name: .sideLoadedDidChange, object: nil)
             WatchSyncCoordinator.refreshSoon(force: true)
         }
+        // The list also re-reads after an unchanged scan, so it can leave
+        // "looking for files" once the first scan has finished.
+        NotificationCenter.default.post(name: .sideLoadedDidChange, object: nil)
     }
 
     private func collectedFileURLs(from folderURL: URL) async -> CollectedSideLoadedFiles {

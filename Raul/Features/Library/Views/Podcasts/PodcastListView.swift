@@ -539,6 +539,8 @@ struct SideLoadedEpisodesView: View {
         order: .reverse
     ) private var sideLoadedEpisodes: [Episode]
     @State private var folderFileURLs: [URL] = []
+    /// Empty is only "confirmed empty" after a scan has actually succeeded.
+    @State private var scanState: SideLoadedScanState = .scanning
     @State private var isImportingFile = false
     @State private var isRefreshing = false
     @State private var importErrorMessage: String?
@@ -583,7 +585,11 @@ struct SideLoadedEpisodesView: View {
         NavigationStack {
             Group {
                 if hasAnyFiles == false {
-                    SideLoadedEmptyStateView(modelContainer: modelContainer)
+                    SideLoadedEmptyStateView(
+                        modelContainer: modelContainer,
+                        scanState: scanState,
+                        importFromFiles: { isImportingFile = true }
+                    )
                 } else {
                     List {
                         Section("New Files") {
@@ -716,13 +722,13 @@ struct SideLoadedEpisodesView: View {
 
     private func reloadFolderSnapshot() async {
         guard let folderURL = SideloadingCoordinator.shared.folderURL else {
-            await MainActor.run {
-                folderFileURLs = []
-            }
+            // Not running (disabled or iCloud unavailable): keep what is shown
+            // and report that there is nothing to scan.
+            scanState = SideloadingCoordinator.shared.enableFailed ? .unavailable : .scanning
             return
         }
 
-        let snapshot = await Task.detached(priority: .utility) {
+        let snapshot: [URL]? = await Task.detached(priority: .utility) { () -> [URL]? in
             let fileManager = FileManager.default
             let keys: [URLResourceKey] = [
                 .isRegularFileKey,
@@ -735,22 +741,23 @@ struct SideLoadedEpisodesView: View {
 
             var fileURLs: [URL] = []
 
-            if let enumerator = fileManager.enumerator(
+            guard let enumerator = fileManager.enumerator(
                 at: standardizedFolderURL,
                 includingPropertiesForKeys: keys,
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
-            ) {
-                while let url = enumerator.nextObject() as? URL {
-                    let standardizedURL = url.standardizedFileURL
-                    guard standardizedURL.path.hasPrefix(folderPath) else { continue }
-                    guard isSupportedSideLoadedFile(standardizedURL) else { continue }
-                    guard let isRegularFile = try? standardizedURL.resourceValues(forKeys: Set(keys)).isRegularFile,
-                          isRegularFile == true else {
-                        continue
-                    }
-
-                    fileURLs.append(standardizedURL)
+            ) else {
+                return nil
+            }
+            while let url = enumerator.nextObject() as? URL {
+                let standardizedURL = url.standardizedFileURL
+                guard standardizedURL.path.hasPrefix(folderPath) else { continue }
+                guard isSupportedSideLoadedFile(standardizedURL) else { continue }
+                guard let isRegularFile = try? standardizedURL.resourceValues(forKeys: Set(keys)).isRegularFile,
+                      isRegularFile == true else {
+                    continue
                 }
+
+                fileURLs.append(standardizedURL)
             }
 
             return Array(Set(fileURLs))
@@ -758,7 +765,13 @@ struct SideLoadedEpisodesView: View {
         }.value
 
         await MainActor.run {
-            folderFileURLs = snapshot
+            // A failed scan never replaces files that were already found.
+            if let snapshot {
+                folderFileURLs = snapshot
+                scanState = .ready
+            } else {
+                scanState = .failed
+            }
         }
     }
 
@@ -774,7 +787,7 @@ struct SideLoadedEpisodesView: View {
     }
 
     private func importSideLoadedFile(from selectedURL: URL) async {
-        guard let folderURL = SideloadingCoordinator.shared.folderURL else {
+        guard let folderURL = SideloadingCoordinator.shared.userVisibleFolderURL else {
             await MainActor.run {
                 importErrorMessage = "Enable sideloading in Settings before importing files."
             }
@@ -874,16 +887,47 @@ private func isSupportedSideLoadedFile(_ url: URL) -> Bool {
     return UTType(filenameExtension: extensionName)?.conforms(to: .audio) == true
 }
 
+enum SideLoadedScanState: Equatable {
+    /// A scan has not finished yet.
+    case scanning
+    /// The folder was read successfully.
+    case ready
+    /// Sideloading is off or iCloud Drive could not be used.
+    case unavailable
+    /// The folder exists but could not be read.
+    case failed
+}
+
 private struct SideLoadedEmptyStateView: View {
     let modelContainer: ModelContainer
+    let scanState: SideLoadedScanState
+    let importFromFiles: () -> Void
     @Environment(\.openPodcastSettings) private var openSettings
     @AppStorage(SideloadingConfiguration.enabledKey) private var sideloadingEnabled = false
 
-    private var instructionText: String {
-        if sideloadingEnabled {
-            return "Place audio files directly in the iCloud Drive > Up Next folder. Open this view to refresh the list, or pull down to scan again after adding new files."
-        } else {
+    private var title: LocalizedStringKey {
+        guard sideloadingEnabled else { return "Sideloading is off" }
+        switch scanState {
+        case .scanning: return "Looking for audio files…"
+        case .ready: return "No audio files found"
+        case .unavailable: return "iCloud Drive isn’t available"
+        case .failed: return "The folder couldn’t be read"
+        }
+    }
+
+    private var instructionText: LocalizedStringKey {
+        guard sideloadingEnabled else {
             return "Turn on Sideloading in Settings to watch the iCloud Drive > Up Next folder for audio files."
+        }
+        switch scanState {
+        case .scanning:
+            return "Checking the Up Next folder in iCloud Drive. Files that are still downloading from iCloud appear once they are available."
+        case .ready:
+            return "Put MP3, M4A and other audio files in the iCloud Drive > Up Next folder that Up Next creates (a folder you create yourself with the same name isn’t watched), then pull down to scan again. For files anywhere else, use Import from Files."
+        case .unavailable:
+            return "Sign in to iCloud and turn on iCloud Drive for Up Next, then open this view again. You can still use Import from Files."
+        case .failed:
+            return "Pull down to try again. If it keeps happening, check that iCloud Drive is turned on, or use Import from Files."
         }
     }
 
@@ -891,16 +935,17 @@ private struct SideLoadedEmptyStateView: View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 12) {
-                    Text("Your Sideloading Folder is empty")
+                    Text(title)
                         .font(.headline)
+
+                    if sideloadingEnabled, scanState == .scanning {
+                        ProgressView()
+                    }
 
                     Divider()
 
                     Text(instructionText)
-/*
-                    Text("Supported formats are MP3, AAC, M4A, M4B, WAV, CAF and AIFF")
-                        .font(Font.caption.italic())
-*/
+
                     if sideloadingEnabled == false {
                         Button {
                             openSettings()
@@ -908,9 +953,15 @@ private struct SideLoadedEmptyStateView: View {
                             Label("Open settings", systemImage: "gearshape")
                         }
                         .buttonStyle(.borderedProminent)
+                    } else if scanState != .scanning {
+                        Button {
+                            importFromFiles()
+                        } label: {
+                            Label("Import from Files", systemImage: "folder.badge.plus")
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
-               
                 .padding()
                 .frame(minHeight: geometry.size.height, alignment: .leading)
             }
