@@ -391,7 +391,10 @@ struct TranscriptListView: View {
                             rebuildDisplayRows()
                         }
                     }
-                }
+                },
+                onWordTap: canFollowPlayback ? { time in
+                    Task { await playTranscript(at: time) }
+                } : nil
             )
             .frame(maxWidth: .infinity, alignment: .leading)
 #else
