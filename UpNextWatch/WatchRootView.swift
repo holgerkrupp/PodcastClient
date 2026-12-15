@@ -113,6 +113,21 @@ struct WatchRootView: View {
                 }
             }
         }
+        .onOpenURL { url in
+            // Complication taps only navigate; they never start playback or change the source.
+            guard url.scheme == "upnext" else { return }
+            switch url.host() {
+            case "player":
+                selectedPage = .nowPlaying
+            case "playlist":
+                selectedPage = .upNext
+            case "watch-sync":
+                selectedPage = .upNext
+                isShowingSettings = true
+            default:
+                break
+            }
+        }
         .sheet(isPresented: $isShowingSettings) {
             NavigationStack {
                 WatchStorageSettingsView()
