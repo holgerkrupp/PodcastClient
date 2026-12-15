@@ -219,22 +219,14 @@ struct LibraryRestoringView: View {
     }
 }
 
-/// The app shell's quiet top strip: opening the library, then the first
-/// restore. It never blocks navigation.
+/// The app shell's quiet top strip for the first restore. Opening the local
+/// library is silent: it happens in the background without any banner.
 struct LibraryStatusStrip: View {
-    let isOpeningLibrary: Bool
-
     var body: some View {
         let phase = LibraryBootstrapMonitor.shared.phase
-        if isOpeningLibrary || phase.isRestoring {
+        if phase.isRestoring {
             HStack(spacing: 8) {
-                if isOpeningLibrary {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Opening your library…")
-                } else {
-                    restoreContent(phase)
-                }
+                restoreContent(phase)
             }
             .font(.subheadline)
             .multilineTextAlignment(.center)

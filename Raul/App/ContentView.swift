@@ -101,9 +101,7 @@ struct ContentView: View {
         .environment(\.userGuideNavigation, navigation)
         .hostsPlayerPresentation(navigation: navigation)
         .safeAreaInset(edge: .top, spacing: 0) {
-            LibraryStatusStrip(
-                isOpeningLibrary: modelContainerManager.runtimeStoreReadiness == .settling
-            )
+            LibraryStatusStrip()
         }
 #if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
         .focusedSceneValue(\.appNavigationModel, navigation)
