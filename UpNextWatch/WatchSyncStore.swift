@@ -4,6 +4,11 @@ import WatchConnectivity
 import WidgetKit
 import SwiftUI
 
+/// Why an episode is, or is not yet, playable offline on the Watch.
+enum WatchOfflineState: Sendable {
+    case ready, syncing, waitingForPhone, waitingForNetwork, failed, storageFull, notAvailable
+}
+
 @MainActor
 final class WatchSyncStore: NSObject, ObservableObject {
     private static let snapshotDefaultsKey = "watch.sync.snapshot"
@@ -19,6 +24,10 @@ final class WatchSyncStore: NSObject, ObservableObject {
     @Published private(set) var downloadProgressByEpisodeID: [String: Double] = [:]
     @Published var storageSettings: WatchStorageSettings
     @Published var isRefreshingInbox = false
+    /// Playlist filter: only episodes whose file is on the Watch.
+    @Published var showDownloadedOnly = false
+    /// The episode being played; its file is the last to be evicted.
+    var protectedEpisodeID: String?
     @Published var errorMessage: String?
 
     private let defaults = UserDefaults.standard
@@ -103,6 +112,70 @@ final class WatchSyncStore: NSObject, ObservableObject {
 
     var storageLimitDescription: String {
         Self.format(bytes: storageSettings.maxStorageBytes)
+    }
+
+    /// Episodes whose audio file actually exists on the Watch. A phone file,
+    /// a pending transfer or a streamable URL never counts.
+    var offlineReadiness: (ready: Int, total: Int, remainingSeconds: Double?) {
+        var ready = 0
+        var remaining: Double = 0
+        var hasDuration = false
+        for episode in playlist where isDownloaded(episode) {
+            ready += 1
+            if let duration = episode.duration, duration > 0 {
+                hasDuration = true
+                remaining += max(0, duration - (episode.playPosition ?? 0))
+            }
+        }
+        return (ready, playlist.count, hasDuration ? remaining : nil)
+    }
+
+    var visiblePlaylist: [WatchSyncEpisode] {
+        showDownloadedOnly ? playlist.filter { isDownloaded($0) } : playlist
+    }
+
+    /// The next actionable state for an episode that is not on the Watch yet.
+    func offlineState(for episode: WatchSyncEpisode) -> WatchOfflineState {
+        if isDownloaded(episode) { return .ready }
+        if downloadingEpisodeIDs.contains(episode.episodeURL)
+            || snapshot.phoneTransferEpisodeIDs.contains(episode.episodeURL) {
+            return .syncing
+        }
+        if let size = episode.fileSize,
+           size > max(0, storageSettings.maxStorageBytes - usedStorageBytes) {
+            return .storageFull
+        }
+        if directDownloadFailedEpisodeIDs.contains(episode.episodeURL) {
+            return .failed
+        }
+        if canDirectDownload(episode) {
+            return .waitingForNetwork
+        }
+        if episode.phoneHasLocalFile {
+            return .waitingForPhone
+        }
+        return .notAvailable
+    }
+
+    var keepAheadCount: Int { storageSettings.keepAheadCount }
+
+    func setKeepAheadCount(_ count: Int) {
+        storageSettings.keepAheadCount = max(0, count)
+        persistStorageSettings()
+        maintainPlaylistDownloads()
+    }
+
+    /// Retries an episode that failed or is waiting, on the user's request.
+    func retryDownload(_ episode: WatchSyncEpisode) {
+        directDownloadFailedEpisodeIDs.remove(episode.episodeURL)
+        downloadEpisode(episode)
+    }
+
+    /// Playlist entries the Watch keeps by itself, honoring the keep-ahead limit.
+    private var automaticallyKeptPlaylist: [WatchSyncEpisode] {
+        let count = storageSettings.keepAheadCount
+        guard count > 0 else { return snapshot.playlist }
+        return Array(snapshot.playlist.prefix(count))
     }
 
     func episode(withID episodeID: String) -> WatchSyncEpisode? {
@@ -591,7 +664,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
     }
 
     private func startDirectDownloadsForPlaylist() {
-        for episode in snapshot.playlist {
+        for episode in automaticallyKeptPlaylist {
             guard downloadingEpisodeIDs.count < Self.maximumAutomaticDirectDownloads else { break }
             guard canDirectDownload(episode),
                   isDownloaded(episode) == false,
@@ -611,7 +684,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
     }
 
     private func requestPhoneTransfersForUndownloadablePlaylist() {
-        for episode in snapshot.playlist {
+        for episode in automaticallyKeptPlaylist {
             guard canDirectDownload(episode) == false,
                   episode.phoneHasLocalFile,
                   isDownloaded(episode) == false,
@@ -1008,9 +1081,16 @@ final class WatchSyncStore: NSObject, ObservableObject {
            downloadedFiles[prioritizedEpisodeID] != nil {
             preferredOrder.append(prioritizedEpisodeID)
         }
+        // Current playback is evicted last.
+        if let protectedEpisodeID,
+           protectedEpisodeID != prioritizedEpisodeID,
+           playlistIDSet.contains(protectedEpisodeID),
+           downloadedFiles[protectedEpisodeID] != nil {
+            preferredOrder.append(protectedEpisodeID)
+        }
 
         preferredOrder.append(contentsOf: playlistIDs.filter {
-            $0 != prioritizedEpisodeID && downloadedFiles[$0] != nil
+            $0 != prioritizedEpisodeID && $0 != protectedEpisodeID && downloadedFiles[$0] != nil
         })
 
         var keptEpisodeIDs: Set<String> = []

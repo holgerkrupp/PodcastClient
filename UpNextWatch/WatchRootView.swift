@@ -360,7 +360,7 @@ private struct WatchPlaylistPage: View {
                     if store.isRemoteControlEnabled {
                         WatchRemoteStatusCard()
                     } else {
-                        WatchStorageStatusCard()
+                        WatchOfflineSummaryCard()
                     }
 
                     if store.playlist.isEmpty {
@@ -371,8 +371,16 @@ private struct WatchPlaylistPage: View {
                         ) {
                             store.requestSnapshot()
                         }
+                    } else if store.visiblePlaylist.isEmpty {
+                        WatchEmptyState(
+                            systemName: "arrow.down.circle",
+                            title: "Nothing downloaded",
+                            detail: "No episode in \(store.selectedPlaylistTitle) is on the watch yet."
+                        ) {
+                            store.showDownloadedOnly = false
+                        }
                     } else {
-                        ForEach(store.playlist) { episode in
+                        ForEach(store.visiblePlaylist) { episode in
                             WatchPlaylistCard(episode: episode, showNowPlaying: showNowPlaying)
                         }
                     }
@@ -420,6 +428,45 @@ private struct WatchRemoteStatusCard: View {
         if store.isPhoneReachable { return .upNextAccent }
         if store.hasRecentPhonePlaybackState { return .orange }
         return .red
+    }
+}
+
+/// At-a-glance offline readiness for the selected playlist.
+private struct WatchOfflineSummaryCard: View {
+    @EnvironmentObject private var store: WatchSyncStore
+
+    var body: some View {
+        let readiness = store.offlineReadiness
+        WatchPanel {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Ready offline")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.84))
+                    Spacer()
+                    Text("\(readiness.ready) of \(readiness.total)")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.white)
+                }
+
+                if let seconds = readiness.remainingSeconds {
+                    Text("\(watchPlaybackTime(seconds)) left on the watch")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.78))
+                }
+
+                WatchProgressBar(progress: store.usedStorageBytes == 0 || store.storageSettings.maxStorageBytes == 0 ? 0 : Double(store.usedStorageBytes) / Double(store.storageSettings.maxStorageBytes))
+                    .accessibilityHidden(true)
+
+                Text("Storage \(store.usedStorageDescription) of \(store.storageLimitDescription)")
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.78))
+
+                Toggle("Downloaded only", isOn: $store.showDownloadedOnly)
+                    .font(.caption2)
+            }
+            .accessibilityElement(children: .contain)
+        }
     }
 }
 
@@ -637,13 +684,23 @@ private struct WatchPlaylistCard: View {
                 }
 
                 if store.isRemoteControlEnabled == false,
-                   episode.phoneHasLocalFile,
-                   store.isDownloaded(episode) == false {
-                    Text("Wait for episode to sync")
+                   let message = offlineMessage {
+                    Text(message)
                         .font(.caption2)
                         .foregroundStyle(.white.opacity(0.74))
                 }
             }
+        }
+    }
+
+    private var offlineMessage: LocalizedStringKey? {
+        switch store.offlineState(for: episode) {
+        case .ready, .syncing: nil
+        case .waitingForPhone: "Waiting for the iPhone to send it"
+        case .waitingForNetwork: "Waiting for a permitted network"
+        case .failed: "Download failed. Tap Download to retry."
+        case .storageFull: "Not enough watch storage"
+        case .notAvailable: "Streaming only. Not available offline."
         }
     }
 

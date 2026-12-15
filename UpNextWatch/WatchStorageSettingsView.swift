@@ -43,6 +43,25 @@ struct WatchStorageSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Keep Offline") {
+                Picker(
+                    "Episodes",
+                    selection: Binding(
+                        get: { store.keepAheadCount },
+                        set: { store.setKeepAheadCount($0) }
+                    )
+                ) {
+                    Text("Whole playlist").tag(0)
+                    ForEach([1, 3, 5, 10], id: \.self) { count in
+                        Text("Next \(count)").tag(count)
+                    }
+                }
+
+                Text("Keeps the first episodes of the selected playlist on the watch, within the storage limit. Episodes you download yourself stay until you remove them.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             if WatchCellularSupport.canUseCellularDownloads {
                 Section("Network") {
                     Toggle(

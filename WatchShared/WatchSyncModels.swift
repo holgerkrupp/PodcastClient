@@ -428,21 +428,27 @@ struct WatchStorageSettings: Codable, Hashable, Sendable {
     var maxStorageBytes: Int64 = defaultLimitBytes
     var allowCellularDownloads: Bool = false
     var playbackMode: WatchPlaybackMode = .local
+    /// How many playlist episodes (from the top) the Watch keeps on its own.
+    /// 0 means the whole playlist, as far as the storage limit allows.
+    var keepAheadCount: Int = 0
 
     private enum CodingKeys: String, CodingKey {
         case maxStorageBytes
         case allowCellularDownloads
         case playbackMode
+        case keepAheadCount
     }
 
     init(
         maxStorageBytes: Int64 = defaultLimitBytes,
         allowCellularDownloads: Bool = false,
-        playbackMode: WatchPlaybackMode = .local
+        playbackMode: WatchPlaybackMode = .local,
+        keepAheadCount: Int = 0
     ) {
         self.maxStorageBytes = maxStorageBytes
         self.allowCellularDownloads = allowCellularDownloads
         self.playbackMode = playbackMode
+        self.keepAheadCount = keepAheadCount
     }
 
     init(from decoder: any Decoder) throws {
@@ -450,6 +456,7 @@ struct WatchStorageSettings: Codable, Hashable, Sendable {
         maxStorageBytes = try container.decodeIfPresent(Int64.self, forKey: .maxStorageBytes) ?? Self.defaultLimitBytes
         allowCellularDownloads = try container.decodeIfPresent(Bool.self, forKey: .allowCellularDownloads) ?? false
         playbackMode = try container.decodeIfPresent(WatchPlaybackMode.self, forKey: .playbackMode) ?? .local
+        keepAheadCount = max(0, try container.decodeIfPresent(Int.self, forKey: .keepAheadCount) ?? 0)
     }
 }
 

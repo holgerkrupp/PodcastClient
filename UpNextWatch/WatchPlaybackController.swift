@@ -507,6 +507,7 @@ final class WatchPlaybackController: ObservableObject {
     private func finishReplacingCurrentItem(_ item: AVPlayerItem, sourceURL: URL, episode: WatchSyncEpisode) {
         fallbackEpisode = episode
         currentEpisodeID = episode.episodeURL
+        store?.protectedEpisodeID = episode.episodeURL
         currentSourceURL = sourceURL
         playPosition = episode.playPosition ?? 0
         lastSyncedPosition = playPosition
