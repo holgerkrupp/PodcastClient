@@ -1,326 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Adding to this list…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird dieser Liste hinzugefügt …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajout à cette liste…"
-          }
-        }
-      }
-    },
-    "Not available from its feed yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Im Feed noch nicht verfügbar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore disponible dans son flux"
-          }
-        }
-      }
-    },
-    "Sign-in needed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anmeldung erforderlich"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connexion requise"
-          }
-        }
-      }
-    },
-    "Waiting for a connection" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wartet auf eine Verbindung"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En attente d’une connexion"
-          }
-        }
-      }
-    },
-    "Waiting to load" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wartet auf das Laden"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En attente de chargement"
-          }
-        }
-      }
-    },
-    "Loading episode…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Episode wird geladen …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chargement de l’épisode…"
-          }
-        }
-      }
-    },
-    "Podcast not loaded yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podcast noch nicht geladen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podcast pas encore chargé"
-          }
-        }
-      }
-    },
-    "Episode not loaded yet" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Episode noch nicht geladen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Épisode pas encore chargé"
-          }
-        }
-      }
-    },
-    "Your podcasts are loading on this device. Episodes appear as they arrive." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Podcasts werden auf diesem Gerät geladen. Episoden erscheinen, sobald sie eintreffen."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vos podcasts se chargent sur cet appareil. Les épisodes apparaissent au fur et à mesure."
-          }
-        }
-      }
-    },
-    "This device is offline. Restoring continues when it’s back online." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Gerät ist offline. Die Wiederherstellung wird fortgesetzt, sobald es wieder online ist."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet appareil est hors connexion. La restauration reprendra lorsqu’il sera de nouveau en ligne."
-          }
-        }
-      }
-    },
-    "iCloud hasn’t delivered your data yet. Up Next tries again automatically." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud hat deine Daten noch nicht geliefert. Up Next versucht es automatisch erneut."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud n’a pas encore transmis vos données. Up Next réessaie automatiquement."
-          }
-        }
-      }
-    },
-    "Checking iCloud for saved episodes. You can keep using the app." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud wird nach gesicherten Episoden durchsucht. Du kannst die App weiter benutzen."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recherche des épisodes enregistrés dans iCloud. Vous pouvez continuer à utiliser l’app."
-          }
-        }
-      }
-    },
-    "Restoring Your Inbox" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Eingang wird wiederhergestellt"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restauration de votre boîte de réception"
-          }
-        }
-      }
-    },
-    "Restoring Your Playlist" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Wiedergabeliste wird wiederhergestellt"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restauration de votre playlist"
-          }
-        }
-      }
-    },
-    "Restoring Your Up Next" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Up Next wird wiederhergestellt"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restauration de votre Up Next"
-          }
-        }
-      }
-    },
-    "Loading your podcasts on this device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Podcasts werden auf diesem Gerät geladen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chargement de vos podcasts sur cet appareil"
-          }
-        }
-      }
-    },
-    "Loading your podcasts on this device: %lld of %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Podcasts werden auf diesem Gerät geladen: %1$lld von %2$lld"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chargement de vos podcasts sur cet appareil : %1$lld sur %2$lld"
-          }
-        }
-      }
-    },
-    "Offline. Restoring continues when you’re back online." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Offline. Die Wiederherstellung wird fortgesetzt, sobald du wieder online bist."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hors connexion. La restauration reprendra dès que vous serez de nouveau en ligne."
-          }
-        }
-      }
-    },
-    "iCloud is taking longer than usual. Trying again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud braucht länger als gewöhnlich. Neuer Versuch läuft."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud met plus de temps que d’habitude. Nouvelle tentative en cours."
-          }
-        }
-      }
-    },
-    "Checking iCloud for your Up Next" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud wird nach deinem Up Next durchsucht"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recherche de votre Up Next dans iCloud"
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "de" : {
@@ -632,6 +312,9 @@
           }
         }
       }
+    },
+    "%@ left on the watch" : {
+
     },
     "%@ local records" : {
       "localizations" : {
@@ -2157,6 +1840,16 @@
         }
       }
     },
+    "%lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
     "%lld of %lld episodes ready. A private podcast needs you to sign in on this device." : {
       "localizations" : {
         "en" : {
@@ -2553,6 +2246,9 @@
     "1 matching passage" : {
 
     },
+    "1 press · Play or pause" : {
+
+    },
     "1.5×" : {
       "localizations" : {
         "de" : {
@@ -2617,6 +2313,9 @@
         }
       }
     },
+    "2 presses · Forward" : {
+
+    },
     "2.5×" : {
       "localizations" : {
         "de" : {
@@ -2648,6 +2347,9 @@
           }
         }
       }
+    },
+    "3 presses · Back" : {
+
     },
     "3×" : {
       "localizations" : {
@@ -3594,6 +3296,22 @@
     "Adding an episode to a playlist removes it from Inbox. You can also remove it directly when you are done triaging." : {
 
     },
+    "Adding to this list…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird dieser Liste hinzugefügt …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajout à cette liste…"
+          }
+        }
+      }
+    },
     "Additional destinations" : {
 
     },
@@ -3873,6 +3591,9 @@
           }
         }
       }
+    },
+    "AirPods with stem controls, AirPods Max, and EarPods use these common media gestures. Exact behavior depends on your device and settings." : {
+
     },
     "All" : {
 
@@ -5832,6 +5553,9 @@
     "Chapter at %@" : {
 
     },
+    "Chapter end %@" : {
+
+    },
     "Chapter link" : {
       "localizations" : {
         "de" : {
@@ -6102,6 +5826,38 @@
         }
       }
     },
+    "Checking iCloud for saved episodes. You can keep using the app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud wird nach gesicherten Episoden durchsucht. Du kannst die App weiter benutzen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche des épisodes enregistrés dans iCloud. Vous pouvez continuer à utiliser l’app."
+          }
+        }
+      }
+    },
+    "Checking iCloud for your Up Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud wird nach deinem Up Next durchsucht"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de votre Up Next dans iCloud"
+          }
+        }
+      }
+    },
     "Checking matching episodes…" : {
 
     },
@@ -6120,6 +5876,9 @@
           }
         }
       }
+    },
+    "Checking the Up Next folder in iCloud Drive. Files that are still downloading from iCloud appear once they are available." : {
+
     },
     "Choose a duration from 1 minute to 24 hours." : {
       "localizations" : {
@@ -6212,6 +5971,9 @@
           }
         }
       }
+    },
+    "Choose Chapter to move between available chapter boundaries, or Seconds to use Skip forward seconds and Skip back seconds. If the episode has no chapters, Chapter mode falls back to those seconds." : {
+
     },
     "Choose how long downloaded files remain after an episode is archived." : {
       "localizations" : {
@@ -6646,6 +6408,9 @@
     "Collections group podcasts by your own interests. Deleting a collection never deletes a podcast or its episodes." : {
 
     },
+    "Common headphone gestures" : {
+
+    },
     "Companion Links" : {
       "localizations" : {
         "de" : {
@@ -6704,6 +6469,9 @@
           }
         }
       }
+    },
+    "Connect your headphones, then start an episode in Up Next. On AirPods 3, AirPods 4, and AirPods Pro, press the stem once to play or pause, twice for the forward command, or three times for the back command. On AirPods Max, use the Digital Crown instead. Wired EarPods use the middle button." : {
+
     },
     "Connected accounts" : {
       "localizations" : {
@@ -6836,6 +6604,9 @@
           }
         }
       }
+    },
+    "Control playback with headphones" : {
+
     },
     "Control Up Next playback." : {
       "localizations" : {
@@ -8615,6 +8386,9 @@
         }
       }
     },
+    "Download failed. Tap Download to retry." : {
+
+    },
     "Download paused" : {
 
     },
@@ -8775,6 +8549,9 @@
           }
         }
       }
+    },
+    "Downloaded only" : {
+
     },
     "Downloading episode" : {
 
@@ -9232,6 +9009,9 @@
         }
       }
     },
+    "Episode end" : {
+
+    },
     "Episode File" : {
       "localizations" : {
         "de" : {
@@ -9340,6 +9120,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Épisode non trouvé"
+          }
+        }
+      }
+    },
+    "Episode not loaded yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode noch nicht geladen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Épisode pas encore chargé"
           }
         }
       }
@@ -11525,6 +11321,41 @@
         }
       }
     },
+    "iCloud Drive isn’t available" : {
+
+    },
+    "iCloud hasn’t delivered your data yet. Up Next tries again automatically." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud hat deine Daten noch nicht geliefert. Up Next versucht es automatisch erneut."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud n’a pas encore transmis vos données. Up Next réessaie automatiquement."
+          }
+        }
+      }
+    },
+    "iCloud is taking longer than usual. Trying again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud braucht länger als gewöhnlich. Neuer Versuch läuft."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud met plus de temps que d’habitude. Nouvelle tentative en cours."
+          }
+        }
+      }
+    },
     "iCloud Sync" : {
       "localizations" : {
         "de" : {
@@ -11572,6 +11403,9 @@
           }
         }
       }
+    },
+    "If a gesture does not work, check that Up Next is the active Now Playing app, that the headphones are connected to the device playing the episode, and that your headphone settings send the intended next or previous media command." : {
+
     },
     "If an episode is missing, refresh the show directly and check its latest published item and any visible feed or sign-in error. Scheduled work has no guaranteed interval." : {
       "localizations" : {
@@ -11685,6 +11519,9 @@
           }
         }
       }
+    },
+    "Import from Files" : {
+
     },
     "Import from OPML, review what is new, and export your current library whenever you need it." : {
       "localizations" : {
@@ -12199,6 +12036,9 @@
     "Keep links for" : {
 
     },
+    "Keep Offline" : {
+
+    },
     "Keep playback controls and the selected playlist available from the macOS menu bar." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -12279,6 +12119,9 @@
           }
         }
       }
+    },
+    "Keeps the first episodes of the selected playlist on the watch, within the storage limit. Episodes you download yourself stay until you remove them." : {
+
     },
     "Keeps the first episodes of this playlist downloaded, in playlist order. Later episodes download as the ones above them leave the playlist. Downloads already on this device are never deleted by this setting." : {
       "localizations" : {
@@ -13199,6 +13042,22 @@
         }
       }
     },
+    "Loading episode…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode wird geladen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de l’épisode…"
+          }
+        }
+      }
+    },
     "Loading episodes..." : {
       "localizations" : {
         "de" : {
@@ -13362,6 +13221,38 @@
         }
       }
     },
+    "Loading your podcasts on this device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Podcasts werden auf diesem Gerät geladen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de vos podcasts sur cet appareil"
+          }
+        }
+      }
+    },
+    "Loading your podcasts on this device: %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Podcasts werden auf diesem Gerät geladen: %1$lld von %2$lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chargement de vos podcasts sur cet appareil : %1$lld sur %2$lld"
+          }
+        }
+      }
+    },
     "Loading…" : {
       "localizations" : {
         "de" : {
@@ -13492,6 +13383,9 @@
           }
         }
       }
+    },
+    "Looking for audio files…" : {
+
     },
     "Lunar New Year" : {
       "localizations" : {
@@ -14902,6 +14796,9 @@
         }
       }
     },
+    "Next %lld" : {
+
+    },
     "Next chapter" : {
       "localizations" : {
         "de" : {
@@ -15056,6 +14953,9 @@
           }
         }
       }
+    },
+    "No audio files found" : {
+
     },
     "No Bookmarks saved for this podcast." : {
       "localizations" : {
@@ -15979,6 +15879,22 @@
         }
       }
     },
+    "Not available from its feed yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im Feed noch nicht verfügbar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore disponible dans son flux"
+          }
+        }
+      }
+    },
     "Not connected" : {
       "localizations" : {
         "de" : {
@@ -16010,6 +15926,9 @@
           }
         }
       }
+    },
+    "Not enough watch storage" : {
+
     },
     "Not Now" : {
 
@@ -16279,6 +16198,22 @@
         }
       }
     },
+    "Offline. Restoring continues when you’re back online." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Offline. Die Wiederherstellung wird fortgesetzt, sobald du wieder online bist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors connexion. La restauration reprendra dès que vous serez de nouveau en ligne."
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "de" : {
@@ -16346,6 +16281,12 @@
           }
         }
       }
+    },
+    "On iPhone or iPad, open Up Next → Settings → Playback → Skip Controls. Under Lock Screen, Control Center & CarPlay, set Forward button and Back button to Seconds or Chapter independently. These settings are shared with other external playback controls, not specific to one headset." : {
+
+    },
+    "On iPhone or iPad: Settings → Playback → Skip Controls." : {
+
     },
     "On-device language models are not available on this device." : {
       "localizations" : {
@@ -19335,6 +19276,22 @@
         }
       }
     },
+    "Podcast not loaded yet" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast noch nicht geladen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast pas encore chargé"
+          }
+        }
+      }
+    },
     "Podcast Overrides" : {
       "localizations" : {
         "de" : {
@@ -20482,6 +20439,9 @@
         }
       }
     },
+    "Pull down to try again. If it keeps happening, check that iCloud Drive is turned on, or use Import from Files." : {
+
+    },
     "Pull new episodes from the phone, then send the ones you want into %@." : {
       "localizations" : {
         "de" : {
@@ -20529,6 +20489,9 @@
           }
         }
       }
+    },
+    "Put MP3, M4A and other audio files in the iCloud Drive > Up Next folder that Up Next creates (a folder you create yourself with the same name isn’t watched), then pull down to scan again. For files anywhere else, use Import from Files." : {
+
     },
     "Queue" : {
       "localizations" : {
@@ -20712,6 +20675,9 @@
           }
         }
       }
+    },
+    "Ready offline" : {
+
     },
     "Ready to Subscribe (%lld)" : {
       "localizations" : {
@@ -22273,6 +22239,22 @@
     "Restoring Up Next" : {
 
     },
+    "Restoring Your Inbox" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Eingang wird wiederhergestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration de votre boîte de réception"
+          }
+        }
+      }
+    },
     "Restoring your playback progress and playlists" : {
       "localizations" : {
         "de" : {
@@ -22285,6 +22267,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restauration de votre progression de lecture et de vos playlists"
+          }
+        }
+      }
+    },
+    "Restoring Your Playlist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Wiedergabeliste wird wiederhergestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration de votre playlist"
           }
         }
       }
@@ -22302,6 +22300,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restauration de vos épisodes Up Next enregistrés…"
+          }
+        }
+      }
+    },
+    "Restoring Your Up Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Up Next wird wiederhergestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration de votre Up Next"
           }
         }
       }
@@ -23767,6 +23781,9 @@
         }
       }
     },
+    "Set Forward button to Chapter and Back button to Seconds. On compatible headphones, a forward command moves to the next chapter when one is available, while a back command rewinds by your configured interval. The in-app time-skip buttons still use seconds." : {
+
+    },
     "Set or clear the episode's Favorite flag, separately from bookmarks." : {
       "localizations" : {
         "de" : {
@@ -24881,6 +24898,9 @@
         }
       }
     },
+    "Sideloading is off" : {
+
+    },
     "Sign In" : {
       "localizations" : {
         "de" : {
@@ -24902,6 +24922,25 @@
     },
     "Sign in to a gpodder.net account first." : {
 
+    },
+    "Sign in to iCloud and turn on iCloud Drive for Up Next, then open this view again. You can still use Import from Files." : {
+
+    },
+    "Sign-in needed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anmeldung erforderlich"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion requise"
+          }
+        }
+      }
     },
     "Sign-In Needed" : {
 
@@ -26455,6 +26494,16 @@
         }
       }
     },
+    "Storage %@ of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Storage %1$@ of %2$@"
+          }
+        }
+      }
+    },
     "Storage Error" : {
       "localizations" : {
         "de" : {
@@ -26570,6 +26619,9 @@
           }
         }
       }
+    },
+    "Streaming only. Not available offline." : {
+
     },
     "Subscribe" : {
       "localizations" : {
@@ -27472,6 +27524,9 @@
         }
       }
     },
+    "The folder couldn’t be read" : {
+
+    },
     "The local library is clear. No iCloud account was available to scope the reset; sign into the original account and run Delete All Up Next Data again." : {
       "localizations" : {
         "de" : {
@@ -27535,6 +27590,9 @@
           }
         }
       }
+    },
+    "The operating system and your headphone model determine which media commands reach Up Next. AirPods 1 and 2 can use a double-tap assigned separately to each earbud in system settings. Other Bluetooth headphones and wired remotes may use different gestures. The chapter setting also changes the advertised system skip buttons, and the previous chapter action can restart the current chapter. Live streams cannot be skipped this way. Custom press-and-hold or multi-press patterns are not configurable in Up Next; Siri, volume and noise-control gestures are managed by the system or headphones. On Mac, the chapter-mode setting is not currently exposed in the Playback settings form. Open the Siri & Shortcuts guide for other hands-free actions, including bookmarking." : {
+
     },
     "The playback queue could not be read. Try again when your library is available." : {
       "localizations" : {
@@ -27992,6 +28050,22 @@
     },
     "This device is %@ over budget. A preview can show which unprotected files are eligible for cleanup." : {
 
+    },
+    "This device is offline. Restoring continues when it’s back online." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät ist offline. Die Wiederherstellung wird fortgesetzt, sobald es wieder online ist."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil est hors connexion. La restauration reprendra lorsqu’il sera de nouveau en ligne."
+          }
+        }
+      }
     },
     "This downloaded media format cannot be transcribed." : {
       "localizations" : {
@@ -28662,6 +28736,9 @@
           }
         }
       }
+    },
+    "To change the behavior for just one show, open the show in Library, choose Manage podcast → All Podcast Settings, enable the podcast's custom settings and check Skip Controls. The show can inherit the app defaults or override them." : {
+
     },
     "To create multiple designs, add the Generate Podcast Share Image action more than once with different design values." : {
       "localizations" : {
@@ -29338,6 +29415,9 @@
 
     },
     "Turn on Save Recent Links to keep a local history." : {
+
+    },
+    "Turn on Sideloading in Settings to watch the iCloud Drive > Up Next folder for audio files." : {
 
     },
     "Turns off timed, chapter, and episode-end sleep modes" : {
@@ -30313,6 +30393,9 @@
         }
       }
     },
+    "Use the media buttons on compatible headphones to play, pause, or move through an episode. Up Next's external skip settings choose between seconds and chapters." : {
+
+    },
     "Use the podcast feed identity from a podcast's details when entering a priority." : {
 
     },
@@ -30635,6 +30718,7 @@
       }
     },
     "Wait for episode to sync" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30650,7 +30734,26 @@
         }
       }
     },
+    "Waiting for a connection" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf eine Verbindung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente d’une connexion"
+          }
+        }
+      }
+    },
     "Waiting for a network connection." : {
+
+    },
+    "Waiting for a permitted network" : {
 
     },
     "Waiting for authentication" : {
@@ -30691,6 +30794,9 @@
         }
       }
     },
+    "Waiting for the iPhone to send it" : {
+
+    },
     "Waiting to be imported" : {
       "localizations" : {
         "de" : {
@@ -30703,6 +30809,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente d'être importé"
+          }
+        }
+      }
+    },
+    "Waiting to load" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf das Laden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de chargement"
           }
         }
       }
@@ -31097,6 +31219,9 @@
         }
       }
     },
+    "Whole playlist" : {
+
+    },
     "Will be skipped" : {
       "localizations" : {
         "de" : {
@@ -31363,6 +31488,22 @@
     "Your podcast credentials could not be accessed on this device. Unlock the device and try again." : {
 
     },
+    "Your podcasts are loading on this device. Episodes appear as they arrive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Podcasts werden auf diesem Gerät geladen. Episoden erscheinen, sobald sie eintreffen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos podcasts se chargent sur cet appareil. Les épisodes apparaissent au fur et à mesure."
+          }
+        }
+      }
+    },
     "Your saved episodes appear here when iCloud delivers them to this device." : {
       "localizations" : {
         "de" : {
@@ -31396,6 +31537,7 @@
       }
     },
     "Your Sideloading Folder is empty" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
