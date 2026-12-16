@@ -104,6 +104,48 @@ final class CloudKitFailureAnalyzerTests: XCTestCase {
         XCTAssertFalse(persisted.contains("My Private Show"))
     }
 
+    func testWrappedPartialFailureKeepsTheItemFailureFromEitherLevel() throws {
+        let failures = [
+            "private-record-one": cloudError(.batchRequestFailed),
+            "private-record-two": cloudError(
+                .invalidArguments,
+                reason: "Cannot create new field CD_note on CD_BookmarkSync for CD_MyPrivateShow"
+            )
+        ]
+        let publicBatches = [
+            "private-record-one": cloudError(.batchRequestFailed),
+            "private-record-two": cloudError(.batchRequestFailed)
+        ]
+        for publicItems in [[:], failures, publicBatches] {
+            let internalError = NSError(domain: "CKInternalErrorDomain", code: 1011, userInfo: [
+                CKPartialErrorsByItemIDKey: failures
+            ])
+            let report = CloudKitFailureAnalyzer.analyze(cloudError(.partialFailure, userInfo: [
+                NSUnderlyingErrorKey: internalError,
+                CKPartialErrorsByItemIDKey: publicItems
+            ]))
+
+            XCTAssertEqual(report.actionableGroups.map(\.name), ["invalidArguments"])
+            XCTAssertEqual(report.actionableGroups.map(\.count), [1])
+            XCTAssertEqual(report.batchFailureCount, 1)
+            let detail = try XCTUnwrap(report.actionableGroups.first?.detail)
+            XCTAssertTrue(detail.contains("schema_not_in_production"))
+            XCTAssertTrue(detail.contains("CD_BookmarkSync"))
+            XCTAssertTrue(detail.contains("CD_note"))
+            let persisted = String(decoding: try JSONEncoder().encode(report), as: UTF8.self)
+            XCTAssertFalse(persisted.contains("CD_MyPrivateShow"))
+            XCTAssertFalse(persisted.contains("private-record"))
+        }
+    }
+
+    func testPartialFailureWithEmptyItemErrorsKeepsTheWrapper() {
+        let report = CloudKitFailureAnalyzer.analyze(cloudError(.partialFailure, userInfo: [
+            CKPartialErrorsByItemIDKey: [String: NSError]()
+        ]))
+
+        XCTAssertEqual(report.actionableGroups.map(\.name), ["partialFailure"])
+    }
+
     func testOnlyTheSystemDeferralCodeIsTreatedAsDeferred() {
         XCTAssertTrue(CloudKitFailureAnalyzer.isSystemDeferral(NSError(domain: NSCocoaErrorDomain, code: 134_419)))
         XCTAssertFalse(CloudKitFailureAnalyzer.isSystemDeferral(NSError(domain: NSCocoaErrorDomain, code: 134_400)))

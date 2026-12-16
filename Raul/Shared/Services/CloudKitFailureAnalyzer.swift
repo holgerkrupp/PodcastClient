@@ -135,6 +135,8 @@ enum CloudKitFailureAnalyzer {
     private static let reasonCategories: [(phrase: String, category: String)] = [
         ("production schema", "schema_not_in_production"),
         ("cannot create new type", "schema_not_in_production"),
+        ("cannot create new field", "schema_not_in_production"),
+        ("does not exist in schema", "schema_element_missing"),
         ("invalid attempt to set value type", "field_type_mismatch"),
         ("not marked indexable", "field_not_indexable"),
         ("not marked queryable", "field_not_queryable"),
@@ -148,6 +150,14 @@ enum CloudKitFailureAnalyzer {
         ("permission", "permission"),
         ("schema", "schema_other")
     ]
+
+    /// Only known UserState record types and fields can enter a report. A
+    /// server message may also quote user-provided strings beginning with CD_.
+    private static let reportedSchemaNames = Set(UserStateCloudSchemaAudit.allowedModelNames.map { "CD_\($0)" })
+        .union([
+            "CD_accessProviderID", "CD_titleOverride", "CD_displaySettingsRawValue",
+            "CD_autoDownloadEpisodeLimit", "CD_note", "CD_autoDownloadFilterJSON"
+        ])
 
     private static let internalErrorDomain = "CKInternalErrorDomain"
     private static let maximumDepth = 16
@@ -183,6 +193,20 @@ enum CloudKitFailureAnalyzer {
             if nsError.domain == CKErrorDomain,
                let inner = nsError.userInfo[NSUnderlyingErrorKey] as? NSError,
                inner.domain == internalErrorDomain {
+                if nsError.code == CKError.Code.partialFailure.rawValue {
+                    // The two levels can report different items from the same
+                    // batch. Count each item once and retain actionable errors.
+                    let publicItems = itemErrors(from: nsError)
+                    let items = itemErrors(from: inner).merging(publicItems) { innerItem, publicItem in
+                        isBatchFailure(publicItem) && !isBatchFailure(innerItem) ? innerItem : publicItem
+                    }
+                    if items.isEmpty == false {
+                        for item in items.values {
+                            visit(item, depth: depth + 1)
+                        }
+                        return
+                    }
+                }
                 record(nsError, detailSources: [nsError, inner])
                 return
             }
@@ -203,11 +227,9 @@ enum CloudKitFailureAnalyzer {
                 }
             }
 
-            if let partialErrors = partialErrorValues(nsError.userInfo[CKPartialErrorsByItemIDKey]) {
+            for child in itemErrors(from: nsError).values {
                 hasChildren = true
-                for child in partialErrors {
-                    visit(child, depth: depth + 1)
-                }
+                visit(child, depth: depth + 1)
             }
 
             let isCloudKit = nsError.domain == CKErrorDomain
@@ -275,22 +297,21 @@ enum CloudKitFailureAnalyzer {
                 value.reasonCategories.insert(match.category)
             }
             for match in text.matches(of: /\bCD_[A-Za-z0-9_]{1,64}\b/) {
-                value.schemaNames.insert(String(match.output))
+                let name = String(match.output)
+                if reportedSchemaNames.contains(name) {
+                    value.schemaNames.insert(name)
+                }
             }
         }
     }
 
-    private static func partialErrorValues(_ value: Any?) -> [NSError]? {
-        guard let value else { return nil }
-        let entries: [Any]
-        if let dictionary = value as? NSDictionary {
-            entries = dictionary.allValues
-        } else if let dictionary = value as? [AnyHashable: Any] {
-            entries = Array(dictionary.values)
-        } else {
-            return nil
-        }
-        return entries.compactMap { $0 as? NSError }
+    private static func itemErrors(from error: NSError) -> [AnyHashable: NSError] {
+        let items = error.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: Any] ?? [:]
+        return items.compactMapValues { $0 as? NSError }
+    }
+
+    private static func isBatchFailure(_ error: NSError) -> Bool {
+        error.domain == CKErrorDomain && error.code == CKError.Code.batchRequestFailed.rawValue
     }
 
     private static func safeReason(from error: NSError) -> String? {
