@@ -1810,7 +1810,7 @@ struct PodcastSettingsView: View {
             }
         }
 
-        Text("Chapter mode uses previous/next chapter buttons when the playing episode has chapters. Without chapters, external controls fall back to the selected seconds.")
+        Text("Forward and Back are independent. Chapter mode advertises the matching previous/next chapter command only when the playing episode has chapters; otherwise that command safely falls back to the selected seconds. These choices apply to Lock Screen, Control Center, CarPlay, media keys, and compatible headphone commands, while the in-app buttons remain time skips.")
             .font(.caption)
             .foregroundStyle(.secondary)
 #endif

@@ -74,7 +74,10 @@ class RemoteCommandCenter {
         
         RCC.skipForwardCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("skipForward")
-            guard self.hasPlayableEpisode else { return .commandFailed }
+            guard self.hasPlayableEpisode,
+                  self.player.remoteSkipForwardUsesChapter == false else {
+                return .commandFailed
+            }
             self.player.remoteSkipForward()
             return.success
         }
@@ -84,7 +87,10 @@ class RemoteCommandCenter {
         // <<
         RCC.skipBackwardCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("skipBack")
-            guard self.hasPlayableEpisode else { return .commandFailed }
+            guard self.hasPlayableEpisode,
+                  self.player.remoteSkipBackUsesChapter == false else {
+                return .commandFailed
+            }
             self.player.remoteSkipBack()
             return.success
         }
@@ -109,14 +115,20 @@ class RemoteCommandCenter {
         
         RCC.nextTrackCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("nextTrack")
-            guard self.hasPlayableEpisode else { return .commandFailed }
+            guard self.hasPlayableEpisode,
+                  self.player.remoteSkipForwardUsesChapter else {
+                return .commandFailed
+            }
             self.player.remoteSkipForward()
             return .success
         }
         
         RCC.previousTrackCommand.addTarget { _ in
             CarPlayDiagnostics.noteCommand("previousTrack")
-            guard self.hasPlayableEpisode else { return .commandFailed }
+            guard self.hasPlayableEpisode,
+                  self.player.remoteSkipBackUsesChapter else {
+                return .commandFailed
+            }
             self.player.remoteSkipBack()
             return .success
         }

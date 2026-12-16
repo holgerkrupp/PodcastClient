@@ -99,7 +99,7 @@ private enum UserGuideRegistry {
               summary: String(localized: "Use the media buttons on compatible headphones to play, pause, or move through an episode. Up Next's external skip settings choose between seconds and chapters."),
               steps: [String(localized: "Connect your headphones, then start an episode in Up Next. On AirPods 3, AirPods 4, and AirPods Pro, press the stem once to play or pause, twice for the forward command, or three times for the back command. On AirPods Max, use the Digital Crown instead. Wired EarPods use the middle button."), String(localized: "On iPhone or iPad, open Up Next → Settings → Playback → Skip Controls. Under Lock Screen, Control Center & CarPlay, set Forward button and Back button to Seconds or Chapter independently. These settings are shared with other external playback controls, not specific to one headset."), String(localized: "Choose Chapter to move between available chapter boundaries, or Seconds to use Skip forward seconds and Skip back seconds. If the episode has no chapters, Chapter mode falls back to those seconds."), String(localized: "To change the behavior for just one show, open the show in Library, choose Manage podcast → All Podcast Settings, enable the podcast's custom settings and check Skip Controls. The show can inherit the app defaults or override them."), String(localized: "If a gesture does not work, check that Up Next is the active Now Playing app, that the headphones are connected to the device playing the episode, and that your headphone settings send the intended next or previous media command.")],
               example: String(localized: "Set Forward button to Chapter and Back button to Seconds. On compatible headphones, a forward command moves to the next chapter when one is available, while a back command rewinds by your configured interval. The in-app time-skip buttons still use seconds."),
-              options: String(localized: "The operating system and your headphone model determine which media commands reach Up Next. AirPods 1 and 2 can use a double-tap assigned separately to each earbud in system settings. Other Bluetooth headphones and wired remotes may use different gestures. The chapter setting also changes the advertised system skip buttons, and the previous chapter action can restart the current chapter. Live streams cannot be skipped this way. Custom press-and-hold or multi-press patterns are not configurable in Up Next; Siri, volume and noise-control gestures are managed by the system or headphones. On Mac, the chapter-mode setting is not currently exposed in the Playback settings form. Open the Siri & Shortcuts guide for other hands-free actions, including bookmarking."), action: nil, related: ["player", "settings-playback", "chapters", "settings", "siri"]),
+              options: String(localized: "The operating system and your headphone model determine which media commands reach Up Next. AirPods 1 and 2 can use a double-tap assigned separately to each earbud in system settings. Other Bluetooth headphones and wired remotes may use different gestures. Forward and Back are independent, and the selected command is handled once: Seconds uses its configured interval; Chapter uses the matching previous/next chapter command when a verified chapter is available, then falls back safely to seconds. The chapter setting also changes the advertised system skip buttons, and the previous chapter action can restart the current chapter. Live streams cannot be skipped this way. Custom press-and-hold or multi-press patterns are not configurable in Up Next; Siri, volume and noise-control gestures are managed by the system or headphones. On Mac, the chapter-mode setting is not currently exposed in the Playback settings form. Open the Siri & Shortcuts guide for other hands-free actions, including bookmarking."), action: nil, related: ["player", "settings-playback", "chapters", "settings", "siri"]),
         .init(id: "now-playing-widget", title: "Use the Now Playing widget", category: .playback,
               aliases: ["widget", "home screen widget", "cover art", "chapter art", "skip controls", "widget blur", "frosted background"],
               summary: "The Now Playing widget shows the current episode artwork and provides playback controls from the Home Screen.",
@@ -143,11 +143,11 @@ private enum UserGuideRegistry {
               example: "Podcast name → Contains → Planet Money matches episodes from that show. Podcast feed URL → Contains searches the RSS address; existing rules using that field continue to search the address. Favorites and Saved for Later can be customized as Smart Playlist filters.",
               options: "The icon grid offers a curated set for common listening habits and podcast topics. An older icon that is no longer in the grid remains selected and appears as Current until you choose a new one. Playlist automatic downloads use the global network preference and the applicable podcast filter; a disabled playlist does not download merely because an episode was added. Up Next itself has Download episodes automatically turned on for all episodes; turn it off or set a limit in Up Next's playlist settings if you prefer to download queued episodes yourself. A manual Download action is separate and remains explicit. If the same episode is eligible through more than one playlist, only one transfer is registered. Eligible work is retried after a temporary network or background interruption while the playlist still contains it; iOS scheduling is opportunistic and not guaranteed at an exact time. Smart playlist membership is evaluated from your local library; the count shows Calculating while evaluation runs and Unavailable if it fails. Duration budgets use actual media duration; an episode with unknown duration is not counted as fitting the budget. Ordering and collection membership are definitions, not stored duplicate episode lists, so refreshing or syncing with the same inputs produces the same order. Playlist changes are saved on this device before completion; iCloud delivery can take longer. If Could Not Save Playlist appears, retry when storage is available. Keep the app installed while storage or synchronization recovers.", action: .section(.library, title: "Open Library"), related: ["queue-inbox", "downloads"]),
         .init(id: "refresh", title: "Refresh subscriptions", category: .refresh,
-              aliases: ["new episodes", "update feed", "refresh all", "refresh inbox", "CarPlay refresh", "last checked", "background refresh", "missing episodes", "incomplete import", "catalogue repair"],
+              aliases: ["new episodes", "update feed", "refresh all", "refresh inbox", "refresh podcasts", "Refresh podcasts", "Shortcut refresh", "CarPlay refresh", "last checked", "last successful refresh", "background refresh", "foreground refresh", "processing refresh", "predicted release", "HEAD", "GET", "conditional request", "304", "missing episodes", "incomplete import", "catalogue repair", "neue Folgen", "Aktualisieren"],
               summary: "Refreshing checks subscribed podcast feeds for changes. Different refresh routes use different work and iOS controls when scheduled work can run.",
-              steps: ["For one show, open its detail page and choose Refresh.", "For all shows, use the refresh action in the Library or podcast list. In CarPlay, open Inbox and choose Refresh in the navigation bar.", "If an expected episode is missing, open that show and refresh it; then check for a feed error or authentication issue."],
+              steps: ["For one show, open its detail page and choose Refresh.", "For all shows, use Refresh podcasts in the Library or podcast list. The same action is available to supported Shortcuts and App Intents; it requests a refresh opportunity but does not make iOS run background work immediately. In CarPlay, open Inbox and choose Refresh in the navigation bar.", "If an expected episode is missing, open that show and refresh it; then check Feed Information for the last check, last parsed feed, refresh outcome, pending import, or authentication issue.", "If the feed was unchanged, wait for the publisher to publish or correct the feed. If the check failed, retry when the network or credentials are available. If the feed was parsed but the episode is still absent, confirm its release date and feed identity with the publisher."] ,
               example: "A feed can be checked without importing a new episode. “Last checked” and “last successful refresh” describe different outcomes.",
-              options: "A single-podcast manual refresh fetches the feed directly. Refresh All can first ask the server whether feeds changed. Pending imports remain retryable after unchanged HTTP checks. Opening a subscribed podcast with an incomplete or old local catalogue may start a throttled, quiet recovery; it does not fetch again on every opening. Episodes committed by discovery or background refresh also update an open podcast detail while keeping its sort and filters. Recovery preserves playback, archives, bookmarks, playlists, downloads, settings, and subscription identity. Older or undated episodes remain outside Inbox under the normal subscription policy. The CarPlay Inbox Refresh action uses the same shared refresh run as the iPhone Library, disables itself while that run is active, and reloads the Inbox when it finishes. If the run cannot complete, CarPlay offers Retry without interrupting playback. Quiet and background refreshes check a bounded number of eligible feeds within time, battery, and OS scheduling limits; fast checks may allow a run to cover more subscriptions, but they do not promise an exact interval or that every feed is checked in one run. While audio is playing, a background pass may check one feed serially with a short time limit; feed work stays low priority, and the processing pass skips transcript imports during playback. Up Next requests another general feed-check opportunity after 30 minutes; iOS may defer it or not launch it. A foreground catch-up retries for a few minutes when CloudKit export, library backfill, or another refresh temporarily blocks it; keep Up Next active for that retry window. A predicted-release refresh probes the due feed and fetches it when due. To review background refresh availability, queued task eligibility, and recent run or skip outcomes on a TestFlight build, open Settings → iCloud Sync → Support Diagnostics and copy or share the report. An eligible time is only the earliest iOS may run a task. A missing launch record does not reveal why iOS did not launch it. The refresh section contains aggregate counts and no feed addresses, credentials, episode titles, or individual listening-history entries.", action: .section(.library, title: "Open Library"), related: ["subscribe", "downloads", "feed-information"]),
+              options: "A single-podcast manual refresh performs a real feed GET and parses the response. Refresh All, quiet foreground refresh, and many scheduled checks may first use a HEAD or conditional HTTP request (for example ETag or Last-Modified); an unchanged response such as 304 means the server did not report new feed bytes, not that every local import is complete. A changed or unverified response is fetched with GET before episodes are imported. Pending imports remain retryable after unchanged HTTP checks. Opening a subscribed podcast with an incomplete or old local catalogue may start a throttled, quiet recovery; it does not fetch again on every opening. Episodes committed by discovery or background refresh also update an open podcast detail while keeping its sort and filters. Recovery preserves playback, archives, bookmarks, playlists, downloads, settings, and subscription identity. Older or undated episodes remain outside Inbox under the normal subscription policy. The CarPlay Inbox Refresh action uses the same shared refresh run as the iPhone Library, disables itself while that run is active, and reloads the Inbox when it finishes. If the run cannot complete, CarPlay offers Retry without interrupting playback. Quiet and background refreshes check a bounded number of eligible feeds within time, battery, and OS scheduling limits; fast checks may allow a run to cover more subscriptions, but they do not promise an exact interval or that every feed is checked in one run. While audio is playing, a background pass may check one feed serially with a short time limit; feed work stays low priority, and the processing pass skips transcript imports during playback. Up Next requests another general feed-check opportunity after 30 minutes; iOS may defer it or not launch it. A foreground catch-up retries for a few minutes when CloudKit export, library backfill, or another refresh temporarily blocks it; keep Up Next active for that retry window. A predicted-release refresh probes the due feed and fetches it when due. To review background refresh availability, queued task eligibility, and recent run or skip outcomes on a TestFlight build, open Settings → iCloud Sync → Support Diagnostics and copy or share the report. An eligible time is only the earliest iOS may run a task. A missing launch record does not reveal why iOS did not launch it. The refresh section contains aggregate counts and no feed addresses, credentials, episode titles, or individual listening-history entries.", action: .section(.library, title: "Open Library"), related: ["subscribe", "downloads", "feed-information"]),
         .init(id: "downloads", title: "Download episodes and manage storage", category: .refresh,
               aliases: ["offline", "automatic download", "cache", "cancel download", "remove download", "trash download", "stalled download", "retry download"],
               summary: "Downloaded episode files support offline listening. Temporary artwork and data caches are separate from episode downloads.",
@@ -227,9 +227,9 @@ private enum UserGuideRegistry {
               example: "A live item is provided by the show feed; a scheduled live item appears before its start time, while ended or stale broadcasts are omitted.",
               options: "Widgets, CarPlay, Apple Watch, notifications, SharePlay, and the macOS menu bar player have different platform and OS availability. The app only shows controls supported by the current build and device. On Apple Watch, open Now Playing to see separate Apple Watch and iPhone source cards. Choose a card to open that source's compact artwork-first player: source selection stays in the navigation bar, Audio Output is the small trailing navigation-bar button, progress and one circular back/play-forward transport row follow, and chapters scroll below. On the Apple Watch playlist, the Ready offline card shows how many episodes are actually stored on the watch, the time left, and a Downloaded only switch; each episode explains whether it is waiting for the iPhone, a permitted network, or storage. In the watch Settings, Keep Offline limits automatic downloads to the next few episodes within the storage limit. The selected source receives transport, chapter, and volume controls, while an unavailable iPhone state remains clearly marked. Apple Watch uses the native system volume control for the selected source. If the system does not expose a route picker, use Apple Watch Control Center or the iPhone output picker. Skip buttons follow the effective seconds or chapter settings for the selected episode. On iPhone, open Settings → Integrations and turn off Show artwork in CarPlay to use text-only CarPlay if artwork causes instability; playback and navigation remain available. The preference applies as CarPlay refreshes or reconnects. In text-only mode, use the Playback actions row below the current episode to open Chapters or Bookmark current position. In CarPlay, open Settings → Appearance to turn on Show episode duration in CarPlay playlists; the current podcast or subtitle secondary text stays in place and known finite positive durations are appended after it. The setting applies when the connected playlist refreshes. Open Playlists to choose a regular or smart playlist and Inbox to review new episodes. If CarPlay connects while Up Next is in the background, Now Playing is available immediately and the library menu appears after the app becomes active. Episode text appears before available covers load. The vehicle sets the maximum number of rows a CarPlay list can display; use Up Next on iPhone to reach items beyond that limit.", action: .section(.queue, title: "Open Up Next"), related: ["refresh", "player", "settings", "queue-inbox", "playlists"]),
         .init(id: "troubleshoot-refresh", title: "An expected episode is missing", category: .help,
-              aliases: ["feed did not update", "no new episodes", "refresh error", "authentication"],
+              aliases: ["feed did not update", "no new episodes", "refresh error", "authentication", "unchanged feed", "304", "feed GET", "missing episode flow", "Folge fehlt", "keine neuen Folgen"],
               summary: "A successful feed check does not always mean the publisher has published a new item or that it has reached its expected release time.",
-              steps: ["Open the podcast and run its manual Refresh action.", "Check the podcast row's upper-left status label and the podcast's latest episode date.", "If the episode is still missing, confirm the feed address with the publisher and try again when the server is available."],
+              steps: ["Open the podcast and run its manual Refresh action; this performs the direct feed request.", "Open Manage podcast → Feed Information and compare Last parsed feed, Last successful refresh, Refresh outcome, and any pending episode import. A last checked time alone does not prove that new feed content was downloaded.", "If the result is unchanged, check the publisher's feed and release date. If it is a server, network, or authentication failure, fix that condition and retry. If parsing succeeded but the item is absent, confirm the feed identity and ask the publisher to publish the episode in the feed.", "If the episode is present in the feed but not in Inbox, check its release date and the subscription's Inbox policy; older or undated items can remain in the podcast's Library without entering Inbox."],
               example: "Scheduled refresh is controlled by iOS and may run later than requested. Opening the app does not guarantee every feed will be fetched immediately.",
               options: "A row label such as Possibly Cancelled, Feed Unavailable, Authentication Missing, or Feed Issue summarizes the latest stored status; it does not change the subscription. Open the podcast for its current refresh details and recovery actions. Servers can be offline, require updated authentication, or report that a feed is unchanged. Refresh All may avoid downloading an unchanged feed body; a single manual refresh requests the feed directly.", action: .section(.library, title: "Open Library"), related: ["refresh", "subscribe", "private-feed-authentication"]),
         .init(id: "private-feed-authentication", title: "Fix podcast authentication", category: .help,
@@ -252,49 +252,128 @@ private enum UserGuideRegistry {
 struct SettingsHelpView: View {
     @State private var searchText = ""
 
-    private var filteredTopics: [UserGuideTopic] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.isEmpty == false else { return UserGuideRegistry.topics }
-        return UserGuideRegistry.topics.filter { $0.searchableText.localizedCaseInsensitiveContains(query) }
+    private var searchResults: [UserGuideTopic] {
+        UserGuideRegistry.topics.compactMap { topic in
+            topic.searchScore(for: searchText).map { (topic, $0) }
+        }.sorted { lhs, rhs in
+            lhs.1 == rhs.1 ? lhs.0.title.localizedStandardCompare(rhs.0.title) == .orderedAscending : lhs.1 > rhs.1
+        }
     }
 
     var body: some View {
         List {
-            if searchText.isEmpty {
+            if searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Section {
                     NavigationLink {
                         UserGuideArticleView(topic: UserGuideRegistry.topic(id: "first-listen")!)
                     } label: {
-                        Label("Getting started", systemImage: "sparkles")
+                        GuideHomeRow(title: "Getting started", summary: "Follow the shortest path from finding a show to playing an episode.", symbol: "sparkles")
                     }
                 } header: { Text("Start here") }
-            }
-
-            ForEach(UserGuideCategory.allCases) { category in
-                let categoryTopics = filteredTopics.filter { $0.category == category }
-                if categoryTopics.isEmpty == false {
-                    Section {
-                        ForEach(categoryTopics) { topic in
-                            NavigationLink {
-                                UserGuideArticleView(topic: topic)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(topic.title).foregroundStyle(.primary)
-                                    Text(topic.summary).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }
-                                .padding(.vertical, 3)
-                            }
+                Section("Browse by topic") {
+                    ForEach(UserGuideCategory.allCases) { category in
+                        NavigationLink(value: category) {
+                            GuideHomeRow(title: category.rawValue, summary: category.rawValue, symbol: category.symbol)
                         }
-                    } header: {
-                        Label(category.rawValue, systemImage: category.symbol)
+                    }
+                }
+            } else if searchResults.isEmpty {
+                ContentUnavailableView("No guide topics found", systemImage: "magnifyingglass", description: Text("Try a screen name or action such as queue, speed, or download."))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section("Search results") {
+                    ForEach(searchResults) { topic in
+                        GuideTopicRow(topic: topic)
                     }
                 }
             }
         }
-        .listStyle(.inset)
+        .listStyle(.insetGrouped)
         .searchable(text: $searchText, prompt: "Search the guide")
         .navigationTitle("Using Up Next")
         .platformInlineNavigationTitle()
+        .navigationDestination(for: UserGuideCategory.self) { category in
+            UserGuideCategoryView(category: category, searchText: $searchText)
+        }
+    }
+}
+
+private struct UserGuideCategoryView: View {
+    let category: UserGuideCategory
+    @Binding var searchText: String
+
+    private var topics: [UserGuideTopic] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return UserGuideRegistry.topics.filter { $0.category == category && (query.isEmpty || $0.searchScore(for: query) != nil) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(topics) { topic in
+                    GuideTopicRow(topic: topic)
+                }
+            } header: {
+                Label(category.rawValue, systemImage: category.symbol)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .searchable(text: $searchText, prompt: "Search this category")
+        .navigationTitle(category.rawValue)
+        .platformInlineNavigationTitle()
+    }
+}
+
+private struct GuideHomeRow: View {
+    let title: String
+    let summary: String
+    let symbol: String
+
+    var body: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                Text(summary).font(.subheadline).foregroundStyle(.secondary)
+            }
+        } icon: {
+            Image(systemName: symbol).symbolRenderingMode(.hierarchical).foregroundStyle(.tint)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+private struct GuideTopicRow: View {
+    let topic: UserGuideTopic
+
+    var body: some View {
+        NavigationLink {
+            UserGuideArticleView(topic: topic)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(topic.title).foregroundStyle(.primary)
+                Text(topic.summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                Text(topic.category.rawValue).font(.caption).foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+}
+
+private extension UserGuideTopic {
+    func searchScore(for query: String) -> Int? {
+        let tokens = query.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .split(whereSeparator: { $0.isWhitespace || $0.isPunctuation }).map(String.init)
+        guard tokens.isEmpty == false else { return nil }
+        let title = self.title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        let aliases = aliases.map { $0.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current) }
+        let body = searchableText.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        guard tokens.allSatisfy({ token in title.contains(token) || aliases.contains(where: { $0.contains(token) }) || body.contains(token) }) else { return nil }
+        return tokens.reduce(0) { score, token in
+            if title.contains(token) { return score + 100 }
+            if aliases.contains(where: { $0.contains(token) }) { return score + 60 }
+            return score + 10
+        }
     }
 }
 
@@ -397,11 +476,12 @@ private struct UserGuideArticleView: View {
 
 private struct RefreshGuideDiagram: View {
     private let paths: [(String, String)] = [
-        ("Refresh one show", "Fetch the feed directly to recheck it."),
-        ("Refresh all shows", "Check for changes first; fetch feed content when needed."),
-        ("Expected release", "Check the due show, then fetch even if the quick check looks unchanged."),
+        ("Refresh one show", "Use a direct GET and parse the feed now."),
+        ("Refresh all shows", "Check eligible feeds for changes first; GET and import only when needed."),
+        ("Expected release", "Check the due show, then fetch it when due even if the quick check is unchanged."),
         ("Scheduled refresh", "Work through a limited set when iOS grants time."),
-        ("Add or import a feed", "Fetch and validate its feed content.")
+        ("Add or import a feed", "Fetch and validate its feed content."),
+        ("Shortcut: Refresh podcasts", "Ask the app for a refresh opportunity; iOS still controls when background work runs.")
     ]
 
     var body: some View {
@@ -422,7 +502,7 @@ private struct RefreshGuideDiagram: View {
                     }
                 }
             }
-            Text("If an episode is missing, refresh the show directly and check its latest published item and any visible feed or sign-in error. Scheduled work has no guaranteed interval.")
+            Text("Missing episode? Refresh the show directly → check Feed Information → if unchanged, check the publisher's feed and release date → if failed, fix network or credentials and retry → if parsed but absent, contact the publisher. Scheduled work has no guaranteed interval.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 4)
