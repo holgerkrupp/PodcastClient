@@ -14,15 +14,18 @@ enum QueueRestoreRows {
     /// Puts each missing member into its saved place between the local rows.
     /// Local rows keep their own order and are never dropped.
     static func merge(localKeys: [String], members: [PlaylistRestoreMember]) -> [QueueRestoreRow] {
-        let shown = Set(localKeys)
+        let positionsByKey = Dictionary(
+            localKeys.enumerated().map { ($0.element, $0.offset) },
+            uniquingKeysWith: { first, _ in first }
+        )
         var rows: [QueueRestoreRow] = []
         var next = 0
         for member in members {
             if let localKey = member.localKey {
-                guard let index = localKeys.firstIndex(of: localKey), index >= next else { continue }
+                guard let index = positionsByKey[localKey], index >= next else { continue }
                 rows += (next...index).map(QueueRestoreRow.local)
                 next = index + 1
-            } else if shown.contains(member.id) == false {
+            } else if positionsByKey[member.id] == nil {
                 rows.append(.placeholder(member))
             }
         }
@@ -55,72 +58,35 @@ enum QueueRestoreRows {
 /// removable or movable.
 struct QueuePlaceholderRow: View {
     let member: PlaylistRestoreMember
-    let isRetrying: Bool
-    let onRetry: () -> Void
-
-    private enum DisplayState {
-        case loading, waiting, offline, needsLogin, unavailable, adding
-    }
-
-    private var displayState: DisplayState {
-        let monitor = LibraryRestoreMonitor.shared
-        switch member.status {
-        case .notShownYet: return .adding
-        case .needsLogin: return .needsLogin
-        case .pending, .waiting, .unavailable: break
-        }
-        if monitor.isOffline { return .offline }
-        if let key = member.feedKey, monitor.inFlightFeedKeys.contains(key) { return .loading }
-        if member.status == .pending, monitor.isHydrating { return .loading }
-        // Feeds not reached yet must not look failed during the first restore.
-        if member.status != .unavailable || LibraryBootstrapMonitor.shared.phase.isRestoring {
-            return .waiting
-        }
-        return .unavailable
-    }
 
     var body: some View {
-        let state = displayState
         HStack(spacing: 12) {
             artwork
                 .frame(width: 56, height: 56)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Group {
-                        if let title = member.episodeTitle, title.isEmpty == false {
-                            Text(title)
-                        } else {
-                            Text("Episode not loaded yet")
-                        }
+                Group {
+                    if let title = member.episodeTitle, title.isEmpty == false {
+                        Text(title)
+                    } else {
+                        Text("Loading episode…")
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(2)
-
-                    Group {
-                        if let title = member.podcastTitle, title.isEmpty == false, title != "Loading..." {
-                            Text(title)
-                        } else {
-                            Text("Podcast not loaded yet")
-                        }
-                    }
-                    .font(.caption)
-                    .lineLimit(1)
-
-                    status(state)
-                        .font(.caption)
                 }
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .combine)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
 
-                actions(state)
-                    .font(.caption)
-                    .buttonStyle(.borderless)
+                if let title = member.podcastTitle, title.isEmpty == false, title != "Loading..." {
+                    Text(title)
+                        .font(.caption)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 0)
         }
         .padding(.vertical, 4)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder
@@ -137,49 +103,6 @@ struct QueuePlaceholderRow: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(.quaternary, in: .rect(cornerRadius: 8))
-        }
-    }
-
-    @ViewBuilder
-    private func status(_ state: DisplayState) -> some View {
-        switch state {
-        case .loading:
-            Label("Loading episode…", systemImage: "arrow.down.circle")
-        case .waiting:
-            Label("Waiting to load", systemImage: "clock")
-        case .offline:
-            Label("Waiting for a connection", systemImage: "wifi.slash")
-        case .needsLogin:
-            Label("Sign-in needed", systemImage: "lock")
-        case .unavailable:
-            Label("Not available from its feed yet", systemImage: "exclamationmark.circle")
-        case .adding:
-            Label("Adding to this list…", systemImage: "arrow.triangle.2.circlepath")
-        }
-    }
-
-    @ViewBuilder
-    private func actions(_ state: DisplayState) -> some View {
-        HStack(spacing: 16) {
-            if state == .needsLogin, let feed = member.feed {
-                NavigationLink {
-                    RestoreSignInDestination(feed: feed)
-                } label: {
-                    Text("Sign In")
-                }
-                .fixedSize()
-            }
-            if state == .waiting || state == .unavailable || state == .needsLogin {
-                Button(action: onRetry) {
-                    if isRetrying {
-                        Text("Retrying…")
-                    } else {
-                        Text("Retry")
-                    }
-                }
-                .disabled(isRetrying)
-                .accessibilityHint(Text("Loads the missing podcast feeds again"))
-            }
         }
     }
 }

@@ -2819,6 +2819,7 @@ actor PodcastModelActor {
         await InboxChangeBroadcaster.notifyInboxDidChange()
         await PodcastFeedImportInvalidationBroadcaster.notify()
         await MainActor.run {
+            ModelContainerManager.shared.playlistFeedDidCommit(feed, in: modelContainer)
             NotificationCenter.default.post(
                 name: .podcastFeedImportDidCommit,
                 object: feed,

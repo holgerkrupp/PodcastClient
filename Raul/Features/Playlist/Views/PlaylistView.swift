@@ -402,29 +402,21 @@ private struct ManualPlaylistPageView: View {
     }
 
     var body: some View {
-        let rows = displayRows
         let isRestoringLibrary = LibraryBootstrapMonitor.shared.phase.isRestoring
+        let rows = displayRows(includingPlaceholders: isRestoringLibrary)
         QueuePageLayout(
             projection: projection,
             filterState: $filterState,
             // "0 episodes" would be a false claim while entries are still coming.
-            hidesEmptySummary: isRestoringLibrary || rows.isEmpty == false
+            hidesEmptySummary: isRestoringLibrary
         ) {
             if hasBuiltProjection == false {
                 Color.clear
             } else if projection.entries.isEmpty && rows.isEmpty {
                 if isRestoringLibrary {
                     LibraryRestoringView(content: isDefaultQueue ? .upNext : .playlist)
-                } else if restoreStatus.hasLoadedFacts == false {
-                    Color.clear
                 } else {
-                    PlaylistEmptyView(
-                        title: playlist.displayTitle,
-                        isSmartPlaylist: false,
-                        isDefaultQueue: isDefaultQueue,
-                        playlistID: playlist.id,
-                        playlistSyncID: playlist.storeSplitSyncID
-                    )
+                    PlaylistEmptyView(title: playlist.displayTitle)
                 }
             } else if filteredEntries.isEmpty && (filterState.isFiltering || rows.isEmpty) {
                 ContentUnavailableView {
@@ -446,11 +438,7 @@ private struct ManualPlaylistPageView: View {
                         case .local(let index):
                             episodeRow(at: index, position: item.position, count: rows.count)
                         case .placeholder(let member):
-                            QueuePlaceholderRow(
-                                member: member,
-                                isRetrying: restoreStatus.isRetrying,
-                                onRetry: retryRestore
-                            )
+                            QueuePlaceholderRow(member: member)
                             .moveDisabled(true)
                             .deleteDisabled(true)
                             .listRowSeparator(.hidden)
@@ -516,12 +504,11 @@ private struct ManualPlaylistPageView: View {
                 }
             }
         }
-        .refreshesPlaylistRestoreStatus(
-            restoreStatus,
+        .modifier(PlaylistRestoreRefreshModifier(
+            model: restoreStatus,
             playlistSyncID: playlist.storeSplitSyncID,
-            isDefaultQueue: isDefaultQueue,
-            resolvedCount: projection.count
-        )
+            isRestoring: isRestoringLibrary
+        ))
         .onChange(of: playlist.id) { _, _ in
             filterState.clear()
         }
@@ -555,13 +542,13 @@ private struct ManualPlaylistPageView: View {
 
     /// Local rows with the not yet loaded members in their saved places.
     /// Filters only ever apply to local episodes.
-    private var displayRows: [DisplayRow] {
+    private func displayRows(includingPlaceholders: Bool) -> [DisplayRow] {
         let entries = filteredEntries
-        let rows: [QueueRestoreRow] = filterState.isFiltering
+        let rows: [QueueRestoreRow] = (filterState.isFiltering || includingPlaceholders == false)
             ? entries.indices.map(QueueRestoreRow.local)
             : QueueRestoreRows.merge(
                 localKeys: localMemberKeys,
-                members: restoreStatus.facts.members
+                members: restoreStatus.members(for: playlist.storeSplitSyncID)
             )
         return rows.enumerated().compactMap { position, row in
             switch row {
@@ -608,15 +595,6 @@ private struct ManualPlaylistPageView: View {
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
             .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
-        }
-    }
-
-    private func retryRestore() {
-        let syncID = playlist.storeSplitSyncID
-        let resolved = projection.count
-        let isQueue = isDefaultQueue
-        Task {
-            await restoreStatus.retry(playlistSyncID: syncID, isDefaultQueue: isQueue, resolvedCount: resolved)
         }
     }
 

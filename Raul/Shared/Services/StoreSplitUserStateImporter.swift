@@ -15,6 +15,12 @@ struct StoreSplitUserStateImportResult: Sendable {
     var episodeStatesApplied = 0
     var playlistsApplied = 0
     var playlistEntriesApplied = 0
+    var playlistProjectionSuperseded = false
+    var didChangePlaylistProjection: Bool {
+        (streamMetrics[.playlists]?.saves ?? 0) > 0
+            || (streamMetrics[.playlistEntries]?.saves ?? 0) > 0
+    }
+
     var bookmarksApplied = 0
     var preferencesApplied = 0
     var listeningHistoryApplied = 0
@@ -39,6 +45,7 @@ struct StoreSplitUserStateImportResult: Sendable {
 
 actor StoreSplitUserStateImporter {
     private var sourceReadFailed = false
+    private let preparesPlaylistMembership: Bool
     private let sourcePageSize = 200
     private let historyPageSize = 100
     /// Page size for the last-resort feed scan. Kept small so each batch of
@@ -117,11 +124,13 @@ actor StoreSplitUserStateImporter {
         continuesDuringPlayback: Bool = false,
         episodeStatesUpdatedSince: Date? = nil,
         cursorSuiteName: String? = nil,
-        forcesFullPass: Bool = false
+        forcesFullPass: Bool = false,
+        preparesPlaylistMembership: Bool = true
     ) {
         let cursorDefaults = cursorSuiteName.flatMap { UserDefaults(suiteName: $0) }
         self.cursorDefaults = cursorDefaults
         self.forcesFullPass = forcesFullPass
+        self.preparesPlaylistMembership = preparesPlaylistMembership
         self.continuesDuringPlayback = continuesDuringPlayback
         self.episodeStatesUpdatedSince = episodeStatesUpdatedSince
         self.legacyContainer = legacyContainer
@@ -153,7 +162,8 @@ actor StoreSplitUserStateImporter {
         changedStreams: Set<StoreSplitUserStateStream> = Set(
             StoreSplitUserStateStream.allCases
         ),
-        cursorSuiteName: String? = StoreSplitImportCursorStore.importerSuiteName
+        cursorSuiteName: String? = StoreSplitImportCursorStore.importerSuiteName,
+        preparesPlaylistMembership: Bool = true
     ) async -> StoreSplitUserStateImportResult {
         // Run inline (not detached) so cancellation from the caller's task
         // propagates into the importer. A detached task would keep scanning the
@@ -168,7 +178,8 @@ actor StoreSplitUserStateImporter {
             continuesDuringPlayback: continuesDuringPlayback,
             episodeStatesUpdatedSince: episodeStatesUpdatedSince,
             cursorSuiteName: cursorSuiteName,
-            forcesFullPass: authoritativePlaylists
+            forcesFullPass: authoritativePlaylists,
+            preparesPlaylistMembership: preparesPlaylistMembership
         )
         var result = await importer.run(
             authoritativePlaylists: authoritativePlaylists,
@@ -1091,16 +1102,42 @@ actor StoreSplitUserStateImporter {
     ) async {
         // The single authority must exist and hold every queued local
         // intent before it is projected (#542).
-        await UpNextMembershipSeed.runIfNeeded(
-            libraryContainer: legacyContainer,
-            userStateContainer: userStateContainer
-        )
-        await PlaylistMembershipCommitter.replayPending(userStateContainer: userStateContainer)
+        if preparesPlaylistMembership {
+            await UpNextMembershipSeed.runIfNeeded(
+                libraryContainer: legacyContainer,
+                userStateContainer: userStateContainer
+            )
+            guard await PlaylistMembershipCommitter.replayPending(userStateContainer: userStateContainer) else {
+                // A stale synced tombstone or reorder may disagree with an
+                // acknowledged edit still in the local outbox.
+                result.failed += 1
+                return
+            }
+        }
+        guard let revision = PlaylistProjectionWriteFence.shared.snapshot() else {
+            result.playlistProjectionSuperseded = true
+            result.failed += 1
+            return
+        }
+        // A feed finishing must never seed or publish state. Capture the fence
+        // before checking the outbox so an edit during the check invalidates
+        // the snapshot, including edits that could only commit locally.
+        guard await PlaylistMembershipPendingChanges.shared.all().isEmpty else {
+            result.failed += 1
+            return
+        }
         refreshContexts()
         // Queue rows can arrive before their PlaylistSync header.
         let fetchedPlaylists: [Playlist]
         do {
-            _ = try Playlist.ensureDefaultQueueCommitted(in: legacyContext)
+            let prepared = try PlaylistProjectionWriteFence.shared.commitProjection(ifCurrent: revision) {
+                _ = try Playlist.ensureDefaultQueueCommitted(in: legacyContext)
+            }
+            guard prepared else {
+                result.playlistProjectionSuperseded = true
+                result.failed += 1
+                return
+            }
             fetchedPlaylists = try legacyContext.fetch(FetchDescriptor<Playlist>())
         } catch {
             result.failed += 1
@@ -1144,7 +1181,10 @@ actor StoreSplitUserStateImporter {
                        record.id != Playlist.defaultQueueSyncID,
                        record.id != Playlist.upNextMembershipID {
                         setIfChanged(playlist, \.hidden, true)
-                        for entry in playlist.items ?? [] { legacyContext.delete(entry) }
+                        for entry in playlist.items ?? [] {
+                            legacyContext.delete(entry)
+                            result.playlistEntriesApplied += 1
+                        }
                         localPlaylistByLogicalKey[logicalKey] = playlist
                         result.playlistsApplied += 1
                     }
@@ -1213,11 +1253,12 @@ actor StoreSplitUserStateImporter {
                 result.playlistsApplied += 1
             }
 
-            saveLegacyChanges(
+            guard saveLegacyChanges(
                 phase: "playlists_batch_\(playlistOffset)",
                 stream: .playlists,
+                playlistRevision: revision,
                 result: &result
-            )
+            ) else { return }
             if await shouldStop() {
                 result.interruptedByPlayback = true
                 return
@@ -1238,7 +1279,6 @@ actor StoreSplitUserStateImporter {
         legacyUpNextIDs.remove(Playlist.upNextMembershipID)
         for id in legacyUpNextIDs { localPlaylistBySyncedID[id] = nil }
 
-        var activeRemoteIdentitiesByPlaylistID: [String: Set<String>] = [:]
         var seenEntryIDs = Set<String>()
         // The same membership rule `PlaylistRestoreFacts` counts with (#519).
         var membership = PlaylistMembershipResolver()
@@ -1294,21 +1334,15 @@ actor StoreSplitUserStateImporter {
                 guard decision != .superseded else {
                     continue
                 }
-                if activeRemoteIdentitiesByPlaylistID[localPlaylistID] == nil {
-                    activeRemoteIdentitiesByPlaylistID[localPlaylistID] = []
-                }
-
                 if localEntriesByPlaylistID[localPlaylistID] == nil {
                     var entriesByIdentity: [String: PlaylistEntry] = [:]
                     for entry in playlist.ordered {
                         guard let episode = entry.episode else {
                             legacyContext.delete(entry)
+                            result.playlistEntriesApplied += 1
                             continue
                         }
-                        let identity = stableIdentityKey(
-                            feedURL: episode.stableEpisodeIdentity.feedURL,
-                            episodeID: episode.stableEpisodeIdentity.episodeID
-                        )
+                        let identity = PlaylistMembershipResolver.identityKey(for: episode)
                         if entriesByIdentity[identity] == nil {
                             entriesByIdentity[identity] = entry
                         } else {
@@ -1327,8 +1361,6 @@ actor StoreSplitUserStateImporter {
                     }
                     continue
                 }
-                activeRemoteIdentitiesByPlaylistID[localPlaylistID, default: []]
-                    .insert(identityKey)
                 guard let episode = episodesByIdentity[portableIdentityKey] else {
                     appendMissingPlaylistFeed(record.feedURL, to: &result)
                     missing.append(.init(stream: .playlistEntries, sourceRecordID: record.id,
@@ -1348,6 +1380,9 @@ actor StoreSplitUserStateImporter {
                 }
                 let entry: PlaylistEntry
                 if let existing = localEntriesByPlaylistID[localPlaylistID]?[identityKey] {
+                    guard existing.episode?.persistentModelID != episode.persistentModelID
+                            || existing.order != record.sortIndex
+                            || existing.dateAdded != record.addedAt else { continue }
                     entry = existing
                 } else {
                     let newEntry = PlaylistEntry(
@@ -1364,11 +1399,16 @@ actor StoreSplitUserStateImporter {
                 result.playlistEntriesApplied += 1
             }
 
-            guard persistMissingReferences(missing, result: &result) else { return }
+            if preparesPlaylistMembership {
+                guard persistMissingReferences(missing, result: &result) else { return }
+            } else if missing.isEmpty == false {
+                result.unresolvedStreams.insert(.playlistEntries)
+            }
 
             guard saveLegacyChanges(
                 phase: "playlist_entries_batch_\(entryOffset)",
                 stream: .playlistEntries,
+                playlistRevision: revision,
                 result: &result
             ) else { return }
             if await shouldStop() {
@@ -1761,6 +1801,7 @@ actor StoreSplitUserStateImporter {
     private func saveLegacyChanges(
         phase: String,
         stream: StoreSplitUserStateStream? = nil,
+        playlistRevision: UInt64? = nil,
         result: inout StoreSplitUserStateImportResult
     ) -> Bool {
         guard legacyContext.hasChanges else { return true }
@@ -1768,7 +1809,19 @@ actor StoreSplitUserStateImporter {
             + legacyContext.changedModelsArray.count
             + legacyContext.deletedModelsArray.count
         do {
-            try legacyContext.save()
+            if let playlistRevision {
+                let committed = try PlaylistProjectionWriteFence.shared.commitProjection(ifCurrent: playlistRevision) {
+                    try legacyContext.save()
+                }
+                guard committed else {
+                    legacyContext.rollback()
+                    result.playlistProjectionSuperseded = true
+                    result.failed += 1
+                    return false
+                }
+            } else {
+                try legacyContext.save()
+            }
             if let stream {
                 streamMetrics[stream, default: StoreSplitUserStateStreamMetrics()].saves += 1
                 streamMetrics[stream, default: StoreSplitUserStateStreamMetrics()].rowsChanged += changedRows

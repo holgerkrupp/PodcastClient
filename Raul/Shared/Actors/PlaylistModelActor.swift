@@ -369,13 +369,10 @@ actor PlaylistModelActor {
             // Local deletion may have committed while the authoritative removal
             // did not. Recreate the removal from stable episode identity on
             // retry; the completion date keeps a newer re-add winning.
-            await commitMembershipChanges(recoveryRemovalChanges(
+            try await commitMembershipChanges(recoveryRemovalChanges(
                 episodeURL: episodeURL,
                 date: dequeueDate
             ))
-            if modelContext.hasChanges {
-                try modelContext.save()
-            }
             return nextEpisodeURL
         }
 
@@ -415,18 +412,11 @@ actor PlaylistModelActor {
 
         // The authoritative removal is committed (or durably queued) first, so
         // completion dequeues even while UserState is unavailable.
-        await commitMembershipChanges(changes)
-
-        // Unlike saveIfNeeded(), propagate a failed commit. The player must not assume the
-        // queue advanced when the finished entry is still persisted.
-        if modelContext.hasChanges {
-            try modelContext.save()
-        }
+        try await commitMembershipChanges(changes)
 
         for affectedPlaylistID in affectedPlaylistIDs {
             scheduleAutoDownloadPolicy(for: affectedPlaylistID)
         }
-        reconcileProjectionSoon()
         Task { [modelContainer] in
             await PlayNextWidgetSync.refresh(
                 using: modelContainer,
@@ -902,12 +892,11 @@ actor PlaylistModelActor {
             // what it cannot see locally.
             if origin == .user, let identity = try fetchEpisode(byURL: episodeURL)?.stableEpisodeIdentity {
                 let order = membershipOrder(of: try fetchOrderedEntries())
-                await commitMembershipChanges([PlaylistMembershipChange(
+                try await commitMembershipChanges([PlaylistMembershipChange(
                     playlistID: playlist.storeSplitSyncID,
                     order: order,
                     removals: [identity]
                 )])
-                reconcileProjectionSoon()
             }
             return
         }
@@ -933,13 +922,11 @@ actor PlaylistModelActor {
         for (index, entry) in remaining.enumerated() {
             entry.order = index
         }
-        await commitMembershipChanges([PlaylistMembershipChange(
+        try await commitMembershipChanges([PlaylistMembershipChange(
             playlistID: playlist.storeSplitSyncID,
             order: membershipOrder(of: remaining),
             removals: identities
         )])
-        try modelContext.commitChangesIfNeeded()
-        reconcileProjectionSoon()
         scheduleAutoDownloadPolicy()
         Task {
             await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
@@ -983,13 +970,11 @@ actor PlaylistModelActor {
                 addedAt: moved.dateAdded ?? .distantPast
             )]
         } ?? []
-        await commitMembershipChanges([PlaylistMembershipChange(
+        try await commitMembershipChanges([PlaylistMembershipChange(
             playlistID: playlist.storeSplitSyncID,
             order: membershipOrder(of: reordered),
             upserts: upserts
         )])
-        if modelContext.hasChanges { try modelContext.save() }
-        reconcileProjectionSoon()
         scheduleAutoDownloadPolicy()
         Task {
             await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
@@ -1041,7 +1026,7 @@ actor PlaylistModelActor {
         // A shuffle explicitly moves every visible entry; each keeps its
         // existing addedAt.
         let shuffled = order.map { sorted[$0] }
-        await commitMembershipChanges([PlaylistMembershipChange(
+        try await commitMembershipChanges([PlaylistMembershipChange(
             playlistID: playlist.storeSplitSyncID,
             order: membershipOrder(of: shuffled),
             upserts: shuffled.compactMap { entry in
@@ -1053,10 +1038,6 @@ actor PlaylistModelActor {
                 }
             }
         )])
-        if modelContext.hasChanges {
-            try modelContext.save()
-        }
-        reconcileProjectionSoon()
         scheduleAutoDownloadPolicy()
         Task {
             await PlayNextWidgetSync.refresh(using: modelContainer, playlistIDs: Set([playlistID]))
@@ -1120,11 +1101,7 @@ actor PlaylistModelActor {
             }
         }
 
-        await commitMembershipChanges(changes)
-        if modelContext.hasChanges {
-            try modelContext.save()
-        }
-        reconcileProjectionSoon()
+        try await commitMembershipChanges(changes)
         for affectedPlaylistID in playlists {
             scheduleAutoDownloadPolicy(for: affectedPlaylistID)
         }
@@ -1147,29 +1124,38 @@ actor PlaylistModelActor {
         }
     }
 
-    /// Commits explicit membership changes to UserState before the caller saves
-    /// its local projection. When UserState is unavailable the committer queues
-    /// each change durably for replay, so this never fails a local mutation.
-    private func commitMembershipChanges(_ changes: [PlaylistMembershipChange]) async {
-        guard changes.isEmpty == false else { return }
-        await storeManager.prepareSplitStores()
-        let userStateContainer = await MainActor.run { storeManager.preparedUserStateContainer }
-        var queued = 0
-        for change in changes {
-            if await PlaylistMembershipCommitter.commit(change, userStateContainer: userStateContainer) == false {
-                queued += 1
-            }
+    /// Commits UserState or its durable outbox before saving the local
+    /// projection. Hold the edit fence across both writes so an overlapping
+    /// import cannot project the previous membership back into the library.
+    private func commitMembershipChanges(_ changes: [PlaylistMembershipChange]) async throws {
+        let userStateContainer: ModelContainer?
+        if changes.isEmpty {
+            userStateContainer = nil
+        } else {
+            await storeManager.prepareSplitStores()
+            userStateContainer = await storeManager.preparedUserStateContainer
         }
-        CrashBreadcrumbs.shared.record(
-            "store_split_playlist_membership_committed",
-            details: "changes=\(changes.count) queued=\(queued)"
-        )
-    }
-
-    /// Rebuilds the projection from the authority. Call only after the local
-    /// save so the import never races ahead of this device's own edit.
-    private func reconcileProjectionSoon() {
-        Task { [storeManager] in await storeManager.reconcileSplitRuntimePlaylists() }
+        let fence = PlaylistProjectionWriteFence.shared
+        fence.beginLocalEdit()
+        defer {
+            fence.endLocalEdit()
+            // Retry projection even if the local save failed after UserState
+            // committed. The outbox and the normal launch path cover a crash.
+            Task { [storeManager] in await storeManager.reconcileSplitRuntimePlaylists() }
+        }
+        if changes.isEmpty == false {
+            var queued = 0
+            for change in changes {
+                if await PlaylistMembershipCommitter.commit(change, userStateContainer: userStateContainer) == false {
+                    queued += 1
+                }
+            }
+            CrashBreadcrumbs.shared.record(
+                "store_split_playlist_membership_committed",
+                details: "changes=\(changes.count) queued=\(queued)"
+            )
+        }
+        try modelContext.commitChangesIfNeeded()
     }
 
     /// Shared tail of `insert` and both `add` overloads.
@@ -1197,12 +1183,10 @@ actor PlaylistModelActor {
         // ends after the store commit but before the asynchronous scheduler runs,
         // launch recovery still has the playlist ID to reconcile.
         PlaylistAutoDownloadCoordinator.recordPending(playlistID: playlistID)
-        await commitMembershipChanges([change])
-        if modelContext.hasChanges { try modelContext.save() }
+        try await commitMembershipChanges([change])
         // Hand off to the auto-download policy right after the local commit so
         // cancellation of the remaining follow-up work cannot orphan audio work.
         await drainAutoDownloadPolicy(origin: origin)
-        reconcileProjectionSoon()
         await notifyInboxDidChange()
         if startDownload {
             await startDownloadIfNeeded(episodeURL: episodeURL)

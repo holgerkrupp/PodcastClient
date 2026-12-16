@@ -221,7 +221,6 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
             : localPlaylist.map(PlaylistMembershipResolver.aliasIDs(for:)) ?? [playlistSyncID]
 
         var localIdentities = Set<String>()
-        var localKeysByEpisodeID: [String: Set<String>] = [:]
         if let localPlaylist {
             let playlistID = localPlaylist.id
             let entries: [PlaylistEntry]
@@ -237,9 +236,6 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                 guard let episode = entry.episode, episode.url != nil else { continue }
                 let key = PlaylistMembershipResolver.identityKey(for: episode)
                 localIdentities.insert(key)
-                if let episodeID = PlaylistMembershipResolver.episodeID(ofIdentityKey: key) {
-                    localKeysByEpisodeID[episodeID, default: []].insert(key)
-                }
             }
         }
 
@@ -273,19 +269,6 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
             } else {
                 unresolved.append(reference)
             }
-        }
-        // A reference whose feed URL spelling moved still matches its local
-        // entry by episode ID, but only when that ID is unambiguous here: the
-        // same GUID in two feeds is not a match.
-        unresolved.removeAll { reference in
-            guard let episodeID = PlaylistMembershipResolver.episodeID(ofIdentityKey: reference.identityKey),
-                  let candidates = localKeysByEpisodeID[episodeID], candidates.count == 1,
-                  let localKey = candidates.first,
-                  matchedLocal.contains(localKey) == false,
-                  effective[localKey] == nil else { return false }
-            matchedLocal.insert(localKey)
-            localKeyByReference[reference.identityKey] = localKey
-            return true
         }
         facts.resolvedCount = matchedLocal.count
         facts.localOnlyCount = localIdentities.subtracting(matchedLocal).count
@@ -360,9 +343,8 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                 .compactMap({ podcastByKey[$0] }).first else {
                 // No local podcast: a subscribed feed gets its stub from the
                 // importer, so this is usually an unsubscribed feed that only a
-                // playlist references. Hydration fetches it on request; while
-                // nothing runs, count it as not loaded (with Retry) rather than
-                // as an indefinite "restoring".
+                // playlist references. The hydration scheduler fetches it
+                // independently of the placeholder view.
                 facts.failedFeedCount += 1
                 facts.retryFeeds.append(feed)
                 statusByFeed[feedString] = .unavailable
@@ -385,8 +367,7 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
             let credential = metadata?.credentialState ?? .available
             let status: PlaylistRestoreMember.Status
             if hasEpisodes {
-                // Fetched, but without these episodes: nothing more arrives
-                // unless a fetch is running for it (see in-flight) or Retry.
+                // A fetched feed might not list this saved episode anymore.
                 facts.failedFeedCount += 1
                 facts.retryFeeds.append(podcastFeed)
                 status = .unavailable
@@ -448,15 +429,15 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
     }
 
     /// The unresolved references whose episode already exists in this
-    /// library, keyed by identity. Matched by feed-scoped identity; a bare
-    /// episode ID only counts when exactly one library episode has it.
-    /// Two batched fetches.
+    /// library, keyed by feed-scoped identity. A bare GUID from an unrelated
+    /// feed can never prove that this episode is already here.
     private static func locallyAvailableReferences(
         for references: [PlaylistMembershipResolver.Reference],
         in context: ModelContext
     ) -> [String: LocalAvailability] {
         var guids: [String] = []
         var urls: [URL] = []
+        var links: [URL] = []
         for reference in references {
             guard let episodeID = PlaylistMembershipResolver.episodeID(ofIdentityKey: reference.identityKey) else {
                 continue
@@ -466,6 +447,8 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
             } else if episodeID.hasPrefix("enclosure:") || episodeID.hasPrefix("episode:") {
                 let prefix = episodeID.hasPrefix("enclosure:") ? 10 : 8
                 if let url = URL(string: String(episodeID.dropFirst(prefix))) { urls.append(url) }
+            } else if episodeID.hasPrefix("link:"), let url = URL(string: String(episodeID.dropFirst(5))) {
+                links.append(url)
             }
         }
         var episodes: [Episode] = []
@@ -479,27 +462,18 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
                 predicate: #Predicate<Episode> { $0.url != nil && urls.contains($0.url!) }
             ))) ?? []
         }
-        var episodeByKey: [String: Episode] = [:]
-        var localKeysByEpisodeID: [String: Set<String>] = [:]
-        for episode in episodes {
-            let key = PlaylistMembershipResolver.identityKey(for: episode)
-            if episodeByKey[key] == nil { episodeByKey[key] = episode }
-            if let episodeID = PlaylistMembershipResolver.episodeID(ofIdentityKey: key) {
-                localKeysByEpisodeID[episodeID, default: []].insert(key)
-            }
+        if links.isEmpty == false {
+            episodes += (try? context.fetch(FetchDescriptor<Episode>(
+                predicate: #Predicate<Episode> { $0.link != nil && links.contains($0.link!) }
+            ))) ?? []
         }
+        let episodeByKey = Dictionary(
+            episodes.filter { $0.url != nil }.map { (PlaylistMembershipResolver.identityKey(for: $0), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         var found: [String: LocalAvailability] = [:]
         for reference in references {
-            let episode: Episode?
-            if let match = episodeByKey[reference.identityKey] {
-                episode = match
-            } else if let episodeID = PlaylistMembershipResolver.episodeID(ofIdentityKey: reference.identityKey),
-                      let keys = localKeysByEpisodeID[episodeID], keys.count == 1, let key = keys.first {
-                episode = episodeByKey[key]
-            } else {
-                episode = nil
-            }
-            guard let episode else { continue }
+            guard let episode = episodeByKey[reference.identityKey] else { continue }
             found[reference.identityKey] = PlaylistMembershipResolver.isStaleCompletion(
                 for: episode, addedAt: reference.addedAt
             ) ? .staleCompletion : .available(
@@ -571,6 +545,7 @@ final class LibraryRestoreMonitor {
     /// Bumped after each relevant feed commit and incremental publish, so
     /// status views re-read their counts without polling.
     private(set) var revision = 0
+    private(set) var membershipRevision = 0
     private(set) var isOffline = false
 
     private init() {}
@@ -599,7 +574,10 @@ final class LibraryRestoreMonitor {
         revision &+= 1
     }
 
-    func membershipPublished() { revision &+= 1 }
+    func membershipPublished() {
+        revision &+= 1
+        membershipRevision &+= 1
+    }
 
     func connectivityChanged(isOffline: Bool) {
         guard self.isOffline != isOffline else { return }

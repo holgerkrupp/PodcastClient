@@ -1147,7 +1147,13 @@ class ModelContainerManager: ObservableObject {
     /// Referenced feeds committed since the last incremental publication.
     private var hydrationPublishPendingFeeds: Set<String> = []
     private var hydrationPublishTask: Task<Void, Never>?
+    private var hydrationPublishRunID: UUID?
     private var hydrationPublishApplyTask: Task<StoreSplitUserStateImportResult, Never>?
+    /// A successful playlist import tells us which already-saved members
+    /// would become visible after a later feed commit.
+    private var unresolvedPlaylistFeeds: [URL] = []
+    private var playlistFeedKeysCommittedDuringImport: Set<String> = []
+
     /// The import task's importer pass has finished and it is waiting for
     /// hydration before re-running; an incremental publish may use the gap.
     private var userStateImportAwaitingHydration = false
@@ -2524,6 +2530,7 @@ class ModelContainerManager: ObservableObject {
                 reason: "local_library_migration"
             )
             StoreCutoverState.cleanUpStaleSubscriptionsIfNeeded(library: library, userState: userState)
+            resumePendingPlaylistProjection()
         }
     }
 
@@ -3656,6 +3663,7 @@ class ModelContainerManager: ObservableObject {
         userStateImportTask = task
         _ = await task.value
         userStateImportTask = nil
+        resumePendingPlaylistProjection()
     }
 
     func playbackDidStop() async {
@@ -4146,35 +4154,31 @@ class ModelContainerManager: ObservableObject {
         )
     }
 
-    /// Lightweight playlist hydration for split-only runtimes. Legacy upgrade
-    /// reads retain their shipping authority and background migration policy.
+    /// Reconcile after local membership commits and successful CloudKit
+    /// imports. An overlapping importer or unfinished migration keeps the
+    /// request pending until the writer or gate releases it.
     func reconcileSplitRuntimePlaylists() async {
+        pendingSplitRuntimePlaylistReconciliation = true
+        guard heavyStoreWorkMayRunInCurrentAppState,
+              await DeleteAllDataService.awaitPortableStatePublicationAllowed() else { return }
         await awaitDeferredCacheMigrations()
         guard runtimeStoreReadiness == .ready,
               let runtime = preparedContainer,
-              let userState = preparedUserStateContainer else {
-            if StoreCutoverState.isDeferredMigrationPending == false {
-                pendingSplitRuntimePlaylistReconciliation = true
-            }
-            return
-        }
-        // Until this device's own data has reached UserState, the library is the
-        // more complete record; the migration imports when it finishes. The
-        // exception is an empty local queue, such as an old install coming back:
-        // it has nothing to lose, and the copy can take a long time or fail.
+              let userState = preparedUserStateContainer else { return }
+        // Until this device's own data has reached UserState, the library is
+        // the more complete record. An empty local queue can show saved items
+        // while a legacy copy is still pending.
         guard StoreCutoverState.isDeferredMigrationPending == false
                 || localDefaultQueueIsEmpty(in: runtime) else { return }
-        SupportDiagnosticsRecorder.shared.record("Playlist hydration started")
-        guard await buildCompatibilityProjectionIfNeeded() == .ready else {
-            pendingSplitRuntimePlaylistReconciliation = true
-            return
-        }
-        if let userStateImportTask {
-            pendingSplitRuntimePlaylistReconciliation = true
-            _ = await userStateImportTask.value
-            return
-        }
+        guard await buildCompatibilityProjectionIfNeeded() == .ready,
+              !Task.isCancelled,
+              DeleteAllDataService.hasPendingLocalReset == false,
+              userStateImportTask == nil,
+              hydrationPublishApplyTask == nil,
+              pendingSplitRuntimePlaylistReconciliation else { return }
+
         pendingSplitRuntimePlaylistReconciliation = false
+        SupportDiagnosticsRecorder.shared.record("Playlist hydration started")
         let cache = preparedCacheContainer
         let task = Task {
             await StoreSplitUserStateImporter.apply(
@@ -4183,9 +4187,6 @@ class ModelContainerManager: ObservableObject {
                 cacheContainer: cache,
                 authoritativePlaylists: false,
                 projectListeningHistoryToLegacy: false,
-                // Membership is small and bounded; a late tombstone or
-                // reorder must not wait until the user stops listening, or
-                // the visible queue stays divergent all session (#542).
                 continuesDuringPlayback: true,
                 changedStreams: [.playlists]
             )
@@ -4193,27 +4194,70 @@ class ModelContainerManager: ObservableObject {
         userStateImportTask = task
         let result = await task.value
         userStateImportTask = nil
-        if result.failed > 0 {
+        guard result.failed == 0, result.interruptedByPlayback == false else {
             pendingSplitRuntimePlaylistReconciliation = true
-        }
-        if result.interruptedByPlayback {
-            playlistReconciliationDeferredForPlayback = true
-        }
-        if result.failed == 0,
-           result.interruptedByPlayback == false,
-           await refreshFeedsForMissingPlaylistEpisodes(result.playlistFeedsToBootstrap, in: runtime) {
-            await reconcileSplitRuntimePlaylists()
+            playlistReconciliationDeferredForPlayback = result.interruptedByPlayback
+            SupportDiagnosticsRecorder.shared.record("Playlist hydration deferred")
+            if result.playlistProjectionSuperseded, PlaylistProjectionWriteFence.shared.snapshot() != nil {
+                resumePendingPlaylistProjection()
+            }
             return
         }
-        NotificationCenter.default.post(name: .splitRuntimeDidHydrate, object: nil)
+        recordUnresolvedPlaylistFeeds(result.playlistFeedsToBootstrap)
+        LibraryRestoreMonitor.shared.membershipPublished()
+        if result.didChangePlaylistProjection {
+            NotificationCenter.default.post(name: .splitRuntimeDidHydrate, object: nil)
+        }
         SupportDiagnosticsRecorder.shared.record(
             "Playlist hydration finished",
-            detail: result.failed == 0 ? "completed" : "deferred (local operation failed)"
+            detail: "applied=\(result.playlistEntriesApplied), pending feeds=\(result.playlistFeedsToBootstrap.count)"
         )
-        CrashBreadcrumbs.shared.record("split_runtime_playlist_import", details: "failed=\(result.failed),pending_feeds=\(result.playlistFeedsToBootstrap.count)")
-        if result.failed == 0, pendingSplitRuntimePlaylistReconciliation {
-            pendingSplitRuntimePlaylistReconciliation = false
-            await reconcileSplitRuntimePlaylists()
+        resumePendingPlaylistProjection()
+        if await refreshFeedsForMissingPlaylistEpisodes(result.playlistFeedsToBootstrap, in: runtime) {
+            // The pool can hand off before its debounce fires. Keep only the
+            // actual committed feeds pending and finish locally after it exits.
+            resumePendingPlaylistProjection()
+        }
+    }
+
+    private func resumePendingPlaylistProjection() {
+        guard heavyStoreWorkMayRunInCurrentAppState,
+              userStateImportTask == nil,
+              hydrationPublishApplyTask == nil else { return }
+        if pendingSplitRuntimePlaylistReconciliation {
+            Task { [weak self] in await self?.reconcileSplitRuntimePlaylists() }
+        }
+        if let key = hydrationPublishPendingFeeds.first {
+            scheduleHydrationPublish(feedKey: key, runStartedAt: .now)
+        }
+    }
+
+    /// Ordinary refresh, subscription, and resumed imports also write the
+    /// local episode graph. Reproject only when that commit can unblock
+    /// known unresolved membership, including a commit overlapping a read.
+    func playlistFeedDidCommit(_ feed: URL, in container: ModelContainer) {
+        guard preparedContainer === container else { return }
+        let keys = feed.podcastFeedComparisonKeys
+        if userStateImportTask != nil || hydrationPublishApplyTask != nil {
+            playlistFeedKeysCommittedDuringImport.formUnion(keys)
+        }
+        scheduleCommittedPlaylistFeeds(matching: keys)
+    }
+
+    private func recordUnresolvedPlaylistFeeds(_ feeds: [URL]) {
+        unresolvedPlaylistFeeds = feeds
+        let committed = playlistFeedKeysCommittedDuringImport
+        playlistFeedKeysCommittedDuringImport.removeAll()
+        scheduleCommittedPlaylistFeeds(matching: committed)
+    }
+
+    private func scheduleCommittedPlaylistFeeds(matching keys: Set<String>) {
+        guard keys.isEmpty == false else { return }
+        for feed in unresolvedPlaylistFeeds where !feed.podcastFeedComparisonKeys.isDisjoint(with: keys) {
+            scheduleHydrationPublish(
+                feedKey: PodcastFeedIdentity.normalizedFeedURLString(feed),
+                runStartedAt: .now
+            )
         }
     }
 
@@ -4498,27 +4542,6 @@ class ModelContainerManager: ObservableObject {
         }
     }
 
-    /// Targeted Retry from a Queue/playlist restore status. Re-fetches the
-    /// referenced feeds now (skipping their backoff), then re-projects the
-    /// playlist streams, which requests any feed still missing an episode.
-    func retryPlaylistRestore(feeds: [URL]) async {
-        guard runtimeStoreReadiness == .ready else {
-            await StoreSplitWorkCoordinator.shared.runManualReconcile(authoritativePlaylists: false)
-            return
-        }
-        // A user's explicit Retry clears the in-process request backoff.
-        requestedFeedBackoff.removeAll()
-        CrashBreadcrumbs.shared.record("restore_user_retry", details: "feeds=\(feeds.count)")
-        _ = await hydratePendingSubscriptions(
-            requestedFeeds: feeds,
-            reason: "user_retry",
-            ignoresFailureBackoff: true
-        )
-        guard Task.isCancelled == false else { return }
-        await reconcileSplitRuntimePlaylists()
-        LibraryRestoreMonitor.shared.membershipPublished()
-    }
-
     /// Retry from Settings → iCloud Sync: fetch every due never-fetched
     /// subscription now, skipping failure backoff (credential gates remain).
     func retryLibraryFill() async {
@@ -4747,6 +4770,7 @@ class ModelContainerManager: ObservableObject {
             // re-runs the import (or a reconcile) right after this returns.
             hydrationPublishTask?.cancel()
             hydrationPublishTask = nil
+            hydrationPublishRunID = nil
             _ = await hydrationPublishApplyTask?.value
             monitor.hydrationFinished()
             let elapsed = LibraryRestoreSignposts.milliseconds(startedAt.duration(to: .now))
@@ -4778,7 +4802,10 @@ class ModelContainerManager: ObservableObject {
             cacheContainer: cache,
             authoritativePlaylists: false,
             projectListeningHistoryToLegacy: false,
-            changedStreams: [.playlists, .playlistEntries, .queueEntries]
+            continuesDuringPlayback: true,
+            changedStreams: [.playlistEntries],
+            cursorSuiteName: nil,
+            preparesPlaylistMembership: false
         )
     }
 
@@ -4791,21 +4818,27 @@ class ModelContainerManager: ObservableObject {
     private func scheduleHydrationPublish(feedKey: String, runStartedAt: ContinuousClock.Instant) {
         hydrationPublishPendingFeeds.insert(feedKey)
         guard hydrationPublishTask == nil else { return }
+        let runID = UUID()
+        hydrationPublishRunID = runID
         hydrationPublishTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.hydrationPublishRunID == runID {
+                    self.hydrationPublishTask = nil
+                    self.hydrationPublishRunID = nil
+                }
+            }
             while true {
                 do {
                     try await Task.sleep(for: Self.hydrationPublishDebounce)
                 } catch {
                     return
                 }
-                guard let self else { return }
-                guard self.hydrationPublishPendingFeeds.isEmpty == false,
-                      Task.isCancelled == false,
-                      self.heavyStoreWorkMayRunInCurrentAppState else {
-                    self.hydrationPublishTask = nil
-                    return
-                }
-                await self.publishHydratedPlaylistMembership(runStartedAt: runStartedAt)
+                guard self.hydrationPublishRunID == runID,
+                      self.hydrationPublishPendingFeeds.isEmpty == false,
+                      !Task.isCancelled,
+                      self.heavyStoreWorkMayRunInCurrentAppState else { return }
+                if await self.publishHydratedPlaylistMembership(runStartedAt: runStartedAt) == false { return }
             }
         }
     }
@@ -4813,13 +4846,17 @@ class ModelContainerManager: ObservableObject {
     /// Projects playlist and queue references onto episodes that just arrived.
     /// Runs only when no other importer pass is writing: either nothing holds
     /// `userStateImportTask`, or its holder is parked waiting for hydration.
-    private func publishHydratedPlaylistMembership(runStartedAt: ContinuousClock.Instant) async {
-        guard runtimeStoreReadiness == .ready,
+    private func publishHydratedPlaylistMembership(runStartedAt: ContinuousClock.Instant) async -> Bool {
+        guard await DeleteAllDataService.awaitPortableStatePublicationAllowed(),
+              !Task.isCancelled,
+              heavyStoreWorkMayRunInCurrentAppState,
+              runtimeStoreReadiness == .ready,
               compatibilityProjectionTask == nil,
               StoreCutoverState.isDeferredMigrationPending == false,
               DeleteAllDataService.hasPendingLocalReset == false,
               let runtime = preparedContainer,
-              let userState = preparedUserStateContainer else { return }
+              let userState = preparedUserStateContainer,
+              hydrationPublishApplyTask == nil else { return false }
         let ownsImportSlot: Bool
         if userStateImportTask == nil {
             ownsImportSlot = true
@@ -4828,7 +4865,7 @@ class ModelContainerManager: ObservableObject {
         } else {
             // Another importer pass is writing; it or the import that follows
             // hydration projects these feeds. Keep them pending.
-            return
+            return false
         }
         let publishedFeeds = hydrationPublishPendingFeeds
         hydrationPublishPendingFeeds.removeAll()
@@ -4846,8 +4883,16 @@ class ModelContainerManager: ObservableObject {
             // Nothing was lost: the references remain unresolved in UserState
             // and the follow-up import retries them.
             hydrationPublishPendingFeeds.formUnion(publishedFeeds)
-            return
+            if result.playlistProjectionSuperseded {
+                pendingSplitRuntimePlaylistReconciliation = true
+                if PlaylistProjectionWriteFence.shared.snapshot() != nil {
+                    resumePendingPlaylistProjection()
+                }
+            }
+            return false
         }
+        recordUnresolvedPlaylistFeeds(result.playlistFeedsToBootstrap)
+        resumePendingPlaylistProjection()
         // A feed that was fetched yet still misses its referenced episode backs
         // off instead of being fetched again on the next trigger.
         let stillMissing = Set(result.playlistFeedsToBootstrap.map(PodcastFeedIdentity.normalizedFeedURLString))
@@ -4872,9 +4917,12 @@ class ModelContainerManager: ObservableObject {
                 millisecondsSinceRunStart: LibraryRestoreSignposts.milliseconds(runStartedAt.duration(to: .now))
             )
         }
-        NotificationCenter.default.post(name: .splitRuntimeDidHydrate, object: nil)
+        if result.didChangePlaylistProjection {
+            NotificationCenter.default.post(name: .splitRuntimeDidHydrate, object: nil)
+        }
         LibraryRestoreMonitor.shared.membershipPublished()
         followRemotePlaybackDuringRestore()
+        return true
     }
 
     private func applySyncedUserStateIfPossible(
@@ -4908,6 +4956,8 @@ class ModelContainerManager: ObservableObject {
             _ = await userStateImportTask.value
         }
         guard Task.isCancelled == false,
+              userStateImportTask == nil,
+              hydrationPublishApplyTask == nil,
               cloudKitExportInProgress() == false else { return deferredResult() }
         guard let legacyContainer = preparedContainer,
               let userStateContainer = preparedUserStateContainer else {
@@ -5019,6 +5069,7 @@ class ModelContainerManager: ObservableObject {
                 reason: "user_state_import"
             )
             self.userStateImportAwaitingHydration = false
+            _ = await self.hydrationPublishApplyTask?.value
             if didRefreshAny, Task.isCancelled == false {
                 return await runImport()
             }
@@ -5027,11 +5078,22 @@ class ModelContainerManager: ObservableObject {
         userStateImportTask = task
         var result = await StoreSplitTaskCancellation.awaitValue(of: task)
         userStateImportTask = nil
+        if result.playlistProjectionSuperseded {
+            pendingSplitRuntimePlaylistReconciliation = true
+        }
+        resumePendingPlaylistProjection()
         guard Task.isCancelled == false else {
             result.failed += 1
             return result
         }
         guard result.failed == 0, result.interruptedByPlayback == false else { return result }
+        if changedStreams.isDisjoint(with: [.playlists, .playlistEntries, .queueEntries]) == false {
+            recordUnresolvedPlaylistFeeds(result.playlistFeedsToBootstrap)
+            LibraryRestoreMonitor.shared.membershipPublished()
+            if result.didChangePlaylistProjection {
+                NotificationCenter.default.post(name: .splitRuntimeDidHydrate, object: nil)
+            }
+        }
         // Only rebuild the hourly statistics when history actually moved.
         // Rebuilding after every reconcile rewrote the whole stats table for no
         // reason and was a large part of the write volume.

@@ -588,6 +588,99 @@ final class SubscriptionHydrationRestoreTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testSilentProjectionRepairsPopulatedQueueWithoutRewritingUserState() async throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let feed = URL(string: "https://example.com/established.xml")!
+        let guids = (0...20).map { "local-\($0)" }
+        _ = try makeQueueLibrary(library, feed: feed, guids: guids, queued: 20)
+        let date = Date(timeIntervalSince1970: 2_000)
+        let synced = userState.mainContext
+        synced.insert(MembershipFixture.upNextHeader())
+        for index in 0..<11 {
+            synced.insert(PlaylistEntrySync(
+                playlistID: Playlist.upNextMembershipID,
+                feedURL: feed.absoluteString,
+                episodeID: "guid:local-\(index)",
+                sortIndex: index,
+                addedAt: date,
+                updatedAt: date
+            ))
+        }
+        synced.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
+            feedURL: "https://EXAMPLE.com/established.xml/",
+            episodeID: "guid:local-20",
+            sortIndex: 22,
+            addedAt: date,
+            updatedAt: date
+        ))
+        try synced.save()
+
+        let before = try queueGUIDs(in: library)
+        let facts = PlaylistRestoreFacts.read(
+            playlistSyncID: Playlist.upNextMembershipID,
+            library: library,
+            userState: userState
+        )
+        XCTAssertEqual(before.guids.count, 20)
+        XCTAssertEqual(facts.referenceCount, 12)
+        XCTAssertEqual(facts.resolvedCount, 11)
+        XCTAssertEqual(facts.unprojectedCount, 1)
+        XCTAssertEqual(facts.localOnlyCount, 9)
+
+        let first = await ModelContainerManager.applyHydratedPlaylistMembership(
+            runtime: library, userState: userState, cache: nil
+        )
+        XCTAssertEqual(first.failed, 0)
+        XCTAssertTrue(first.playlistFeedsToBootstrap.isEmpty)
+        let repaired = try queueGUIDs(in: library)
+        XCTAssertEqual(repaired.guids, guids, "Absence from a partial snapshot never removes a local row")
+        for guid in before.guids {
+            XCTAssertEqual(repaired.entryIDs[guid], before.entryIDs[guid], "Playable rows keep their identity")
+        }
+
+        let second = await ModelContainerManager.applyHydratedPlaylistMembership(
+            runtime: library, userState: userState, cache: nil
+        )
+        XCTAssertEqual(second.failed, 0)
+        XCTAssertEqual(second.playlistEntriesApplied, 0)
+        XCTAssertEqual(second.streamMetrics[.playlistEntries]?.saves ?? 0, 0)
+        let portableContext = ModelContext(userState)
+        let portable = try portableContext.fetch(FetchDescriptor<PlaylistEntrySync>())
+        XCTAssertEqual(portable.count, 12)
+        XCTAssertTrue(portable.allSatisfy { $0.updatedAt == date && $0.isDeleted == false })
+    }
+
+    @MainActor
+    func testSharedGUIDFromAnotherFeedIsNotAlreadyLocalMembership() throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let localFeed = URL(string: "https://example.com/first.xml")!
+        _ = try makeQueueLibrary(library, feed: localFeed, guids: ["shared-guid"], queued: 1)
+        let missingFeed = "https://example.com/other.xml"
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID,
+            feedURL: missingFeed,
+            episodeID: "guid:shared-guid",
+            sortIndex: 0
+        ))
+        try userState.mainContext.save()
+
+        let facts = PlaylistRestoreFacts.read(
+            playlistSyncID: Playlist.upNextMembershipID,
+            library: library,
+            userState: userState
+        )
+        XCTAssertEqual(facts.referenceCount, 1)
+        XCTAssertEqual(facts.resolvedCount, 0)
+        XCTAssertEqual(facts.unprojectedCount, 0)
+        XCTAssertEqual(facts.localOnlyCount, 1)
+        XCTAssertEqual(facts.members.first?.feed?.absoluteString, missingFeed)
+        XCTAssertNil(facts.members.first?.localKey)
+    }
+
     /// #542 (#291): the established phone shows its 15 canonical members while
     /// 33 legacy references (stale aliases and queue records) remain.
     @MainActor

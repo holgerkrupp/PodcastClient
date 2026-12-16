@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import Synchronization
 
 /// Playlist settings only. Membership is never part of a settings publish
 /// (#542); it changes only through `PlaylistMembershipChange`.
@@ -177,6 +178,7 @@ enum StoreSplitPlaylistSyncCoordinator {
         }
         try StoreSplitPlaylistTransaction(modelContext: ModelContext(container))
             .upsertSettings(playlist.storeSplitSnapshot)
+        Task { await ModelContainerManager.shared.reconcileSplitRuntimePlaylists() }
         if playlist.isSmartPlaylist {
             SmartPlaylistMembershipCache.invalidate(playlistIDs: [playlist.id])
         }
@@ -310,6 +312,49 @@ enum PlaylistMembershipCommitter {
     }
 }
 
+/// Protects the local projection from a UserState snapshot that preceded a
+/// newer edit in this process. The mutex only covers synchronous store saves;
+/// async membership edits mark themselves active across both store commits.
+nonisolated final class PlaylistProjectionWriteFence: Sendable {
+    private struct State {
+        var revision: UInt64 = 0
+        var localEdits = 0
+    }
+
+    static let shared = PlaylistProjectionWriteFence()
+    private let state = Mutex(State())
+
+    func beginLocalEdit() {
+        state.withLock {
+            $0.localEdits += 1
+            $0.revision &+= 1
+        }
+    }
+
+    func endLocalEdit() {
+        state.withLock { $0.localEdits -= 1 }
+    }
+
+    func snapshot() -> UInt64? {
+        state.withLock { $0.localEdits == 0 ? $0.revision : nil }
+    }
+
+    func commitAuthority(_ save: () throws -> Void) rethrows {
+        try state.withLock {
+            try save()
+            $0.revision &+= 1
+        }
+    }
+
+    func commitProjection(ifCurrent revision: UInt64, _ save: () throws -> Void) rethrows -> Bool {
+        try state.withLock {
+            guard $0.localEdits == 0, $0.revision == revision else { return false }
+            try save()
+            return true
+        }
+    }
+}
+
 /// One context and one throwing commit for each acknowledged playlist mutation.
 struct StoreSplitPlaylistTransaction {
     let modelContext: ModelContext
@@ -320,7 +365,11 @@ struct StoreSplitPlaylistTransaction {
     static let sortIndexSpacing = 1 << 32
 
     private func save() throws {
-        do { try commit(modelContext) }
+        do {
+            try PlaylistProjectionWriteFence.shared.commitAuthority {
+                try commit(modelContext)
+            }
+        }
         catch {
             modelContext.rollback()
             throw error

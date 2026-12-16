@@ -207,8 +207,7 @@ actor PlayedEpisodePlaylistPruner {
 
         // Commit the authoritative removals (or queue them durably) before the
         // local projection is saved.
-        await commit(changes)
-        context.saveIfNeeded()
+        await commit(changes, in: context)
         await MainActor.run {
             AppDiagnostics.log(
                 "[Playlist] pruned \(result.removedEntryCount) played episode(s) from \(result.affectedPlaylistCount) playlist(s)"
@@ -225,14 +224,20 @@ actor PlayedEpisodePlaylistPruner {
         return result
     }
 
-    private func commit(_ changes: [PlaylistMembershipChange]) async {
-        guard changes.isEmpty == false else { return }
-        await ModelContainerManager.shared.prepareSplitStores()
-        let userStateContainer = await MainActor.run {
-            ModelContainerManager.shared.preparedUserStateContainer
+    private func commit(_ changes: [PlaylistMembershipChange], in context: ModelContext) async {
+        let userStateContainer: ModelContainer?
+        if changes.isEmpty {
+            userStateContainer = nil
+        } else {
+            await ModelContainerManager.shared.prepareSplitStores()
+            userStateContainer = await ModelContainerManager.shared.preparedUserStateContainer
         }
+        let fence = PlaylistProjectionWriteFence.shared
+        fence.beginLocalEdit()
+        defer { fence.endLocalEdit() }
         for change in changes {
             await PlaylistMembershipCommitter.commit(change, userStateContainer: userStateContainer)
         }
+        context.saveIfNeeded()
     }
 }

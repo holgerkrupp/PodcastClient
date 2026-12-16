@@ -73,51 +73,23 @@ final class StoreSplitPlaylistProjectionTests: XCTestCase {
         )
     }
 
-    func testSilentPlaylistRecoveryRequiresARealPlaylistReference() {
-        XCTAssertFalse(PlaylistSilentRecoveryDecision.shouldReconcile(
-            initializationError: nil,
-            localRecordCount: 0,
-            cloudReferenceCount: 0,
-            didRequestAutomaticReconcile: false
-        ))
+    func testProjectionRejectsSnapshotsTakenBeforeNewerLocalPlaylistEdits() throws {
+        let fence = PlaylistProjectionWriteFence()
+        let beforeEdit = try XCTUnwrap(fence.snapshot())
 
-        XCTAssertTrue(
-            PlaylistSilentRecoveryDecision.shouldReconcile(
-                initializationError: nil,
-                localRecordCount: 0,
-                cloudReferenceCount: 4,
-                didRequestAutomaticReconcile: false
-            )
-        )
-        XCTAssertFalse(PlaylistSilentRecoveryDecision.shouldReconcile(
-            initializationError: nil,
-            localRecordCount: 4,
-            cloudReferenceCount: nil,
-            didRequestAutomaticReconcile: true
-        ))
-    }
+        fence.beginLocalEdit()
+        XCTAssertNil(fence.snapshot(), "A projection must wait between the authority and local saves")
+        XCTAssertFalse(fence.commitProjection(ifCurrent: beforeEdit) { XCTFail("Projected during local edit") })
+        fence.endLocalEdit()
+        XCTAssertFalse(fence.commitProjection(ifCurrent: beforeEdit) { XCTFail("Projected stale membership") })
 
-    func testPlaylistShowsRecoveringStateWhenLocalOrRemoteMembershipIsUnresolved() {
-        XCTAssertFalse(PlaylistSilentRecoveryDecision.shouldShowRecoveringState(
-            initializationError: nil,
-            localRecordCount: 0,
-            cloudReferenceCount: 0
-        ))
-        XCTAssertTrue(PlaylistSilentRecoveryDecision.shouldShowRecoveringState(
-            initializationError: nil,
-            localRecordCount: 0,
-            cloudReferenceCount: 3
-        ))
-        XCTAssertTrue(PlaylistSilentRecoveryDecision.shouldShowRecoveringState(
-            initializationError: nil,
-            localRecordCount: 2,
-            cloudReferenceCount: 3
-        ))
-        XCTAssertFalse(PlaylistSilentRecoveryDecision.shouldShowRecoveringState(
-            initializationError: "User State failed to open",
-            localRecordCount: 0,
-            cloudReferenceCount: 3
-        ))
+        let beforeSettings = try XCTUnwrap(fence.snapshot())
+        fence.commitAuthority {}
+        XCTAssertFalse(fence.commitProjection(ifCurrent: beforeSettings) { XCTFail("Projected stale settings") })
+        let latest = try XCTUnwrap(fence.snapshot())
+        var saves = 0
+        XCTAssertTrue(fence.commitProjection(ifCurrent: latest) { saves += 1 })
+        XCTAssertEqual(saves, 1)
     }
 
     @MainActor
