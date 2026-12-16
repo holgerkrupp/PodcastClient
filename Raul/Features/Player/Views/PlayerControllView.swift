@@ -501,7 +501,6 @@ private struct PlayerSleepTimerSheet: View {
 
             Section("Timed sleep") {
                 SleepTimerView()
-                    .listRowInsets(.init(top: 8, leading: 16, bottom: 8, trailing: 16))
 
                 Toggle("Stop after this episode", isOn: $player.stopAfterEpisode)
             }
@@ -522,7 +521,6 @@ private struct PlayerSleepTimerSheet: View {
         .onAppear { PlayerOpeningPerformance.interactionVisible(.sleepSheet) }
 #if os(iOS)
         .presentationDetents([.medium, .large])
-        .presentationContentInteraction(.scrolls)
 #endif
     }
 }
