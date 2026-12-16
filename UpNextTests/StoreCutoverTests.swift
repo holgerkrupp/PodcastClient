@@ -712,6 +712,26 @@ final class StoreCutoverTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: libraryURL.path))
     }
 
+    func testRuntimePromotionLeavesTheOldSharedMemoryFileIntact() throws {
+        let runtimeURL = directory.appendingPathComponent("LibraryRuntime.sqlite")
+        let sidecarURL = URL(fileURLWithPath: runtimeURL.path + "-shm")
+        let defaults = try makePromotionDefaults()
+        try executeSQLite("CREATE TABLE sample(value TEXT);", at: runtimeURL)
+        let sidecar = Data("sidecar".utf8)
+        try sidecar.write(to: sidecarURL)
+
+        let outcome = try StoreRuntimePromotion.promote(
+            runtimeURL: runtimeURL,
+            sharedURL: libraryURL,
+            containersReleased: true,
+            defaults: defaults
+        )
+        XCTAssertEqual(outcome, .promoted)
+        XCTAssertEqual(try Data(contentsOf: sidecarURL), sidecar)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: runtimeURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: libraryURL.path))
+    }
+
     func testRuntimePromotionIsIdempotentAfterTheBuiltLibraryWasPromoted() throws {
         let runtimeURL = directory.appendingPathComponent("LibraryRuntime.sqlite")
         let defaults = try makePromotionDefaults()
@@ -821,20 +841,18 @@ final class StoreCutoverTests: XCTestCase {
         XCTAssertEqual(try ModelContext(runtime).fetchCount(FetchDescriptor<Podcast>()), 3)
     }
 
-    func testRuntimeProjectionSurvivesReopenAndIsDiscardedWhenStale() throws {
-        let url = directory.appendingPathComponent("LibraryRuntime.sqlite")
-        do {
-            let container = try StoreRuntimeProjection.open(at: url, isCurrent: false)
-            let context = ModelContext(container)
-            context.insert(Podcast(feed: feedURL))
-            try context.save()
-        }
-        do {
-            let reopened = try StoreRuntimeProjection.open(at: url, isCurrent: true)
+    func testExistingLocalLibrarySurvivesAStaleProjectionMarker() throws {
+        for file in ["LibraryRuntime.sqlite", "SharedDatabase.sqlite"] {
+            let url = directory.appendingPathComponent(file)
+            do {
+                let container = try ModelContainerManager.makeLegacyContainer(storageURL: url)
+                let context = ModelContext(container)
+                context.insert(Podcast(feed: feedURL))
+                try context.save()
+            }
+            let reopened = try StoreRuntimeProjection.open(at: url, isCurrent: false)
             XCTAssertEqual(try ModelContext(reopened).fetchCount(FetchDescriptor<Podcast>()), 1)
         }
-        let rebuilt = try StoreRuntimeProjection.open(at: url, isCurrent: false)
-        XCTAssertEqual(try ModelContext(rebuilt).fetchCount(FetchDescriptor<Podcast>()), 0)
     }
 
     // MARK: - Helpers

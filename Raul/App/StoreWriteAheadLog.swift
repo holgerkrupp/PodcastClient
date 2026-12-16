@@ -4,7 +4,7 @@ import SQLite3
 import UIKit
 #endif
 
-/// Keeps the library stores' `-wal` files from staying large.
+/// Keeps the active local library's `-wal` file from staying large.
 ///
 /// SQLite reuses a write-ahead log but never shrinks it on its own, and a long
 /// read that overlaps with writes makes it grow. A device reached 831 MB, and the
@@ -70,7 +70,7 @@ enum StoreWriteAheadLog {
     /// so a pass that is under way when the app leaves gets time to finish.
     @MainActor
     static func trimLibraryStores() async {
-        let stores = [ModelContainerManager.sharedStoreURL, ModelContainerManager.cacheStoreURL].compactMap { $0 }
+        guard let store = ModelContainerManager.sharedStoreURL else { return }
 #if canImport(UIKit)
         var backgroundTaskID = UIBackgroundTaskIdentifier.invalid
         backgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "TrimStoreWriteAheadLog") {
@@ -84,15 +84,13 @@ enum StoreWriteAheadLog {
         }
 #endif
         await Task.detached(priority: .utility) {
-            for store in stores {
-                let megabytes = sizeInBytes(storeURL: store) / (1_024 * 1_024)
-                let outcome = trim(storeURL: store)
-                guard outcome != .belowThreshold else { continue }
-                CrashBreadcrumbs.shared.record(
-                    "store_write_ahead_log_trim",
-                    details: "store=\(store.lastPathComponent),megabytes=\(megabytes),outcome=\(outcome)"
-                )
-            }
+            let megabytes = sizeInBytes(storeURL: store) / (1_024 * 1_024)
+            let outcome = trim(storeURL: store)
+            guard outcome != .belowThreshold else { return }
+            CrashBreadcrumbs.shared.record(
+                "store_write_ahead_log_trim",
+                details: "store=\(store.lastPathComponent),megabytes=\(megabytes),outcome=\(outcome)"
+            )
         }.value
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Darwin
+import SQLite3
 
 /// Where the library in `SharedDatabase.sqlite` came from.
 ///
@@ -105,28 +106,22 @@ enum StoreRuntimePromotion {
                 throw PromotionError.checkpointFailed(checkpoint)
             }
         }
-        if manager.fileExists(atPath: writeAheadLogURL.path) {
-            let size = (try? manager.attributesOfItem(atPath: writeAheadLogURL.path)[.size] as? NSNumber)?.int64Value
-            guard size == 0 else { throw PromotionError.runtimeSidecarRemains }
-            do {
-                try manager.removeItem(at: writeAheadLogURL)
-            } catch {
-                throw PromotionError.runtimeSidecarRemains
-            }
+        var connection: OpaquePointer?
+        guard sqlite3_open_v2(source.path, &connection, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+              let connection else {
+            if let connection { sqlite3_close(connection) }
+            throw PromotionError.checkpointFailed(.failed)
         }
-        // SQLite may leave an empty shared-memory sidecar after the last
-        // connection closes. With all containers released and the WAL gone,
-        // this file is disposable and must not block the atomic rename.
-        let sharedMemoryURL = URL(fileURLWithPath: source.path + "-shm")
-        if manager.fileExists(atPath: sharedMemoryURL.path) {
-            do {
-                try manager.removeItem(at: sharedMemoryURL)
-            } catch {
-                throw PromotionError.runtimeSidecarRemains
-            }
-        }
-        guard !manager.fileExists(atPath: source.path + "-wal"),
-              !manager.fileExists(atPath: sharedMemoryURL.path) else {
+        defer { sqlite3_close(connection) }
+        sqlite3_busy_timeout(connection, 100)
+        try closeWriteAheadLog(connection)
+        let lockResult = sqlite3_exec(connection, "BEGIN EXCLUSIVE", nil, nil, nil)
+        guard lockResult == SQLITE_OK else { throw checkpointError(lockResult) }
+        defer { sqlite3_exec(connection, "ROLLBACK", nil, nil, nil) }
+
+        // SwiftData can leave a source-named shared-memory file after its WAL
+        // is gone. Keep it intact. Only the main database carries data now.
+        guard !manager.fileExists(atPath: writeAheadLogURL.path) else {
             throw PromotionError.runtimeSidecarRemains
         }
 
@@ -147,6 +142,24 @@ enum StoreRuntimePromotion {
             throw PromotionError.renameFailed(errno)
         }
         return .promoted
+    }
+
+    /// SQLite can leave WAL only if it can obtain exclusive access. An idle
+    /// connection can permit a checkpoint but still prevent the mode change.
+    private static func closeWriteAheadLog(_ connection: OpaquePointer) throws {
+        var statement: OpaquePointer?
+        let prepared = sqlite3_prepare_v2(connection, "PRAGMA journal_mode=DELETE", -1, &statement, nil)
+        defer { sqlite3_finalize(statement) }
+        guard prepared == SQLITE_OK else { throw checkpointError(prepared) }
+        let result = sqlite3_step(statement)
+        guard result == SQLITE_ROW else { throw checkpointError(result) }
+        guard let mode = sqlite3_column_text(statement, 0), String(cString: mode) == "delete" else {
+            throw PromotionError.checkpointFailed(.busy)
+        }
+    }
+
+    private static func checkpointError(_ result: Int32) -> PromotionError {
+        .checkpointFailed(result == SQLITE_BUSY || result == SQLITE_LOCKED ? .busy : .failed)
     }
 }
 
@@ -520,13 +533,9 @@ enum StoreRuntimeProjection {
         }
     }
 
-    /// An upgraded device reads its own library, so a projection from an earlier
-    /// build is unused. This file is derived; nothing else is removed here.
+    /// An upgraded device reads its own library. Clear its unused projection
+    /// bookkeeping while preserving any historical runtime file and sidecars.
     nonisolated static func discardUnused() {
-        guard let url else { return }
-        for suffix in ["", "-wal", "-shm"] {
-            try? FileManager.default.removeItem(atPath: url.path + suffix)
-        }
         isLibraryBackfillPending = false
         libraryBackfillCursor = nil
         defaults.removeObject(forKey: directBuiltLibraryPendingKey)
@@ -538,25 +547,13 @@ enum StoreRuntimeProjection {
         defaults.removeObject(forKey: directBuiltLibraryPendingKey)
     }
 
-    private static func discard(_ url: URL) {
-        for suffix in ["", "-wal", "-shm"] {
-            try? FileManager.default.removeItem(atPath: url.path + suffix)
-        }
-        defaults.removeObject(forKey: readyVersionKey)
-        cursor = nil
-    }
-
-    /// A projection of the wrong version, or one that won't open, is discarded:
-    /// only this derived file is ever removed here.
-    nonisolated static func open(at url: URL, isCurrent: Bool) throws -> ModelContainer {
-        if isCurrent == false { discard(url) }
+    /// An older runtime and an interrupted direct build can both hold local
+    /// user data. Let SwiftData open or migrate the file in place, and surface
+    /// an open failure without replacing it with an empty library.
+    nonisolated static func open(at url: URL, isCurrent _: Bool) throws -> ModelContainer {
+        let container = try ModelContainerManager.makeLegacyContainer(storageURL: url)
         defaults.set(version, forKey: fileVersionKey)
-        do {
-            return try ModelContainerManager.makeLegacyContainer(storageURL: url)
-        } catch {
-            discard(url)
-            return try ModelContainerManager.makeLegacyContainer(storageURL: url)
-        }
+        return container
     }
 }
 
