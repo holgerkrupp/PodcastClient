@@ -253,11 +253,12 @@ struct SettingsHelpView: View {
     @State private var searchText = ""
 
     private var searchResults: [UserGuideTopic] {
-        UserGuideRegistry.topics.compactMap { topic in
+        let scoredTopics = UserGuideRegistry.topics.compactMap { topic in
             topic.searchScore(for: searchText).map { (topic, $0) }
-        }.sorted { lhs, rhs in
-            lhs.1 == rhs.1 ? lhs.0.title.localizedStandardCompare(rhs.0.title) == .orderedAscending : lhs.1 > rhs.1
         }
+        return scoredTopics.sorted { lhs, rhs in
+            lhs.1 == rhs.1 ? lhs.0.title.localizedStandardCompare(rhs.0.title) == .orderedAscending : lhs.1 > rhs.1
+        }.map(\.0)
     }
 
     var body: some View {
