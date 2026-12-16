@@ -51,6 +51,7 @@ struct PlayerView: View {
     @SceneStorage("player.contentTab") private var contentTabRawValue = PlayerContentTab.shownotes.rawValue
     @State private var contentAvailability: PlayerContentAvailability?
     @State private var isTransportPinned = false
+    @State private var showTranscriptSheet = false
     /// iPhone Duo vertical bar (closed display, inner landscape). While it is
     /// present the pinned transport moves into that strip (HIG, Vertical
     /// controls); elsewhere it pins horizontally to the top.
@@ -63,13 +64,21 @@ struct PlayerView: View {
     var onDismiss: (() -> Void)? = nil
 
     private var contentTab: PlayerContentTab {
-        PlayerContentTab(rawValue: contentTabRawValue) ?? .shownotes
+        // Transcript opens as a sheet and is never an inline tab; a value
+        // restored from an older version falls back to show notes.
+        let tab = PlayerContentTab(rawValue: contentTabRawValue) ?? .shownotes
+        return tab == .transcript ? .shownotes : tab
     }
 
     private var contentTabSelection: Binding<PlayerContentTab> {
         Binding(
             get: { contentTab },
             set: { newValue in
+                if newValue == .transcript {
+                    PlayerOpeningPerformance.beginInteraction(.fullTranscript)
+                    showTranscriptSheet = true
+                    return
+                }
                 guard newValue != contentTab else { return }
                 PlayerOpeningPerformance.beginInteraction(.contentTab)
                 contentTabRawValue = newValue.rawValue
@@ -131,12 +140,27 @@ struct PlayerView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showTranscriptSheet) {
+                NavigationStack {
+                    TranscriptPane(
+                        episode: episode,
+                        availability: contentAvailability,
+                        startFollowingPlayback: true
+                    )
+                    .navigationTitle("Captions & Transcript")
+                    .platformInlineNavigationTitle()
+                }
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .onAppear { PlayerOpeningPerformance.interactionVisible(.fullTranscript) }
+            }
             .esaResolveTheme(image: currentArtworkSource)
 #if SCREENSHOT_MODE
             .screenshotReady(.player, when: player.currentArtworkImage != nil)
             .onAppear {
                 if let screen = ScreenshotSession.shared.request?.scenario {
                     contentTabRawValue = screen.playerTab
+                    showTranscriptSheet = screen.playerTab == PlayerContentTab.transcript.rawValue
                 }
             }
 #endif
@@ -228,7 +252,6 @@ struct PlayerView: View {
         PlayerControllView(
             mediaHeight: min(size.width, size.height) * 0.33,
             showsInlineTranscript: false,
-            hidesTranscriptGeneration: contentTab == .transcript,
             contentAvailability: contentAvailability
         )
         .frame(maxWidth: .infinity, alignment: .top)
@@ -263,11 +286,7 @@ struct PlayerView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 case .transcript:
-                    TranscriptPane(
-                        episode: episode,
-                        availability: contentAvailability,
-                        startFollowingPlayback: true
-                    )
+                    EmptyView()
                 case .chapters:
                     PlayerChaptersTabContent(episode: episode)
                 case .upNext:
@@ -439,11 +458,7 @@ struct PlayerView: View {
                     PlayerShownotesView(episode: episode)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 case .transcript:
-                    TranscriptPane(
-                        episode: episode,
-                        availability: contentAvailability,
-                        startFollowingPlayback: true
-                    )
+                    EmptyView()
                 case .chapters:
                     PlayerChaptersTabContent(episode: episode)
                 case .upNext:
