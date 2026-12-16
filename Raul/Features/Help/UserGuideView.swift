@@ -273,7 +273,7 @@ struct SettingsHelpView: View {
                 Section("Browse by topic") {
                     ForEach(UserGuideCategory.allCases) { category in
                         NavigationLink(value: category) {
-                            GuideHomeRow(title: category.rawValue, summary: category.rawValue, symbol: category.symbol)
+                            GuideHomeRow(title: category.rawValue, summary: categorySummary(for: category), symbol: category.symbol)
                         }
                     }
                 }
@@ -295,6 +295,11 @@ struct SettingsHelpView: View {
         .navigationDestination(for: UserGuideCategory.self) { category in
             UserGuideCategoryView(category: category, searchText: $searchText)
         }
+    }
+
+    private func categorySummary(for category: UserGuideCategory) -> String {
+        let count = UserGuideRegistry.topics.lazy.filter { $0.category == category }.count
+        return String(count) + " guide topic" + (count == 1 ? "" : "s")
     }
 }
 
