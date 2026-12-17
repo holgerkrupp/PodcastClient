@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import CryptoKit
 import SwiftUI
@@ -1164,6 +1165,10 @@ class Player {
      init()  {
         restorePersistedSkipProtectionUndo()
         Task {
+            // Views, app delegate callbacks and system events can create the
+            // player while the library is still opening. Everything below reads
+            // it and runs once per process, so it must not start before then.
+            await waitForLibrary()
             await retryPendingFinishedEpisode()
 
             if PlaybackProgressDefaultsStore.pendingCompletion() != nil {
@@ -1182,7 +1187,6 @@ class Player {
             await migrateLastPlayedFromUserDefaultsIfNeeded()
             await reconcileCachedPlaybackProgress()
         }
-        loadPlayBackSpeed()
         listenToEvent()
         engine.setEndHandler { [weak self] in
             guard let self,
@@ -1203,6 +1207,8 @@ class Player {
         addArtworkConnectivityObserver()
         installAdvertisementDetectionLifecycleObservers()
         Task{
+            await waitForLibrary()
+            loadPlayBackSpeed()
             allowScrubbing = await settingsActor?.getAppSliderEnable()
             await loadSkipProtectionSettings()
             automaticallySkipTranscriptGapChaptersEnabled = await settingsActor?
@@ -1216,6 +1222,13 @@ class Player {
             )
         }
         
+    }
+
+    private func waitForLibrary() async {
+        for await container in ModelContainerManager.shared.$preparedContainer.values
+        where container != nil {
+            return
+        }
     }
 
     private func installAdvertisementDetectionLifecycleObservers() {
@@ -1656,7 +1669,9 @@ class Player {
         let candidateURL = await launchResumeCandidateURL()
         guard let resumeURL = try? await activePlaylistActor.launchEpisodeURL(
             preferring: candidateURL
-        ), pendingPlaybackHandoffID == nil else { return }
+        ), pendingPlaybackHandoffID == nil,
+           // Something was started while the library was opening; that wins.
+           currentEpisodeURL == nil, ordinaryEpisodeLoadRequest == nil else { return }
 
         await playEpisode(
             resumeURL,
