@@ -186,6 +186,8 @@ struct PodcastListView: View {
                                 }
                             }
 
+                            PodcastCollectionMembershipMenu(podcastKey: podcast.stablePodcastIdentityKey)
+
                             Button {
                                 openSettings(.playback(for: podcast))
                             } label: {

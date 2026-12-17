@@ -26687,22 +26687,6 @@
         }
       }
     },
-    "Select multiple podcasts to add or remove them from this collection. Changes are applied to the collection only." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle mehrere Podcasts aus, um sie dieser Sammlung hinzuzufügen oder daraus zu entfernen. Änderungen gelten nur für die Sammlung."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sélectionnez plusieurs podcasts pour les ajouter à cette collection ou les en retirer. Les modifications ne concernent que la collection."
-          }
-        }
-      }
-    },
     "Select Passage" : {
       "localizations" : {
         "de" : {
@@ -36356,6 +36340,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vos modifications de règles non enregistrées seront perdues."
+          }
+        }
+      }
+    },
+    "Tap a podcast to add it to this collection or remove it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf einen Podcast, um ihn dieser Sammlung hinzuzufügen oder daraus zu entfernen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez un podcast pour l’ajouter à cette collection ou l’en retirer."
           }
         }
       }

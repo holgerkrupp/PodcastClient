@@ -154,6 +154,20 @@ final class PodcastCollectionWorkspace {
         NotificationCenter.default.post(name: .podcastCollectionsDidChange, object: nil)
     }
 
+    /// Writes one podcast's membership without diffing against the snapshot,
+    /// so quick successive taps cannot undo each other.
+    func setMembership(collectionID: UUID, podcastKey: String, isMember: Bool) async {
+        guard let persistentActor, let url = URL(string: podcastKey) else { return }
+        if isMember {
+            try? await persistentActor.assign(feedURLs: [url], to: collectionID.uuidString)
+        } else {
+            try? await persistentActor.remove(feedURLs: [url], from: collectionID.uuidString)
+        }
+        await refresh()
+        SmartPlaylistMembershipCache.invalidate(collectionIDs: [collectionID.uuidString])
+        NotificationCenter.default.post(name: .podcastCollectionsDidChange, object: nil)
+    }
+
     func addMembership(collectionID: UUID, podcastKeys: Set<String>) async {
         let merged = snapshot.membershipKeys(for: collectionID).union(podcastKeys)
         await setMembership(collectionID: collectionID, podcastKeys: merged)

@@ -193,30 +193,31 @@ struct PodcastCollectionEditorView: View {
                 if filteredPodcasts.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                 } else {
-                    List(selection: $selectedPodcastKeys) {
-                        ForEach(filteredPodcasts, id: \.stablePodcastIdentityKey) { podcast in
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(podcast.title)
-                                    if let author = podcast.author, author.isEmpty == false {
-                                        Text(author)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                            } icon: {
-                                Image(systemName: "dot.radiowaves.left.and.right")
-                                    .foregroundStyle(.secondary)
+                    ForEach(filteredPodcasts, id: \.stablePodcastIdentityKey) { podcast in
+                        let key = podcast.stablePodcastIdentityKey
+                        PodcastCollectionMemberRow(
+                            title: podcast.title,
+                            author: podcast.author,
+                            isMember: selectedPodcastKeys.contains(key)
+                        ) {
+                            let isMember = selectedPodcastKeys.remove(key) == nil
+                            if isMember {
+                                selectedPodcastKeys.insert(key)
                             }
-                            .tag(podcast.stablePodcastIdentityKey)
+                            Task {
+                                await workspace.setMembership(
+                                    collectionID: collectionID,
+                                    podcastKey: key,
+                                    isMember: isMember
+                                )
+                            }
                         }
                     }
-                    .frame(minHeight: 220)
                 }
             } header: {
                 Text("Podcasts")
             } footer: {
-                Text("Select multiple podcasts to add or remove them from this collection. Changes are applied to the collection only.")
+                Text("Tap a podcast to add it to this collection or remove it.")
             }
         }
         .navigationTitle(collection?.name ?? "Collection")
@@ -226,14 +227,6 @@ struct PodcastCollectionEditorView: View {
             draftName = collection.name
             draftSymbolName = collection.symbolName
             selectedPodcastKeys = workspace.snapshot.membershipKeys(for: collectionID)
-        }
-        .onChange(of: selectedPodcastKeys) { _, newKeys in
-            Task {
-                await workspace.setMembership(
-                    collectionID: collectionID,
-                    podcastKeys: newKeys
-                )
-            }
         }
         .onDisappear {
             saveDefinition()
@@ -248,6 +241,68 @@ struct PodcastCollectionEditorView: View {
                 name: draftName,
                 symbolName: draftSymbolName
             )
+        }
+    }
+}
+
+private struct PodcastCollectionMemberRow: View {
+    let title: String
+    let author: String?
+    let isMember: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                Image(systemName: isMember ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(isMember ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .foregroundStyle(.primary)
+                    if let author, author.isEmpty == false {
+                        Text(author)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isMember ? .isSelected : [])
+    }
+}
+
+/// Context-menu submenu that adds or removes one podcast from each collection.
+struct PodcastCollectionMembershipMenu: View {
+    let podcastKey: String
+    @State private var workspace = PodcastCollectionWorkspace.shared
+
+    var body: some View {
+        if workspace.snapshot.activeDefinitions.isEmpty == false {
+            Menu {
+                ForEach(workspace.snapshot.activeDefinitions) { collection in
+                    Toggle(isOn: Binding(
+                        get: { workspace.snapshot.membershipKeys(for: collection.id).contains(podcastKey) },
+                        set: { isMember in
+                            Task {
+                                await workspace.setMembership(
+                                    collectionID: collection.id,
+                                    podcastKey: podcastKey,
+                                    isMember: isMember
+                                )
+                            }
+                        }
+                    )) {
+                        Label(collection.name, systemImage: collection.symbolName)
+                    }
+                }
+            } label: {
+                Label("Collections", systemImage: "folder")
+            }
         }
     }
 }
