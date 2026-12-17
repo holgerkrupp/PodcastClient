@@ -303,7 +303,7 @@ struct StorageManagementView: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(usage.bytes.formattedAsStorage)
                             .monospacedDigit()
-                        Text("\(usage.fileCount) file\(usage.fileCount == 1 ? "" : "s")")
+                        Text("\(usage.fileCount) files")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -323,7 +323,7 @@ struct StorageManagementView: View {
             if localBudgetEnabled {
                 Stepper(value: $localBudgetGigabytes, in: 1...1000) {
                     LabeledContent("Budget") {
-                        Text("\(localBudgetGigabytes) GB")
+                        Text(Measurement(value: Double(localBudgetGigabytes), unit: UnitInformationStorage.gigabytes), format: .measurement(width: .abbreviated, usage: .asProvided))
                             .monospacedDigit()
                     }
                 }
@@ -352,11 +352,11 @@ struct StorageManagementView: View {
 
             if let cleanupPreview {
                 LabeledContent("Eligible Files") {
-                    Text("\(cleanupPreview.candidateFileCount) (\(cleanupPreview.candidateBytes.formattedAsStorage))")
+                    Text(verbatim: "\(cleanupPreview.candidateFileCount) (\(cleanupPreview.candidateBytes.formattedAsStorage))")
                         .monospacedDigit()
                 }
                 LabeledContent("Protected Files") {
-                    Text("\(cleanupPreview.protectedFileCount) (\(cleanupPreview.protectedBytes.formattedAsStorage))")
+                    Text(verbatim: "\(cleanupPreview.protectedFileCount) (\(cleanupPreview.protectedBytes.formattedAsStorage))")
                         .monospacedDigit()
                 }
                 if cleanupPreview.budgetBytes != nil {
@@ -418,7 +418,7 @@ struct StorageManagementView: View {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(usage.category.title)
-                        Text("\(usage.count) item\(usage.count == 1 ? "" : "s")")
+                        Text("\(usage.count) items")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -496,19 +496,19 @@ struct StorageManagementView: View {
                 .disabled(isDeleting)
 
                 if report.upNextProtectedFileCount > 0 {
-                    Text("\(report.upNextProtectedFileCount) file\(report.upNextProtectedFileCount == 1 ? "" : "s") (\(report.upNextProtectedFileBytes.formattedAsStorage)) are currently protected because their episodes are in Up Next.")
+                    Text("\(report.upNextProtectedFileCount) files (\(report.upNextProtectedFileBytes.formattedAsStorage)) are currently protected because their episodes are in Up Next.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
                 if report.archiveRetentionProtectedFileCount > 0 {
-                    Text("\(report.archiveRetentionProtectedFileCount) file\(report.archiveRetentionProtectedFileCount == 1 ? "" : "s") (\(report.archiveRetentionProtectedFileBytes.formattedAsStorage)) are currently protected by archive retention settings.")
+                    Text("\(report.archiveRetentionProtectedFileCount) files (\(report.archiveRetentionProtectedFileBytes.formattedAsStorage)) are currently protected by archive retention settings.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
                 if outsideUpNextFiles.isEmpty == false {
-                    Text("\(outsideUpNextFiles.count) file\(outsideUpNextFiles.count == 1 ? "" : "s") (\(outsideUpNextFiles.totalBytes.formattedAsStorage)) can be removed without deleting downloads needed for Up Next or archived episodes still inside their retention window.")
+                    Text("\(outsideUpNextFiles.count) files (\(outsideUpNextFiles.totalBytes.formattedAsStorage)) can be removed without deleting downloads needed for Up Next or archived episodes still inside their retention window.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -549,7 +549,7 @@ struct StorageManagementView: View {
                                 .foregroundStyle(.secondary)
                         }
                     } footer: {
-                        Text("\(rootFiles.count) file\(rootFiles.count == 1 ? "" : "s")")
+                        Text("\(rootFiles.count) files")
                     }
                 }
             }
@@ -671,7 +671,7 @@ private struct PodcastStorageRow: View {
 
     private var metadataLine: String {
         var parts = [
-            "\(usage.episodeCount) episode\(usage.episodeCount == 1 ? "" : "s")"
+            "\(usage.episodeCount) episodes"
         ]
 
         if usage.transcriptLineCount > 0 {
@@ -772,7 +772,7 @@ private struct PodcastStorageDetailView: View {
                         HStack(alignment: .top) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(type.category.title)
-                                Text("\(type.count) item\(type.count == 1 ? "" : "s")")
+                                Text("\(type.count) items")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -850,22 +850,22 @@ private enum PendingDeletion: Identifiable {
     var title: String {
         switch self {
         case .file(let file):
-            "Delete \(file.displayName)?"
+            String(localized: "Delete \(file.displayName)?")
         case .outsideUpNext:
-            "Delete unprotected files?"
+            String(localized: "Delete unprotected files?")
         case .allFiles:
-            "Delete all stored files?"
+            String(localized: "Delete all stored files?")
         }
     }
 
     var message: String {
         switch self {
         case .file:
-            "This removes the selected file from local storage."
+            String(localized: "This removes the selected file from local storage.")
         case .outsideUpNext(let fileCount, let bytes):
-            "This removes \(fileCount) file\(fileCount == 1 ? "" : "s") (\(bytes.formattedAsStorage)) while keeping files for episodes that are still in Up Next or still protected by archive retention."
+            String(localized: "This removes \(fileCount) files (\(bytes.formattedAsStorage)) while keeping files for episodes that are still in Up Next or still protected by archive retention.")
         case .allFiles:
-            "This removes all listed files from local storage but keeps the database."
+            String(localized: "This removes all listed files from local storage but keeps the database.")
         }
     }
 }

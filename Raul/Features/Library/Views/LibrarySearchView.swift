@@ -18,7 +18,7 @@ struct LibrarySearchView: View {
     var body: some View {
         content
             .navigationTitle("Library Search")
-            .searchable(text: $searchText, prompt: "Search library")
+            .searchable(text: $searchText, prompt: "Search Library")
             .onSubmit(of: .search) { submit(immediate: true) }
             .onChange(of: searchText) { submit(immediate: false) }
             .onChange(of: scope) { submit(immediate: true) }
@@ -42,7 +42,7 @@ struct LibrarySearchView: View {
                             systemImage: scope == .unsubscribed ? "pause.circle" : "line.3.horizontal.decrease.circle"
                         )
                     }
-                    .accessibilityLabel("Podcast scope")
+                    .accessibilityLabel("Podcast Scope")
 
                     Menu {
                         Toggle("Titles", isOn: $filters.titles)
@@ -62,7 +62,7 @@ struct LibrarySearchView: View {
                         } label: {
                             Label("Transcript Search", systemImage: "text.magnifyingglass")
                         }
-                        .accessibilityLabel("Search transcripts")
+                        .accessibilityLabel("Search Transcripts")
                     }
                 }
             }
@@ -80,7 +80,7 @@ struct LibrarySearchView: View {
                     NavigationLink {
                         TranscriptSearchView()
                     } label: {
-                        Label("Search transcripts", systemImage: "text.magnifyingglass")
+                        Label("Search Transcripts", systemImage: "text.magnifyingglass")
                     }
                     .buttonStyle(.glass(.clear))
                     .accessibilityHint("Searches every transcript available on this device")
@@ -103,7 +103,7 @@ struct LibrarySearchView: View {
             } description: {
                 Text("The search could not be completed.")
             } actions: {
-                Button("Try Again") { submit(immediate: true) }
+                Button("Retry") { submit(immediate: true) }
             }
         } else if model.phase == .empty {
             ContentUnavailableView(

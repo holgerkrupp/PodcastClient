@@ -111,6 +111,8 @@ enum PublisherTranscriptWordMatcher {
     private static func matchOutcome(
         words: [SpeechWord], index: Index, expectedTranscriptTime: TimeInterval
     ) -> MatchOutcome {
+        // `align` requires at least one speech word; an unrecognized sample has none.
+        guard (3...48).contains(words.count) else { return .insufficientEvidence }
 
         var speech: [Token] = []
         var previousEnd = 0.0
@@ -139,10 +141,12 @@ enum PublisherTranscriptWordMatcher {
             // Widen only when the nearby text lacks evidence. A repeated passage must
             // not acquire an arbitrary winner by expanding the search.
             if alignment.score >= 3 {
-                if alignment.ambiguous { sawAmbiguity = true; continue }
+                // `edges` holds only words with the same assignment on every best path,
+                // so a filler or misheard word elsewhere does not discard them.
                 let matches = confirmed(alignment.edges, words: words, speech: speech,
                                         passage: passage, segments: index.segments.map(\.segment), language: index.language)
                 if !matches.isEmpty { return .matched(matches) }
+                if alignment.ambiguous { sawAmbiguity = true }
             }
         }
         return sawAmbiguity ? .ambiguous : .insufficientEvidence
@@ -198,7 +202,7 @@ enum PublisherTranscriptWordMatcher {
         var high = segments.count
         while low < high {
             let mid = low + (high - low) / 2
-            if segments[mid].segment.startTime < lower { low = mid + 1 } else { high = mid }
+            if segments[mid].segment.startTime < time { low = mid + 1 } else { high = mid }
         }
         // Center a bounded local passage around the expected position rather
         // than materializing every cue in the search radius. The radius is a
@@ -207,13 +211,13 @@ enum PublisherTranscriptWordMatcher {
         let first = max(0, center - 48)
         let limit = min(segments.count, first + 96)
         var cursor = first
-        if cursor > 0, let end = segments[cursor - 1].segment.endTime, end >= lower { cursor -= 1 }
         var passage: [Token] = []
         var ids = Set<UUID>()
         while cursor < limit {
             let entry = segments[cursor]
             let segment = entry.segment
             if segment.startTime > time + radius { break }
+            if (segment.endTime ?? segment.startTime) < lower { cursor += 1; continue }
             guard cursor - first < 192, ids.insert(segment.id).inserted else { return nil }
             let parts = entry.tokens
             guard passage.count + parts.count <= 1024 else { return nil }

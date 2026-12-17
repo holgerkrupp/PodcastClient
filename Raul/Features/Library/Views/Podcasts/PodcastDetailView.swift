@@ -23,10 +23,10 @@ struct PodcastDetailView: View {
 
         var label: String {
             switch self {
-            case .newestFirst: return "Newest First"
-            case .oldestFirst: return "Oldest First"
-            case .titleAZ:     return "Title A–Z"
-            case .titleZA:     return "Title Z–A"
+            case .newestFirst: return String(localized: "Newest First")
+            case .oldestFirst: return String(localized: "Oldest First")
+            case .titleAZ:     return String(localized: "Title A–Z")
+            case .titleZA:     return String(localized: "Title Z–A")
             }
         }
 
@@ -166,7 +166,7 @@ struct PodcastDetailView: View {
                 .labelStyle(.iconOnly)
         }
         .buttonStyle(.glass(.clear))
-        .accessibilityLabel("Search transcripts")
+        .accessibilityLabel("Search Transcripts")
         .accessibilityHint("Searches every locally available transcript in this podcast")
     }
 
@@ -764,7 +764,7 @@ struct PodcastDetailView: View {
                         CircularProgressView(value: max(refreshProgress, 0.02), total: 1.0)
                     } else {
                         Label(
-                            needsEpisodeImportRetry ? "Retry import" : "Refresh podcast",
+                            needsEpisodeImportRetry ? "Retry import" : "Refresh Podcast",
                             systemImage: "arrow.clockwise"
                         )
                         .labelStyle(.iconOnly)
@@ -774,14 +774,14 @@ struct PodcastDetailView: View {
                 .accessibilityLabel(
                     isLoading
                         ? "Refreshing podcast"
-                        : (needsEpisodeImportRetry ? "Retry episode import" : "Refresh podcast")
+                        : (needsEpisodeImportRetry ? "Retry episode import" : "Refresh Podcast")
                 )
                 .accessibilityHint(
                     needsEpisodeImportRetry
                         ? "Retries importing episodes for this podcast"
                         : "Downloads the latest episodes from this podcast feed"
                 )
-                .accessibilityInputLabels([Text("Refresh podcast"), Text("Update podcast"), Text("Retry import")])
+                .accessibilityInputLabels([Text("Refresh Podcast"), Text("Update podcast"), Text("Retry import")])
             }
         }
         .alert("Live notification", isPresented: isLiveNotificationPresented) {

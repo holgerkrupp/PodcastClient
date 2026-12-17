@@ -128,7 +128,7 @@ struct ChapterRowView: View {
                     HStack {
                         Text(Duration.seconds(start).formatted(.units(width: .narrow)))
                        
-                        Text(" - ")
+                        Text(verbatim: " - ")
                         Text(Duration.seconds(end ?? start).formatted(.units(width: .narrow)))
                             
                     }
@@ -165,7 +165,7 @@ struct ChapterRowView: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Double tap to jump playback to this \(markerLabel)")
             .accessibilityInputLabels([Text("Play \(markerLabel) \(title)"), Text("Jump to \(markerLabel) \(title)")])
-            .accessibilityLabel("\(markerLabel.capitalized) \(title)")
+            .accessibilityLabel(Text(verbatim: "\(markerLabel.capitalized) \(title)"))
             .accessibilityValue(isAutomaticallySkipped ? "Will be skipped automatically" : (showsPlayToggle ? (shouldPlay ? "Enabled" : "Skipped") : ""))
             .accessibilityAction {
                 Task {

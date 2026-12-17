@@ -9,8 +9,8 @@ final class BackgroundFeedRefreshPolicyTests: XCTestCase {
 
         XCTAssertEqual(appRefresh.maxPodcastsPerRun, 20)
         XCTAssertEqual(processing.maxPodcastsPerRun, 20)
-        XCTAssertEqual(appRefresh.maxConcurrentPodcastUpdates, 2)
-        XCTAssertEqual(processing.maxConcurrentPodcastUpdates, 2)
+        XCTAssertEqual(appRefresh.maxConcurrentPodcastUpdates, 1)
+        XCTAssertEqual(processing.maxConcurrentPodcastUpdates, 1)
         XCTAssertEqual(foreground.maxConcurrentPodcastUpdates, 1)
         XCTAssertLessThanOrEqual(foreground.maxPodcastsPerRun, 10)
         XCTAssertLessThanOrEqual(processing.maxConcurrentPodcastUpdates, 2)

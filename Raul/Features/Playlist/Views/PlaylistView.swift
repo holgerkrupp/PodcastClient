@@ -267,7 +267,7 @@ private struct PlaylistLaunchPlaceholder: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Loading playlist")
+        .accessibilityLabel("Loading playlist…")
     }
 }
 
@@ -303,7 +303,7 @@ private struct PlaylistTitleMenu: View {
             Button {
                 onCreate()
             } label: {
-                Label("New Playlist…", systemImage: "plus")
+                Label("New Playlist", systemImage: "plus")
             }
         } label: {
             HStack(spacing: 6) {
@@ -510,7 +510,6 @@ private struct ManualPlaylistPageView: View {
                         set: { if $0 == false { smartShuffleMessage = nil } }
                     )
                 ) {
-                    Button("OK", role: .cancel) { smartShuffleMessage = nil }
                 } message: {
                     Text(smartShuffleMessage ?? "")
                 }

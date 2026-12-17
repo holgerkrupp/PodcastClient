@@ -72,7 +72,6 @@ struct NewPlaylistSheet: View {
                 }
             }
             .alert("Could Not Save Playlist", isPresented: $saveFailed) {
-                Button("OK", role: .cancel) {}
             } message: {
                 Text("Playlist changes could not be saved. Please try again when storage is available.")
             }
@@ -179,8 +178,8 @@ enum SmartPlaylistExample: String, CaseIterable, Hashable {
         case .germanListening: "globe"
         case .deepDive: "text.book.closed.fill"
         case .continueListening: "play.circle.fill"
-        case .savedForLater: "bookmark"
-        case .favorites: "heart"
+        case .savedForLater: "clock"
+        case .favorites: "star"
         }
     }
     var filter: SmartPlaylistFilter {
@@ -331,7 +330,7 @@ private struct SmartPlaylistRuleGroupEditor: View {
             Button("Ungroup", role: .destructive) {
                 if let pendingUngroupID { ungroup(pendingUngroupID) }
             }
-            Button("Cancel", role: .cancel) { pendingUngroupID = nil }
+            Button(role: .cancel) { pendingUngroupID = nil }
         } message: {
             Text("This changes the Boolean grouping and may change which episodes match.")
         }
@@ -522,7 +521,7 @@ private struct SmartPlaylistRuleEditorRow: View {
             }
         case .podcastTitle:
             VStack(alignment: .leading, spacing: 4) {
-                TextField("Search podcasts", text: $searchText)
+                TextField("Search Podcasts", text: $searchText)
                     .autocorrectionDisabled()
                 ForEach(filteredPodcastTitles.prefix(8), id: \.self) { title in
                     Button(title) { rule.query = title; searchText = title }
@@ -716,9 +715,9 @@ private struct SmartPlaylistPreviewSection: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if let preview {
-                Text("\(preview.count) episode\(preview.count == 1 ? "" : "s") · \(preview.durationSummary)")
+                Text("\(preview.count) episodes · \(preview.durationSummary)")
                 if preview.unknownDurationCount > 0 {
-                    Text("\(preview.unknownDurationCount) matching episode\(preview.unknownDurationCount == 1 ? " has" : "s have") no known duration and is not counted in the budget.")
+                    Text("\(preview.unknownDurationCount) matching episodes have no known duration and are not counted in the budget.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -807,7 +806,6 @@ struct SmartPlaylistRuleEditorSheet: View {
                 Text("The draft is still available. Check storage or sync status, then try Save again.")
             }
             .alert("Review Rules", isPresented: $invalidRules) {
-                Button("OK", role: .cancel) {}
             } message: {
                 Text("Every group needs a configured rule. Unsupported or incomplete rules cannot be saved.")
             }

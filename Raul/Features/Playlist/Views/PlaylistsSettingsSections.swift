@@ -40,7 +40,7 @@ struct PlaylistsSettingsSections: View {
                         Button(role: .destructive) {
                             playlistPendingDeletion = playlist
                         } label: {
-                            Label("Delete Playlist…", systemImage: "trash")
+                            Label("Delete Playlist", systemImage: "trash")
                         }
                     }
                 }
@@ -57,7 +57,7 @@ struct PlaylistsSettingsSections: View {
             Button {
                 onCreatePlaylist()
             } label: {
-                Label("New Playlist…", systemImage: "plus")
+                Label("New Playlist", systemImage: "plus")
             }
             .accessibilityHint("Adds a new playlist")
         } header: {
@@ -82,7 +82,7 @@ struct PlaylistsSettingsSections: View {
                 PlaylistLibrary.perform { try PlaylistLibrary.delete(playlist, in: modelContext) }
                 playlistPendingDeletion = nil
             }
-            Button("Cancel", role: .cancel) {
+            Button(role: .cancel) {
                 playlistPendingDeletion = nil
             }
         } message: { _ in

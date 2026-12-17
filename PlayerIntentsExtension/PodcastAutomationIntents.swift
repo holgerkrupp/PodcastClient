@@ -733,7 +733,7 @@ struct GetEpisodeTranscriptIntent: AppIntent {
         let text = try await LibraryEntityLookup.transcriptText(for: url, format: format)
         let filename = "\(episode?.title ?? "UpNext-Transcript").txt"
         let file = IntentFile(data: Data(text.utf8), filename: filename, type: .plainText)
-        return .result(value: file, dialog: "Transcript ready.")
+        return .result(value: file, dialog: "Transcript ready")
     }
 }
 

@@ -28,7 +28,7 @@ struct TranscriptGenerationActionsView: View {
                 Text("Some captions are waiting to be saved. Keep Up Next open and check available storage.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Button("Retry saving") { live.retryPendingSaves() }
+                Button("Retry") { live.retryPendingSaves() }
                     .font(.caption)
             }
 
@@ -58,7 +58,7 @@ struct TranscriptGenerationActionsView: View {
                 Button {
                     downloadViewModel.startDownload(for: episode)
                 } label: {
-                    Label("Download episode", systemImage: "arrow.down.circle")
+                    Label("Download Episode", systemImage: "arrow.down.circle")
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.glass(.clear))

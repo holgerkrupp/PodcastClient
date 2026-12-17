@@ -191,7 +191,7 @@ struct QueueFilterBar: View {
         .controlSize(.small)
         .accessibilityLabel(filterState.activeFilterCount > 0
             ? "More filters, \(filterState.activeFilterCount) active"
-            : "More filters")
+            : "More Filters")
     }
 
     @ViewBuilder

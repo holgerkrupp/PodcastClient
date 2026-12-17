@@ -126,7 +126,7 @@ struct LivePodcastsToolbarButton: View {
         }
         .accessibilityLabel("Live podcasts")
         .accessibilityHint("Opens current and scheduled live podcasts")
-        .accessibilityInputLabels([Text("Live podcasts"), Text("Live")])
+        .accessibilityInputLabels([Text("Live podcasts"), Text("LIVE")])
     }
 }
 
@@ -224,7 +224,7 @@ struct LivePodcastRow: View {
         .frame(maxWidth: .infinity, minHeight: 144, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(statusTitle.capitalized) \(liveItem.title), \(podcast.title)")
+        .accessibilityLabel(Text(verbatim: "\(statusTitle.capitalized) \(liveItem.title), \(podcast.title)"))
     }
 
     private var hasMetadataActions: Bool {

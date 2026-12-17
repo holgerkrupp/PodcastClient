@@ -239,7 +239,6 @@ struct AudioClipExportView: View {
                     }
                 }
                 .alert("Preview unavailable", isPresented: $showPreviewUnavailableAlert) {
-                    Button("OK", role: .cancel) {}
                 } message: {
                     Text("Preview is only available for downloaded media files.")
                 }
@@ -469,7 +468,7 @@ struct AudioClipExportView: View {
                         .foregroundStyle(canDecrease ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                 }
                 .disabled(canDecrease == false)
-                .accessibilityLabel(Text("Move earlier"))
+                .accessibilityLabel(Text("Move Earlier"))
 
                 Text(formatTime(time))
                     .font(.subheadline.weight(.semibold))
@@ -482,7 +481,7 @@ struct AudioClipExportView: View {
                         .foregroundStyle(canIncrease ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                 }
                 .disabled(canIncrease == false)
-                .accessibilityLabel(Text("Move later"))
+                .accessibilityLabel(Text("Move Later"))
             }
             .buttonStyle(.plain)
             .imageScale(.medium)
@@ -1091,7 +1090,7 @@ struct AudioClipExportView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Playback speed")
+            .accessibilityLabel("Playback Speed")
             .accessibilityValue(exportPlaybackRate.formattedPlaybackSpeed)
 
             Button {

@@ -81,7 +81,7 @@ struct TranscriptionSettingsView: View {
                         step: 0.1
                     ) {
                         LabeledContent("Max snippet length") {
-                            Text("\(globalSettings.transcriptionMaxSnippetDurationSeconds, specifier: "%.1f")s")
+                            Text(Duration.seconds(globalSettings.transcriptionMaxSnippetDurationSeconds), format: .units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1)))
                                 .monospacedDigit()
                         }
                     }
@@ -279,7 +279,7 @@ struct TranscriptionSettingsView: View {
             set: { if $0 == false { settingsSaveError = nil } }
         )) {
             Button("Retry") { retrySettingsSave() }
-            Button("Cancel", role: .cancel) { settingsSaveError = nil }
+            Button(role: .cancel) { settingsSaveError = nil }
         } message: {
             Text(settingsSaveError ?? "Please try again.")
         }
@@ -370,7 +370,7 @@ struct TranscriptionSettingsView: View {
             Label("Active", systemImage: "waveform")
                 .foregroundStyle(.green)
         case .generatingChapters:
-            Label("Generating chapters", systemImage: "sparkles")
+            Label("Generating chapters…", systemImage: "sparkles")
                 .foregroundStyle(.green)
         case .queued(let position):
             Text(position == 1 ? "Next" : "#\(position)")

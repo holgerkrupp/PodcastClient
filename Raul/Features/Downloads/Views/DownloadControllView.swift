@@ -100,7 +100,7 @@ struct DownloadControllView: View {
                 .actionControlContent(presentation: presentation)
         }
         .buttonStyle(.glass(.clear))
-        .accessibilityLabel("Download episode")
+        .accessibilityLabel("Download Episode")
         .accessibilityHint("Downloads this episode for offline playback")
     }
 
@@ -259,7 +259,7 @@ struct DownloadProgressView: View {
                 progressIndicator
             }
             .buttonStyle(.glass(.clear))
-            .accessibilityLabel(item.isPaused ? "Download paused" : "Downloading episode")
+            .accessibilityLabel(item.isPaused ? "Download paused" : "Downloading episode…")
             .accessibilityValue(progressValue)
             .accessibilityHint(item.isPaused
                 ? "Resumes this download; more actions are available in the context menu"
@@ -305,7 +305,7 @@ struct DownloadProgressView: View {
                 } else {
                     ProgressView()
                         .controlSize(.small)
-                        .accessibilityLabel(item.isDownloading ? "Downloading episode" : "Waiting for download")
+                        .accessibilityLabel(item.isDownloading ? "Downloading episode…" : "Waiting for download")
                 }
 
                 HStack(spacing: 8) {

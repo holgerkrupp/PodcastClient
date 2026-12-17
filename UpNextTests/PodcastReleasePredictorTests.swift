@@ -415,8 +415,10 @@ final class PodcastReleasePredictorTests: XCTestCase {
         let podcast = Podcast(feed: feedURL)
         let historicalDates = try weeklyDates(
             weekday: 6,
-            through: date(2026, 6, 12, 19, 35),
-            count: 8
+            through: date(2026, 9, 11, 19, 35),
+            // Enough history that one late arrival stays above the reliability gate,
+            // and all of it in summer time: the predictor works in the local time zone.
+            count: 20
         )
         podcast.episodes = historicalDates.enumerated().map { index, publishDate in
             Episode(
@@ -430,12 +432,12 @@ final class PodcastReleasePredictorTests: XCTestCase {
         context.insert(podcast)
         try context.save()
 
-        let importDate = date(2026, 6, 20, 16)
+        let importDate = date(2026, 9, 19, 16)
         let missedPrediction = await SubscriptionManager(modelContainer: container)
             .predictedReleaseDate(for: podcast.persistentModelID, after: importDate)
-        XCTAssertEqual(missedPrediction, date(2026, 6, 19, 19, 35))
+        XCTAssertEqual(missedPrediction, date(2026, 9, 18, 19, 35))
 
-        let importedEpisodeDate = date(2026, 6, 19, 21, 35)
+        let importedEpisodeDate = date(2026, 9, 18, 21, 35)
         let importedEpisode = Episode(
             guid: "friday-arrived",
             title: "Friday arrived late",
@@ -455,14 +457,14 @@ final class PodcastReleasePredictorTests: XCTestCase {
         )
         context.saveIfNeeded()
 
-        XCTAssertEqual(prediction?.releaseDate, date(2026, 6, 26, 19, 35))
+        XCTAssertEqual(prediction?.releaseDate, date(2026, 9, 25, 19, 35))
 
         let freshCandidates = await SubscriptionManager(modelContainer: container)
             .predictedReleaseRefreshCandidates(after: importDate, limit: 5)
         let freshTarget = try XCTUnwrap(
             freshCandidates.first(where: { $0.feed == feedURL })
         )
-        XCTAssertEqual(freshTarget.releaseDate, date(2026, 6, 26, 19, 35))
+        XCTAssertEqual(freshTarget.releaseDate, date(2026, 9, 25, 19, 35))
         XCTAssertGreaterThan(freshTarget.releaseDate, importDate)
 
         let verificationContext = ModelContext(container)
@@ -471,7 +473,7 @@ final class PodcastReleasePredictorTests: XCTestCase {
                 FetchDescriptor<Podcast>(predicate: #Predicate { $0.feed == feedURL })
             ).first
         )
-        XCTAssertEqual(storedPodcast.metaData?.nextPredictedReleaseDate, date(2026, 6, 26, 19, 35))
+        XCTAssertEqual(storedPodcast.metaData?.nextPredictedReleaseDate, date(2026, 9, 25, 19, 35))
         XCTAssertEqual(storedPodcast.metaData?.releasePredictionUpdatedAt, importDate)
     }
 

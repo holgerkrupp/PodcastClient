@@ -448,7 +448,7 @@ struct PlayerView: View {
                 switch contentTab {
                 case .shownotes:
                     HStack {
-                        Text("Shownotes")
+                        Text("Show Notes")
                             .font(.headline)
                         Spacer()
                         PlayerMoreActionsMenu(episode: episode)
@@ -778,10 +778,10 @@ private enum PlayerContentTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .shownotes: "Shownotes"
-        case .transcript: "Transcript"
-        case .chapters: "Chapters"
-        case .upNext: "Up Next"
+        case .shownotes: String(localized: "Shownotes")
+        case .transcript: String(localized: "Transcript")
+        case .chapters: String(localized: "Chapters")
+        case .upNext: String(localized: "Up Next")
         }
     }
 }

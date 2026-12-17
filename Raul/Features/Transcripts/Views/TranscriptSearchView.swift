@@ -36,7 +36,7 @@ struct TranscriptSearchView: View {
     var body: some View {
         content
             .navigationTitle(title)
-            .searchable(text: $query, prompt: "Search transcripts")
+            .searchable(text: $query, prompt: "Search Transcripts")
             .onChange(of: trimmedQuery) { restart() }
             .onAppear {
                 guard wasInterrupted else { return }
@@ -84,7 +84,7 @@ struct TranscriptSearchView: View {
             } description: {
                 Text("The search could not be completed.")
             } actions: {
-                Button("Try Again") { restart() }
+                Button("Retry") { restart() }
             }
         } else {
             ContentUnavailableView(

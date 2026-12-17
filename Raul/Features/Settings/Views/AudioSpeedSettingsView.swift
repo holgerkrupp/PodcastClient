@@ -39,23 +39,23 @@ enum AudioSpeedSettingsScope: Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .appDefaults: "App Defaults"
-        case .podcastInherited: "This Podcast · Inherited"
-        case .podcastOverride: "This Podcast · Override"
-        case .currentPlayback: "Current Playback"
+        case .appDefaults: String(localized: "App Defaults")
+        case .podcastInherited: String(localized: "This Podcast · Inherited")
+        case .podcastOverride: String(localized: "This Podcast · Override")
+        case .currentPlayback: String(localized: "Current Playback")
         }
     }
 
     var detail: String {
         switch self {
         case .appDefaults:
-            "Used by podcasts that follow the app defaults."
+            String(localized: "Used by podcasts that follow the app defaults.")
         case .podcastInherited:
-            "Following the current App Defaults."
+            String(localized: "Following the current App Defaults.")
         case .podcastOverride:
-            "Applies only to this podcast; App Defaults stay unchanged."
+            String(localized: "Applies only to this podcast; App Defaults stay unchanged.")
         case .currentPlayback:
-            "Applies to the episode playing now. Future episodes keep their saved settings."
+            String(localized: "Applies to the episode playing now. Future episodes keep their saved settings.")
         }
     }
 
@@ -287,8 +287,8 @@ struct AudioSpeedSettingsSection: View {
 }
 
 private struct AudioSpeedControlLabel: View {
-    let title: String
-    let detail: String
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {

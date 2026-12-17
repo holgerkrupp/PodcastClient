@@ -215,7 +215,7 @@ struct PlayerChapterControlSlot: View {
         .accessibilityLabel("Playback Settings")
         .accessibilityHint("Opens settings related to playback")
         .help("Adjust playback options for this podcast")
-        .accessibilityInputLabels([Text("Playback settings"), Text("Player settings")])
+        .accessibilityInputLabels([Text("Playback Settings"), Text("Player settings")])
     }
 }
 

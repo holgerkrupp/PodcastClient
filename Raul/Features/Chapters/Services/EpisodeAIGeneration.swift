@@ -265,7 +265,6 @@ struct EpisodeAIGenerationControl: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.glass(.clear))
-                .accessibilityLabel("Retry generation")
             }
         } else if case .finished = state, let action {
             if action == .transcribe {

@@ -102,7 +102,7 @@ struct ListeningTimeByPodcastChart: View {
             }
             if let weekStart = weekStartDate {
                 let weekEnd = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
-                Text("\(weekStart.formatted(date: .abbreviated, time: .omitted)) – \(weekEnd.formatted(date: .abbreviated, time: .omitted))")
+                Text(verbatim: "\(weekStart.formatted(date: .abbreviated, time: .omitted)) – \(weekEnd.formatted(date: .abbreviated, time: .omitted))")
                     .font(.caption)
                     .padding(.leading)
             }
@@ -130,7 +130,7 @@ struct ListeningTimeByPodcastChart: View {
                             .foregroundStyle(.secondary)
 
                         ForEach(Array(podcastStats.prefix(5).enumerated()), id: \.offset) { index, stat in
-                            Text("\(index + 1). \(stat.podcastName): \(formatTime(stat.totalSeconds))")
+                            Text(verbatim: "\(index + 1). \(stat.podcastName): \(formatTime(stat.totalSeconds))")
                                 .font(.caption)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }

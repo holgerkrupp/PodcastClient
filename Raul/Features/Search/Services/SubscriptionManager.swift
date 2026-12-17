@@ -2919,6 +2919,13 @@ struct PodcastReleasePredictor {
         }
 
         guard slots.count == activeGroups.count else { return nil }
+
+        // A show that has not skipped a day yet is daily. Until every weekday has
+        // appeared twice, the slots would otherwise read as e.g. "Mon-Fri".
+        if slots.count < 7,
+           zip(dates.dropFirst(), dates).allSatisfy({ $0.timeIntervalSince($1) <= 30 * 60 * 60 }) {
+            return nil
+        }
         return slots
     }
 

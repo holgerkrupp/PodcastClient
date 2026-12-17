@@ -174,7 +174,7 @@ struct TranscriptListView: View {
                     }
                     .buttonStyle(.glass(.clear))
                     .help(followPlayback ? "Stop following playback" : "Keep the current transcript line centered")
-                    .accessibilityLabel(selectionActive && !isShowingCurrentEpisode ? "Done selecting" : (followPlayback ? "Following playback" : "Follow playback"))
+                    .accessibilityLabel(selectionActive && !isShowingCurrentEpisode ? "Done Selecting" : (followPlayback ? "Following playback" : "Follow playback"))
                     .accessibilityHint(isShowingCurrentEpisode ? "Keeps captions centered around the current playback time" : "Resumes transcript updates")
                     .accessibilityInputLabels([Text("Follow captions"), Text("Follow playback")])
                 }
@@ -652,7 +652,7 @@ struct TranscriptPane: View {
                 ProgressView("Loading transcript…")
                     .controlSize(.small)
                     .frame(maxWidth: .infinity, minHeight: 140)
-                    .accessibilityLabel("Loading transcript")
+                    .accessibilityLabel("Loading transcript…")
             case .failed:
                 ContentUnavailableView {
                     Label("Transcript Unavailable", systemImage: "exclamationmark.triangle")

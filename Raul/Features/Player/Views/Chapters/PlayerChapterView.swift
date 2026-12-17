@@ -37,9 +37,9 @@ struct PlayerChapterView: View {
                             .tint(.primary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Previous chapter")
+                    .accessibilityLabel("Previous Chapter")
                     .accessibilityHint("Skips to the start of the previous chapter")
-                    .accessibilityInputLabels([Text("Previous chapter"), Text("Back chapter")])
+                    .accessibilityInputLabels([Text("Previous Chapter"), Text("Back chapter")])
                     
                     
                     Spacer()
@@ -122,9 +122,9 @@ struct PlayerChapterView: View {
                             .tint(.primary)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Next chapter")
+                    .accessibilityLabel("Next Chapter")
                     .accessibilityHint("Skips to the next chapter")
-                    .accessibilityInputLabels([Text("Next chapter"), Text("Forward chapter")])
+                    .accessibilityInputLabels([Text("Next Chapter"), Text("Forward chapter")])
                     
                     Spacer()
                         .frame(width: 50)

@@ -317,7 +317,7 @@ private struct NowPlayingWidgetView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(snapshot?.isPlaying == true ? "Pause playback" : "Play or resume playback")
+        .accessibilityLabel(snapshot?.isPlaying == true ? "Pause Playback" : "Play or resume playback")
         .accessibilityHint(snapshot?.episodeID == nil ? "Starts the first episode in Up Next." : "Controls the current episode.")
     }
 

@@ -94,7 +94,7 @@ struct SmartPlaylistPageView: View {
                     } description: {
                         Text("The filters couldn't be checked. Try again, or open Settings to review them.")
                     } actions: {
-                        Button("Try Again") { refreshGeneration &+= 1 }
+                        Button("Retry") { refreshGeneration &+= 1 }
                     }
                 } else if LibraryBootstrapMonitor.shared.phase.isRestoring {
                     LibraryRestoringView(content: .playlist)
@@ -121,7 +121,7 @@ struct SmartPlaylistPageView: View {
                         Section {
                             Label("Couldn't refresh this smart playlist.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
                                 .foregroundStyle(.secondary)
-                            Button("Try Again") { refreshGeneration &+= 1 }
+                            Button("Retry") { refreshGeneration &+= 1 }
                         }
                         .listRowSeparator(.hidden)
                     }

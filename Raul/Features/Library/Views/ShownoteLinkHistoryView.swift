@@ -97,7 +97,7 @@ struct ShownoteLinkHistoryView: View {
                     await reload()
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         } message: {
             Text("This removes the local show-note link history from this device.")
         }
@@ -181,7 +181,10 @@ struct ShownoteLinkHistoryView: View {
                     .lineLimit(2)
 
                 if let episodeURL = entry.sourceEpisodeURL {
-                    NavigationLink(value: AppRoute.episode(episodeURL)) {
+                    // View-based: a value link would open underneath this screen.
+                    NavigationLink {
+                        RequestedEpisodeDestination(url: episodeURL)
+                    } label: {
                         Text("Show Episode")
                             .font(.caption.weight(.semibold))
                     }

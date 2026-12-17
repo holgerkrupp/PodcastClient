@@ -22,7 +22,7 @@ enum ChapterDisplaySelection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .automatic:
-            "Automatic"
+            String(localized: "Automatic")
         case .mp3:
             "MP3"
         case .mp4:
@@ -30,11 +30,11 @@ enum ChapterDisplaySelection: String, CaseIterable, Identifiable {
         case .podlove:
             "Podlove"
         case .ai:
-            "AI"
+            String(localized: "AI")
         case .extracted:
-            "Extracted"
+            String(localized: "Extracted")
         case .transcriptGap:
-            "Transcript gaps"
+            String(localized: "Transcript gaps")
         }
     }
 
@@ -67,9 +67,9 @@ private enum ChapterListTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .chapters:
-            "Chapters"
+            String(localized: "Chapters")
         case .soundbites:
-            "Soundbites"
+            String(localized: "Soundbites")
         }
     }
 }

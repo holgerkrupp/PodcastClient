@@ -60,7 +60,7 @@ struct ModelContainerLaunchView: View {
                             .font(.footnote)
                             .multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
-                        Button("Try Again", action: retry)
+                        Button("Retry", action: retry)
                             .buttonStyle(.borderedProminent)
                         if errorMessage == StoreBootstrapError.existingLibraryUnavailable.errorDescription {
                             Text("Your subscriptions and playlists can come back from iCloud. Anything that was only on this device stays missing unless its library returns.")

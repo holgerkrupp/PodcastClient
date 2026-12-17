@@ -118,7 +118,7 @@ struct BroadcasterDiscoveryView: View {
         if viewModel.isSearching {
             loadingRow
         } else if viewModel.searchText.isEmpty == false, viewModel.searchResults.isEmpty {
-            Text("No podcasts found")
+            Text("No Podcasts Found")
                 .foregroundStyle(.secondary)
                 .listRowSeparator(.hidden)
         } else {
@@ -133,7 +133,7 @@ struct BroadcasterDiscoveryView: View {
         } else if viewModel.hasFailed && podcasts.isEmpty {
             unavailableRow
         } else if podcasts.isEmpty {
-            Text("No podcasts found")
+            Text("No Podcasts Found")
                 .foregroundStyle(.secondary)
                 .listRowSeparator(.hidden)
         } else {
@@ -165,7 +165,7 @@ struct BroadcasterDiscoveryView: View {
         HStack {
             Spacer()
             ProgressView()
-                .accessibilityLabel("Loading")
+                .accessibilityLabel("Loading…")
             Spacer()
         }
         .listRowSeparator(.hidden)
@@ -202,13 +202,13 @@ struct BroadcasterCategoryPodcastsView: View {
         Group {
             if viewModel.isLoading && viewModel.podcasts.isEmpty {
                 ProgressView()
-                    .accessibilityLabel("Loading")
+                    .accessibilityLabel("Loading…")
             } else if viewModel.hasFailed && viewModel.podcasts.isEmpty {
                 Text("Currently unavailable. Try again later.")
                     .foregroundStyle(.secondary)
                     .padding()
             } else if viewModel.podcasts.isEmpty {
-                Text("No podcasts found")
+                Text("No Podcasts Found")
                     .foregroundStyle(.secondary)
                     .padding()
             } else {

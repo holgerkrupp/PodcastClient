@@ -386,9 +386,9 @@ enum SilenceGapReductionLevel: String, Codable, CaseIterable, Hashable, Sendable
 
     var settingsLabel: String {
         switch self {
-        case .low: return "Gentle"
-        case .medium: return "Strong"
-        case .high: return "Extreme"
+        case .low: return String(localized: "Gentle")
+        case .medium: return String(localized: "Strong")
+        case .high: return String(localized: "Extreme")
         }
     }
 }
@@ -432,11 +432,11 @@ enum SkipSteps:Int, Codable, CaseIterable{
     }
 
     var settingsLabel: String {
-        "\(rawValue) seconds"
+        String(localized: "\(rawValue) seconds")
     }
 
     var accessibilityValue: String {
-        "\(rawValue) seconds"
+        String(localized: "\(rawValue) seconds")
     }
     
     var backString:String{
@@ -463,9 +463,9 @@ enum SkipButtonBehavior: String, Codable, CaseIterable, Hashable {
     var settingsLabel: String {
         switch self {
         case .seconds:
-            return "Seconds"
+            return String(localized: "Seconds")
         case .chapter:
-            return "Chapter"
+            return String(localized: "Chapter")
         }
     }
 }

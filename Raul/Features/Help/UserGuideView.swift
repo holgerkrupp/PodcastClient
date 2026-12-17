@@ -273,7 +273,11 @@ struct SettingsHelpView: View {
                 } header: { Text("Start here") }
                 Section("Browse by topic") {
                     ForEach(UserGuideCategory.allCases) { category in
-                        NavigationLink(value: category) {
+                        // View-based on purpose: this screen is itself pushed by a view-based
+                        // link, and a value link here lands underneath it in the Settings stack.
+                        NavigationLink {
+                            UserGuideCategoryView(category: category, searchText: $searchText)
+                        } label: {
                             GuideHomeRow(title: category.rawValue, summary: categorySummary(for: category), symbol: category.symbol)
                         }
                     }
@@ -293,9 +297,6 @@ struct SettingsHelpView: View {
         .searchable(text: $searchText, prompt: "Search the guide")
         .navigationTitle("Using Up Next")
         .platformInlineNavigationTitle()
-        .navigationDestination(for: UserGuideCategory.self) { category in
-            UserGuideCategoryView(category: category, searchText: $searchText)
-        }
     }
 
     private func categorySummary(for category: UserGuideCategory) -> String {

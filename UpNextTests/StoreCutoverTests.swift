@@ -618,14 +618,23 @@ final class StoreCutoverTests: XCTestCase {
         StoreRuntimeProjection.libraryBackfillCursor = "transcript-cursor"
         defaults.set(StoreLibraryOrigin.legacy.rawValue, forKey: StoreLibraryOrigin.key)
 
-        let outcome = try StoreRuntimePromotion.promote(
-            runtimeURL: runtimeURL,
-            sharedURL: libraryURL,
-            containersReleased: true,
-            defaults: defaults
-        )
+        // Core Data closes the fixture container's connections asynchronously. In the
+        // app a busy checkpoint is retried at the next launch; here, retry briefly.
+        var promoted: StoreRuntimePromotion.Outcome?
+        for attempt in 1...20 where promoted == nil {
+            do {
+                promoted = try StoreRuntimePromotion.promote(
+                    runtimeURL: runtimeURL,
+                    sharedURL: libraryURL,
+                    containersReleased: true,
+                    defaults: defaults
+                )
+            } catch StoreRuntimePromotion.PromotionError.checkpointFailed where attempt < 20 {
+                Thread.sleep(forTimeInterval: 0.25)
+            }
+        }
 
-        XCTAssertEqual(outcome, .promoted)
+        XCTAssertEqual(promoted, .promoted)
         XCTAssertFalse(FileManager.default.fileExists(atPath: runtimeURL.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: libraryURL.path))
         XCTAssertEqual(StoreLibraryOrigin.current(libraryFileExists: true, defaults: defaults), .built)

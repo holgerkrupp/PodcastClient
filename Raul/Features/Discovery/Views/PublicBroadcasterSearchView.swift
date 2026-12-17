@@ -31,12 +31,12 @@ struct PublicBroadcasterSearchView: View {
                 HStack {
                     Spacer()
                     ProgressView()
-                        .accessibilityLabel("Loading")
+                        .accessibilityLabel("Loading…")
                     Spacer()
                 }
                 .listRowSeparator(.hidden)
             } else if viewModel.hasQuery, viewModel.results.isEmpty {
-                Text("No podcasts found")
+                Text("No Podcasts Found")
                     .foregroundStyle(.secondary)
                     .listRowSeparator(.hidden)
             } else {

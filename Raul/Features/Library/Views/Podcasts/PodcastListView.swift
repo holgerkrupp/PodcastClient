@@ -13,11 +13,11 @@ struct PodcastListView: View {
         var title: String {
             switch self {
             case .subscribed:
-                return "Subscribed"
+                return String(localized: "Subscribed")
             case .unsubscribed:
-                return "Not Subscribed"
+                return String(localized: "Not Subscribed")
             case .all:
-                return "All"
+                return String(localized: "All")
             }
         }
     }
@@ -59,7 +59,7 @@ struct PodcastListView: View {
             }
 
             NavigationLink(destination: LibrarySearchView()) {
-                Label("Search library", systemImage: "magnifyingglass")
+                Label("Search Library", systemImage: "magnifyingglass")
                     .font(.headline)
             }
 
@@ -79,7 +79,7 @@ struct PodcastListView: View {
             }
 
             NavigationLink(destination: SideLoadedEpisodesView(modelContainer: modelContainer)) {
-                Label("Side loaded", systemImage: "square.and.arrow.down.on.square")
+                Label("Sideloaded", systemImage: "square.and.arrow.down.on.square")
                     .font(.headline)
             }
 
@@ -243,9 +243,9 @@ struct PodcastListView: View {
                         systemImage: selectedScope == .unsubscribed ? "pause.circle" : "line.3.horizontal.decrease.circle"
                     )
                 }
-                .accessibilityLabel("Podcast scope")
+                .accessibilityLabel("Podcast Scope")
                 .accessibilityHint("Filter library by subscribed, not subscribed, or all podcasts")
-                .accessibilityInputLabels([Text("Podcast scope"), Text("Library scope")])
+                .accessibilityInputLabels([Text("Podcast Scope"), Text("Library scope")])
 
                 LibraryRefreshToolbarControl(modelContainer: modelContainer)
             }
@@ -254,9 +254,9 @@ struct PodcastListView: View {
                 NavigationLink(destination: LibrarySearchView()) {
                     Label("Search Library", systemImage: "magnifyingglass")
                 }
-                .accessibilityLabel("Search library")
+                .accessibilityLabel("Search Library")
                 .accessibilityHint("Search podcasts, episodes, chapters, and transcripts")
-                .accessibilityInputLabels([Text("Search library"), Text("Library search")])
+                .accessibilityInputLabels([Text("Search Library"), Text("Library Search")])
             }
         }
         .sheet(item: $authenticationRepairPodcast) { podcast in
@@ -404,13 +404,13 @@ private struct LibraryRefreshToolbarControl: View {
                     ProgressView()
                 }
             } else {
-                Label("Refresh podcasts", systemImage: "arrow.clockwise")
+                Label("Refresh Podcasts", systemImage: "arrow.clockwise")
             }
         }
         .disabled(progress.isRefreshing)
-        .accessibilityLabel(progress.isRefreshing ? "Refreshing podcasts" : "Refresh podcasts")
+        .accessibilityLabel(progress.isRefreshing ? "Refreshing podcasts" : "Refresh Podcasts")
         .accessibilityHint("Updates all podcast feeds in your library")
-        .accessibilityInputLabels([Text("Refresh podcasts"), Text("Refresh library")])
+        .accessibilityInputLabels([Text("Refresh Podcasts"), Text("Refresh library")])
         .onReceive(PodcastRefreshCoordinator.shared.progressPublisher) { progress = $0 }
         .onAppear { progress = PodcastRefreshCoordinator.shared.progress }
     }

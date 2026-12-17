@@ -133,7 +133,7 @@ private struct PodcastCollectionRow: View {
         Label {
             VStack(alignment: .leading, spacing: 3) {
                 Text(collection.name)
-                Text("\(podcastCount) podcast\(podcastCount == 1 ? "" : "s")")
+                Text("\(podcastCount) podcasts")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -220,7 +220,7 @@ struct PodcastCollectionEditorView: View {
             }
         }
         .navigationTitle(collection?.name ?? "Collection")
-        .searchable(text: $searchText, prompt: "Search podcasts")
+        .searchable(text: $searchText, prompt: "Search Podcasts")
         .task {
             guard let collection else { return }
             draftName = collection.name

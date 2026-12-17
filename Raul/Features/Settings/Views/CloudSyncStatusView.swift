@@ -556,7 +556,7 @@ struct CloudSyncStatusDetailView: View {
                                 ) {
                                     ForEach(detail.report.groups) { group in
                                         VStack(alignment: .leading, spacing: 3) {
-                                            Text("\(group.count) × \(group.displayName)")
+                                            Text(verbatim: "\(group.count) × \(group.displayName)")
                                                 .font(.caption.monospaced())
                                                 .textSelection(.enabled)
                                             if let reason = group.reason {

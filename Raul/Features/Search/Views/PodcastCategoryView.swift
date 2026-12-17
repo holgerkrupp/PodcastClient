@@ -30,7 +30,7 @@ struct PodcastCategoryView: View {
                             systemImage: "square.grid.2x2",
                             description: Text(viewModel.errorMessage ?? "Couldn’t load podcast categories.")
                         )
-                        Button("Try Again") { viewModel.loadIfNeeded(forceReload: true) }
+                        Button("Retry") { viewModel.loadIfNeeded(forceReload: true) }
                             .buttonStyle(.borderedProminent)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -127,7 +127,7 @@ private struct PodcastCategoryViewLeaf: View {
                         systemImage: "dot.radiowaves.left.and.right",
                         description: Text(viewModel.errorMessage ?? "The chart is empty or unavailable right now.")
                     )
-                    Button("Try Again") { viewModel.loadPodcastsForSelectedGenre(forceReload: true) }
+                    Button("Retry") { viewModel.loadPodcastsForSelectedGenre(forceReload: true) }
                         .buttonStyle(.borderedProminent)
                 }
             } else {

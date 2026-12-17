@@ -120,7 +120,7 @@ struct PublicBroadcasterRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(broadcaster.name), \(broadcaster.countryName)")
+        .accessibilityLabel(Text(verbatim: "\(broadcaster.name), \(broadcaster.countryName)"))
     }
 }
 

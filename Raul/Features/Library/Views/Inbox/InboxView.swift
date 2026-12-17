@@ -14,9 +14,9 @@ enum InboxSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .inbox:
-            return "Inbox"
+            return String(localized: "Inbox")
         case .iCloudDrive:
-            return "Sideloading"
+            return String(localized: "Sideloading")
         }
     }
 }
@@ -336,9 +336,9 @@ struct InboxListView: View {
                     }
                 }
                 .disabled(refreshProgress.isRefreshing)
-                .accessibilityLabel(refreshProgress.isRefreshing ? "Refreshing inbox" : "Refresh inbox")
+                .accessibilityLabel(refreshProgress.isRefreshing ? "Refreshing inbox" : "Refresh Inbox")
                 .accessibilityHint("Fetches new episodes and reloads your inbox")
-                .accessibilityInputLabels([Text("Refresh inbox"), Text("Update inbox")])
+                .accessibilityInputLabels([Text("Refresh Inbox"), Text("Update inbox")])
             }
 
             if !episodes.isEmpty {
@@ -464,7 +464,7 @@ struct InboxListView: View {
                     await loadEpisodes()
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         } message: {
             Text("Remove all \(episodes.count) episodes from Inbox? They remain in your library and playlists, and are not marked played.")
         }
@@ -685,21 +685,21 @@ struct InboxListView: View {
                 await actor.setTriageFlags(episodeURLs: urls, savedForLater: true)
                 undoTriage = InboxTriageUndo(
                     changes: changes,
-                    message: "Saved \(episodes.count) episode\(episodes.count == 1 ? "" : "s") for later"
+                    message: "Saved \(episodes.count) episodes for later"
                 )
             case .favorite:
                 let changes = triageChanges(for: episodes, resultFavorite: true)
                 await actor.setTriageFlags(episodeURLs: urls, favorite: true)
                 undoTriage = InboxTriageUndo(
                     changes: changes,
-                    message: "Favorited \(episodes.count) episode\(episodes.count == 1 ? "" : "s")"
+                    message: "Favorited \(episodes.count) episodes"
                 )
             case .dismiss:
                 let changes = triageChanges(for: episodes, resultInbox: false)
                 try await actor.removeEpisodesFromInbox(episodeURLs: urls)
                 undoTriage = InboxTriageUndo(
                     changes: changes,
-                    message: "Dismissed \(episodes.count) episode\(episodes.count == 1 ? "" : "s")"
+                    message: "Dismissed \(episodes.count) episodes"
                 )
             case .markPlayed:
                 await actor.markEpisodesAsPlayed(urls)
@@ -748,7 +748,7 @@ struct InboxListView: View {
                 }
                 if failures > 0 {
                     let succeeded = episodes.count - failures
-                    errorMessage = "Queued \(succeeded) episode\(succeeded == 1 ? "" : "s"). \(failures) could not be added."
+                    errorMessage = "Queued \(succeeded) episodes. \(failures) could not be added."
                 }
                 undoTriage = nil
             }
@@ -897,7 +897,7 @@ private struct InboxGroupHeader: View {
                 .font(.headline)
                 .foregroundStyle(.primary)
             Spacer(minLength: 8)
-            Text("\(group.episodes.count) episode\(group.episodes.count == 1 ? "" : "s")")
+            Text("\(group.episodes.count) episodes")
                 .font(.caption)
                 .foregroundStyle(.secondary)
             if group.remainingDuration > 0 {
@@ -952,7 +952,7 @@ private struct InboxCleanupEditor: View {
                     if isLoadingPreview {
                         ProgressView("Checking eligible episodes…")
                     } else if isEnabled {
-                        Text("\(previewCount) episode\(previewCount == 1 ? "" : "s") would be dismissed")
+                        Text("\(previewCount) episodes would be dismissed")
                             .accessibilityValue(previewCount.formatted())
                     } else {
                         Text("Cleanup is disabled")

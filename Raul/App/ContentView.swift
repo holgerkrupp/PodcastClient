@@ -252,7 +252,6 @@ struct ContentView: View {
             get: { sharedSubscriptionError != nil },
             set: { if $0 == false { sharedSubscriptionError = nil } }
         )) {
-            Button("OK", role: .cancel) { sharedSubscriptionError = nil }
         } message: {
             Text(sharedSubscriptionError ?? "")
         }

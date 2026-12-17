@@ -43,8 +43,9 @@ final class ChapterSkipPlanTests: XCTestCase {
             playbackRate: 2,
             accountForPlaybackRate: true
         ))
-        XCTAssertEqual(projection.progress, 5.0 / 90.0, accuracy: 0.001)
-        XCTAssertEqual(projection.elapsed, 2.5, accuracy: 0.001)
+        // 0-10 has played, 10-15 lies inside the skip: 10 of 90 playable seconds.
+        XCTAssertEqual(projection.progress, 10.0 / 90.0, accuracy: 0.001)
+        XCTAssertEqual(projection.elapsed, 5, accuracy: 0.001)
     }
 
     func testConsecutiveSkippedChaptersBecomeOneImmediateSeek() throws {

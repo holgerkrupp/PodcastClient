@@ -345,11 +345,11 @@ private struct PlayerPlaybackSpeedControl: View {
             }
         }
         .buttonStyle(.glass)
-        .accessibilityLabel("Playback speed")
+        .accessibilityLabel("Playback Speed")
         .accessibilityValue(playbackSpeedButtonTitle)
         .accessibilityHint("Opens playback speed controls")
         .help("Change how fast episodes play")
-        .accessibilityInputLabels([Text("Playback speed"), Text("Speed")])
+        .accessibilityInputLabels([Text("Playback Speed"), Text("Speed")])
     }
 
     private var playbackSpeedButtonTitle: String {
@@ -435,11 +435,11 @@ private struct PlayerSleepTimerControl: View {
             }
         }
         .buttonStyle(.glass)
-        .accessibilityLabel("Sleep timer")
+        .accessibilityLabel("Sleep Timer")
         .accessibilityValue(sleepTimerAccessibilityValue)
         .accessibilityHint("Opens sleep timer controls")
         .help("Stop playback after a set time or at the end of the episode")
-        .accessibilityInputLabels([Text("Sleep timer"), Text("Timer")])
+        .accessibilityInputLabels([Text("Sleep Timer"), Text("Timer")])
     }
 
     private var isTimerActive: Bool {
@@ -677,7 +677,6 @@ struct PlayerPrimaryTransportControlsView: View {
             get: { bookmarkError != nil },
             set: { if !$0 { bookmarkError = nil } }
         )) {
-            Button("OK", role: .cancel) { bookmarkError = nil }
         } message: {
             Text(bookmarkError ?? "")
         }
@@ -724,7 +723,7 @@ struct PlayerPrimaryTransportControlsView: View {
             player.skipback()
         }) {
             Label {
-                Text("Skip back")
+                Text("Skip Back")
             } icon: {
                 Image(systemName: player.skipBackStep.triangleBackString)
                     .resizable()
@@ -738,7 +737,7 @@ struct PlayerPrimaryTransportControlsView: View {
         .accessibilityLabel("Skip back \(player.skipBackStep.rawValue) seconds")
         .accessibilityHint("Moves playback backward by \(player.skipBackStep.rawValue) seconds")
         .help("Go back \(player.skipBackStep.rawValue) seconds")
-        .accessibilityInputLabels([Text("Skip back"), Text("Back \(player.skipBackStep.rawValue) seconds")])
+        .accessibilityInputLabels([Text("Skip Back"), Text("Back \(player.skipBackStep.rawValue) seconds")])
     }
 
     private var playPauseButton: some View {
@@ -758,7 +757,7 @@ struct PlayerPrimaryTransportControlsView: View {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
-        .accessibilityLabel(player.isPlaying ? "Pause playback" : "Start playback")
+        .accessibilityLabel(player.isPlaying ? "Pause Playback" : "Start playback")
         .accessibilityHint(player.isPlaying ? "Pauses the current episode" : "Starts playing the current episode")
         .accessibilityInputLabels([Text("Play"), Text("Pause"), Text("Playback")])
     }
@@ -769,7 +768,7 @@ struct PlayerPrimaryTransportControlsView: View {
             player.skipforward()
         }) {
             Label {
-                Text("Skip forward")
+                Text("Skip Forward")
             } icon: {
                 Image(systemName: player.skipForwardStep.triangleForwardString)
                     .resizable()
@@ -783,7 +782,7 @@ struct PlayerPrimaryTransportControlsView: View {
         .accessibilityLabel("Skip forward \(player.skipForwardStep.rawValue) seconds")
         .accessibilityHint("Moves playback forward by \(player.skipForwardStep.rawValue) seconds")
         .help("Go forward \(player.skipForwardStep.rawValue) seconds")
-        .accessibilityInputLabels([Text("Skip forward"), Text("Forward \(player.skipForwardStep.rawValue) seconds")])
+        .accessibilityInputLabels([Text("Skip Forward"), Text("Forward \(player.skipForwardStep.rawValue) seconds")])
     }
 
 #if os(iOS)

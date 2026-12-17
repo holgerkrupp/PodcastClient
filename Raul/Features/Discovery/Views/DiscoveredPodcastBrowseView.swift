@@ -48,7 +48,7 @@ struct DiscoveredPodcastBrowseView: View {
 
             case .resolving:
                 ProgressView()
-                    .accessibilityLabel("Loading")
+                    .accessibilityLabel("Loading…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .navigationTitle(podcast.title)
 
@@ -61,7 +61,7 @@ struct DiscoveredPodcastBrowseView: View {
                     Button {
                         Task { await viewModel.retryFeedLookup() }
                     } label: {
-                        Label("Retry Feed Lookup", systemImage: "arrow.clockwise")
+                        Label("Retry", systemImage: "arrow.clockwise")
                     }
                     .disabled(viewModel.state == .resolving)
 

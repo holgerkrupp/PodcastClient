@@ -31,7 +31,7 @@ struct SharedEpisodeRecoveryView: View {
 
                 Section {
                     Button("Search Podcasts") { action(.search) }
-                    Button("Try Again") { action(.retry) }
+                    Button("Retry") { action(.retry) }
                     if let browserURL = browserURL {
                         Link("Open in Browser", destination: browserURL)
                     }

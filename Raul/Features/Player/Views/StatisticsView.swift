@@ -490,7 +490,7 @@ struct StatisticsView: View {
                     }
                     .frame(height: 220)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Listening trend")
+                    .accessibilityLabel("Listening Trend")
                     .accessibilityValue(chartAccessibilitySummary)
                 }
             }
@@ -674,7 +674,6 @@ struct StatisticsView: View {
             }
         }
         .alert("Rebuild analytics", isPresented: $showRebuildAnalyticsStatus) {
-            Button("OK", role: .cancel) { }
         } message: {
             Text(rebuildAnalyticsStatusMessage ?? "")
         }
@@ -1716,7 +1715,7 @@ struct StatisticsView: View {
                 .esaForeground(.secondary)
             ProgressView()
                 .controlSize(.small)
-            Text("Loading")
+            Text("Loading…")
                 .font(.caption2)
                 .esaForeground(.secondary)
         }

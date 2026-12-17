@@ -425,7 +425,7 @@ private struct NamespaceChipContent: View {
             }
 
             if item.links.count > 1 {
-                Text("+\(item.links.count - 1)")
+                Text(verbatim: "+\(item.links.count - 1)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

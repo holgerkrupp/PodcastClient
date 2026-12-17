@@ -52,7 +52,7 @@ struct HotPodcastView: View {
                         systemImage: "flame",
                         description: Text(viewModel.hotErrorMessage ?? "No podcasts are available for this region.")
                     )
-                    Button("Try Again") {
+                    Button("Retry") {
                         Task { await viewModel.loadHotPodcasts() }
                     }
                     .buttonStyle(.borderedProminent)

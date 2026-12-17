@@ -567,7 +567,7 @@ struct PodcastBrowseView: View {
 
             Section {
                 if viewModel.isLoading && viewModel.episodes.isEmpty {
-                    ProgressView("Loading episodes...")
+                    ProgressView("Loading episodes…")
                         .frame(maxWidth: .infinity, alignment: .center)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
@@ -1098,7 +1098,7 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
                         }
                     }
                     .buttonStyle(.glass(.clear))
-                    .accessibilityLabel("Play episode")
+                    .accessibilityLabel("Play Episode")
                     .accessibilityHint("Starts this episode immediately")
                     .disabled(isQueueing || isStartingPlayback)
 
@@ -1290,7 +1290,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                         .buttonStyle(.glass(.clear))
 
 
-                        .accessibilityLabel("Download episode")
+                        .accessibilityLabel("Download Episode")
                         .accessibilityHint("Downloads this episode for offline playback")
                         .disabled(isPreparingDownload)
                     }
@@ -1315,7 +1315,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                     .buttonStyle(.glass(.clear))
 
 
-                    .accessibilityLabel("Play episode")
+                    .accessibilityLabel("Play Episode")
                     .accessibilityHint("Starts this episode immediately")
                     .disabled(isQueueing || isPlaying)
 
@@ -1480,7 +1480,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.glass(.clear))
-                    .accessibilityLabel("Share episode")
+                    .accessibilityLabel("Share Episode")
                 }
 
                 ForEach(episode.deeplinks, id: \.self) { link in

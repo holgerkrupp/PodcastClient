@@ -96,7 +96,7 @@ struct WeekListeningHeatMapView: View {
 
             if let weekStart = weekStartDate {
                 let weekEnd = Calendar.current.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
-                Text("\(weekStart.formatted(date: .abbreviated, time: .omitted)) – \(weekEnd.formatted(date: .abbreviated, time: .omitted))")
+                Text(verbatim: "\(weekStart.formatted(date: .abbreviated, time: .omitted)) – \(weekEnd.formatted(date: .abbreviated, time: .omitted))")
                     .font(.caption)
                     .padding(.leading)
             }

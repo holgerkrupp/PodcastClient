@@ -38,7 +38,7 @@ struct UpcomingQueuePreview: View {
                 } description: {
                     Text("The playback queue could not be read. Try again when your library is available.")
                 } actions: {
-                    Button("Try Again") {
+                    Button("Retry") {
                         reloadGeneration &+= 1
                     }
                 }
@@ -340,7 +340,7 @@ private struct UpcomingQueueRow: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(entry.title), \(entry.podcastTitle)")
+            .accessibilityLabel(Text(verbatim: "\(entry.title), \(entry.podcastTitle)"))
             .accessibilityHint("Plays this episode now")
 
             Menu {

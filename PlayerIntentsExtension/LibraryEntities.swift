@@ -227,7 +227,7 @@ struct AddPodcastsToCollectionIntent: AppIntent {
         let keys = try PodcastCollectionIntentSupport.podcastKeys(for: podcasts)
         await workspace.addMembership(collectionID: collectionID, podcastKeys: keys)
         NotificationCenter.default.post(name: .podcastCollectionsDidChange, object: nil)
-        return .result(dialog: "Added \(keys.count) podcast\(keys.count == 1 ? "" : "s") to \(collection.title).")
+        return .result(dialog: "Added \(keys.count) podcasts to \(collection.title).")
     }
 }
 
@@ -252,7 +252,7 @@ struct RemovePodcastsFromCollectionIntent: AppIntent {
         let keys = try PodcastCollectionIntentSupport.podcastKeys(for: podcasts)
         await workspace.removeMembership(collectionID: collectionID, podcastKeys: keys)
         NotificationCenter.default.post(name: .podcastCollectionsDidChange, object: nil)
-        return .result(dialog: "Removed \(keys.count) podcast\(keys.count == 1 ? "" : "s") from \(collection.title).")
+        return .result(dialog: "Removed \(keys.count) podcasts from \(collection.title).")
     }
 }
 

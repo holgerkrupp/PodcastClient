@@ -113,7 +113,9 @@ final class PublisherTranscriptWordMatcherTests: XCTestCase {
         let mapped = match(observed, [first, second], near: 20)
         XCTAssertEqual(mapped.map(\.segmentID), [first.id, first.id, second.id, second.id])
         XCTAssertEqual(mapped.map(\.textRange), [0..<6, 7..<14, 0..<6, 7..<14])
-        XCTAssertTrue(match(observed, [first, second], near: 400).isEmpty)
+        // The search widens up to ten minutes around the expected position, and no further.
+        XCTAssertEqual(match(observed, [first, second], near: 400).count, 4)
+        XCTAssertTrue(match(observed, [first, second], near: 900).isEmpty)
         let crowded = segment(String(repeating: "x ", count: 1_025) + "silver rockets launch tonight")
         XCTAssertTrue(match(observed, [crowded]).isEmpty)
         XCTAssertTrue(match(Array(repeating: observed, count: 13).flatMap { $0 }, [first, second]).isEmpty)
@@ -190,6 +192,6 @@ final class PublisherTranscriptWordMatcherTests: XCTestCase {
         let outcome = Matcher.matchOutcome(words: observed, segments: [first, second],
                                            expectedTranscriptTime: 24, publisherLanguage: "en", speechLanguage: "en-US")
         guard case .matched(let matches) = outcome else { return XCTFail("expected adjacent-cue match, got \(outcome)") }
-        XCTAssertEqual(matches.map(\.segmentID), [first.id, second.id, second.id, second.id])
+        XCTAssertEqual(matches.map(\.segmentID), [first.id, second.id, second.id, second.id, second.id])
     }
 }

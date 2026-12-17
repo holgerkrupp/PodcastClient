@@ -231,9 +231,10 @@ actor ShownoteLinkHistoryStore {
 }
 
 enum ShownoteLinkHistoryURLPolicy {
+    // Compared against `normalizedParameterName`, so no underscores or dashes.
     private static let trackingParameters: Set<String> = [
-        "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "yclid",
-        "_ga", "_gl", "vero_id"
+        "fbclid", "gclid", "dclid", "msclkid", "mccid", "mceid", "yclid",
+        "ga", "gl", "veroid"
     ]
 
     private static let sensitiveExactParameters: Set<String> = [
@@ -262,6 +263,7 @@ enum ShownoteLinkHistoryURLPolicy {
 
         let filteredItems = items.filter {
             trackingParameters.contains(normalizedParameterName($0.name)) == false
+                && $0.name.lowercased().hasPrefix("utm_") == false
         }
         components.queryItems = filteredItems.isEmpty ? nil : filteredItems
         return components.url

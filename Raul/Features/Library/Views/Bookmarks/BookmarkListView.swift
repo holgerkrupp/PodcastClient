@@ -11,10 +11,10 @@ struct BookmarkListView: View {
 
         var title: String {
             switch self {
-            case .newestFirst: return "Newest First"
-            case .oldestFirst: return "Oldest First"
-            case .podcastAZ: return "Podcast A–Z"
-            case .titleAZ: return "Title A–Z"
+            case .newestFirst: return String(localized: "Newest First")
+            case .oldestFirst: return String(localized: "Oldest First")
+            case .podcastAZ: return String(localized: "Podcast A–Z")
+            case .titleAZ: return String(localized: "Title A–Z")
             }
         }
     }
@@ -187,7 +187,6 @@ struct BookmarkListView: View {
             get: { bookmarkError != nil },
             set: { if !$0 { bookmarkError = nil } }
         )) {
-            Button("OK", role: .cancel) { bookmarkError = nil }
         } message: {
             Text(bookmarkError ?? "")
         }

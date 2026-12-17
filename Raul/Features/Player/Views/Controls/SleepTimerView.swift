@@ -40,7 +40,7 @@ struct SleepTimerView: View {
         .listRowSeparator(.hidden)
 
         VStack(alignment: .leading, spacing: 10) {
-            Text("Custom duration")
+            Text("Custom Duration")
 
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
@@ -54,7 +54,7 @@ struct SleepTimerView: View {
                     .buttonStyle(.glass)
                     .buttonRepeatBehavior(.enabled)
                     .disabled(customMinutes <= 1)
-                    .accessibilityValue("\(customMinutes) minutes")
+                    .accessibilityValue(Duration.seconds(customMinutes * 60).formatted(.units(allowed: [.minutes], width: .wide)))
 
                     Text(Duration.seconds(Double(customMinutes) * 60).formatted(.units(width: .narrow)))
                         .monospacedDigit()
@@ -72,7 +72,7 @@ struct SleepTimerView: View {
                     .buttonStyle(.glass)
                     .buttonRepeatBehavior(.enabled)
                     .disabled(customMinutes >= 240)
-                    .accessibilityValue("\(customMinutes) minutes")
+                    .accessibilityValue(Duration.seconds(customMinutes * 60).formatted(.units(allowed: [.minutes], width: .wide)))
 
                     Spacer(minLength: 8)
 

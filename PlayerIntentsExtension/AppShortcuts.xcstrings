@@ -71,9 +71,18 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Lesezeichen setzen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Lesezeichen setzen in ${applicationName}",
+              "${applicationName} merk dir das",
+              "Lesezeichen speichern in ${applicationName}",
+              "Lesezeichen hinzufügen in ${applicationName}",
+              "Diesen Moment als Lesezeichen sichern in ${applicationName}",
+              "Aktuelle Position als Lesezeichen sichern in ${applicationName}",
+              "Merk dir das in ${applicationName}",
+              "Diese Stelle markieren in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -88,6 +97,21 @@
               "Bookmark the current position in ${applicationName}",
               "Remember this in ${applicationName}",
               "Mark this spot in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Ajoute un signet dans ${applicationName}",
+              "${applicationName} ajoute un signet",
+              "Enregistre un signet dans ${applicationName}",
+              "Mets un signet dans ${applicationName}",
+              "Mets un signet à ce moment dans ${applicationName}",
+              "Marque la position actuelle dans ${applicationName}",
+              "Retiens ça dans ${applicationName}",
+              "Marque ce passage dans ${applicationName}"
             ]
           }
         }
@@ -218,9 +242,13 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "${episode} abspielen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${episode} abspielen in ${applicationName}",
+              "${episode} hören in ${applicationName}",
+              "${episode} starten in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -230,6 +258,16 @@
               "Play ${episode} in ${applicationName}",
               "Listen to ${episode} in ${applicationName}",
               "Start ${episode} in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Lis ${episode} dans ${applicationName}",
+              "Écouter ${episode} dans ${applicationName}",
+              "Lance ${episode} dans ${applicationName}"
             ]
           }
         }
@@ -283,9 +321,14 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Neueste Episode von ${podcast} abspielen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Neueste Episode von ${podcast} abspielen in ${applicationName}",
+              "Aktuelle Episode von ${podcast} abspielen in ${applicationName}",
+              "${podcast} abspielen in ${applicationName}",
+              "${podcast} nachhören in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -296,6 +339,17 @@
               "Play the newest episode of ${podcast} in ${applicationName}",
               "Play ${podcast} in ${applicationName}",
               "Catch up on ${podcast} in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Lis le dernier épisode de ${podcast} dans ${applicationName}",
+              "Lis le nouvel épisode de ${podcast} dans ${applicationName}",
+              "Lis ${podcast} dans ${applicationName}",
+              "Rattrape ${podcast} dans ${applicationName}"
             ]
           }
         }
@@ -316,9 +370,16 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Als Nächstes abspielen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Als Nächstes abspielen in ${applicationName}",
+              "Als Nächstes starten in ${applicationName}",
+              "Meine Warteschlange abspielen in ${applicationName}",
+              "Meine Warteschlange starten in ${applicationName}",
+              "Meine Podcasts abspielen in ${applicationName}",
+              "Hören starten in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -333,6 +394,19 @@
               "Start listening in ${applicationName}"
             ]
           }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Lis À suivre dans ${applicationName}",
+              "Lance À suivre dans ${applicationName}",
+              "Lis ma file d’attente dans ${applicationName}",
+              "Lance ma file d’attente dans ${applicationName}",
+              "Lis mes podcasts dans ${applicationName}",
+              "Lance l’écoute dans ${applicationName}"
+            ]
+          }
         }
       }
     },
@@ -340,9 +414,14 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "${applicationName} aktualisieren"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "${applicationName} aktualisieren",
+              "Podcasts aktualisieren in ${applicationName}",
+              "Nach neuen Episoden suchen in ${applicationName}",
+              "Meine Podcasts aktualisieren in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -353,6 +432,17 @@
               "Refresh podcasts in ${applicationName}",
               "Check for new episodes in ${applicationName}",
               "Update my podcasts in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Actualise ${applicationName}",
+              "Actualise les podcasts dans ${applicationName}",
+              "Cherche de nouveaux épisodes dans ${applicationName}",
+              "Mets à jour mes podcasts dans ${applicationName}"
             ]
           }
         }
@@ -384,9 +474,15 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Wiedergabe fortsetzen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Wiedergabe fortsetzen in ${applicationName}",
+              "${applicationName} weiter",
+              "Letzte Episode abspielen in ${applicationName}",
+              "Weiter hören in ${applicationName}",
+              "Weiterspielen in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -398,6 +494,18 @@
               "Play last episode in ${applicationName}",
               "Continue listening in ${applicationName}",
               "Keep playing in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Reprends la lecture dans ${applicationName}",
+              "${applicationName} reprends",
+              "Lis le dernier épisode écouté dans ${applicationName}",
+              "Continue l’écoute dans ${applicationName}",
+              "Continue la lecture dans ${applicationName}"
             ]
           }
         }
@@ -429,9 +537,14 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Schlaftimer stellen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Schlaftimer stellen in ${applicationName}",
+              "Schlaftimer starten in ${applicationName}",
+              "Schlaftimer in ${applicationName}",
+              "Später anhalten in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -442,6 +555,17 @@
               "Start a sleep timer in ${applicationName}",
               "Sleep timer in ${applicationName}",
               "Stop playing later in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Règle un minuteur de veille dans ${applicationName}",
+              "Lance un minuteur de veille dans ${applicationName}",
+              "Minuteur de veille dans ${applicationName}",
+              "Arrête la lecture plus tard dans ${applicationName}"
             ]
           }
         }
@@ -462,9 +586,16 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Zurückspringen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Zurückspringen in ${applicationName}",
+              "${applicationName} geh zurück",
+              "Geh zurück in ${applicationName}",
+              "Nach hinten springen in ${applicationName}",
+              "Zurückspulen in ${applicationName}",
+              "Was wurde gerade gesagt in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -479,6 +610,19 @@
               "What did they say in ${applicationName}"
             ]
           }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Recule dans ${applicationName}",
+              "${applicationName} reviens en arrière",
+              "Reviens en arrière dans ${applicationName}",
+              "Saute en arrière dans ${applicationName}",
+              "Rembobine dans ${applicationName}",
+              "Qu’est-ce qui vient d’être dit dans ${applicationName}"
+            ]
+          }
         }
       }
     },
@@ -486,9 +630,15 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Vorwärts springen in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Vorwärts springen in ${applicationName}",
+              "${applicationName} spring vor",
+              "Vorspringen in ${applicationName}",
+              "Nach vorne springen in ${applicationName}",
+              "Vorspulen in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -500,6 +650,18 @@
               "Skip ahead in ${applicationName}",
               "Jump ahead in ${applicationName}",
               "Fast forward in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Avance dans ${applicationName}",
+              "${applicationName} saute en avant",
+              "Saute en avant dans ${applicationName}",
+              "Passe plus loin dans ${applicationName}",
+              "Avance rapidement dans ${applicationName}"
             ]
           }
         }
@@ -597,9 +759,12 @@
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
-          "stringUnit" : {
-            "state" : "needs_review",
-            "value" : "Was höre ich gerade in ${applicationName}"
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Was höre ich gerade in ${applicationName}",
+              "Was läuft gerade in ${applicationName}"
+            ]
           }
         },
         "en" : {
@@ -608,6 +773,15 @@
             "values" : [
               "What am I listening to in ${applicationName}",
               "What's playing in ${applicationName}"
+            ]
+          }
+        },
+        "fr" : {
+          "stringSet" : {
+            "state" : "translated",
+            "values" : [
+              "Qu’est-ce que j’écoute dans ${applicationName}",
+              "Qu’est-ce qui est en cours de lecture dans ${applicationName}"
             ]
           }
         }

@@ -23,18 +23,18 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
 
     var title: String {
         switch self {
-        case .playback: "Playback"
-        case .podcasts: "Podcasts"
-        case .playlists: "Playlists"
-        case .transcriptions: "Transcriptions"
-        case .appearance: "Appearance"
-        case .integrations: "Integrations"
-        case .privacy: "Privacy"
-        case .dataAndStorage: "Data & Storage"
+        case .playback: String(localized: "Playback")
+        case .podcasts: String(localized: "Podcasts")
+        case .playlists: String(localized: "Playlists")
+        case .transcriptions: String(localized: "Transcriptions")
+        case .appearance: String(localized: "Appearance")
+        case .integrations: String(localized: "Integrations")
+        case .privacy: String(localized: "Privacy")
+        case .dataAndStorage: String(localized: "Data & Storage")
 #if DEBUG
-        case .refreshHistory: "Refresh History"
+        case .refreshHistory: String(localized: "Refresh History")
 #endif
-        case .helpAndAbout: "Help & About"
+        case .helpAndAbout: String(localized: "Help & About")
         }
     }
 
@@ -357,12 +357,11 @@ struct PodcastSettingsView: View {
             set: { if $0 == false { settingsSaveError = nil } }
         )) {
             Button("Retry") { retrySettingsSave() }
-            Button("Cancel", role: .cancel) { settingsSaveError = nil }
+            Button(role: .cancel) { settingsSaveError = nil }
         } message: {
             Text(settingsSaveError ?? "Please try again.")
         }
         .alert("Unable to Enable Sideloading", isPresented: $showSideloadingAlert) {
-            Button("OK", role: .cancel) { }
         } message: {
             Text(sideloadingAlertMessage ?? "Please try again.")
         }
@@ -380,7 +379,7 @@ struct PodcastSettingsView: View {
             Button("Delete All Transcript Lines", role: .destructive) {
                 deleteAllTranscriptLines()
             }
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         } message: {
             Text("This removes stored transcript text from the database. Episode audio files and transcription history records are kept.")
         }
@@ -400,12 +399,10 @@ struct PodcastSettingsView: View {
             }
         }
         .alert("No Podcast Year Available", isPresented: $showPodcastYearDebugUnavailableAlert) {
-            Button("OK", role: .cancel) { }
         } message: {
             Text(podcastYearDebugUnavailableMessage)
         }
         .alert("Unable to Change App Icon", isPresented: $showAppIconError) {
-            Button("OK", role: .cancel) { }
         } message: {
             Text(appIconErrorMessage ?? "Please try again.")
         }
@@ -834,7 +831,7 @@ struct PodcastSettingsView: View {
                             .font(.headline)
                             .lineLimit(2)
 
-                        Text(isPodcastCustomSettingsActive ? "Using podcast-specific settings" : "Following global defaults")
+                        Text(isPodcastCustomSettingsActive ? "Using podcast-specific settings" : "Following Global Defaults")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -2076,7 +2073,7 @@ struct PodcastSettingsView: View {
         ) {
             Button("Create Backup…") { prepareFullBackup() }
             Button("Delete All Data", role: .destructive) { deleteAllUpNextData() }
-            Button("Cancel", role: .cancel) { }
+            Button(role: .cancel) { }
         } message: {
             Text("This clears Up Next on this device and requests deletion of its synced data from iCloud. Other devices on this iCloud account will apply the reset when they reconnect. It removes subscriptions, playlists and queue order, playback progress, listening history, bookmarks, downloads, transcripts, chapter edits and app preferences. An exported backup stays at the location you choose. Downloaded media and private-feed credentials are not included in backups.")
         }
@@ -2095,9 +2092,9 @@ struct PodcastSettingsView: View {
             validateRestoreSelection(result)
         }
         .alert("Backup Couldn’t Be Created", isPresented: $showBackupExportError) {
-            Button("Retry Backup") { prepareFullBackup() }
+            Button("Retry") { prepareFullBackup() }
             Button("Delete Without a Backup", role: .destructive) { deleteAllUpNextData() }
-            Button("Cancel", role: .cancel) { }
+            Button(role: .cancel) { }
         } message: {
             Text(backupExportError ?? "Choose another location or try again.")
         }
@@ -2112,7 +2109,7 @@ struct PodcastSettingsView: View {
         }
         .alert("Restore Up Next Backup?", isPresented: $showRestoreConfirmation) {
             Button("Restore Backup", role: .destructive) { scheduleRestoreBackup() }
-            Button("Cancel", role: .cancel) { discardStagedRestore() }
+            Button(role: .cancel) { discardStagedRestore() }
         } message: {
             Text(restoreConfirmationMessage)
         }
@@ -2861,7 +2858,7 @@ private struct PodcastAccessSettingsSection: View {
             .accessibilityHint("Credentials are stored in the device Keychain and are not synchronized with podcast metadata.")
 
             if credentialState == .available {
-                Button("Remove credentials", role: .destructive) {
+                Button("Remove Credentials", role: .destructive) {
                     showingRemovalConfirmation = true
                 }
             }
@@ -2880,7 +2877,7 @@ private struct PodcastAccessSettingsSection: View {
             Button("Remove Credentials", role: .destructive) {
                 removeCredentials()
             }
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         } message: {
             Text("The podcast and its listening history remain in your library. Only the secure credential is removed.")
         }
@@ -3506,9 +3503,9 @@ private enum SettingsSource {
     var title: String {
         switch self {
         case .global:
-            "Global"
+            String(localized: "Global")
         case .podcast:
-            "Podcast"
+            String(localized: "Podcast")
         }
     }
 
@@ -3847,9 +3844,9 @@ private struct AutomationStepRow: View {
 }
 
 private struct SettingsBehaviorRow: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
-    let detail: String
+    let detail: LocalizedStringKey
     let source: SettingsSource
 
     var body: some View {
@@ -4485,7 +4482,7 @@ private struct PodcastOverridesManagementView: View {
             set: { if $0 == false { settingsSaveError = nil } }
         )) {
             Button("Retry") { retryPendingSettingsSave() }
-            Button("Cancel", role: .cancel) { settingsSaveError = nil }
+            Button(role: .cancel) { settingsSaveError = nil }
         } message: {
             Text(settingsSaveError ?? "Please try again.")
         }
@@ -4738,9 +4735,9 @@ private extension AutoDownloadSelection {
     var settingsLabel: String {
         switch self {
         case .newestUnplayed:
-            "Newest unplayed"
+            String(localized: "Newest unplayed")
         case .oldestUnplayed:
-            "Oldest unplayed"
+            String(localized: "Oldest unplayed")
         }
     }
 }
@@ -4749,9 +4746,9 @@ private extension AutoDownloadNetworkMode {
     var settingsLabel: String {
         switch self {
         case .wifiAndCellular:
-            "Wi-Fi + Cellular"
+            String(localized: "Wi-Fi + Cellular")
         case .wifiOnly:
-            "Wi-Fi only"
+            String(localized: "Wi-Fi only")
         }
     }
 }
@@ -4762,11 +4759,11 @@ private extension Playlist.Position {
     var settingsLabel: String {
         switch self {
         case .none:
-            "Inbox"
+            String(localized: "Inbox")
         case .front:
-            "Top of Playlist"
+            String(localized: "Top of Playlist")
         case .end:
-            "Bottom of Playlist"
+            String(localized: "Bottom of Playlist")
         }
     }
 }
@@ -4775,13 +4772,13 @@ private extension Operator {
     var settingsLabel: String {
         switch self {
         case .Is:
-            "Is exactly"
+            String(localized: "Is exactly")
         case .Contains:
-            "Contains"
+            String(localized: "Contains")
         case .StartsWith:
-            "Starts with"
+            String(localized: "Starts with")
         case .EndsWith:
-            "Ends with"
+            String(localized: "Ends with")
         }
     }
 
@@ -4827,7 +4824,7 @@ private extension Optional where Wrapped == Float {
 
 private extension Bool {
     var enabledLabel: String {
-        self ? "On" : "Off"
+        self ? String(localized: "On") : String(localized: "Off")
     }
 }
 

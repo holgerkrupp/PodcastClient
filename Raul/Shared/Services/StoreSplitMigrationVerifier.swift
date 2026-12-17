@@ -923,7 +923,9 @@ enum UserStateCloudSchemaAudit {
         "SubscriptionSync", "EpisodeStateSync", "QueueEntrySync",
         "PlaylistSync", "PlaylistEntrySync", "BookmarkSync",
         "PodcastPreferenceSync", "ListeningBaselineSync",
-        "ListeningHistorySync", "PlaybackSessionSync"
+        "ListeningHistorySync", "PlaybackSessionSync",
+        "CollectionSync", "CollectionMembershipSync",
+        "SubscriptionProfileSync", "SubscriptionProfileAssignmentSync"
     ]
 
     static let forbiddenFeedDerivedModelNames: Set<String> = [
@@ -1021,7 +1023,11 @@ enum UserStateCloudSchemaAudit {
         "ListeningBaselineSync": .perFeed,
         // The device's current episode and position, keyed by installation ID
         // and overwritten on every update (`PlaybackSessionSyncPolicy`).
-        "PlaybackSessionSync": .perDevice
+        "PlaybackSessionSync": .perDevice,
+        "CollectionSync": .perUserAction,
+        "CollectionMembershipSync": .perMembership,
+        "SubscriptionProfileSync": .perUserAction,
+        "SubscriptionProfileAssignmentSync": .perFeed
     ]
 
     /// Fields carried in the synced schema that a feed refresh could supply.

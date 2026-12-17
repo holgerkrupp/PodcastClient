@@ -622,7 +622,7 @@ struct BookmarkCurrentPlaybackShortcut: AppShortcutsProvider {
 }
 
 struct RefreshPodcastFeedsIntent: AppIntent {
-    static let title: LocalizedStringResource = "Refresh podcasts"
+    static let title: LocalizedStringResource = "Refresh Podcasts"
     static let description = IntentDescription("Check subscribed podcast feeds for new episodes.")
     static let supportedModes: IntentModes = .background
 

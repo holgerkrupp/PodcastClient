@@ -107,7 +107,7 @@ struct WatchRootView: View {
                             }
                         }
                         .disabled(store.isRefreshingInbox)
-                        .accessibilityLabel(store.isRefreshingInbox ? "Refreshing inbox" : "Refresh inbox")
+                        .accessibilityLabel(store.isRefreshingInbox ? "Refreshing inbox" : "Refresh Inbox")
                         .accessibilityHint("Loads the latest inbox episodes from your phone")
                     }
                 }
@@ -344,7 +344,7 @@ private struct WatchPlaylistMenu: View {
                     store.selectPlaylist(playlist)
                 }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         }
         .accessibilityLabel("Playlist")
         .accessibilityValue(store.selectedPlaylistTitle)
@@ -558,7 +558,7 @@ private struct WatchRemotePlaylistControls: View {
                 store.remoteRemoveFromPlaylist(episode)
             }
 
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         }
     }
 }
@@ -689,7 +689,7 @@ private struct WatchPlaylistCard: View {
                             }
                             .buttonStyle(WatchCapsuleButtonStyle(accent: .red))
                         } else {
-                            Button(store.isDownloading(episode) ? "Loading" : "Download") {
+                            Button(store.isDownloading(episode) ? "Loading…" : "Download") {
                                 store.downloadEpisode(episode)
                             }
                             .disabled(store.isDownloading(episode))
@@ -763,7 +763,7 @@ private struct WatchPlaylistCard: View {
                     
                     if store.isRemoteControlEnabled {
                         Image(systemName: "iphone")
-                            .accessibilityLabel("iPhone remote")
+                            .accessibilityLabel("iPhone Remote")
                     } else if store.isDownloaded(episode) {
                         Image(systemName: style.sfSymbolName)
                             .accessibilityLabel("Downloaded")

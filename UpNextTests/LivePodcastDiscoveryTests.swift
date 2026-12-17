@@ -11,14 +11,14 @@ final class LivePodcastDiscoveryTests: XCTestCase {
         XCTAssertTrue(entries(for: [(podcast, [])]).isEmpty)
     }
 
-    func testUpcomingAndEndedItemsAreExcluded() {
+    func testUpcomingItemsAreIncludedAndEndedItemsExcluded() {
         let podcast = podcast(title: "Show", subscribed: true)
         let items = [
             item(id: "upcoming", status: .pending, start: now.addingTimeInterval(60)),
             item(id: "ended", status: .ended, start: now.addingTimeInterval(-120))
         ]
 
-        XCTAssertTrue(entries(for: [(podcast, items)]).isEmpty)
+        XCTAssertEqual(entries(for: [(podcast, items)]).map(\.item.id), ["upcoming"])
     }
 
     func testOneLiveItemProducesOneEntry() {
@@ -30,7 +30,7 @@ final class LivePodcastDiscoveryTests: XCTestCase {
         )
     }
 
-    func testMultipleLiveItemsAndMixedStatesOnlyIncludeLiveSubscribedItems() {
+    func testMultipleLiveItemsAndMixedStatesAreSortedAndOnlyFromSubscribedShows() {
         let first = podcast(title: "First", subscribed: true)
         let second = podcast(title: "Second", subscribed: true)
         let unsubscribed = podcast(title: "Unsubscribed", subscribed: false)
@@ -47,7 +47,7 @@ final class LivePodcastDiscoveryTests: XCTestCase {
             (unsubscribed, [items[3]])
         ])
 
-        XCTAssertEqual(result.map(\.item.id), ["second-live", "first-live"])
+        XCTAssertEqual(result.map(\.item.id), ["second-live", "first-live", "first-upcoming"])
     }
 
     func testDisabledFeatureProducesNoEntries() {
@@ -74,7 +74,8 @@ final class LivePodcastDiscoveryTests: XCTestCase {
     ) -> [LivePodcastEntry] {
         LivePodcastDiscovery.entries(
             from: candidates.map { (podcast: $0.0, items: $0.1) },
-            isEnabled: true
+            isEnabled: true,
+            now: now
         )
     }
 

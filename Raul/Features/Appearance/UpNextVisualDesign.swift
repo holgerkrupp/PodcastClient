@@ -323,7 +323,7 @@ struct VisualDesignChooser: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(title). \(detail)")
+                    .accessibilityLabel(Text(verbatim: "\(title). \(detail)"))
                     .accessibilityAddTraits(selection == style ? [.isSelected] : [])
 
                     if style == .uniform && selection == .uniform {
@@ -357,7 +357,7 @@ struct VisualDesignChooser: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Reset to default") { customRGB = "" }
+                Button("Reset to Default") { customRGB = "" }
                     .disabled(customRGB.isEmpty)
             }
         }
@@ -421,11 +421,11 @@ struct VisualDesignChooser: View {
 private extension ESAArtworkBlurLevel {
     var settingsLabel: String {
         switch self {
-        case .minimal: "Minimal"
-        case .soft: "Soft"
-        case .standard: "Standard"
-        case .strong: "Strong"
-        case .maximum: "Maximum"
+        case .minimal: String(localized: "Minimal")
+        case .soft: String(localized: "Soft")
+        case .standard: String(localized: "Standard")
+        case .strong: String(localized: "Strong")
+        case .maximum: String(localized: "Maximum")
         }
     }
 }

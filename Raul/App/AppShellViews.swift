@@ -220,7 +220,7 @@ private struct PodcastSearchPasteButton: View {
 }
 #endif
 
-private struct RequestedEpisodeDestination: View {
+struct RequestedEpisodeDestination: View {
     let url: URL
     @Environment(\.modelContext) private var modelContext
     @State private var episode: Episode?

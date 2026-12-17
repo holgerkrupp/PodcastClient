@@ -157,7 +157,7 @@ struct WatchPlayerView: View {
                                     playback.cyclePlaybackRate(for: episode)
                                 }
                                 .buttonStyle(WatchCapsuleButtonStyle(accent: .upNextAccent))
-                                .accessibilityLabel("Playback speed")
+                                .accessibilityLabel("Playback Speed")
                                 .accessibilityValue(playback.formattedPlaybackRate(for: episode))
                                 .accessibilityHint("Double tap to cycle playback speed")
 

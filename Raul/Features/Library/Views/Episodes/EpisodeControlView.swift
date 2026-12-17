@@ -163,7 +163,7 @@ struct EpisodeControlView: View {
                 .episodeActionIconContent()
         }
         .buttonStyle(.glass(.clear))
-        .accessibilityLabel("Play episode")
+        .accessibilityLabel("Play Episode")
         .accessibilityHint("Starts this episode immediately")
     }
 
@@ -462,7 +462,7 @@ private struct EpisodeQueueControls: View {
             ForEach(manualPlaylists) { playlist in
                 Button(playlist.title, systemImage: playlist.symbolName) { onQueue(playlist.id, position) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
         }
         .accessibilityLabel(label(position))
         .accessibilityValue(accessibilityValue(position))

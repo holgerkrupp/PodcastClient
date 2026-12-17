@@ -165,7 +165,7 @@ struct EpisodeDetailView: View {
                 Task { await deleteTranscript() }
             }
             .tint(.blue)
-            Button("Cancel", role: .cancel) {}
+            Button(role: .cancel) {}
                 .tint(.blue)
         } message: {
             Text("This removes the transcript and its transcription history so the episode can be transcribed again.")
@@ -578,7 +578,7 @@ private struct EpisodeDetailContentToolsView: View {
                     if hasTranscript {
                         Button(action: openTranscript) {
                             if isLoadingTranscript {
-                                Label("Loading transcript", systemImage: "ellipsis")
+                                Label("Loading transcript…", systemImage: "ellipsis")
                                     .frame(minHeight: 44)
                             } else {
                                 Label("Transcript", image: "custom.quote.bubble.rectangle.portrait")
@@ -587,7 +587,7 @@ private struct EpisodeDetailContentToolsView: View {
                         }
                         .buttonStyle(.glass(.clear))
                         .disabled(isLoadingTranscript)
-                        .accessibilityLabel(isLoadingTranscript ? "Loading transcript" : "Open captions and transcript")
+                        .accessibilityLabel(isLoadingTranscript ? "Loading transcript…" : "Open captions and transcript")
                         .accessibilityHint("Opens episode captions if available")
                         .accessibilityInputLabels([Text("Open captions"), Text("Open transcript")])
                     }
@@ -686,7 +686,7 @@ private struct EpisodeDetailMoreMenu: View {
 
             if let shareURL = episode.deeplinks?.first ?? episode.link {
                 ShareLink(item: shareURL) {
-                    Label("Share episode", systemImage: "square.and.arrow.up")
+                    Label("Share Episode", systemImage: "square.and.arrow.up")
                 }
             }
 
@@ -720,7 +720,7 @@ private struct EpisodeDetailMoreMenu: View {
                 Task { await toggleArchivedState() }
             } label: {
                 Label(
-                    episode.metaData?.isArchived == true ? "Unarchive episode" : "Archive episode",
+                    episode.metaData?.isArchived == true ? "Unarchive Episode" : "Archive Episode",
                     systemImage: episode.metaData?.isArchived == true ? "archivebox.fill" : "archivebox"
                 )
             }
@@ -970,7 +970,7 @@ private struct TranscriptionProgressView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Transcribing")
+                    Text("Transcribing…")
                         .font(.caption.weight(.semibold))
                     Spacer(minLength: 6)
                     if showsPercent {
