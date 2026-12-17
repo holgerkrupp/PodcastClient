@@ -612,17 +612,10 @@ class Player {
     }
     private var isSkippingChapters = false
     private var chapterSkipPlan = ChapterSkipPlan(entries: [])
-    private var adSkipPlan = AdSkipPlan(segments: [])
     private var adDetectionTask: Task<Void, Never>?
-    private var adDetectionEngine: AdDetectionEngine?
-    private var adDetectionConfigurationKey: String?
     private var adDetectionPlaybackGeneration: UInt64?
-    private var adDetectionAudioVariantID: String?
-    private var lastAdvertisementProbeBucket: Int?
     private var ruleDerivedAdvertisementChapterIDs = Set<UUID>()
     private var adDetectionLifecycleObservers: [NSObjectProtocol] = []
-    private var automaticAdSkipInFlight = false
-    private var lastAutomaticallySkippedAdID: UUID?
     private let chapterBoundaryTolerance: TimeInterval = 0.35
     private var playbackPowerMode: PlaybackPowerMode = .foreground
 #if canImport(UIKit)
@@ -1158,10 +1151,7 @@ class Player {
     }
     /// Detected ranges are transient playback evidence, never SwiftData
     /// chapters. They are published for the timeline and explicit skip action.
-    var adSegments: [AdSegment] = []
     var adDetectionEnabled = false
-    var showDetectedAdvertisements = false
-    var automaticAdvertisementSkippingEnabled = false
     private(set) var automaticallySkipTranscriptGapChaptersEnabled = false
     private(set) var currentArtworkImage: UIImage?
     
@@ -1251,7 +1241,6 @@ class Player {
                 self.cancelTranscriptSynchronizationPreparation(reason: "background")
                 self.adDetectionTask?.cancel()
                 self.adDetectionTask = nil
-                await self.adDetectionEngine?.cancelEpisode()
                 CrashBreadcrumbs.shared.record("ad_detection_paused", details: "reason=background")
             }
         })
@@ -1291,11 +1280,7 @@ class Player {
                     for: episodeURL,
                     reason: "timing_changed"
                 )
-                await self.configureAdvertisementDetection(
-                    for: episode,
-                    episodeURL: episodeURL,
-                    probeStart: self.playPosition
-                )
+                await self.configureAdvertisementDetection(for: episode, episodeURL: episodeURL)
             }
         })
         adDetectionLifecycleObservers.append(center.addObserver(
@@ -2293,7 +2278,6 @@ class Player {
             chapters = []
             chapterTimeline = []
             chapterSkipPlan = ChapterSkipPlan(entries: [])
-            adSkipPlan = AdSkipPlan(segments: [])
             currentChapter = nil
             currentChapterSegment = nil
             nextChapter = nil
@@ -2326,7 +2310,7 @@ class Player {
 
     private func configureChapterBoundaryObserver() {
         let playbackGeneration = self.playbackLoadGeneration
-        let chapterStartTimes = (chapterSkipPlan.boundaryTimes + adSkipPlan.boundaryTimes)
+        let chapterStartTimes = chapterSkipPlan.boundaryTimes
             .sorted()
             .reduce(into: [TimeInterval]()) { result, time in
                 guard result.last.map({ abs($0 - time) > 0.1 }) ?? true else { return }
@@ -2363,214 +2347,67 @@ class Player {
                 start: segment.start,
                 shouldPlay: segment.shouldPlay,
                 endTime: boundedEnd,
-                isTranscriptGap: segment.isTranscriptGap,
+                isTranscriptGap: segment.isTranscriptGap
+                    && segment.sourceMarker?.allowsAutomaticTranscriptGapSkip == true,
                 isDerived: segment.isAdvertisement || segment.isTranscriptGap
             )
         }, automaticallySkipTranscriptGaps: automaticallySkipTranscriptGapChaptersEnabled)
     }
 
+    /// Makes sure the current episode's advertisement chapters exist for the file
+    /// being played. The analysis itself happens once per file in `EpisodeAdDetection`.
     private func configureAdvertisementDetection(
         for episode: Episode,
-        episodeURL: URL,
-        probeStart: TimeInterval? = nil
+        episodeURL: URL
     ) async {
         let playbackGeneration = playbackLoadGeneration
-        adDetectionEnabled = await settingsActor?.getAdvertisementDetectionEnabled(
+        let enabled = await settingsActor?.getAdvertisementDetectionEnabled(
             for: episode.podcast?.feed
         ) ?? false
-        // Production has one opt-in: a detected range is visible, but never
-        // automatically skipped as a side effect of enabling detection.
-        showDetectedAdvertisements = adDetectionEnabled
-        automaticAdvertisementSkippingEnabled = false
-
-#if canImport(UIKit)
-        let applicationIsActive = UIApplication.shared.applicationState == .active
-#else
-        let applicationIsActive = true
-#endif
-        let mediaURL = episode.localFile
-        let expectedVariantID = mediaURL.map {
-            AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: $0)
+        guard playbackGeneration == playbackLoadGeneration, currentEpisodeURL == episodeURL else { return }
+        if adDetectionEnabled != enabled {
+            adDetectionEnabled = enabled
+            updateChapters()
         }
-        let timingEvidence = TranscriptSynchronizationStore.shared.verifiedTimingEvidence(for: episodeURL)
-        let transcriptRevision = await episodeActor?.transcriptSynchronizationRevision(for: episodeURL)
-        let probeBucket = Int(max(0, probeStart ?? playPosition) / 60)
-        let configurationKey = [
-            episodeURL.absoluteString,
-            mediaURL?.absoluteString ?? "no-media",
-            expectedVariantID ?? "no-variant",
-            transcriptRevision ?? "no-transcript-revision",
-            timingEvidence?.transcriptRevision ?? "no-timing-evidence",
-            String(adDetectionEnabled),
-            String(ProcessInfo.processInfo.isLowPowerModeEnabled),
-            String(applicationIsActive),
-            String(probeBucket)
-        ].joined(separator: "|")
-        lastAdvertisementProbeBucket = probeBucket
-        if adDetectionConfigurationKey == configurationKey, adDetectionTask != nil {
+
+        guard let container = ModelContainerManager.shared.preparedContainer else { return }
+        guard enabled else {
+            adDetectionTask?.cancel()
+            adDetectionTask = nil
+            if await EpisodeActor(modelContainer: container)
+                .removeDetectedAdvertisementChapters(for: episodeURL),
+               currentEpisodeURL == episodeURL {
+                updateChapters()
+            }
             return
         }
+
+        guard currentPlaybackSource == .local,
+              currentPlaybackUsesAlternateMedia == false,
+              currentPlaybackIsVideo == false else { return }
+        if adDetectionTask != nil, adDetectionPlaybackGeneration == playbackGeneration { return }
 
         adDetectionTask?.cancel()
-        adDetectionTask = nil
-        adDetectionEngine = nil
-        adSegments = []
-        adSkipPlan = AdSkipPlan(segments: [])
-        adDetectionPlaybackGeneration = nil
-        adDetectionAudioVariantID = nil
-        adDetectionConfigurationKey = configurationKey
-
-        let mediaIsEligible = mediaURL.map {
-            $0.isFileURL && FileManager.default.fileExists(atPath: $0.path)
-        } ?? false
-        let currentVariantMatches = expectedVariantID != nil
-            && currentPlaybackURL.map {
-                AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: $0)
-            } == expectedVariantID
-        let timingIsCurrent = timingEvidence?.transcriptRevision == transcriptRevision
-        let canAnalyze = adDetectionEnabled
-            && episode.isVideo == false
-            && mediaIsEligible
-            && currentVariantMatches
-            && timingIsCurrent
-            && timingEvidence != nil
-
-        if let container = ModelContainerManager.shared.preparedContainer {
-            let didWithdrawStale = await EpisodeActor.makeOffMain(modelContainer: container)
-                .removeDetectedAdvertisementChapters(
-                    for: episodeURL,
-                    keepingAudioVariantID: canAnalyze ? expectedVariantID : nil
-                )
-            if didWithdrawStale {
-                currentEpisode?.refresh.toggle()
-            }
-        }
-        guard canAnalyze,
-              let mediaURL,
-              let expectedVariantID,
-              let timingEvidence,
-              let transcriptRevision else {
-            if adDetectionEnabled == false {
-                await AdDetectionResultsStore.shared.remove(episodeIdentity: episodeURL.absoluteString)
-            }
-            updateChapters()
-            configureChapterBoundaryObserver()
-            return
-        }
-
         adDetectionPlaybackGeneration = playbackGeneration
-        adDetectionAudioVariantID = expectedVariantID
-        updateChapters()
-
-        let configuration = AdDetectionConfiguration(
-            enabled: true,
-            showDetectedAdvertisements: true,
-            automaticallySkipAdvertisements: false,
-            thresholds: .default,
-            windowDuration: 30,
-            hopDuration: 15
-        )
-        let transcriptLines = (episode.transcriptLines ?? [])
-            .filter { $0.transcriptSource == .publisher }
-            .map {
-                TranscriptDetectionLine(text: $0.text, start: $0.startTime, end: $0.endTime)
-            }
-        let shouldRunPCM = AdDetectionWorkPolicy.shouldRunPCM(
-            applicationIsActive: applicationIsActive,
-            lowPowerModeEnabled: ProcessInfo.processInfo.isLowPowerModeEnabled,
-            sourceIsLocal: true
-        )
-        // The speech fallback is the most expensive signal, so it follows the same policy.
-        let transcriptProvider = RollingSpeechTranscriptProvider(
-            existingLines: transcriptLines,
-            allowsSpeechFallback: shouldRunPCM
-        )
-        let audioSource = AudioAnalysisSourceFactory.make(for: mediaURL)
-        var providers: [any AdSignalProvider] = [
-            TranscriptAdvertisementSignalProvider(transcriptProvider: transcriptProvider),
-            SemanticAdvertisementSignalProvider(
-                transcriptProvider: transcriptProvider,
-                classifier: .shared
+        adDetectionTask = Task(priority: .utility) { [weak self] in
+            let didChange = await EpisodeAdDetection.shared.run(
+                episodeURL: episodeURL,
+                modelContainer: container
             )
-        ]
-        if shouldRunPCM {
-            providers.append(CombinedAudioAdvertisementSignalProvider(
-                audioSource: audioSource,
-                fingerprintStore: AdFingerprintStore.shared,
-                podcastIdentity: episode.podcast?.feed?.absoluteString
-            ))
-        }
-        CrashBreadcrumbs.shared.record(
-            "ad_detection_policy_applied",
-            details: "pcm=\(shouldRunPCM),downloaded=true,low_power=\(ProcessInfo.processInfo.isLowPowerModeEnabled)"
-        )
-
-        let engine = AdDetectionEngine(configuration: configuration, providers: providers)
-        adDetectionEngine = engine
-        let start = min(max(Double(probeBucket) * 60, 0), max((episode.duration ?? 300) - 1, 0))
-        let end = min(episode.duration ?? (start + 120), start + 120)
-        guard end > start else { return }
-        let request = AdDetectionRequest(
-            episodeIdentity: episodeURL.absoluteString,
-            mediaURL: mediaURL,
-            languageIdentifier: episode.podcast?.language,
-            range: AdTimeRange(start: start, end: end),
-            transcriptRevision: transcriptRevision,
-            verifiedTiming: timingEvidence.timeline,
-            configuration: configuration
-        )
-
-        adDetectionTask = Task { [weak self] in
-            do {
-                let snapshot = try await engine.detect(for: request)
-                guard let self,
-                      self.currentEpisodeURL == episodeURL,
-                      self.playbackLoadGeneration == playbackGeneration,
-                      self.adDetectionPlaybackGeneration == playbackGeneration,
-                      self.adDetectionAudioVariantID == expectedVariantID,
-                      self.currentPlaybackURL.map({
-                          AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: $0)
-                      }) == expectedVariantID,
-                      TranscriptSynchronizationStore.shared.verifiedTimingEvidence(for: episodeURL)?.transcriptRevision == transcriptRevision,
-                      snapshot.episodeIdentity == episodeURL.absoluteString,
-                      snapshot.audioVariantID == expectedVariantID,
-                      self.adDetectionEngine != nil else { return }
-                await AdDetectionResultsStore.shared.store(snapshot)
-                self.adSegments = snapshot.segments
-                self.adSkipPlan = AdSkipPlan(
-                    segments: snapshot.segments,
-                    threshold: configuration.thresholds.automaticSkipThreshold
-                )
-                self.configureChapterBoundaryObserver()
-                if let container = ModelContainerManager.shared.preparedContainer {
-                    let didMerge = await EpisodeActor.makeOffMain(modelContainer: container)
-                        .mergeDetectedAdvertisementChapters(for: episodeURL)
-                    if didMerge {
-                        await self.reapplyAdvertisementChapterSkipRules()
-                        if let refreshedEpisode = await self.fetchEpisode(with: episodeURL) {
-                            self.currentEpisode = refreshedEpisode
-                        }
-                        self.updateChapters()
-                    }
-                }
-                AppDiagnostics.log("ad detection completed: \(snapshot.segments.count) range(s)")
-            } catch is CancellationError {
-                // Episode replacement or disabling detection is expected.
-            } catch {
-                AppDiagnostics.log("ad detection unavailable: \(error.localizedDescription)")
+            guard let self, Task.isCancelled == false else { return }
+            if self.adDetectionPlaybackGeneration == playbackGeneration {
+                self.adDetectionTask = nil
             }
+            guard didChange, self.currentEpisodeURL == episodeURL else { return }
+            self.updateChapters()
+            await self.reapplyAdvertisementChapterSkipRules()
+            self.updateChapters()
         }
     }
 
     private func reloadAdvertisementDetection() async {
-        adDetectionConfigurationKey = nil
         guard let episode = currentEpisode, let episodeURL = currentEpisodeURL else {
-            adDetectionTask?.cancel()
-            adDetectionTask = nil
-            adSegments = []
-            adSkipPlan = AdSkipPlan(segments: [])
-            adDetectionPlaybackGeneration = nil
-            adDetectionAudioVariantID = nil
+            withdrawAdvertisementEvidence()
             return
         }
         await configureAdvertisementDetection(for: episode, episodeURL: episodeURL)
@@ -2585,39 +2422,12 @@ class Player {
         ) ?? false
     }
 
-    private func requestAdvertisementDetectionIfNeeded(at position: TimeInterval) {
-        guard adDetectionEnabled,
-              currentPlaybackSource == .local,
-              currentPlaybackUsesAlternateMedia == false,
-              currentPlaybackIsVideo == false,
-              let episode = currentEpisode,
-              let episodeURL = currentEpisodeURL else { return }
-        let bucket = Int(max(0, position) / 60)
-        guard lastAdvertisementProbeBucket != bucket else { return }
-        lastAdvertisementProbeBucket = bucket
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.configureAdvertisementDetection(
-                for: episode,
-                episodeURL: episodeURL,
-                probeStart: Double(bucket) * 60
-            )
-        }
-    }
-
-    /// Detection evidence is tied to the installed item, not just the episode
-    /// URL. Withdraw it synchronously when a new item or media variant wins so
-    /// no old range remains actionable while replacement analysis starts.
+    /// Stops analysis for the item that is going away. Its chapters are bound to
+    /// their media file and need no withdrawal.
     private func withdrawAdvertisementEvidence() {
         adDetectionTask?.cancel()
         adDetectionTask = nil
-        adDetectionEngine = nil
-        adSegments = []
-        adSkipPlan = AdSkipPlan(segments: [])
         adDetectionPlaybackGeneration = nil
-        adDetectionAudioVariantID = nil
-        lastAdvertisementProbeBucket = nil
-        lastAutomaticallySkippedAdID = nil
     }
 
     /// Reapply the existing effective keyword policy to derived ad markers.
@@ -2662,45 +2472,22 @@ class Player {
         }
     }
 
-    var currentAdvertisement: AdSegment? {
-        guard showDetectedAdvertisements else { return nil }
-        return adSegments.last(where: { $0.contains(playPosition) })
+    var currentAdvertisement: ChapterTimelineSegment? {
+        guard adDetectionEnabled else { return nil }
+        let position = playPosition
+        return chapterTimeline.first { segment in
+            guard segment.isAdvertisement, let end = segment.end else { return false }
+            return position >= segment.start && position < end
+        }
     }
 
     var canSkipCurrentAdvertisement: Bool {
-        guard let segment = currentAdvertisement,
-              segment.confidence >= AdDetectionThresholds.default.manualSkipThreshold,
-              segment.hasKnownStableEnd else { return false }
-        return true
+        currentAdvertisement != nil
     }
 
     func skipCurrentAdvertisement() async {
-        guard let segment = currentAdvertisement,
-              segment.confidence >= AdDetectionThresholds.default.manualSkipThreshold,
-              let end = segment.end,
-              end > playPosition else { return }
-        AppDiagnostics.log("manual ad skip to \(end)")
-        await jumpTo(time: end, protectLargeSeek: false)
-    }
-
-    private func skipDetectedAdvertisementIfNeeded() async {
-        guard automaticAdvertisementSkippingEnabled,
-              automaticAdSkipInFlight == false,
-              chapterSkipPlan.segment(at: playPosition) == nil,
-              adDetectionPlaybackGeneration == playbackLoadGeneration,
-              adDetectionAudioVariantID == currentPlaybackVariantID,
-              let segment = adSkipPlan.segment(at: playPosition),
-              segment.id != lastAutomaticallySkippedAdID,
-              let end = segment.end,
-              end > playPosition else { return }
-
-        automaticAdSkipInFlight = true
-        lastAutomaticallySkippedAdID = segment.id
-        defer { automaticAdSkipInFlight = false }
-        if let origin = currentSkipProtectionOrigin(position: playPosition) {
-            offerSkipProtectionUndo(from: origin, force: true)
-        }
-        AppDiagnostics.log("automatic ad skip id=\(segment.id) from=\(playPosition) to=\(end)")
+        guard let end = currentAdvertisement?.end, end > playPosition else { return }
+        AppDiagnostics.log("manual ad skip from=\(playPosition) to=\(end)")
         if let target = stopAfterChapterTarget,
            stopAfterChapterEpisodeURL == currentEpisodeURL,
            end >= target - 0.2 {
@@ -2721,7 +2508,6 @@ class Player {
             updateChapterProgress()
         }
         await skipOverChapters()
-        await skipDetectedAdvertisementIfNeeded()
     }
     
     private func updateCurrentChapter() -> Bool {
@@ -3481,13 +3267,13 @@ class Player {
                   FileManager.default.fileExists(atPath: localFile.path) else {
                 return nil
             }
-            return (AVPlayerItem(url: localFile), .local, false)
+            return (PreciseMediaAsset.playerItem(url: localFile), .local, false)
         }
 
         if episode.metaData?.calculatedIsAvailableLocally == true,
            let localFile = episode.localFile,
            FileManager.default.fileExists(atPath: localFile.path) {
-            return (AVPlayerItem(url: localFile), .local, false)
+            return (PreciseMediaAsset.playerItem(url: localFile), .local, false)
         }
 
         guard let remoteURL = episode.url else { return nil }
@@ -3652,13 +3438,7 @@ class Player {
         stopPlaybackUpdates()
         adDetectionTask?.cancel()
         adDetectionTask = nil
-        adDetectionEngine = nil
-        adSegments = []
-        adSkipPlan = AdSkipPlan(segments: [])
         adDetectionEnabled = false
-        showDetectedAdvertisements = false
-        automaticAdvertisementSkippingEnabled = false
-        lastAutomaticallySkippedAdID = nil
         currentEpisode = nil
         currentEpisodeURL = nil
         activePlaybackEpisodeURL = nil
@@ -5282,7 +5062,6 @@ class Player {
                     guard !Task.isCancelled,
                           self.isCurrentPlaybackLoad(generation, episodeURL: episodeURL, item: item) else { break playbackEvents }
                     self.requestTranscriptSynchronizationIfNeeded(at: sanitizedTime)
-                    self.requestAdvertisementDetectionIfNeeded(at: sanitizedTime)
                     self.updateEpisodeProgress(to: sanitizedTime)
                     if self.finishAtOutroIfNeeded(
                         position: sanitizedTime,
@@ -5366,12 +5145,6 @@ class Player {
         guard isPlaying == true else { return }
         updateChapterEndSleepTimer(position: time)
 
-        if automaticAdvertisementSkippingEnabled {
-            Task { [weak self] in
-                await self?.skipDetectedAdvertisementIfNeeded()
-            }
-        }
-        
         if let chapters, chapters.isEmpty == false {
             playPosition = chapterEvaluationPosition(for: time, snappingToUpcomingBoundary: true)
             let chapterChange = updateCurrentChapter()
@@ -5727,13 +5500,7 @@ class Player {
         stopPlaybackUpdates()
         adDetectionTask?.cancel()
         adDetectionTask = nil
-        adDetectionEngine = nil
-        adSegments = []
-        adSkipPlan = AdSkipPlan(segments: [])
         adDetectionEnabled = false
-        showDetectedAdvertisements = false
-        automaticAdvertisementSkippingEnabled = false
-        lastAutomaticallySkippedAdID = nil
         currentEpisode = nil
         currentEpisodeURL = nil
         activePlaybackEpisodeURL = nil
@@ -5815,7 +5582,7 @@ class Player {
             return
         }
 
-        let replacementItem = AVPlayerItem(url: localFile)
+        let replacementItem = PreciseMediaAsset.playerItem(url: localFile)
         let replacementDuration = replacementItem.duration.seconds
         if replacementDuration.isNormal,
            let acceptedDuration = PlaybackTrimPolicy.validatedDuration(
@@ -5865,6 +5632,12 @@ class Player {
 
         if wasPlaying {
             await engine.setRate(preservedRate)
+        }
+
+        // Derived chapters belong to a media file, and this is a different one.
+        if let episodeURL = currentEpisodeURL, currentEpisode === episode {
+            updateChapters()
+            await configureAdvertisementDetection(for: episode, episodeURL: episodeURL)
         }
     }
     

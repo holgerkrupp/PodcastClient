@@ -686,7 +686,7 @@ struct AudioClipExportView: View {
                 let fingerprint = try await withTaskCancellationHandler {
                     try await fingerprintTask.value
                 } onCancel: { fingerprintTask.cancel() }
-                let asset = AVURLAsset(url: mediaURL)
+                let asset = PreciseMediaAsset.make(url: mediaURL)
                 guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
                     throw AudioClipExporter.ExportError.noPlayableMedia
                 }
@@ -924,12 +924,12 @@ struct AudioClipExportView: View {
     }
 
     private func setupVideoPreviewPlayer() {
-        let player = AVPlayer(url: audioURL)
+        let player = AVPlayer(playerItem: PreciseMediaAsset.playerItem(url: audioURL))
         player.actionAtItemEnd = .pause
         videoPlayer = player
         seekVideoPreview(to: trimStart)
         Task {
-            let asset = AVURLAsset(url: audioURL)
+            let asset = PreciseMediaAsset.make(url: audioURL)
             guard let tracks = try? await asset.loadTracks(withMediaType: .video),
                   let track = tracks.first,
                   let naturalSize = try? await track.load(.naturalSize),

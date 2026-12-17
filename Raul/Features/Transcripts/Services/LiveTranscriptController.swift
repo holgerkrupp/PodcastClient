@@ -706,7 +706,7 @@ final class LiveTranscriptController {
             stage = "duration"
             let duration: TimeInterval
             if isVideo {
-                duration = try await AVURLAsset(url: mediaURL).load(.duration).seconds
+                duration = try await PreciseMediaAsset.make(url: mediaURL).load(.duration).seconds
             } else {
                 duration = try await reader.duration()
             }
@@ -1003,7 +1003,7 @@ final class LiveTranscriptController {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let output = directory.appendingPathComponent("window.m4a")
         do {
-            guard let exporter = AVAssetExportSession(asset: AVURLAsset(url: mediaURL), presetName: AVAssetExportPresetAppleM4A) else {
+            guard let exporter = AVAssetExportSession(asset: PreciseMediaAsset.make(url: mediaURL), presetName: AVAssetExportPresetAppleM4A) else {
                 throw TranscriptAudioSnippetError.invalidFormat
             }
             exporter.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 600),

@@ -1,6 +1,70 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "When enabled, Up Next listens through downloaded episodes of this podcast on this device and adds the ad breaks it finds as chapters. Needs Apple Intelligence, can make mistakes, and doesn't skip anything by itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn aktiviert, hört Up Next geladene Folgen dieses Podcasts auf diesem Gerät durch und fügt gefundene Werbeblöcke als Kapitel hinzu. Benötigt Apple Intelligence, kann sich irren und überspringt von selbst nichts."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque cette option est activée, Up Next écoute sur cet appareil les épisodes téléchargés de ce podcast et ajoute les pauses publicitaires trouvées en tant que chapitres. Nécessite Apple Intelligence, peut se tromper et ne saute rien de lui-même."
+          }
+        }
+      }
+    },
+    "Generated chapters use the on-device transcript model. Detected advertisements are added as separate chapters and never enable ad skipping by themselves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generierte Kapitel nutzen das Transkriptmodell auf dem Gerät. Erkannte Werbung wird als eigene Kapitel hinzugefügt und aktiviert von selbst nie das Überspringen von Werbung."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les chapitres générés utilisent le modèle de transcription sur l’appareil. Les publicités détectées sont ajoutées comme chapitres distincts et n’activent jamais d’elles-mêmes le saut des publicités."
+          }
+        }
+      }
+    },
+    "Possible advertisement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mögliche Werbung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publicité possible"
+          }
+        }
+      }
+    },
+    "Inserted ad break" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingefügter Werbeblock"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause publicitaire insérée"
+          }
+        }
+      }
+    },
     "" : {
       "localizations" : {
         "de" : {

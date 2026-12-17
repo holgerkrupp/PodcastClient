@@ -483,7 +483,12 @@ final class WatchPlaybackController: ObservableObject {
     private func replaceCurrentItem(with sourceURL: URL, episode: WatchSyncEpisode) {
         player.pause()
         if sourceURL.isFileURL {
-            let item = AVPlayerItem(url: sourceURL)
+            // Precise timing: without it a seek in an MP3 with stitched-in ads
+            // lands far from the reported position.
+            let item = AVPlayerItem(asset: AVURLAsset(
+                url: sourceURL,
+                options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+            ))
             player.replaceCurrentItem(with: item)
             finishReplacingCurrentItem(item, sourceURL: sourceURL, episode: episode)
             return

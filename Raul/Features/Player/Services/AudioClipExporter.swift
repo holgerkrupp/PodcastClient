@@ -254,7 +254,7 @@ enum AudioClipExporter {
         let protectedVideoURL = videoURL.isFileURL
             ? videoURL
             : try PodcastNetworkPrivacyPolicy.wireURL(for: videoURL, purpose: .audio)
-        let asset = AVURLAsset(
+        let asset = PreciseMediaAsset.make(
             url: protectedVideoURL,
             options: ["AVURLAssetHTTPUserAgentKey": "UpNext/1.0"]
         )
@@ -554,8 +554,8 @@ enum AudioClipExporter {
             ? audioURL
             : try PodcastNetworkPrivacyPolicy.wireURL(for: audioURL, purpose: .audio)
         let options = ["AVURLAssetHTTPUserAgentKey": "UpNext/1.0"]
-        let videoAsset = AVURLAsset(url: protectedVideoURL, options: options)
-        let audioAsset = AVURLAsset(url: protectedAudioURL, options: options)
+        let videoAsset = PreciseMediaAsset.make(url: protectedVideoURL, options: options)
+        let audioAsset = PreciseMediaAsset.make(url: protectedAudioURL, options: options)
 
         guard let videoTrack = try? await videoAsset.loadTracks(withMediaType: .video).first,
               let videoCompTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {

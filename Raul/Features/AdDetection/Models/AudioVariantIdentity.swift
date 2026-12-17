@@ -11,7 +11,9 @@ enum AudioVariantIdentity {
             ])
             return StableIdentityKey.make(
                 episodeURL.absoluteString,
-                mediaURL.standardizedFileURL.path,
+                // Not the path: it contains the app container's ID, which changes
+                // with an app update and would orphan every derived chapter.
+                mediaURL.lastPathComponent,
                 values?.fileSize.map(String.init) ?? "unknown-size",
                 values?.contentModificationDate?.ISO8601Format() ?? "unknown-date"
             )

@@ -1572,7 +1572,7 @@ struct PodcastSettingsView: View {
                         set: { setPodcastAdvertisementDetectionEnabled($0) }
                     )
                 )
-                Text("When enabled, Up Next uses bounded checks of downloaded episodes for positively classified sponsor ranges. The choice is stored only for this podcast on this device.")
+                Text("When enabled, Up Next listens through downloaded episodes of this podcast on this device and adds the ad breaks it finds as chapters. Needs Apple Intelligence, can make mistakes, and doesn't skip anything by itself.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

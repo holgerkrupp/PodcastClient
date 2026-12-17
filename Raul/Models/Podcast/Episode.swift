@@ -987,8 +987,11 @@ class EpisodeDownloadStatus{
     func displayTitle(for chapter: Marker) -> String {
         let ownTitle = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
         if chapter.type == .ai,
-           ownTitle.caseInsensitiveCompare("Advertisement") == .orderedSame {
+           ownTitle.caseInsensitiveCompare(Marker.advertisementTitle) == .orderedSame {
             return String(localized: "Advertisement")
+        }
+        if chapter.isUnconfirmedAdvertisementMarker {
+            return String(localized: "Possible advertisement")
         }
         if isUsableChapterTitle(ownTitle, for: chapter) {
             return ownTitle

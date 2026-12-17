@@ -133,14 +133,14 @@ actor TranscriptionManager {
     /// - Parameter throwsSetupFailure: Throw ``AITranscripts/SetupFailure``
     ///   instead of returning nil, so callers can tell unreadable audio from a
     ///   missing language model.
-    func transcribeClip(audioURL: URL, language: String?, tentativeHandler: (@Sendable (AITranscripts.TimedResult) async -> Void)? = nil, usesTimeCodedInput: Bool = false, diagnosticPurpose: String = "clip", throwsSetupFailure: Bool = false) async throws -> [AITranscripts.TimedResult]? {
+    func transcribeClip(audioURL: URL, language: String?, tentativeHandler: (@Sendable (AITranscripts.TimedResult) async -> Void)? = nil, usesTimeCodedInput: Bool = false, diagnosticPurpose: String = "clip", throwsSetupFailure: Bool = false, usesCheckpoint: Bool = false) async throws -> [AITranscripts.TimedResult]? {
         let ticket = URL(string: "upnext-clip-transcription://\(UUID().uuidString)")!
         let queue = transcriptionQueue
         return try await withTaskCancellationHandler {
             await queue.waitForClip(ticket)
             defer { Task { await queue.finish(ticket) } }
             try Task.checkCancellation()
-            let transcriber = await AITranscripts(url: audioURL, language: language, diagnosticPurpose: diagnosticPurpose, tentativeHandler: tentativeHandler, usesTimeCodedInput: usesTimeCodedInput)
+            let transcriber = await AITranscripts(url: audioURL, language: language, diagnosticPurpose: diagnosticPurpose, usesCheckpoint: usesCheckpoint, tentativeHandler: tentativeHandler, usesTimeCodedInput: usesTimeCodedInput)
             let results = try await transcriber.transcribe()
             if results == nil, throwsSetupFailure {
                 throw transcriber.setupFailure ?? .modelUnavailable
@@ -360,7 +360,8 @@ actor TranscriptionManager {
                         generatedMediaFingerprint: sameMedia ? fingerprint : nil
                     )
                 }
-                guard !lines.isEmpty, lines.count == results.count else {
+                // A single unusable result is dropped. It must not cost the whole transcript.
+                guard !lines.isEmpty else {
                     throw NSError(domain: "TranscriptionManager", code: -1,
                                   userInfo: [NSLocalizedDescriptionKey: "The transcription finished without transcript data."])
                 }
@@ -388,6 +389,11 @@ actor TranscriptionManager {
                 // background pass stops it too.
                 await episodeActor.finalizeTranscriptChapters(for: episodeURL)
                 await self.cleanUp(episodeURL: episodeURL)
+                // Outside the job's slot in the queue: finding ads may itself need
+                // a recognition turn when the saved transcript doesn't match the file.
+                if let container = await self.preparedModelContainer() {
+                    await EpisodeAdDetection.shared.run(episodeURL: episodeURL, modelContainer: container)
+                }
             } catch is CancellationError {
                 await MainActor.run {
                     uiItem.setState(.cancelled, status: "Cancelled")

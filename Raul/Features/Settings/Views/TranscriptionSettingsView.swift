@@ -156,7 +156,7 @@ struct TranscriptionSettingsView: View {
                         )
                     )
                 }
-                Text("Generated editorial chapters use the on-device transcript model. Confirmed detected advertisements are added as separate chapters and never enable ad skipping.")
+                Text("Generated chapters use the on-device transcript model. Detected advertisements are added as separate chapters and never enable ad skipping by themselves.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

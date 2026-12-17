@@ -264,9 +264,9 @@ struct ChapterListView: View {
                                     isCurrentChapter: row.isCurrent,
                                     markerLabel: selectedTab == .soundbites ? "soundbite" : "chapter",
                                     showsPlayToggle: selectedTab != .soundbites
-                                        && (row.marker.type != .transcriptGap
+                                        && (row.marker.allowsAutomaticTranscriptGapSkip == false
                                             || player.automaticallySkipTranscriptGapChaptersEnabled == false),
-                                    isAutomaticallySkipped: row.marker.type == .transcriptGap
+                                    isAutomaticallySkipped: row.marker.allowsAutomaticTranscriptGapSkip
                                         && player.automaticallySkipTranscriptGapChaptersEnabled
                                 )
                                     .padding()

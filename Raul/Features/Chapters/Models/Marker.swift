@@ -160,6 +160,35 @@ class Marker: Identifiable, Equatable, Hashable{
         return canonicalTitle == "podcast continues" || canonicalTitle == "content resumes"
     }
 
+    static let advertisementTitle = "Advertisement"
+    /// A detected break the second look didn't confirm. Skip rules leave it alone.
+    static let unconfirmedAdvertisementTitle = "Advertisement: unconfirmed"
+
+    @Transient var isUnconfirmedAdvertisementMarker: Bool {
+        type == .ai && title == Self.unconfirmedAdvertisementTitle
+    }
+
+    static let preciseTranscriptGapTitle = "Inserted ad break"
+    static let looseTranscriptGapTitle = "Likely ad break"
+    /// The most editorial audio a gap may contain and still be skipped without asking.
+    static let maximumSkippableTranscriptGapSlack: TimeInterval = 4
+
+    /// A gap runs from the last matched audio before an insertion to the first
+    /// matched audio after it, so it includes whatever editorial audio lies
+    /// between those two samples. The title records whether that is negligible.
+    static func transcriptGapTitle(for gap: TranscriptAudioGap) -> String {
+        // No transcript end means a confirmed pure insertion.
+        guard let transcriptEnd = gap.transcriptEnd else { return preciseTranscriptGapTitle }
+        guard transcriptEnd - gap.transcriptTime <= maximumSkippableTranscriptGapSlack else {
+            return looseTranscriptGapTitle
+        }
+        return preciseTranscriptGapTitle
+    }
+
+    @Transient var allowsAutomaticTranscriptGapSkip: Bool {
+        type == .transcriptGap && title == Self.preciseTranscriptGapTitle
+    }
+
     @Transient var isDerivedPlaybackMarker: Bool {
         type == .transcriptGap || isAdvertisementMarker || isAdvertisementResumeMarker
     }

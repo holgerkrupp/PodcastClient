@@ -543,7 +543,7 @@ extension WaveformView {
         } else {
             return fallback
         }
-        let asset = AVURLAsset(
+        let asset = PreciseMediaAsset.make(
             url: assetURL,
             options: ["AVURLAssetHTTPUserAgentKey": "UpNext/1.0"]
         )

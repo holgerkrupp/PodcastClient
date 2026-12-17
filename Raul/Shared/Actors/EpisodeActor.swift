@@ -164,6 +164,9 @@ enum ChapterSkipKeywordPolicy {
             }
             for chapter in chapters
             where chapter.isAdvertisementResumeMarker == false
+                && chapter.isUnconfirmedAdvertisementMarker == false
+                // A loosely bounded gap contains editorial audio on both sides.
+                && (chapter.type != .transcriptGap || chapter.allowsAutomaticTranscriptGapSkip)
                 && matches(chapter.title.lowercased()) {
                 didChange = didChange || chapter.shouldPlay
                 chapter.shouldPlay = false
@@ -471,7 +474,7 @@ actor EpisodeActor {
         }
 
         do {
-            let duration = try await AVURLAsset(url: localFile).load(.duration)
+            let duration = try await PreciseMediaAsset.make(url: localFile).load(.duration)
             let seconds = CMTimeGetSeconds(duration)
 
             guard seconds.isFinite, seconds > 0 else {
@@ -2986,24 +2989,49 @@ actor EpisodeActor {
         return await generateEpisodeChapters(for: episode, fileURL: episodeURL, force: force)
     }
 
-    /// Adds newly detected advertisement ranges to an existing generated set
-    /// without rerunning transcript or semantic analysis.
-    @discardableResult
-    func mergeDetectedAdvertisementChapters(for episodeURL: URL) async -> Bool {
-        guard let episode = await fetchEpisode(byURL: episodeURL) else { return false }
-        let expectedVariantID = AudioVariantIdentity.make(
-            episodeURL: episodeURL,
-            mediaURL: episode.localFile ?? episode.url
-        )
-        let adSegments = await AdDetectionResultsStore.shared.segments(
-            for: episodeURL.absoluteString,
-            audioVariantID: expectedVariantID
-        )
-        return await materializeDetectedAdvertisementChapters(
-            for: episodeURL,
-            segments: adSegments,
-            audioVariantID: expectedVariantID
-        )
+    struct AdvertisementDetectionInput: Sendable {
+        let fileURL: URL
+        let language: String?
+    }
+
+    /// The downloaded file to look for advertising in, or nil when the podcast
+    /// didn't opt in or there is nothing to analyze.
+    func advertisementDetectionInput(for episodeURL: URL) async -> AdvertisementDetectionInput? {
+        guard let episode = await fetchEpisode(byURL: episodeURL),
+              let fileURL = episode.localFile,
+              fileURL.isFileURL,
+              FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        let feed = episode.podcast?.feed
+        let language = episode.podcast?.language
+        guard await PodcastSettingsModelActor(modelContainer: modelContainer)
+            .getAdvertisementDetectionEnabled(for: feed) else { return nil }
+        return AdvertisementDetectionInput(fileURL: fileURL, language: language)
+    }
+
+    /// Word timings of the generated transcript, if it was recognized from
+    /// exactly the file with this fingerprint.
+    func generatedTranscriptWords(
+        for episodeURL: URL,
+        mediaFingerprint: String
+    ) async -> [AdTimedWord] {
+        guard let episode = await fetchEpisode(byURL: episodeURL) else { return [] }
+        let episodeID = episode.persistentModelID
+        let lines = (try? modelContext.fetch(FetchDescriptor<TranscriptLineAndTime>(
+            predicate: #Predicate { line in
+                line.episode?.persistentModelID == episodeID
+            }
+        ))) ?? []
+        return lines
+            .filter { $0.generatedMediaFingerprint == mediaFingerprint }
+            .sorted { $0.startTime < $1.startTime }
+            .flatMap {
+                EpisodeAdDetection.words(
+                    text: $0.text,
+                    start: $0.startTime,
+                    end: $0.endTime,
+                    spans: $0.timedSpans
+                )
+            }
     }
 
     private static func normalizedAdvertisementIntervals(
@@ -3040,13 +3068,12 @@ actor EpisodeActor {
         return merged
     }
 
-    /// Materializes only confirmed, explicitly bounded detector output. This
-    /// path supplements publisher chapters directly and never requires the
-    /// editorial chapter generator to run.
+    /// Materializes explicitly bounded ad breaks. This path supplements publisher
+    /// chapters directly and never requires the editorial chapter generator to run.
     @discardableResult
     func materializeDetectedAdvertisementChapters(
         for episodeURL: URL,
-        segments: [AdSegment],
+        breaks: [DetectedAdBreak],
         audioVariantID: String
     ) async -> Bool {
         guard let episode = await fetchEpisode(byURL: episodeURL),
@@ -3057,17 +3084,11 @@ actor EpisodeActor {
         )
         guard audioVariantID == expectedVariantID else { return false }
 
-        let proposals = segments.compactMap { segment -> (start: TimeInterval, end: TimeInterval)? in
-            guard segment.state == .confirmed,
-                  segment.episodeIdentity == episodeURL.absoluteString,
-                  segment.confidence >= AdDetectionThresholds.default.displayThreshold,
-                  let segmentEnd = segment.end,
-                  segment.start.isFinite, segment.start >= 0,
-                  segmentEnd.isFinite, segmentEnd > segment.start else { return nil }
-            let start = segment.start
-            let end = episode.duration.map { min(segmentEnd, $0) } ?? segmentEnd
-            guard end > start else { return nil }
-            return (start, end)
+        let proposals = breaks.compactMap { adBreak -> DetectedAdBreak? in
+            guard adBreak.start.isFinite, adBreak.start >= 0, adBreak.end.isFinite else { return nil }
+            let end = episode.duration.map { min(adBreak.end, $0) } ?? adBreak.end
+            guard end > adBreak.start else { return nil }
+            return DetectedAdBreak(start: adBreak.start, end: end, isConfident: adBreak.isConfident)
         }
         guard proposals.isEmpty == false else { return false }
 
@@ -3140,7 +3161,9 @@ actor EpisodeActor {
             } else {
                 let marker = Marker(
                     start: interval.start,
-                    title: "Advertisement",
+                    title: proposals.contains {
+                        $0.isConfident && $0.start < interval.end && $0.end > interval.start
+                    } ? Marker.advertisementTitle : Marker.unconfirmedAdvertisementTitle,
                     type: .ai,
                     duration: interval.end - interval.start
                 )
@@ -3159,8 +3182,7 @@ actor EpisodeActor {
             }
         }
 
-        // Keep valid earlier detections when a rolling probe has no new
-        // evidence, but remove duplicate current-variant rows that were
+        // Keep valid earlier detections, but remove duplicate current-variant rows that were
         // coalesced above. Malformed evidence is left intact as evidence and
         // remains ignored by the read-only projection.
         let redundantAdvertisementMarkers = (episode.chapters ?? []).filter { chapter in
@@ -3274,7 +3296,7 @@ actor EpisodeActor {
         // Automatic triggers fire again on every download and chapter refresh. An
         // existing generated set is only replaced on request.
         if force == false, isRetry == false,
-           (episode.chapters ?? []).contains(where: { $0.type == .ai }) {
+           (episode.chapters ?? []).contains(where: { $0.type == .ai && !$0.isDerivedPlaybackMarker }) {
             return false
         }
 
@@ -3303,13 +3325,7 @@ actor EpisodeActor {
             episodeURL: fileURL,
             mediaURL: episode.localFile ?? episode.url
         )
-        let adSegments = await AdDetectionResultsStore.shared.segments(
-            for: fileURL.absoluteString,
-            audioVariantID: audioVariantID
-        )
-
         var editorialCandidates: [GeneratedEditorialChapterCandidate] = []
-        var advertisementCandidates: [GeneratedAdvertisementCandidate] = []
         if transcriptLines.isEmpty == false {
             progress?(String(localized: "Preparing transcript chapters…"))
             // Optional automatic runs wait out thermal and memory pressure.
@@ -3329,11 +3345,8 @@ actor EpisodeActor {
             guard Task.isCancelled == false else { return false }
             editorialCandidates = extractedData.compactMap { timecode, title in
                 guard let start = timecode.durationAsSeconds else { return nil }
-                let isAdvertisement = title.lowercased().hasPrefix("advertisement:")
-                if isAdvertisement {
-                    advertisementCandidates.append(GeneratedAdvertisementCandidate(start: start))
-                    return nil
-                }
+                // Ad chapters need a verified end and come from EpisodeAdDetection.
+                if title.lowercased().hasPrefix("advertisement:") { return nil }
                 let normalizedTitle = title
                     .replacingOccurrences(
                         of: #"(?i)^\s*advertisement\s*:\s*"#,
@@ -3350,8 +3363,6 @@ actor EpisodeActor {
             for: episode,
             fileURL: fileURL,
             editorialCandidates: editorialCandidates,
-            advertisementCandidates: advertisementCandidates,
-            adSegments: adSegments,
             audioVariantID: audioVariantID
         )
     }
@@ -3360,8 +3371,6 @@ actor EpisodeActor {
         for episode: Episode,
         fileURL: URL,
         editorialCandidates: [GeneratedEditorialChapterCandidate],
-        advertisementCandidates: [GeneratedAdvertisementCandidate] = [],
-        adSegments: [AdSegment],
         audioVariantID: String? = nil
     ) async -> Bool {
         let resolvedAudioVariantID = audioVariantID ?? AudioVariantIdentity.make(
@@ -3370,10 +3379,7 @@ actor EpisodeActor {
         )
         let proposals = GeneratedChapterEngine.makeProposals(
             editorialCandidates: editorialCandidates,
-            advertisementCandidates: advertisementCandidates,
-            adSegments: adSegments,
-            existingTypes: (episode.chapters ?? []).map(\.type),
-            episodeDuration: episode.duration,
+            existingTypes: (episode.chapters ?? []).filter { !$0.isDerivedPlaybackMarker }.map(\.type),
             audioVariantID: resolvedAudioVariantID
         )
         guard proposals.isEmpty == false, Task.isCancelled == false else { return false }
@@ -3384,10 +3390,8 @@ actor EpisodeActor {
             let chapter = Marker(
                 start: proposal.start,
                 title: proposal.title,
-                type: .ai,
-                duration: proposal.end.map { $0 - proposal.start }
+                type: .ai
             )
-            chapter.endTime = proposal.end
             chapter.analysisVariantID = proposal.audioVariantID
             return chapter
         }
@@ -3395,7 +3399,16 @@ actor EpisodeActor {
         if ChapterSourcePolicy.shouldGenerateTranscriptChapters(from: episode.chapters ?? []) {
             generatedTypes.insert(.extracted)
         }
-        replaceChapters(on: episode, replacingTypes: generatedTypes, with: newChapters)
+        let adChapters = (episode.chapters ?? []).filter {
+            $0.type == .ai && ($0.isDetectedAdvertisementMarker || $0.isAdvertisementResumeMarker)
+        }.map { marker in
+            let copy = Marker(start: marker.start ?? 0, title: marker.title, type: .ai, duration: marker.duration)
+            copy.endTime = marker.endTime
+            copy.analysisVariantID = marker.analysisVariantID
+            copy.shouldPlay = marker.shouldPlay
+            return copy
+        }
+        replaceChapters(on: episode, replacingTypes: generatedTypes, with: newChapters + adChapters)
         episode.refresh.toggle()
         modelContext.saveIfNeeded()
         return true
@@ -3405,17 +3418,15 @@ actor EpisodeActor {
         _ chapters: [Marker],
         match proposals: [GeneratedChapterProposal]
     ) -> Bool {
-        let existing = chapters.filter { $0.type == .ai || $0.type == .extracted }
+        let existing = chapters.filter {
+            ($0.type == .ai || $0.type == .extracted) && !$0.isDerivedPlaybackMarker
+        }
         guard existing.allSatisfy({ $0.type == .ai }),
               existing.count == proposals.count else { return false }
         let sorted = existing.sorted { ($0.start ?? 0) < ($1.start ?? 0) }
         return zip(sorted, proposals.sorted { $0.start < $1.start }).allSatisfy { chapter, proposal in
-            guard let start = chapter.start,
-                  abs(start - proposal.start) < 0.01,
-                  chapter.title == proposal.title else { return false }
-            // Editorial ends come from the following chapter, not the proposal.
-            guard let end = proposal.end, proposal.kind == .advertisement else { return true }
-            return chapter.end.map { abs($0 - end) < 0.01 } ?? false
+            guard let start = chapter.start else { return false }
+            return abs(start - proposal.start) < 0.01 && chapter.title == proposal.title
         }
     }
 
@@ -3974,7 +3985,7 @@ actor EpisodeActor {
                   gap.audioEnd > gap.audioStart else { return nil }
             let marker = Marker(
                 start: gap.audioStart,
-                title: "Likely ad break",
+                title: Marker.transcriptGapTitle(for: gap),
                 type: .transcriptGap,
                 duration: gap.audioEnd - gap.audioStart
             )
@@ -4054,59 +4065,47 @@ actor EpisodeActor {
         with snapshots: [TranscriptLineSnapshot],
         source: CachedTranscriptSource
     ) async throws {
-        // Each save is a store commit, and a one-hour transcript is thousands of rows.
-        let batchSize = 500
         let episodeID = episode.persistentModelID
+        try Task.checkCancellation()
 
+        // The deletions and the insertions are one commit, with no cancellation
+        // point in between: the episode has either its old transcript or its new
+        // one, never an empty or truncated one.
+        //
         // Do not touch episode.transcriptLines here. Reading or assigning the
         // relationship materializes the entire old/new graph and was the direct
-        // cause of the 1.8 GB CPU-kill report. Delete through a bounded fetch.
-        while true {
-            try Task.checkCancellation()
-            var descriptor = FetchDescriptor<TranscriptLineAndTime>(
+        // cause of the 1.8 GB CPU-kill report. Delete through a fetch instead.
+        do {
+            let existing = try modelContext.fetch(FetchDescriptor<TranscriptLineAndTime>(
                 predicate: #Predicate { line in
                     line.episode?.persistentModelID == episodeID
                 }
-            )
-            descriptor.fetchLimit = batchSize
-            let existing = try modelContext.fetch(descriptor)
-            guard existing.isEmpty == false else { break }
+            ))
             for line in existing {
                 modelContext.delete(line)
             }
-            try modelContext.save()
-        }
-
-        var pending = 0
-        for snapshot in snapshots {
-            try Task.checkCancellation()
-            let line = TranscriptLineAndTime(
-                speaker: snapshot.speaker,
-                text: snapshot.text,
-                startTime: snapshot.startTime,
-                endTime: snapshot.endTime,
-                source: source,
-                timedSpans: snapshot.timedSpans,
-                generatedMediaFingerprint: snapshot.generatedMediaFingerprint
-            )
-            // Insert first so SwiftData uses managed backing storage for the inverse
-            // relationship update. Setting the relationship on an uninserted model
-            // repeatedly copied the growing Episode.transcriptLines graph (O(n²)).
-            modelContext.insert(line)
-            line.episode = episode
-            pending += 1
-
-            if pending >= batchSize {
-                try Task.checkCancellation()
-                try modelContext.save()
-                pending = 0
+            for snapshot in snapshots {
+                let line = TranscriptLineAndTime(
+                    speaker: snapshot.speaker,
+                    text: snapshot.text,
+                    startTime: snapshot.startTime,
+                    endTime: snapshot.endTime,
+                    source: source,
+                    timedSpans: snapshot.timedSpans,
+                    generatedMediaFingerprint: snapshot.generatedMediaFingerprint
+                )
+                // Insert first so SwiftData uses managed backing storage for the inverse
+                // relationship update. Setting the relationship on an uninserted model
+                // repeatedly copied the growing Episode.transcriptLines graph (O(n²)).
+                modelContext.insert(line)
+                line.episode = episode
             }
+            try modelContext.save()
+        } catch {
+            modelContext.rollback()
+            throw error
         }
 
-        if pending > 0 {
-            try Task.checkCancellation()
-            try modelContext.save()
-        }
         NotificationCenter.default.post(
             name: .transcriptContentDidChange,
             object: nil,

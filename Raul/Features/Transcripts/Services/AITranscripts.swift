@@ -327,8 +327,10 @@ class AITranscripts {
         if checkpoint != nil {
             TranscriptionCheckpoint.removeStale()
         }
-        // Only the chunked path can start partway through the file.
-        let savingCheckpoint = throttle.isEnabled ? checkpoint : nil
+        // Only the chunked path can start partway through the file, so a run with a
+        // checkpoint uses it even when it isn't throttled. A manual run is cancelled
+        // when its background time expires and must be able to continue.
+        let savingCheckpoint = usesTimeCodedInput ? nil : checkpoint
         var savedSegments = savingCheckpoint?.load() ?? []
         if let lastEnd = savedSegments.last?.end, lastEnd >= audioDuration - 1 {
             savedSegments = []
@@ -383,11 +385,11 @@ class AITranscripts {
                     throw TranscriptAudioSnippetError.invalidFormat
                 }
                 try await analyzeTimeCodedWindow(analyzer: analyzer, audioFile: audioFile, analyzerFormat: analyzerFormat)
-            } else if throttle.isEnabled,
+            } else if throttle.isEnabled || savingCheckpoint != nil,
                let analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) {
                 // Duty-cycled path: feed the file in bounded chunks with pauses so the
                 // Speech XPC's rolling CPU average stays under the background monitor.
-                try await analyzeThrottled(
+                try await analyzeInChunks(
                     analyzer: analyzer,
                     audioFile: audioFile,
                     analyzerFormat: analyzerFormat,
@@ -467,10 +469,16 @@ class AITranscripts {
         }
     }
 
-    /// Feeds the audio file to the analyzer in bounded chunks, pausing between them.
-    /// The pause lets the Speech XPC go idle, dropping its rolling CPU average below
-    /// iOS's background CPU monitor threshold at the cost of longer wall-clock time.
-    private func analyzeThrottled(
+    /// How far a full-speed run may read ahead of the analyzer's results. Decoded
+    /// audio waits in memory until the analyzer takes it.
+    private static let unthrottledReadAheadSeconds: Double = 180
+
+    /// Feeds the audio file to the analyzer in bounded chunks, starting at
+    /// `resumeSeconds`. A throttled run pauses between chunks, which lets the Speech
+    /// XPC go idle and drops its rolling CPU average below iOS's background CPU
+    /// monitor threshold at the cost of longer wall-clock time. An unthrottled run
+    /// only waits when it is too far ahead of the analyzer.
+    private func analyzeInChunks(
         analyzer: SpeechAnalyzer,
         audioFile: AVAudioFile,
         analyzerFormat: AVAudioFormat,
@@ -485,7 +493,8 @@ class AITranscripts {
         let sampleRate = readingFormat.sampleRate
         // Result times stay absolute because each buffer carries its file position.
         audioFile.framePosition = AVAudioFramePosition(resumeSeconds * sampleRate)
-        let framesPerChunk = AVAudioFrameCount(max(sampleRate * throttle.chunkSeconds, 1))
+        let chunkSeconds = throttle.isEnabled ? throttle.chunkSeconds : 30
+        let framesPerChunk = AVAudioFrameCount(max(sampleRate * chunkSeconds, 1))
         var fedFrames: Int64 = 0
         let analyzerTimescale = CMTimeScale(analyzerFormat.sampleRate)
         var analyzerFramePosition = Int64(resumeSeconds * analyzerFormat.sampleRate)
@@ -516,6 +525,19 @@ class AITranscripts {
                 fedFrames += Int64(inputBuffer.frameLength)
 
                 if audioFile.framePosition >= audioFile.length { break }
+                if throttle.isEnabled == false {
+                    let fedUntil = Double(audioFile.framePosition) / sampleRate
+                    var lastReported = reportedAudioEnd.withLock { $0 }
+                    var stalledPolls = 0
+                    // Music or silence produces no results, so a stall ends the wait.
+                    while fedUntil - lastReported > Self.unthrottledReadAheadSeconds, stalledPolls < 40 {
+                        try await Task.sleep(for: .milliseconds(250))
+                        let reported = reportedAudioEnd.withLock { $0 }
+                        stalledPolls = reported > lastReported ? 0 : stalledPolls + 1
+                        lastReported = reported
+                    }
+                    continue
+                }
                 let chunkStart = Double(startFrame) / sampleRate
                 let chunkDuration = Double(inputBuffer.frameLength) / sampleRate
                 let chunkFedAt = ContinuousClock.now

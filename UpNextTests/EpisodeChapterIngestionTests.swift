@@ -21,6 +21,18 @@ final class EpisodeChapterIngestionTests: XCTestCase {
         XCTAssertEqual(displayed.map(\.title), [first.title, second.title, detectedGap.title])
     }
 
+    func testLooselyBoundedGapIsNeverSkippedAutomatically() {
+        let loose = TranscriptAudioGap(audioStart: 100, audioEnd: 180, transcriptTime: 100, transcriptEnd: 130)
+        let tight = TranscriptAudioGap(audioStart: 100, audioEnd: 160, transcriptTime: 100, transcriptEnd: 102)
+        XCTAssertEqual(Marker.transcriptGapTitle(for: loose), Marker.looseTranscriptGapTitle)
+        XCTAssertEqual(Marker.transcriptGapTitle(for: tight), Marker.preciseTranscriptGapTitle)
+
+        let marker = Marker(start: 100, title: Marker.looseTranscriptGapTitle, type: .transcriptGap, duration: 80)
+        XCTAssertFalse(marker.allowsAutomaticTranscriptGapSkip)
+        _ = ChapterSkipKeywordPolicy.apply([skipKey(keyWord: "ad", keyOperator: .Contains)], to: [marker])
+        XCTAssertTrue(marker.shouldPlay)
+    }
+
     func testTranscriptAudioGapsBecomeReplaceableChapterMarkers() async throws {
         let fixture = try makeFixture()
         let episodeURL = URL(string: "https://example.com/gap-chapters.mp3")!
@@ -47,7 +59,7 @@ final class EpisodeChapterIngestionTests: XCTestCase {
         let ordered = created.sorted { ($0.start ?? 0) < ($1.start ?? 0) }
         XCTAssertEqual(ordered.map(\.start), [90, 420])
         XCTAssertEqual(ordered.map(\.duration), [75, 50])
-        XCTAssertTrue(created.allSatisfy { $0.title == "Likely ad break" })
+        XCTAssertTrue(created.allSatisfy(\.allowsAutomaticTranscriptGapSkip))
         XCTAssertTrue(created.allSatisfy { $0.analysisVariantID == "media-revision" })
 
         _ = await actor.updateTranscriptGapChapters(
@@ -791,14 +803,14 @@ final class EpisodeChapterIngestionTests: XCTestCase {
         try fixture.context.save()
 
         let segments = [
-            AdSegment(start: 60, end: 100, confidence: 0.9, evidence: [], state: .confirmed, episodeIdentity: episodeURL.absoluteString),
-            AdSegment(start: 90, end: 140, confidence: 0.9, evidence: [], state: .confirmed, episodeIdentity: episodeURL.absoluteString),
-            AdSegment(start: 60, end: 100, confidence: 0.9, evidence: [], state: .confirmed, episodeIdentity: episodeURL.absoluteString)
+            DetectedAdBreak(start: 60, end: 100, isConfident: true),
+            DetectedAdBreak(start: 90, end: 140, isConfident: true),
+            DetectedAdBreak(start: 60, end: 100, isConfident: true)
         ]
         let didChange = await EpisodeActor(modelContainer: fixture.container)
             .materializeDetectedAdvertisementChapters(
                 for: episodeURL,
-                segments: segments,
+                breaks: segments,
                 audioVariantID: variant
             )
 

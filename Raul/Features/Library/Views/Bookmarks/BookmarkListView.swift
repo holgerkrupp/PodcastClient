@@ -250,7 +250,7 @@ struct BookmarkListView: View {
         guard let audioURL = resolvedAudioURL(for: episode) else { return }
         stopInlinePlayback()
 
-        let player = AVPlayer(url: audioURL)
+        let player = AVPlayer(playerItem: PreciseMediaAsset.playerItem(url: audioURL))
         player.seek(to: CMTime(seconds: marker.start ?? 0, preferredTimescale: 600))
         player.play()
         inlinePlayer = player

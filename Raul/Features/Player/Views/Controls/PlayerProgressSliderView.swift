@@ -19,7 +19,6 @@ struct PlayerProgressSliderView: View {
     @State var allowTouch: Bool = true
     var chapterTimelineDuration: Double?
     var chapterTimeline: [ChapterTimelineSegment] = []
-    var adSegments: [AdSegment] = []
     var onEditingChanged: ((Bool, Double) -> Void)?
     
     @State var lastCoordinateValue: CGFloat = 0.0
@@ -280,9 +279,7 @@ struct PlayerProgressSliderView: View {
         guard width > 0,
               let duration = chapterTimelineDuration,
               duration > 0 else { return [] }
-        let ranges = chapterTimeline.isEmpty
-            ? adSegments.map { ($0.start, $0.end) }
-            : chapterTimeline.filter(\.isAdvertisement).map { ($0.start, $0.end) }
+        let ranges = chapterTimeline.filter(\.isAdvertisement).map { ($0.start, $0.end) }
         return ranges.compactMap { range in
             guard let end = range.1, end > range.0 else { return nil }
             let startX = width * CGFloat(min(max(range.0 / duration, 0), 1))
