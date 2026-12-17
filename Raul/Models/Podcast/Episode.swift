@@ -389,7 +389,9 @@ private enum ChapterTimelineProjection {
                 return nextAdvertisementNumber
             }()
             advertisementNumbers[key] = number
-            let advertisementTitle = String(localized: "Advertisement")
+            let advertisementTitle = segment.sourceMarker?.isUnconfirmedAdvertisementMarker == true
+                ? String(localized: "Possible advertisement")
+                : String(localized: "Advertisement")
             return ChapterTimelineSegment(
                 id: segment.id,
                 sourceMarker: segment.sourceMarker,
@@ -440,15 +442,7 @@ private enum ChapterTimelineProjection {
         duration: TimeInterval?
     ) -> [ChapterTimelineSegment] {
         guard editorial.isEmpty == false else {
-            return advertisements.map { ad in
-                makeSegment(
-                    ad.marker,
-                    start: ad.start,
-                    end: ad.end,
-                    kind: .advertisement,
-                    title: ad.marker.displayTitle
-                )
-            }
+            return episodeWithAdvertisements(advertisements, duration: duration)
         }
 
         let boundaries = Set(
@@ -516,6 +510,51 @@ private enum ChapterTimelineProjection {
                 title: final.marker.displayTitle
             ))
         }
+        return result
+    }
+
+    /// Without any chapters to split, the audio between the breaks gets rows of
+    /// its own so the list reads as the whole episode and not only its ads.
+    /// They have no marker behind them and so cannot be switched off.
+    private static func episodeWithAdvertisements(
+        _ advertisements: [Interval],
+        duration: TimeInterval?
+    ) -> [ChapterTimelineSegment] {
+        guard advertisements.isEmpty == false else { return [] }
+
+        var result: [ChapterTimelineSegment] = []
+        var cursor: TimeInterval = 0
+        func appendContent(until end: TimeInterval?) {
+            // Slivers next to a break are padding, not something to listen to.
+            if let end, end - cursor < 1 { return }
+            let title = String(localized: "Episode")
+            let isFirst = result.contains { $0.kind == .editorial } == false
+            result.append(ChapterTimelineSegment(
+                id: "editorial:episode:\(Int((cursor * 100).rounded()))",
+                sourceMarker: nil,
+                sourceMarkerID: nil,
+                sourceType: .ai,
+                kind: .editorial,
+                title: isFirst ? title : "\(title) (\(String(localized: "continued")))",
+                start: cursor,
+                end: end,
+                shouldPlay: true,
+                progress: 0
+            ))
+        }
+
+        for ad in advertisements {
+            appendContent(until: ad.start)
+            result.append(makeSegment(
+                ad.marker,
+                start: ad.start,
+                end: ad.end,
+                kind: .advertisement,
+                title: ad.marker.displayTitle
+            ))
+            cursor = max(cursor, ad.end ?? ad.start)
+        }
+        appendContent(until: duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil })
         return result
     }
 

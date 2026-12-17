@@ -234,8 +234,9 @@ struct ChapterListView: View {
                                     episode: episode,
                                     isCurrentChapter: row.isCurrent,
                                     markerLabel: "chapter",
-                                    showsPlayToggle: row.segment.isTranscriptGap == false
-                                        || player.automaticallySkipTranscriptGapChaptersEnabled == false,
+                                    showsPlayToggle: row.segment.sourceMarker != nil
+                                        && (row.segment.isTranscriptGap == false
+                                            || player.automaticallySkipTranscriptGapChaptersEnabled == false),
                                     isAutomaticallySkipped: row.segment.isTranscriptGap
                                         && player.automaticallySkipTranscriptGapChaptersEnabled
                                 )
@@ -279,7 +280,7 @@ struct ChapterListView: View {
                 }
 
                 if selectedTab == .chapters,
-                   let chapterInfo = chapterTimeline.first(where: { $0.isAdvertisement == false })?.sourceType.desc {
+                   let chapterInfo = chapterTimeline.first(where: { $0.isAdvertisement == false && $0.sourceMarker != nil })?.sourceType.desc {
                     Spacer()
                     Text(chapterInfo)
                         .font(.caption)

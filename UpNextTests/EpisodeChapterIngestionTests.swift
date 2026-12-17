@@ -699,6 +699,27 @@ final class EpisodeChapterIngestionTests: XCTestCase {
         }
     }
 
+    func testChapterTimelineWithoutChaptersShowsEpisodeAroundDetectedAds() {
+        let episodeURL = URL(string: "https://example.com/no-chapters.mp3")!
+        let episode = Episode(title: "No chapters", url: episodeURL, duration: 600)
+        let variant = AudioVariantIdentity.make(episodeURL: episodeURL, mediaURL: episodeURL)
+        episode.chapters = [(0, 30), (300, 360)].map { start, end in
+            let marker = Marker(start: Double(start), title: "Advertisement", type: .ai, duration: Double(end - start))
+            marker.analysisVariantID = variant
+            return marker
+        }
+
+        let timeline = episode.chapterTimelineForDisplay(
+            from: episode.chapters ?? [],
+            includeDetectedAdvertisements: true
+        )
+
+        XCTAssertEqual(timeline.map(\.kind), [.advertisement, .editorial, .advertisement, .editorial])
+        XCTAssertEqual(timeline.map(\.start), [0, 30, 300, 360])
+        XCTAssertEqual(timeline.compactMap(\.end), [30, 300, 360, 600])
+        XCTAssertTrue(episode.chapterTimelineForDisplay(from: episode.chapters ?? []).isEmpty)
+    }
+
     func testChapterTimelineSplitsCrossChapterAdAndMergesOverlaps() {
         let episodeURL = URL(string: "https://example.com/cross-chapter.mp3")!
         let episode = Episode(title: "Cross chapter", url: episodeURL, duration: 300)
