@@ -886,6 +886,11 @@ struct RaulApp: App {
                 }
                 scheduleFeedProcessing()
                 scheduleStorageCleanup()
+#if os(iOS)
+                Task.detached(priority: .utility) {
+                    await LibraryStorageMaintenanceScheduler.schedule()
+                }
+#endif
                 guard modelContainerManager.preparedContainer != nil else {
                     CrashBreadcrumbs.shared.record(
                         "background_transition_deferred",
@@ -1442,6 +1447,9 @@ struct RaulApp: App {
     func cleanUp() async {
         guard isAppActiveForForegroundWork,
               Player.hasActivePlaybackInProcess == false else { return }
+        _ = await Task.detached(priority: .utility) {
+            ExportedClipCleanup.removeStaleClips()
+        }.value
         guard let container = modelContainerManager.preparedContainer else { return }
         if let lastCleanup = getLastForegroundDownloadCleanupDate(),
            Date().timeIntervalSince(lastCleanup) < BackgroundTaskConfiguration.foregroundDownloadCleanupMinimumInterval {
@@ -1804,7 +1812,6 @@ private struct RootWindowView: View {
 #endif
                 .upNextVisualDesignRoot()
                 .alert("Could Not Save Playlist", isPresented: $modelContainerManager.playlistSaveFailed) {
-                    Button("OK", role: .cancel) {}
                 } message: {
                     Text("Playlist changes could not be saved. Please try again when storage is available.")
                 }

@@ -219,6 +219,19 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             self.handleStoreSplitBackgroundProcessing(task: processingTask)
         }
 
+#if os(iOS)
+        BGTaskScheduler.shared.register(
+            forTaskWithIdentifier: LibraryStorageMaintenanceScheduler.identifier,
+            using: DispatchQueue.main
+        ) { task in
+            guard let processingTask = task as? BGProcessingTask else {
+                task.setTaskCompleted(success: false)
+                return
+            }
+            self.handleLibraryStorageMaintenance(task: processingTask)
+        }
+#endif
+
         return true
     }
 
@@ -601,6 +614,31 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             AppDiagnostics.log(error.localizedDescription)
         }
     }
+
+#if os(iOS)
+    private func handleLibraryStorageMaintenance(task: BGProcessingTask) {
+        beginBackgroundTaskDiagnostics(task)
+        let processingTask = Task(priority: .utility) {
+            let finished = await LibraryStorageMaintenanceScheduler.run()
+            // An unfinished pass is requested again and continues where it stopped.
+            await LibraryStorageMaintenanceScheduler.schedule()
+            await self.finishBackgroundProcessingTask(
+                task,
+                operation: "library_storage_maintenance",
+                requestedSuccess: finished,
+                waitForExportQuiescence: false,
+                details: "finished=\(finished)"
+            )
+        }
+        task.expirationHandler = {
+            CrashBreadcrumbs.shared.record(
+                "background_task_expired",
+                details: "operation=library_storage_maintenance"
+            )
+            processingTask.cancel()
+        }
+    }
+#endif
 
     private func handlePublisherTranscriptSynchronization(task: BGProcessingTask) {
         beginBackgroundTaskDiagnostics(task)

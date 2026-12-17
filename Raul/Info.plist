@@ -12,6 +12,7 @@
 		<string>automaticTranscriptionProcessing</string>
 		<string>publisherTranscriptSynchronization</string>
 		<string>processStoreSplitMigration</string>
+		<string>libraryStorageMaintenance</string>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
