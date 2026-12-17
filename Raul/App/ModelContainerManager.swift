@@ -2389,7 +2389,7 @@ class ModelContainerManager: ObservableObject {
     }
 
     /// Copies portable state while the app is in use, with checkpoints in
-    /// the local library. A pending old-cache copy replays idempotently once.
+    /// `StoreSplitMigrationScratch`. A pending old-cache copy replays idempotently once.
     func runDeferredMigrationIfNeeded() async {
         guard isLegacyUserStateCopyPending,
               deferredMigrationTask == nil,
@@ -5319,10 +5319,6 @@ class ModelContainerManager: ObservableObject {
                 CachedMissingEpisodeReference.self,
                 CachedTranscriptAlignment.self,
                 CachedTranscriptSynchronizationJob.self,
-                StoreSplitMigrationCheckpoint.self,
-                CachedListeningBaselineAggregate.self,
-                CachedListeningBaselineSource.self,
-                StoreSplitMigrationVerification.self,
                 configurations: configuration
             )
         } catch {

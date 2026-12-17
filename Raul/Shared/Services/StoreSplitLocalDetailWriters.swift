@@ -80,20 +80,3 @@ enum StoreSplitLocalSettingsWriter {
         _ = settings
     }
 }
-
-enum StoreSplitBookmarkDetailWriter {
-    /// Adds or updates the detail row for `id` (the BookmarkSync id) without saving;
-    /// the caller owns the save. Kept for deferred-copy call sites; canonical
-    /// Bookmark rows now retain these device-local fields directly.
-    static func upsert(from bookmark: Bookmark, id: String, in cacheContext: ModelContext) {
-        _ = bookmark
-        _ = id
-        _ = cacheContext
-    }
-
-    static func delete(id: String, cacheContainer: ModelContainer) {
-        let context = ModelContext(cacheContainer)
-        try? context.delete(model: CachedBookmarkDetail.self, where: #Predicate { $0.id == id })
-        try? context.save()
-    }
-}

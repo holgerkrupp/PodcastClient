@@ -541,6 +541,12 @@ enum StoreCutoverCoordinator {
                 && DeleteAllDataService.hasPendingLocalReset == false
                 && DeleteAllDataService.hasEverReset == false
         }
+        let checkpoints: ModelContainer
+        do {
+            checkpoints = try checkpointContainer ?? StoreSplitMigrationScratch.container(for: legacyContainer)
+        } catch {
+            return .failed(phase: "checkpoint_store")
+        }
         var failures = 0
         var failingPhase: String?
         while true {
@@ -548,7 +554,7 @@ enum StoreCutoverCoordinator {
             let report = await StoreSplitMigrationService.runSlice(
                 legacyContainer: legacyContainer,
                 userStateContainer: userStateContainer,
-                cacheContainer: checkpointContainer ?? legacyContainer,
+                cacheContainer: checkpoints,
                 copiesLocalCacheContent: false,
                 shouldContinue: mayContinue
             )

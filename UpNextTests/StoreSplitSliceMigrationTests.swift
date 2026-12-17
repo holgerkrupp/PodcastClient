@@ -301,7 +301,7 @@ final class StoreSplitSliceMigrationTests: XCTestCase {
         func openStores() throws -> Containers {
             let library = try ModelContainerManager.makeLegacyContainer(storageURL: libraryURL)
             let userState = try ModelContainerManager.makeUserStateContainer(storageURL: accountURL)
-            return Containers(legacy: library, userState: userState, cache: library)
+            return Containers(legacy: library, userState: userState, cache: try StoreSplitMigrationScratch.container(for: library))
         }
 
         do {
@@ -333,51 +333,10 @@ final class StoreSplitSliceMigrationTests: XCTestCase {
     }
 
     @MainActor
-    func testAddingLocalCheckpointTablesPreservesTheExistingLargeLibrary() throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let libraryURL = directory.appendingPathComponent("SharedDatabase.sqlite")
-        let feedURL = URL(string: "https://example.com/fixture.xml")!
-        let episodeCount = 14_000
-        do {
-            // The on-disk library model list immediately before the checkpoint move.
-            let before = try ModelContainer(
-                for: Podcast.self, PodcastMetaData.self, Episode.self, EpisodeMetaData.self,
-                Playlist.self, PlaylistEntry.self, Marker.self, Bookmark.self, RateSegment.self,
-                PlaySession.self, ListeningStat.self, PlaySessionSummary.self, TranscriptionRecord.self,
-                CachedMissingEpisodeReference.self, CachedTranscriptAlignment.self,
-                CachedTranscriptSynchronizationJob.self,
-                configurations: ModelConfiguration("Legacy", url: libraryURL, cloudKitDatabase: .none)
-            )
-            let context = ModelContext(before)
-            context.autosaveEnabled = false
-            let podcast = Podcast(feed: feedURL)
-            context.insert(podcast)
-            for index in 0..<episodeCount {
-                context.insert(Episode(
-                    guid: "episode-\(index)",
-                    title: "Episode \(index)",
-                    publishDate: Date(timeIntervalSince1970: Double(index)),
-                    url: URL(string: "https://example.com/fixture/\(index).mp3")!,
-                    podcast: podcast
-                ))
-            }
-            try context.save()
-        }
-
-        let library = try ModelContainerManager.makeLegacyContainer(storageURL: libraryURL)
-        let context = ModelContext(library)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Podcast>()), 1)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Episode>()), episodeCount)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<StoreSplitMigrationCheckpoint>()), 0)
-    }
-
-    @MainActor
     func testPortableBaselineRestartsVerificationWhenItsLiveSourceChanges() async throws {
         for changesTier in [false, true] {
             let fixture = try makeContainers()
-            let stores = Containers(legacy: fixture.legacy, userState: fixture.userState, cache: fixture.legacy)
+            let stores = Containers(legacy: fixture.legacy, userState: fixture.userState, cache: try StoreSplitMigrationScratch.container(for: fixture.legacy))
             try populate(stores.legacy, episodeCount: 2)
             let source = stores.legacy.mainContext
             let summary = try XCTUnwrap(try source.fetch(FetchDescriptor<PlaySessionSummary>()).first)

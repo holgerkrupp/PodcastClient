@@ -69,7 +69,8 @@ final class StoreSplitFinalRuntimeDurabilityTests: XCTestCase {
             userStateContainer: state,
             cacheContainer: cache,
             projectListeningHistoryToLegacy: false,
-            isInitialRuntimeHydration: true
+            isInitialRuntimeHydration: true,
+            cursorSuiteName: nil
         )
         XCTAssertEqual(result.failed, 0)
     }
@@ -247,6 +248,11 @@ final class StoreSplitFinalRuntimeDurabilityTests: XCTestCase {
             predicate: #Predicate { $0.title == globalTitle }
         )).first)
         XCTAssertFalse(global.enableTranscriptions)
+        XCTAssertEqual(try ModelContext(cache).fetchCount(FetchDescriptor<CachedPodcastLocalSettings>()), 2)
+        let receipt = StoreSplitCacheDetailReceipt.podcastSettings
+        for row in try ModelContext(cache).fetch(FetchDescriptor<CachedPodcastLocalSettings>()) {
+            XCTAssertTrue(try receipt.exists(for: row.id, in: context))
+        }
     }
 
     // MARK: - Bookmark detail
@@ -254,6 +260,7 @@ final class StoreSplitFinalRuntimeDurabilityTests: XCTestCase {
     @MainActor
     func testBookmarkLocalFieldsRoundTrip() async throws {
         let bookmarkID = UUID().uuidString
+        let deletedID = UUID().uuidString
         let link = URL(string: "https://example.com/link")!
         let imageData = Data([1, 2, 3])
         let identity = try seedCache { _, episode, context in
@@ -291,17 +298,39 @@ final class StoreSplitFinalRuntimeDurabilityTests: XCTestCase {
                 updatedAt: Date(timeIntervalSince1970: 2),
                 sourceDeviceID: "test"
             ))
+            state.mainContext.insert(BookmarkSync(
+                id: deletedID,
+                feedURL: identity.feedURL,
+                episodeID: identity.episodeID,
+                time: 20,
+                isDeleted: true
+            ))
             try state.mainContext.save()
         }
 
         let (runtime, cache) = try relaunch()
         try await hydrate(runtime, cache: cache)
-        let bookmark = try XCTUnwrap(ModelContext(runtime).fetch(FetchDescriptor<Bookmark>()).first)
+        let library = ModelContext(runtime)
+        let bookmark = try XCTUnwrap(library.fetch(FetchDescriptor<Bookmark>()).first)
         XCTAssertEqual(bookmark.imageData, imageData)
         XCTAssertEqual(bookmark.duration, 5)
         XCTAssertEqual(bookmark.endTime, 15)
         XCTAssertEqual(bookmark.link, link)
         XCTAssertEqual(bookmark.progress, 0.5)
+        XCTAssertEqual(try ModelContext(cache).fetchCount(FetchDescriptor<CachedBookmarkDetail>()), 1)
+        XCTAssertTrue(try StoreSplitCacheDetailReceipt.bookmark.exists(for: bookmarkID, in: library))
+        XCTAssertTrue(try StoreSplitCacheDetailReceipt.bookmark.exists(for: deletedID, in: library))
+
+        bookmark.link = nil
+        try library.save()
+        let suite = "CacheDetailReceipt-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertTrue(StoreSplitCacheLocalDataMigration.migrateIfNeeded(
+            cache: cache, library: runtime, defaults: defaults
+        ))
+        try await hydrate(runtime, cache: cache)
+        XCTAssertNil(try ModelContext(runtime).fetch(FetchDescriptor<Bookmark>()).first?.link)
     }
 
     // MARK: - Analytics

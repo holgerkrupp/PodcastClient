@@ -1,5 +1,59 @@
 import Foundation
 import SwiftData
+import Synchronization
+
+/// A local receipt lets a migration keep its source rows and still distinguish
+/// an unprocessed field from one the user later cleared.
+enum StoreSplitCacheDetailReceipt: String {
+    case podcastSettings
+    case bookmark
+
+    private static let commitLock = Mutex(())
+
+    /// The deferred cache pass can start while a portable import is already
+    /// running. Serialize the receipt lookup and local save in both paths.
+    static func withCommit<T: Sendable>(
+        when historicalCacheIsOpen: Bool = true,
+        _ commit: () throws -> T
+    ) rethrows -> T {
+        guard historicalCacheIsOpen else { return try commit() }
+        return try commitLock.withLock { _ in try commit() }
+    }
+
+    func exists(for sourceID: String, in library: ModelContext) throws -> Bool {
+        let context = ModelContext(try StoreSplitMigrationScratch.container(for: library.container))
+        let id = receiptID(for: sourceID)
+        var descriptor = FetchDescriptor<StoreSplitMigrationCheckpoint>(
+            predicate: #Predicate { $0.id == id }
+        )
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).isEmpty == false
+    }
+
+    /// Call only after the values are saved in the library. Receipts live in
+    /// another file: dying between the two saves means the row is applied again,
+    /// which only fills fields that are still empty.
+    func record(_ sourceIDs: [String], in library: ModelContext) throws {
+        guard sourceIDs.isEmpty == false else { return }
+        let context = ModelContext(try StoreSplitMigrationScratch.container(for: library.container))
+        context.autosaveEnabled = false
+        for sourceID in Set(sourceIDs) where try exists(for: sourceID, in: library) == false {
+            context.insert(StoreSplitMigrationCheckpoint(
+                id: receiptID(for: sourceID),
+                migrationVersion: 0,
+                phase: "cache_detail_\(rawValue)",
+                completedAt: .now
+            ))
+        }
+        if context.hasChanges { try context.save() }
+    }
+
+    private func receiptID(for sourceID: String) -> String {
+        StableIdentityKey.uuid(
+            for: StableIdentityKey.make("historical-cache-detail", rawValue, sourceID)
+        ).uuidString
+    }
+}
 
 /// Copies the small cache-only local ledgers into the durable local library.
 /// The cache remains intact as a recovery source. Rows are upserted by stable
@@ -110,14 +164,15 @@ enum StoreSplitCacheLocalDataMigration {
     }
 
     /// Local settings and bookmark details have canonical fields on the
-    /// corresponding SharedDatabase models. Existing canonical values win;
-    /// cache rows are retired only after the library save succeeds.
+    /// corresponding SharedDatabase models. A receipt is recorded once its
+    /// canonical values are saved, so later retries leave an applied row alone.
     private static func migrateLocalDetails(
         from cache: ModelContainer,
         to library: ModelContainer
     ) throws -> Int {
         let source = ModelContext(cache)
         var unresolved = 0
+        let decoder = JSONDecoder()
         var lastSettingsID: String?
         while true {
             var page: FetchDescriptor<CachedPodcastLocalSettings>
@@ -132,16 +187,23 @@ enum StoreSplitCacheLocalDataMigration {
             page.fetchLimit = pageSize
             let rows = try source.fetch(page)
             guard rows.isEmpty == false else { break }
-            for row in rows {
-                lastSettingsID = row.id
-                guard let payload = try? JSONDecoder().decode(PodcastLocalSettingsPayload.self, from: row.payload),
-                      try applyLocalSettings(payload, feedKey: row.feedURL, to: library) else {
-                    unresolved += 1
-                    continue
+            try StoreSplitCacheDetailReceipt.withCommit {
+                let destination = ModelContext(library)
+                destination.autosaveEnabled = false
+                var applied: [String] = []
+                for row in rows {
+                    lastSettingsID = row.id
+                    if try StoreSplitCacheDetailReceipt.podcastSettings.exists(for: row.id, in: destination) { continue }
+                    guard let payload = try? decoder.decode(PodcastLocalSettingsPayload.self, from: row.payload),
+                          try applyLocalSettings(payload, feedKey: row.feedURL, in: destination) else {
+                        unresolved += 1
+                        continue
+                    }
+                    applied.append(row.id)
                 }
-                source.delete(row)
+                if destination.hasChanges { try destination.save() }
+                try StoreSplitCacheDetailReceipt.podcastSettings.record(applied, in: destination)
             }
-            try source.save()
             if rows.count < pageSize { break }
         }
 
@@ -159,15 +221,22 @@ enum StoreSplitCacheLocalDataMigration {
             page.fetchLimit = pageSize
             let rows = try source.fetch(page)
             guard rows.isEmpty == false else { break }
-            for row in rows {
-                lastBookmarkID = row.id
-                guard try applyBookmarkDetail(row, to: library) else {
-                    unresolved += 1
-                    continue
+            try StoreSplitCacheDetailReceipt.withCommit {
+                let destination = ModelContext(library)
+                destination.autosaveEnabled = false
+                var applied: [String] = []
+                for row in rows {
+                    lastBookmarkID = row.id
+                    if try StoreSplitCacheDetailReceipt.bookmark.exists(for: row.id, in: destination) { continue }
+                    guard try applyBookmarkDetail(row, in: destination) else {
+                        unresolved += 1
+                        continue
+                    }
+                    applied.append(row.id)
                 }
-                source.delete(row)
+                if destination.hasChanges { try destination.save() }
+                try StoreSplitCacheDetailReceipt.bookmark.record(applied, in: destination)
             }
-            try source.save()
             if rows.count < pageSize { break }
         }
         return unresolved
@@ -176,10 +245,8 @@ enum StoreSplitCacheLocalDataMigration {
     private static func applyLocalSettings(
         _ payload: PodcastLocalSettingsPayload,
         feedKey: String?,
-        to library: ModelContainer
+        in context: ModelContext
     ) throws -> Bool {
-        let context = ModelContext(library)
-        let settings: PodcastSettings
         if let feedKey {
             let feedURL = URL(string: feedKey).map(PodcastFeedIdentity.normalizedFeedURLString)
                 .flatMap(URL.init(string:)) ?? URL(string: feedKey)
@@ -187,10 +254,8 @@ enum StoreSplitCacheLocalDataMigration {
             var descriptor = FetchDescriptor<Podcast>(predicate: #Predicate { $0.feed == feedURL })
             descriptor.fetchLimit = 1
             guard let podcast = try context.fetch(descriptor).first else { return false }
-            if let existing = podcast.settings {
-                settings = existing
-            } else {
-                settings = PodcastSettings(podcast: podcast)
+            if podcast.settings == nil {
+                let settings = PodcastSettings(podcast: podcast)
                 context.insert(settings)
                 podcast.settings = settings
                 payload.apply(to: settings)
@@ -199,25 +264,21 @@ enum StoreSplitCacheLocalDataMigration {
             let globalTitle = PodcastSettings.globalSettingsTitle
             var descriptor = FetchDescriptor<PodcastSettings>(predicate: #Predicate { $0.title == globalTitle })
             descriptor.fetchLimit = 1
-            if let existing = try context.fetch(descriptor).first {
-                settings = existing
-            } else {
-                settings = PodcastSettings(defaultSettings: true)
+            if try context.fetch(descriptor).isEmpty {
+                let settings = PodcastSettings(defaultSettings: true)
                 context.insert(settings)
                 payload.apply(to: settings)
                 if settings.title == nil { settings.title = PodcastSettings.globalSettingsTitle }
             }
         }
-        try context.save()
         return true
     }
 
     private static func applyBookmarkDetail(
         _ detail: CachedBookmarkDetail,
-        to library: ModelContainer
+        in context: ModelContext
     ) throws -> Bool {
         guard let id = UUID(uuidString: detail.id) else { return false }
-        let context = ModelContext(library)
         // Query the Marker root: a Bookmark predicate on inherited `uuid` traps in SwiftData (#420).
         let optionalID: UUID? = id
         let descriptor = FetchDescriptor<Marker>(predicate: #Predicate { $0.uuid == optionalID })
@@ -227,7 +288,6 @@ enum StoreSplitCacheLocalDataMigration {
         if bookmark.endTime == nil { bookmark.endTime = detail.endTime }
         if bookmark.link == nil { bookmark.link = detail.link }
         if bookmark.progress == nil { bookmark.progress = detail.progress }
-        try context.save()
         return true
     }
 

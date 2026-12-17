@@ -427,7 +427,7 @@ private actor LocalDataCleaner {
         try deleteAll(CachedTranscriptAlignment.self, from: libraryContext)
         try deleteAll(CachedTranscriptSynchronizationJob.self, from: libraryContext)
         try deleteAll(CachedMissingEpisodeReference.self, from: libraryContext)
-        try StoreSplitMigrationService.clearLocalScratch(in: libraryContext)
+        try StoreSplitMigrationService.clearLocalScratch(for: library)
         try deleteAll(EpisodeMetaData.self, from: libraryContext)
         try deleteAll(Episode.self, from: libraryContext)
         try deleteAll(PodcastMetaData.self, from: libraryContext)

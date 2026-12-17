@@ -4887,12 +4887,14 @@ actor StoreSplitMigrationService {
     }
 
     /// Clear only the local copy ledger during an explicit data reset. The
-    /// caller owns the library transaction and has stopped the copy worker.
-    nonisolated static func clearLocalScratch(in context: ModelContext) throws {
+    /// caller has stopped the copy worker.
+    nonisolated static func clearLocalScratch(for library: ModelContainer) throws {
+        let context = ModelContext(try StoreSplitMigrationScratch.container(for: library))
         try context.delete(model: StoreSplitMigrationCheckpoint.self)
         try context.delete(model: CachedListeningBaselineAggregate.self)
         try context.delete(model: CachedListeningBaselineSource.self)
         try context.delete(model: StoreSplitMigrationVerification.self)
+        try context.save()
     }
 
     /// The first required phase whose checkpoint has not completed, or `nil` when

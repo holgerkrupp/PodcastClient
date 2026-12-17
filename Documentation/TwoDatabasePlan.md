@@ -142,8 +142,9 @@ then switch all callers before stopping cache writes:
 - [x] `CachedMissingEpisodeReference`: unresolved queue and playlist episode references.
 - [x] `FeedAlias`: redirected feed identity has no product reader; endpoint changes persist
   directly on the local Podcast and publish the current subscription manifest.
-- [x] `CachedPodcastLocalSettings` and `CachedBookmarkDetail`: canonical settings and bookmark
-  fields are preserved; missing values are backfilled from cache before its row is retired.
+- [x] `CachedPodcastLocalSettings` and `CachedBookmarkDetail`: missing device-local fields
+  are backfilled, and a receipt is recorded in the migration scratch store after the
+  `SharedDatabase` save. Historical source rows remain in place.
 - [x] `CachedFeedExtensionElement`: no product reader consumes raw extensions; typed namespace
   fields are already stored on the canonical podcast/episode models, so normal projection no
   longer writes duplicate raw rows.
@@ -251,3 +252,14 @@ dequeue, re-add), with a durable device-local pending queue when UserState is
 unavailable. Settings publishes write the `PlaylistSync` header only. `QueueEntrySync`
 and older Up Next playlist IDs are legacy inputs read only by the one-time
 `UpNextMembershipSeed`. Details: [UpNextMembership.md](UpNextMembership.md).
+
+## Migration scratch store and frozen library schema (17 December 2026)
+
+Adding the four copy-ledger tables to `SharedDatabase.sqlite` (#394), and a stored
+`PodcastSettings` toggle, each made Core Data copy the whole library on the next
+launch. Copy checkpoints, baseline scratch rows, verification records and
+cache-detail receipts now live in `LibraryMigration-<store UUID>.sqlite` next to
+the library, and the toggle is stored in `UserDefaults`, so the library schema
+matches v2026.43 again. Receipts are saved directly after the library values
+rather than atomically with them; an interruption between the two only re-runs a
+fill of still-empty fields. `LibrarySchemaFreezeTests` guards the schema.

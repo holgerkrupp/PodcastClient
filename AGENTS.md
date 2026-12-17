@@ -8,7 +8,10 @@
 
 ## Store architecture
 
-- The permanent runtime target is exactly two durable stores: `UserState.sqlite` is the only CloudKit-backed store, and `SharedDatabase.sqlite` is the local podcast library used by the app.
+- The permanent runtime target is exactly two durable stores: `UserState.sqlite` is the only CloudKit-backed store, and `SharedDatabase.sqlite` is the local podcast library used by the app. The one allowed exception is `LibraryMigration-<store UUID>.sqlite` (`StoreSplitMigrationScratch`), a small local file for copy checkpoints, scratch rows and receipts. It holds no user data and must never be CloudKit-backed.
+- **Library schema is frozen.** Do not add, remove or change any entity, stored property or relationship in `SharedDatabase.sqlite` (every `@Model` in `ModelContainerManager.makeLegacyContainer`, including the types they reference such as `PodcastSettings`). The models contain Codable enums and structs, so Core Data answers *any* schema change, even one empty table or one `Bool` with a default, by copying the entire database before the store opens. Measured: 0.01 s unchanged, 80–90 s for a 4.5 GB library, all of it blocking launch.
+  - Put new state somewhere else: `UserDefaults` for local preferences (see `LocalSettingFlags`), `UserState.sqlite` for synced user data, or a separate small local store for bookkeeping.
+  - `LibrarySchemaFreezeTests` enforces this. Never update its hashes or skip it to get a build green. A change that truly needs the library schema is a product decision for the maintainer first, with the launch cost measured on a large library.
 - A `SharedDatabase.sqlite` with no `libraryOrigin` marker is an existing legacy library. Keep it local with CloudKit disabled; never attach it to CloudKit, overwrite it from cache, or copy the whole library as part of cutover.
 - A library created from split-install data must be marked `built` before it appears at the `SharedDatabase.sqlite` path. Built libraries must skip the legacy UserState copy and stale-subscription tombstone pass.
 - `PodcastCache.sqlite` and `LibraryRuntime.sqlite` are historical migration inputs only. Keep them intact while any live caller or resumable copy needs them; stop opening and writing them before considering a separate cleanup. Never let a missing obsolete store block a usable local library.

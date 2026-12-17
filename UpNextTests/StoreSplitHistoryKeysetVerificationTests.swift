@@ -28,7 +28,7 @@ final class StoreSplitHistoryKeysetVerificationTests: XCTestCase {
     private func makeStores(usesLocalCheckpoint: Bool = false) throws -> Stores {
         let legacy = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let cache = usesLocalCheckpoint ? legacy : try ModelContainerManager.makeCacheContainer(isStoredInMemoryOnly: true)
+        let cache = usesLocalCheckpoint ? try StoreSplitMigrationScratch.container(for: legacy) : try ModelContainerManager.makeCacheContainer(isStoredInMemoryOnly: true)
         let podcast = Podcast(feed: URL(string: "https://example.com/history.xml")!)
         podcast.title = "Example"
         let episode = Episode(guid: "episode", title: "Example episode", url: URL(string: "https://example.com/audio.mp3")!, podcast: podcast)

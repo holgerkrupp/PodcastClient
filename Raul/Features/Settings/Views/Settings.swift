@@ -9,6 +9,7 @@
 import Foundation
 import CryptoKit
 import SwiftData
+import Observation
 import AVFoundation
 import UniformTypeIdentifiers
 
@@ -124,6 +125,28 @@ enum EqualizerPreset: String, CaseIterable, Codable, Hashable, Sendable, Identif
 }
 
 
+/// Device-local storage for settings added after the library schema was frozen.
+/// Observable, so SwiftUI refreshes as it would for a stored model property.
+final class LocalSettingFlags: Observable, Sendable {
+    static let shared = LocalSettingFlags()
+
+    private let registrar = ObservationRegistrar()
+    private var revision: Int { 0 }
+
+    subscript(key: String) -> Bool {
+        get {
+            registrar.access(self, keyPath: \.revision)
+            return UserDefaults.standard.bool(forKey: key)
+        }
+        set {
+            guard UserDefaults.standard.bool(forKey: key) != newValue else { return }
+            registrar.withMutation(of: self, keyPath: \.revision) {
+                UserDefaults.standard.set(newValue, forKey: key)
+            }
+        }
+    }
+}
+
 @Model
 class PodcastSettings {
     static let globalSettingsTitle = "de.holgerkrupp.podbay.queue"
@@ -189,7 +212,15 @@ class PodcastSettings {
     var markAsPlayedAfterSubscribe: Bool = true
     var playSumAdjustedbyPlayspeed: Bool = false
     /// Presentation-only duration projection; media timestamps stay unchanged.
-    var accountForSkippedChaptersInTimeDisplay: Bool = false
+    /// Deliberately not a stored attribute: the library schema is frozen (see AGENTS.md).
+    var accountForSkippedChaptersInTimeDisplay: Bool {
+        get { LocalSettingFlags.shared[skippedChaptersTimeDisplayKey] }
+        set { LocalSettingFlags.shared[skippedChaptersTimeDisplayKey] = newValue }
+    }
+    private var skippedChaptersTimeDisplayKey: String {
+        let scope = title == Self.globalSettingsTitle ? "global" : id.uuidString
+        return "podcastSettings.accountForSkippedChaptersInTimeDisplay.\(scope)"
+    }
     var enableLockscreenSlider:Bool = true
     var enableInAppSlider:Bool = true
     var enableSkipProtection: Bool = false

@@ -456,12 +456,13 @@ actor StoreSplitUserStateImporter {
         // merged by the ordinary preference pass below.
         if isInitialRuntimeHydration,
            changedStreams.contains(.preferences) || changedStreams.contains(.playlists) {
-            let migratedLocalSettingsIDs = applyLocalSettings(result: &result)
-            guard result.failed == 0 else { return result }
-            guard saveLegacyChanges(phase: "local_settings_recovery", stream: .preferences, result: &result) else {
-                return result
+            let saved = StoreSplitCacheDetailReceipt.withCommit(when: cacheContainer != nil) {
+                let applied = applyLocalSettings(result: &result)
+                return result.failed == 0 && saveLegacyChanges(
+                    phase: "local_settings_recovery", stream: .preferences, result: &result
+                ) && recordReceipts(.podcastSettings, applied, result: &result)
             }
-            retireLocalSettingsRows(migratedLocalSettingsIDs)
+            guard saved else { return result }
             refreshContexts()
         }
         // Preferences store playlist sync identities. Project playlists first
@@ -899,8 +900,25 @@ actor StoreSplitUserStateImporter {
         }
     }
 
+    private func recordReceipts(
+        _ receipt: StoreSplitCacheDetailReceipt,
+        _ sourceIDs: [String],
+        result: inout StoreSplitUserStateImportResult
+    ) -> Bool {
+        do {
+            try receipt.record(sourceIDs, in: legacyContext)
+            return true
+        } catch {
+            result.failed += 1
+            CrashBreadcrumbs.shared.record("store_split_cache_receipt_write_failed")
+            return false
+        }
+    }
+
+    /// Returns the cache rows to receipt once the library save succeeded.
     private func applyLocalSettings(result: inout StoreSplitUserStateImportResult) -> [String] {
         guard let cacheContainer else { return [] }
+        var applied: [String] = []
         let rows: [CachedPodcastLocalSettings]
         do {
             rows = try ModelContext(cacheContainer).fetch(FetchDescriptor<CachedPodcastLocalSettings>())
@@ -909,9 +927,17 @@ actor StoreSplitUserStateImporter {
             CrashBreadcrumbs.shared.record("store_split_local_settings_fetch_failed")
             return []
         }
-        var reconciledIDs: [String] = []
+        let receipt = StoreSplitCacheDetailReceipt.podcastSettings
         let decoder = JSONDecoder()
         for row in rows {
+            do {
+                if try receipt.exists(for: row.id, in: legacyContext) { continue }
+            } catch {
+                legacyContext.rollback()
+                result.failed += 1
+                CrashBreadcrumbs.shared.record("store_split_local_settings_receipt_read_failed")
+                return []
+            }
             guard let payload = try? decoder.decode(PodcastLocalSettingsPayload.self, from: row.payload) else {
                 continue
             }
@@ -925,7 +951,6 @@ actor StoreSplitUserStateImporter {
                 if podcast.settings == nil {
                     payload.apply(to: ensureSettings(for: podcast))
                 }
-                reconciledIDs.append(row.id)
             } else {
                 let globalTitle = PodcastSettings.globalSettingsTitle
                 var descriptor = FetchDescriptor<PodcastSettings>(
@@ -944,36 +969,18 @@ actor StoreSplitUserStateImporter {
                         hadCanonicalSettings = false
                     }
                 } catch {
+                    legacyContext.rollback()
                     result.failed += 1
                     CrashBreadcrumbs.shared.record("store_split_local_settings_destination_fetch_failed")
-                    return reconciledIDs
+                    return []
                 }
                 // As with podcast settings, do not roll back an existing local
                 // edit from a stale cache mirror.
                 if hadCanonicalSettings == false { payload.apply(to: settings) }
-                reconciledIDs.append(row.id)
             }
+            applied.append(row.id)
         }
-        return reconciledIDs
-    }
-
-    private func retireLocalSettingsRows(_ ids: [String]) {
-        guard let cacheContainer, ids.isEmpty == false else { return }
-        let context = ModelContext(cacheContainer)
-        do {
-            for id in ids {
-                try context.delete(
-                    model: CachedPodcastLocalSettings.self,
-                    where: #Predicate { $0.id == id }
-                )
-            }
-            try context.save()
-        } catch {
-            context.rollback()
-            // The canonical values have already been saved. Keeping the old
-            // cache payload is safe and lets a later migration retry retire it.
-            CrashBreadcrumbs.shared.record("store_split_local_settings_retire_failed")
-        }
+        return applied
     }
 
     private func applyEpisodeStates(
@@ -1467,76 +1474,78 @@ actor StoreSplitUserStateImporter {
                 }
             )
             guard sourceReadFailed == false else { legacyContext.rollback(); return }
-            var missing: [StoreSplitMissingEpisodeReference] = []
-            var reconciledDetailIDs: [String] = []
-
-
-            for record in freshRecords {
-                let bookmarkUUID = UUID(uuidString: record.id) ?? stableUUID(record.id)
-                if record.isDeleted || record.deletedAt != nil {
-                    if let bookmark = bookmarksByID.removeValue(forKey: record.id)
-                        ?? bookmarksByID.removeValue(forKey: bookmarkUUID.uuidString) {
-                        legacyContext.delete(bookmark)
-                        result.bookmarksApplied += 1
+            let saved = StoreSplitCacheDetailReceipt.withCommit(when: cacheContainer != nil) {
+                var missing: [StoreSplitMissingEpisodeReference] = []
+                var appliedDetailIDs: [String] = []
+                for record in freshRecords {
+                    let bookmarkUUID = UUID(uuidString: record.id) ?? stableUUID(record.id)
+                    if record.isDeleted || record.deletedAt != nil {
+                        if let bookmark = bookmarksByID.removeValue(forKey: record.id)
+                            ?? bookmarksByID.removeValue(forKey: bookmarkUUID.uuidString) {
+                            legacyContext.delete(bookmark)
+                            result.bookmarksApplied += 1
+                        }
+                        // A synced explicit deletion retires the device-local
+                        // detail for this bookmark ID without modifying the cache.
+                        guard applyLocalBookmarkDetail(id: record.id, to: nil, applied: &appliedDetailIDs, result: &result) else { return false }
+                        continue
                     }
-                    reconciledDetailIDs.append(record.id)
-                    continue
+                    let identityKey = stableIdentityKey(
+                        feedURL: record.feedURL,
+                        episodeID: record.episodeID
+                    )
+                    guard let episode = episodesByIdentity[identityKey] else {
+                        appendMissingFeed(record.feedURL, to: &result)
+                        missing.append(.init(stream: .bookmarks, sourceRecordID: record.id,
+                                             feedURL: record.feedURL, episodeID: record.episodeID,
+                                             sourceUpdatedAt: record.updatedAt,
+                                             payloadDigest: StoreSplitMissingEpisodeFingerprint.bookmark(record)))
+                        continue
+                    }
+                    let existingBookmark = bookmarksByID[record.id]
+                        ?? bookmarksByID[bookmarkUUID.uuidString]
+                    let bookmark = existingBookmark ?? {
+                            let bookmark = Bookmark(
+                                start: record.time,
+                                title: record.title ?? episode.title,
+                                type: .bookmark
+                            )
+                            bookmark.uuid = bookmarkUUID
+                            legacyContext.insert(bookmark)
+                            bookmarksByID[record.id] = bookmark
+                            bookmarksByID[bookmarkUUID.uuidString] = bookmark
+                            return bookmark
+                        }()
+                    setIfChanged(bookmark, \.start, record.time)
+                    setIfChanged(bookmark, \.title, record.title ?? episode.title)
+                    setIfChanged(bookmark, \.creationtime, record.createdAt)
+                    if bookmark.bookmarkEpisode?.persistentModelID
+                        != episode.persistentModelID {
+                        bookmark.bookmarkEpisode = episode
+                    }
+                    if episode.bookmarks?.contains(where: { $0 === bookmark }) == false {
+                        episode.bookmarks?.append(bookmark)
+                    }
+                    guard applyLocalBookmarkDetail(
+                        id: record.id,
+                        to: bookmark,
+                        fillAllFields: existingBookmark == nil,
+                        applied: &appliedDetailIDs,
+                        result: &result
+                    ) else { return false }
+                    result.bookmarksApplied += 1
                 }
-                let identityKey = stableIdentityKey(
-                    feedURL: record.feedURL,
-                    episodeID: record.episodeID
-                )
-                guard let episode = episodesByIdentity[identityKey] else {
-                    appendMissingFeed(record.feedURL, to: &result)
-                    missing.append(.init(stream: .bookmarks, sourceRecordID: record.id,
-                                         feedURL: record.feedURL, episodeID: record.episodeID,
-                                         sourceUpdatedAt: record.updatedAt,
-                                         payloadDigest: StoreSplitMissingEpisodeFingerprint.bookmark(record)))
-                    continue
-                }
-                let existingBookmark = bookmarksByID[record.id]
-                    ?? bookmarksByID[bookmarkUUID.uuidString]
-                let bookmark = existingBookmark ?? {
-                        let bookmark = Bookmark(
-                            start: record.time,
-                            title: record.title ?? episode.title,
-                            type: .bookmark
-                        )
-                        bookmark.uuid = bookmarkUUID
-                        legacyContext.insert(bookmark)
-                        bookmarksByID[record.id] = bookmark
-                        bookmarksByID[bookmarkUUID.uuidString] = bookmark
-                        return bookmark
-                    }()
-                setIfChanged(bookmark, \.start, record.time)
-                setIfChanged(bookmark, \.title, record.title ?? episode.title)
-                setIfChanged(bookmark, \.creationtime, record.createdAt)
-                if bookmark.bookmarkEpisode?.persistentModelID
-                    != episode.persistentModelID {
-                    bookmark.bookmarkEpisode = episode
-                }
-                if episode.bookmarks?.contains(where: { $0 === bookmark }) == false {
-                    episode.bookmarks?.append(bookmark)
-                }
-                if applyLocalBookmarkDetail(
-                    id: record.id,
-                    to: bookmark,
-                    fillAllFields: existingBookmark == nil
-                ) {
-                    reconciledDetailIDs.append(record.id)
-                }
-                result.bookmarksApplied += 1
+
+                guard persistMissingReferences(missing, result: &result) else { return false }
+
+                return saveLegacyChanges(
+                    phase: "bookmarks_batch",
+                    stream: .bookmarks,
+                    result: &result
+                ) && recordReceipts(.bookmark, appliedDetailIDs, result: &result)
             }
-
-            guard persistMissingReferences(missing, result: &result) else { return }
-
-            guard saveLegacyChanges(
-                phase: "bookmarks_batch",
-                stream: .bookmarks,
-                result: &result
-            ) else { return }
+            guard saved else { return }
             finishDeltaBatch(reader, failedBefore: failedBefore, result: result)
-            retireBookmarkDetailRows(reconciledDetailIDs)
             if await shouldStop() {
                 result.interruptedByPlayback = true
                 return
@@ -1548,49 +1557,46 @@ actor StoreSplitUserStateImporter {
 
     private func applyLocalBookmarkDetail(
         id: String,
-        to bookmark: Bookmark,
-        fillAllFields: Bool
+        to bookmark: Bookmark?,
+        fillAllFields: Bool = false,
+        applied: inout [String],
+        result: inout StoreSplitUserStateImportResult
     ) -> Bool {
-        guard let cacheContainer else { return false }
-        var descriptor = FetchDescriptor<CachedBookmarkDetail>(
-            predicate: #Predicate { $0.id == id }
-        )
-        descriptor.fetchLimit = 1
-        guard let detail = try? ModelContext(cacheContainer).fetch(descriptor).first else { return false }
-        if fillAllFields || bookmark.imageData == nil {
-            setIfChanged(bookmark, \.imageData, detail.imageData)
-        }
-        if fillAllFields || bookmark.duration == nil {
-            setIfChanged(bookmark, \.duration, detail.duration)
-        }
-        if fillAllFields || bookmark.endTime == nil {
-            setIfChanged(bookmark, \.endTime, detail.endTime)
-        }
-        if fillAllFields || bookmark.link == nil {
-            setIfChanged(bookmark, \.link, detail.link)
-        }
-        if fillAllFields || bookmark.progress == nil {
-            setIfChanged(bookmark, \.progress, detail.progress)
-        }
-        return true
-    }
-
-    private func retireBookmarkDetailRows(_ ids: [String]) {
-        guard let cacheContainer, ids.isEmpty == false else { return }
-        let context = ModelContext(cacheContainer)
+        guard let cacheContainer else { return true }
+        let receipt = StoreSplitCacheDetailReceipt.bookmark
         do {
-            for id in ids {
-                try context.delete(
-                    model: CachedBookmarkDetail.self,
-                    where: #Predicate { $0.id == id }
-                )
+            if try receipt.exists(for: id, in: legacyContext) { return true }
+            guard let bookmark else {
+                applied.append(id)
+                return true
             }
-            try context.save()
+            var descriptor = FetchDescriptor<CachedBookmarkDetail>(
+                predicate: #Predicate { $0.id == id }
+            )
+            descriptor.fetchLimit = 1
+            guard let detail = try ModelContext(cacheContainer).fetch(descriptor).first else { return true }
+            if fillAllFields || bookmark.imageData == nil {
+                setIfChanged(bookmark, \.imageData, detail.imageData)
+            }
+            if fillAllFields || bookmark.duration == nil {
+                setIfChanged(bookmark, \.duration, detail.duration)
+            }
+            if fillAllFields || bookmark.endTime == nil {
+                setIfChanged(bookmark, \.endTime, detail.endTime)
+            }
+            if fillAllFields || bookmark.link == nil {
+                setIfChanged(bookmark, \.link, detail.link)
+            }
+            if fillAllFields || bookmark.progress == nil {
+                setIfChanged(bookmark, \.progress, detail.progress)
+            }
+            applied.append(id)
+            return true
         } catch {
-            context.rollback()
-            // A durable bookmark save happened first; retaining the old detail
-            // row is safe and lets a later import retry cleanup.
-            CrashBreadcrumbs.shared.record("store_split_bookmark_detail_retire_failed")
+            legacyContext.rollback()
+            result.failed += 1
+            CrashBreadcrumbs.shared.record("store_split_bookmark_detail_read_failed")
+            return false
         }
     }
 

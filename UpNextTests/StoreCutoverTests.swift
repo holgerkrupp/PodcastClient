@@ -283,26 +283,25 @@ final class StoreCutoverTests: XCTestCase {
 
     func testExplicitResetClearsOnlyLocalMigrationScratch() throws {
         let stores = try makeStores(episodeCount: 1)
-        let library = ModelContext(stores.library)
+        let library = ModelContext(try StoreSplitMigrationScratch.container(for: stores.library))
         library.insert(StoreSplitMigrationCheckpoint(id: "fixture", migrationVersion: 8, phase: "fixture"))
         library.insert(CachedListeningBaselineAggregate(id: "fixture", feedURL: feedURL.absoluteString, podcastName: nil))
         library.insert(CachedListeningBaselineSource(id: "fixture"))
         library.insert(StoreSplitMigrationVerification(id: "fixture", migrationVersion: 8))
         try library.save()
 
-        try StoreSplitMigrationService.clearLocalScratch(in: library)
-        try library.save()
-        let reopened = ModelContext(stores.library)
+        try StoreSplitMigrationService.clearLocalScratch(for: stores.library)
+        let reopened = ModelContext(try StoreSplitMigrationScratch.container(for: stores.library))
         XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<StoreSplitMigrationCheckpoint>()), 0)
         XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<CachedListeningBaselineAggregate>()), 0)
         XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<CachedListeningBaselineSource>()), 0)
         XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<StoreSplitMigrationVerification>()), 0)
-        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<Podcast>()), 1)
+        XCTAssertEqual(try ModelContext(stores.library).fetchCount(FetchDescriptor<Podcast>()), 1)
     }
 
     func testStoppedCopyDoesNotMarkCompletionAfterItsLastCheckpoint() async throws {
         let stores = try makeStores(episodeCount: 1)
-        let library = ModelContext(stores.library)
+        let library = ModelContext(try StoreSplitMigrationScratch.container(for: stores.library))
         for phase in StoreSplitMigrationService.slicePhaseOrder {
             library.insert(StoreSplitMigrationCheckpoint(
                 id: StoreSplitMigrationService.checkpointID(for: phase),

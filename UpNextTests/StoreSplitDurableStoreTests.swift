@@ -845,6 +845,44 @@ final class StoreCacheMigrationGiveUpTests: XCTestCase {
     }
 
     @MainActor
+    func testCacheDetailReceiptPreservesSourceAndDoesNotRestoreAClearedField() throws {
+        let (defaults, suite) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let cache = try ModelContainerManager.makeCacheContainer(isStoredInMemoryOnly: true)
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let pendingID = try orphanBookmarkDetail(in: cache)
+        let detailID = UUID()
+        let link = URL(string: "https://example.com/cached-link")!
+        let detail = CachedBookmarkDetail(id: detailID.uuidString, feedURL: feed.absoluteString, episodeID: "example")
+        detail.link = link
+        let cacheWrite = ModelContext(cache)
+        cacheWrite.insert(detail)
+        try cacheWrite.save()
+        let bookmark = Bookmark(start: 1, title: "Test", type: .bookmark)
+        bookmark.uuid = detailID
+        library.mainContext.insert(bookmark)
+        try library.mainContext.save()
+
+        XCTAssertFalse(StoreSplitCacheLocalDataMigration.migrateIfNeeded(
+            cache: cache, library: library, defaults: defaults
+        ))
+        let update = ModelContext(library)
+        let saved = try XCTUnwrap(update.fetch(FetchDescriptor<Bookmark>()).first)
+        XCTAssertEqual(saved.link, link)
+        let receipt = StoreSplitCacheDetailReceipt.bookmark
+        XCTAssertTrue(try receipt.exists(for: detailID.uuidString, in: update))
+        XCTAssertFalse(try receipt.exists(for: pendingID, in: update))
+        saved.link = nil
+        try update.save()
+
+        XCTAssertFalse(StoreSplitCacheLocalDataMigration.migrateIfNeeded(
+            cache: cache, library: library, defaults: defaults
+        ))
+        XCTAssertNil(try ModelContext(library).fetch(FetchDescriptor<Bookmark>()).first?.link)
+        XCTAssertEqual(try ModelContext(cache).fetchCount(FetchDescriptor<CachedBookmarkDetail>()), 2)
+    }
+
+    @MainActor
     func testInvalidAIRevisionNoLongerBlocksValidRowsAndIsAbandonedAfterTheLimit() throws {
         let (defaults, suite) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
