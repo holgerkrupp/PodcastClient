@@ -14,7 +14,6 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
                 localDataMigrationComplete: true,
                 aiContentMigrationComplete: true,
                 cacheRecoveryComplete: true,
-                legacyCopyPending: false,
                 libraryBackfillPending: false,
                 firstBuildPending: false
             )
@@ -23,8 +22,7 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
                 StoreCacheOpenDecision.resolve(
                     hasEverReset: false,
                     migrationsComplete: complete,
-                    cacheFileExists: true,
-                    legacyCopyNeedsCheckpointStore: false
+                    cacheFileExists: true
                 ),
                 .skipMigrationsComplete,
                 "\(mode): a historical cache file must not be opened again"
@@ -50,8 +48,7 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
             StoreCacheOpenDecision.resolve(
                 hasEverReset: false,
                 migrationsComplete: false,
-                cacheFileExists: false,
-                legacyCopyNeedsCheckpointStore: false
+                cacheFileExists: false
             ),
             .skipFileAbsent
         )
@@ -62,7 +59,6 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
             localDataMigrationComplete: true,
             aiContentMigrationComplete: true,
             cacheRecoveryComplete: true,
-            legacyCopyPending: false,
             libraryBackfillPending: false,
             firstBuildPending: false
         )
@@ -78,7 +74,6 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
             localDataMigrationComplete: false,
             aiContentMigrationComplete: true,
             cacheRecoveryComplete: true,
-            legacyCopyPending: false,
             libraryBackfillPending: false,
             firstBuildPending: false
         ))
@@ -88,7 +83,6 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
             localDataMigrationComplete: true,
             aiContentMigrationComplete: true,
             cacheRecoveryComplete: true,
-            legacyCopyPending: false,
             libraryBackfillPending: false,
             firstBuildPending: false
         ))
@@ -250,60 +244,24 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
         XCTAssertNotEqual(StoreCacheOpenBackoff.signature(of: url, build: "1"), first)
     }
 
-    func testGivenUpCacheIsNotOpenedEvenWhileALegacyCopyIsPending() {
-        for copyPending in [false, true] {
-            XCTAssertEqual(
-                StoreCacheOpenDecision.resolve(
-                    hasEverReset: false,
-                    migrationsComplete: false,
-                    cacheFileExists: true,
-                    legacyCopyNeedsCheckpointStore: copyPending,
-                    openIsBackedOff: true
-                ),
-                .skipAfterRepeatedOpenFailures
-            )
-        }
-        // A missing file on a pending-copy device is still created for checkpoints.
+    func testGivenUpHistoricalCacheIsSkippedWithoutCreatingAnAbsentFile() {
+        XCTAssertEqual(
+            StoreCacheOpenDecision.resolve(
+                hasEverReset: false,
+                migrationsComplete: false,
+                cacheFileExists: true,
+                openIsBackedOff: true
+            ),
+            .skipAfterRepeatedOpenFailures
+        )
         XCTAssertEqual(
             StoreCacheOpenDecision.resolve(
                 hasEverReset: false,
                 migrationsComplete: false,
                 cacheFileExists: false,
-                legacyCopyNeedsCheckpointStore: true,
                 openIsBackedOff: true
             ),
-            .open
-        )
-    }
-
-    func testLegacyCopyUsesTemporaryCheckpointsOnlyForAGivenUpCacheAndBoundedTimes() {
-        XCTAssertEqual(
-            ModelContainerManager.legacyCopyCheckpointSource(
-                cacheIsOpen: true, cacheOpenGivenUp: false, temporaryCheckpointAttempts: 0
-            ),
-            .cache
-        )
-        XCTAssertEqual(
-            ModelContainerManager.legacyCopyCheckpointSource(
-                cacheIsOpen: false, cacheOpenGivenUp: false, temporaryCheckpointAttempts: 0
-            ),
-            .waitForCache,
-            "a transient failure retries the real cache next launch"
-        )
-        XCTAssertEqual(
-            ModelContainerManager.legacyCopyCheckpointSource(
-                cacheIsOpen: false, cacheOpenGivenUp: true, temporaryCheckpointAttempts: 0
-            ),
-            .temporaryCheckpoints
-        )
-        XCTAssertEqual(
-            ModelContainerManager.legacyCopyCheckpointSource(
-                cacheIsOpen: false,
-                cacheOpenGivenUp: true,
-                temporaryCheckpointAttempts: ModelContainerManager.maximumTemporaryCheckpointAttempts
-            ),
-            .waitForCache,
-            "whole-library re-scans are bounded"
+            .skipFileAbsent
         )
     }
 
@@ -326,16 +284,13 @@ final class StoreLaunchCriticalPathTests: XCTestCase {
 
     func testCacheOpenWaitsOnlyWhenNothingButTheDeferredMigrationsNeedIt() {
         XCTAssertTrue(ModelContainerManager.cacheOpenMayWaitForDeferredMigrations(
-            legacyCopyPending: false, libraryBackfillPending: false, cacheRecoveryPending: false
+            libraryBackfillPending: false, cacheRecoveryPending: false
         ))
         XCTAssertFalse(ModelContainerManager.cacheOpenMayWaitForDeferredMigrations(
-            legacyCopyPending: true, libraryBackfillPending: false, cacheRecoveryPending: false
-        ), "the legacy copy reads its checkpoints from the open cache")
-        XCTAssertFalse(ModelContainerManager.cacheOpenMayWaitForDeferredMigrations(
-            legacyCopyPending: false, libraryBackfillPending: true, cacheRecoveryPending: false
+            libraryBackfillPending: true, cacheRecoveryPending: false
         ), "the backfill copies cache transcripts")
         XCTAssertFalse(ModelContainerManager.cacheOpenMayWaitForDeferredMigrations(
-            legacyCopyPending: false, libraryBackfillPending: false, cacheRecoveryPending: true
+            libraryBackfillPending: false, cacheRecoveryPending: true
         ), "cache recovery restores rows only the cache has")
     }
 

@@ -5,10 +5,8 @@ import SQLite3
 
 /// Where the library in `SharedDatabase.sqlite` came from.
 ///
-/// Today a file at that path always means an upgraded device. Once other devices
-/// build a library there, this is what must keep them out of the upgrade-only
-/// passes: the copy into UserState and `cleanUpStaleSubscriptionsIfNeeded`, which
-/// would remove real subscriptions a half-built library doesn't hold yet.
+/// A built library must never be treated as the source for an upgrade copy
+/// back into UserState.
 enum StoreLibraryOrigin: String {
     /// An existing library from before the store split.
     case legacy
@@ -196,66 +194,11 @@ enum StoreCutoverState {
         }
     }
 
-    /// Until this moment, legacy CloudKit kept this device's library complete. A
-    /// synced subscription older than it, for a feed the library doesn't have, was
-    /// not subscribed here: older backfills left such rows active with no tombstone.
+    /// Old backfills can leave active records for feeds absent on this device.
+    /// The cutoff limits stub creation on the existing legacy library. It
+    /// supplies no evidence that another device unsubscribed.
     nonisolated static var localLibraryStartedAt: Date? {
         defaults.object(forKey: startedAtKey) as? Date
-    }
-
-    static let staleSubscriptionCleanupKey = "storeSplit.staleSubscriptionCleanup.v1"
-
-    private static let temporaryCheckpointAttemptsKey = "storeSplit.localLibraryCopyTemporaryCheckpointAttempts.v1"
-    static let completedWithTemporaryCheckpointsKey = "storeSplit.localLibraryCopyCompletedWithTemporaryCheckpoints.v1"
-
-    /// Processes that ran the copy against in-memory checkpoints because the
-    /// cache file could not be opened (#394). Bounded by
-    /// `ModelContainerManager.maximumTemporaryCheckpointAttempts`.
-    nonisolated static var temporaryCheckpointAttempts: Int {
-        get { defaults.integer(forKey: temporaryCheckpointAttemptsKey) }
-        set { defaults.set(newValue, forKey: temporaryCheckpointAttemptsKey) }
-    }
-
-    nonisolated static var copyCompletedWithTemporaryCheckpoints: Bool {
-        defaults.bool(forKey: completedWithTemporaryCheckpointsKey)
-    }
-
-    nonisolated static func recordCopyCompletedWithTemporaryCheckpoints() {
-        defaults.set(true, forKey: completedWithTemporaryCheckpointsKey)
-        CrashBreadcrumbs.shared.record(
-            "store_cutover_completed_with_temporary_checkpoints",
-            details: "attempts=\(temporaryCheckpointAttempts)"
-        )
-    }
-
-    /// Counts only, for Support Diagnostics.
-    nonisolated static var temporaryCheckpointSummary: String {
-        let attempts = temporaryCheckpointAttempts
-        guard attempts > 0 else { return "not used" }
-        return "attempts=\(attempts) completed=\(copyCompletedWithTemporaryCheckpoints)"
-    }
-
-    /// Once, on upgraded devices, after this device's own subscriptions are in UserState.
-    static func cleanUpStaleSubscriptionsIfNeeded(library: ModelContainer, userState: ModelContainer) {
-        guard let cutoff = localLibraryStartedAt,
-              isDeferredMigrationPending == false,
-              defaults.bool(forKey: staleSubscriptionCleanupKey) == false else { return }
-        // A copy that ran without the cache's checkpoints is complete, but this
-        // pass publishes tombstones, so it stays limited to a copy whose whole
-        // history is known. Leaving stale rows is the earlier, harmless state:
-        // the importer creates no podcast from a row older than the cutoff.
-        guard copyCompletedWithTemporaryCheckpoints == false else { return }
-        do {
-            let changed = try StoreSplitMigrationService.tombstoneSubscriptionsMissingFromLibrary(
-                libraryContainer: library,
-                userStateContainer: userState,
-                olderThan: cutoff
-            )
-            defaults.set(true, forKey: staleSubscriptionCleanupKey)
-            CrashBreadcrumbs.shared.record("stale_subscriptions_tombstoned", details: "count=\(changed)")
-        } catch {
-            CrashBreadcrumbs.shared.record("stale_subscription_cleanup_failed")
-        }
     }
 
     private static let baselineRepairKey = "storeSplit.inflatedBaselineRepair.v2"
@@ -584,40 +527,35 @@ enum StoreCutoverOutcome: Equatable, Sendable {
 /// app: it stops, and the next launch continues.
 enum StoreCutoverCoordinator {
     private static let maximumConsecutiveFailures = 3
-    /// Local AI content stays in the library store, so one bad row must not hold
-    /// the rest of the copy hostage.
-    private static let skippablePhases: Set<String> = [
-        StoreSplitMigrationService.Phase.aiTranscripts,
-        StoreSplitMigrationService.Phase.aiChapters
-    ]
 
     static func runDeferred(
         legacyContainer: ModelContainer,
         userStateContainer: ModelContainer,
-        cacheContainer: ModelContainer,
+        checkpointContainer: ModelContainer? = nil,
         shouldContinue: @escaping @Sendable () -> Bool = { Task.isCancelled == false },
         idle: @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(250)) }
     ) async -> StoreCutoverOutcome {
+        let mayContinue: @Sendable () -> Bool = {
+            shouldContinue()
+                && Task.isCancelled == false
+                && DeleteAllDataService.hasPendingLocalReset == false
+                && DeleteAllDataService.hasEverReset == false
+        }
         var failures = 0
         var failingPhase: String?
         while true {
-            guard shouldContinue() else { return .interrupted }
+            guard mayContinue() else { return .interrupted }
             let report = await StoreSplitMigrationService.runSlice(
                 legacyContainer: legacyContainer,
                 userStateContainer: userStateContainer,
-                cacheContainer: cacheContainer,
-                shouldContinue: shouldContinue
+                cacheContainer: checkpointContainer ?? legacyContainer,
+                copiesLocalCacheContent: false,
+                shouldContinue: mayContinue
             )
             StoreCutoverState.currentCopyPhase = report.phase ?? "finishing"
             switch report.status {
             case .completed:
-                do {
-                    try StoreSplitMigrationService.tombstonePlayedMemberships(
-                        userStateContainer: userStateContainer
-                    )
-                } catch {
-                    return .failed(phase: "played_memberships")
-                }
+                guard mayContinue() else { return .interrupted }
                 StoreCutoverState.markDeferredComplete()
                 return .committed
             case .cancelled:
@@ -626,16 +564,7 @@ enum StoreCutoverCoordinator {
                 let phase = report.phase ?? "unknown"
                 failures = failingPhase == phase ? failures + 1 : 1
                 failingPhase = phase
-                guard failures >= maximumConsecutiveFailures else { break }
-                guard skippablePhases.contains(phase),
-                      StoreSplitMigrationService.completePhaseAfterFailure(
-                          phase,
-                          cacheContainer: cacheContainer
-                      ) else {
-                    return .failed(phase: phase)
-                }
-                failures = 0
-                failingPhase = nil
+                if failures >= maximumConsecutiveFailures { return .failed(phase: phase) }
             default:
                 failures = 0
                 failingPhase = nil

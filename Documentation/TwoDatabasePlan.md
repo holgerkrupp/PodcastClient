@@ -27,43 +27,43 @@ with cache data.
 
 - Upgraded installs open their existing `SharedDatabase.sqlite` directly with CloudKit off.
 - `libraryOrigin` distinguishes legacy and built libraries. A `SharedDatabase.sqlite` with no
-  origin marker is treated as legacy. Built libraries must not run the legacy UserState copy
-  or subscription cleanup against an incomplete feed library.
+  origin marker is treated as legacy. Only legacy libraries run the legacy UserState copy.
 - A fresh install writes the `built` origin before creating `SharedDatabase.sqlite` and builds
   the durable library there. It may open `PodcastCache.sqlite` for first-build compatibility
   hydration and migration; the UI still uses the durable SharedDatabase library.
 - An older split-only install with `LibraryRuntime.sqlite` keeps using that durable file until
   its ready state is recorded. At a later launch, promotion checkpoints the SQLite WAL and
-  exclusively renames it to `SharedDatabase.sqlite`. If promotion cannot safely complete, the
-  runtime file remains available for retry.
+  closes WAL mode and holds an exclusive SQLite transaction through the rename to
+  `SharedDatabase.sqlite`. It leaves an old shared-memory sidecar in place if SQLite retains
+  it. If promotion cannot complete safely, the runtime remains available for retry. Normal
+  WAL maintenance targets SharedDatabase only. An obsolete build marker or an open error
+  cannot discard the runtime or an interrupted built library.
 - Feed refresh, local edits and playback analytics no longer write normal cache mirrors.
   Cache-backed compatibility hydration, one-time migration and deletion cleanup remain.
 - Cache-only alignment/jobs, missing-episode references, settings/bookmark details,
   transcription history and AI transcripts/chapters migrate idempotently into the local
   library. Older AI rows without revision manifests are included, with chapter progress and
   play state retained. Cache rows remain intact as historical recovery data.
-- Once cache-local migrations, AI recovery, library backfill and any legacy UserState copy
-  complete, direct-library startup skips opening `PodcastCache.sqlite`
+- Once cache-local migrations, AI recovery and library backfill complete, direct-library
+  startup skips opening `PodcastCache.sqlite`
   (`StoreCacheOpenDecision`). Startup never creates a missing cache file: when it is absent,
   the cache-only migrations are recorded complete (nothing to copy) and the first build,
-  feed fill and reconciliation run from UserState and RSS alone. The only exception is an
-  upgraded legacy library whose UserState copy is still pending, because that copy keeps its
-  resumable checkpoints in the cache store. A cache that exists but fails to open never
-  blocks the library and leaves its migrations pending. It is retried once per launch until
+  feed fill and reconciliation run from UserState and RSS alone. A cache that exists but
+  fails to open never blocks the library and leaves its migrations pending. It is retried once per launch until
   three consecutive launches fail with readable file bytes (a protected/unavailable file does
   not count); then it is not opened again until its size, modification date or the app build
-  changes (`StoreCacheOpenBackoff`). The file is never deleted or rewritten.
-- Unopenable cache on an upgraded device with a pending UserState copy (#394, Nov 2026):
-  portable reconciliation still waits for the copy. Running the importer without it is not
-  safe, because UserState does not yet hold this device's own subscriptions, queue and
-  history, and the importer applies synced subscription state as authoritative. Instead, once
-  the cache has been given up on, the copy runs against empty in-memory checkpoints
-  (`legacyCopyCheckpointSource`). The cache is only checkpoint/scratch space for the copy:
-  it reads the library and merges every row into UserState by stable identity and date
-  (baselines are first-writer-wins per feed), so a restart from zero re-scans but does not
-  duplicate or lose rows. Because each process restarts from zero, this is bounded to five
-  processes. A copy finished this way never runs the stale-subscription tombstone pass.
-  The real cache is used again if its file changes.
+  changes (`StoreCacheOpenBackoff`). The app preserves the database file.
+- Legacy UserState copy checkpoints and listening baseline scratch rows now live in
+  SharedDatabase. A pending copy from an earlier build replays once through stable
+  identity and timestamp merges, with first-writer baselines. Subsequent interruptions
+  resume from the local checkpoint. If the live history changes during verification,
+  the history copy and verification replay without altering confirmed account records.
+  Published baselines keep their original values. Completed copies stay complete. The copy leaves raw
+  sessions and generated transcripts and chapters in SharedDatabase without mirroring them
+  to the cache. Portable reconciliation still waits until the copy completes.
+- The legacy subscription cutoff still filters unfamiliar pre-cutover rows locally on
+  established legacy devices. The app does not write subscription tombstones based on a
+  missing library row. Built libraries restore active subscriptions without that cutoff.
 - Cache-only rows that can never resolve (#394): the cache-local and AI-content migrations
   give up after three launches without progress, and only after the library has finished
   its first build and feed fill. The migration is then recorded complete and the number of
@@ -153,8 +153,8 @@ then switch all callers before stopping cache writes:
 - [x] Stop normal feed/edit/playback flows from mirroring podcasts, episodes, chapters,
   transcripts and analytics into cache. Cache projection is retained only for compatibility
   hydration, migration and recovery.
-- [ ] Keep legacy copy/checkpoint readers only while an unfinished upgraded-device UserState
-  copy needs them. Resume partial copies without double-counting history or reviving deletions.
+- [x] Move the legacy copy's checkpoints into SharedDatabase. Resume partial copies without a
+  cache file or duplicate portable history.
 - [ ] Audit RSS refresh, chapters, transcripts, downloads, search, playback, widgets, Watch,
   CarPlay, App Intents and share extension reads/writes against the permanent library.
 
@@ -175,17 +175,14 @@ stall. Tests should use anonymized fixtures, never a user's database or private 
   retired. Missing or corrupt obsolete files must not block a usable library.
   Partial: a missing cache is never opened or created, and a completed install skips it. A
   corrupt cache stops being opened after three failed launches, and unresolvable migration
-  rows stop retrying after three passes on a complete library. Still open: the readers for
-  unfinished legacy copies and older split-only builds, and `LibraryRuntime.sqlite` until it
-  is promoted.
+  rows stop retrying after three passes on a complete library. Legacy UserState copy no
+  longer needs cache. The older split-only build readers and `LibraryRuntime.sqlite`
+  promotion continue to serve interrupted historical installs.
 - Before a separate cleanup can delete the cache readers/writers (`StoreSplitFeedCacheWriter`
   (`PodcastCacheRepository` no longer exists), `StoreSplitCompatibilityProjectionService` cache seeding,
   `StoreSplitAIContentSyncWriter` cache tombstones in `EpisodeActor`, the cache-backed
-  deletion cleanup in `PodcastModelActor`, the copy's cache-backed checkpoint/baseline
-  scratch in `StoreSplitMigrationService`, the cache-local/AI-content migrations and the
+  deletion cleanup in `PodcastModelActor`, the cache-local/AI-content migrations and the
   `StoreSplitMigrationDiagnostics` cache readouts):
-  - the legacy UserState copy needs a non-cache checkpoint home, or a release where upgraded
-    devices have finished it (field evidence from Support Diagnostics);
   - older split-only (`LibraryRuntime.sqlite`) installs must have built and promoted;
   - built libraries seeded from a cache (first build, transcript backfill, cache recovery)
     must have finished;

@@ -54,7 +54,6 @@ final class StoreCutoverTests: XCTestCase {
         let interrupted = await StoreCutoverCoordinator.runDeferred(
             legacyContainer: stores.library,
             userStateContainer: stores.userState,
-            cacheContainer: stores.cache,
             shouldContinue: { gate.tick() },
             idle: {}
         )
@@ -70,7 +69,6 @@ final class StoreCutoverTests: XCTestCase {
         _ = await StoreCutoverCoordinator.runDeferred(
             legacyContainer: stores.library,
             userStateContainer: stores.userState,
-            cacheContainer: stores.cache,
             shouldContinue: { gate.tick() },
             idle: {}
         )
@@ -148,8 +146,7 @@ final class StoreCutoverTests: XCTestCase {
 
     func testStaleActiveSubscriptionCreatesNoPodcastAfterTheLibrarySwitch() async throws {
         let stores = try makeStores(episodeCount: 1)
-        StoreCutoverState.beginLocalLibrary()
-        let cutoff = try XCTUnwrap(StoreCutoverState.localLibraryStartedAt)
+        let cutoff = Date(timeIntervalSince1970: 5_000)
         let context = ModelContext(stores.userState)
         context.insert(SubscriptionSync(
             feedURL: "https://example.com/stale.xml",
@@ -171,7 +168,9 @@ final class StoreCutoverTests: XCTestCase {
             authoritativePlaylists: false,
             projectListeningHistoryToLegacy: false,
             episodeStateProjectionRecencyCutoff: nil,
-            isInitialRuntimeHydration: true
+            isInitialRuntimeHydration: true,
+            subscriptionCreationCutoff: cutoff,
+            cursorSuiteName: nil
         )
         let feeds = try ModelContext(stores.library).fetch(FetchDescriptor<Podcast>())
             .compactMap { $0.feed?.absoluteString }
@@ -182,82 +181,50 @@ final class StoreCutoverTests: XCTestCase {
             2,
             "The synced rows are left as they are"
         )
+        let built = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        _ = await StoreSplitUserStateImporter.apply(
+            legacyContainer: built,
+            userStateContainer: stores.userState,
+            cursorSuiteName: nil
+        )
+        let restoredFeeds = try ModelContext(built).fetch(FetchDescriptor<Podcast>())
+            .compactMap { $0.feed?.absoluteString }
+        XCTAssertTrue(restoredFeeds.contains("https://example.com/stale.xml"))
     }
 
-    func testCleanupTombstonesOnlyOldRowsMissingFromTheLibrary() async throws {
-        let stores = try makeStores(episodeCount: 1)
-        let copied = await runCopy(stores)
-        XCTAssertEqual(copied, .committed)
-        let cutoff = Date(timeIntervalSince1970: 5_000)
-        let context = ModelContext(stores.userState)
-        context.insert(SubscriptionSync(
-            feedURL: "https://example.com/stale.xml",
-            isSubscribed: true,
-            subscribedAt: Date(timeIntervalSince1970: 1_000),
-            updatedAt: Date(timeIntervalSince1970: 1_000)
-        ))
-        context.insert(SubscriptionSync(
-            feedURL: "https://example.com/new-elsewhere.xml",
-            isSubscribed: true,
-            subscribedAt: cutoff.addingTimeInterval(60),
-            updatedAt: cutoff.addingTimeInterval(60)
-        ))
-        try context.save()
-
-        let changed = try StoreSplitMigrationService.tombstoneSubscriptionsMissingFromLibrary(
-            libraryContainer: stores.library,
-            userStateContainer: stores.userState,
-            olderThan: cutoff
-        )
-        XCTAssertEqual(changed, 1)
-        let rows = try ModelContext(stores.userState).fetch(FetchDescriptor<SubscriptionSync>())
-        XCTAssertEqual(rows.first { $0.feedURL.contains("stale") }?.isSubscribed, false)
-        XCTAssertEqual(rows.first { $0.feedURL.contains("new-elsewhere") }?.isSubscribed, true)
-        XCTAssertEqual(rows.first { $0.feedURL.contains("feed.xml") }?.isSubscribed, true, "A real subscription stays")
-
-        let again = try StoreSplitMigrationService.tombstoneSubscriptionsMissingFromLibrary(
-            libraryContainer: stores.library,
-            userStateContainer: stores.userState,
-            olderThan: cutoff
-        )
-        XCTAssertEqual(again, 0)
-    }
-
-    /// #394: an upgraded device whose PodcastCache.sqlite no longer opens runs
-    /// the copy against empty in-memory checkpoints. Restarting from zero after
-    /// a run that already published must not duplicate history, baselines or
-    /// queue rows, or tombstone anything.
-    func testCopyRestartedWithTemporaryCheckpointsDuplicatesAndTombstonesNothing() async throws {
+    /// #394: replaying a migration that wrote its checkpoints to the historical
+    /// cache must retain history, baselines, memberships and subscriptions.
+    func testReplayFromHistoricalCheckpointsDuplicatesAndTombstonesNothing() async throws {
         let stores = try makeStores(episodeCount: 30)
         let summaryContext = ModelContext(stores.library)
-        summaryContext.insert(PlaySessionSummary(
+        let summary = PlaySessionSummary(
             id: UUID(),
             periodKind: PlaySessionSummaryPeriod.year.rawValue,
             periodStart: Date(timeIntervalSince1970: 0),
             podcastFeed: feedURL,
             podcastName: "Example",
             totalSeconds: 3_600
-        ))
+        )
+        summaryContext.insert(summary)
         try summaryContext.save()
-        // Part of the copy ran against the real cache before it became unreadable…
-        let gate = CutoverGate(6)
-        _ = await StoreCutoverCoordinator.runDeferred(
+        // The previous release persisted its checkpoints in the historical cache.
+        let fullRun = await StoreCutoverCoordinator.runDeferred(
             legacyContainer: stores.library,
             userStateContainer: stores.userState,
-            cacheContainer: stores.cache,
-            shouldContinue: { gate.tick() },
+            checkpointContainer: stores.cache,
+            shouldContinue: { true },
             idle: {}
         )
-        // …and also a full run, so every phase has published once.
-        let fullRun = await runCopy(stores)
         XCTAssertEqual(fullRun, .committed)
         appGroupDefaults.removeObject(forKey: StoreCutoverState.deferredCompleteKey)
+        // A replay of the current local summary cannot replace the account's
+        // previously published baseline, even when it came from this device.
+        summary.totalSeconds = 1_800
+        try summaryContext.save()
 
-        let temporary = try ModelContainerManager.makeCacheContainer(isStoredInMemoryOnly: true)
         let outcome = await StoreCutoverCoordinator.runDeferred(
             legacyContainer: stores.library,
             userStateContainer: stores.userState,
-            cacheContainer: temporary,
             shouldContinue: { true },
             idle: {}
         )
@@ -281,64 +248,80 @@ final class StoreCutoverTests: XCTestCase {
         XCTAssertEqual(try ModelContext(stores.library).fetchCount(FetchDescriptor<Episode>()), 30)
     }
 
-    func testStaleSubscriptionCleanupSkipsACopyFinishedWithTemporaryCheckpoints() async throws {
-        let defaults = appGroupDefaults
-        let startedKey = "storeSplit.localLibraryMigrationStarted.v1"
-        let startedAtKey = "storeSplit.localLibraryStartedAt.v1"
-        let saved = [startedKey, startedAtKey].map { defaults.object(forKey: $0) }
-        defer {
-            for (key, value) in zip([startedKey, startedAtKey], saved) {
-                if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
-            }
-            defaults.removeObject(forKey: StoreCutoverState.completedWithTemporaryCheckpointsKey)
-            defaults.removeObject(forKey: StoreCutoverState.staleSubscriptionCleanupKey)
-        }
+    func testCopyPreservesAnExplicitReaddAfterCompletion() async throws {
         let stores = try makeStores(episodeCount: 1)
-        let copied = await runCopy(stores)
-        XCTAssertEqual(copied, .committed)
-        defaults.set(true, forKey: startedKey)
-        defaults.set(Date(timeIntervalSince1970: 5_000), forKey: startedAtKey)
-        defaults.removeObject(forKey: StoreCutoverState.staleSubscriptionCleanupKey)
-        let context = ModelContext(stores.userState)
-        context.insert(SubscriptionSync(
-            feedURL: "https://example.com/stale.xml",
-            isSubscribed: true,
-            subscribedAt: Date(timeIntervalSince1970: 1_000),
-            updatedAt: Date(timeIntervalSince1970: 1_000)
-        ))
-        try context.save()
-        func staleIsSubscribed() throws -> Bool? {
-            try ModelContext(stores.userState).fetch(FetchDescriptor<SubscriptionSync>())
-                .first { $0.feedURL.contains("stale") }?.isSubscribed
+        let library = ModelContext(stores.library)
+        let episode = try XCTUnwrap(try library.fetch(FetchDescriptor<Episode>()).first)
+        let identity = episode.stableEpisodeIdentity
+        let completedAt = Date(timeIntervalSince1970: 2_000)
+        episode.metaData?.isHistory = true
+        episode.metaData?.completionDate = completedAt
+        try library.save()
+        let account = ModelContext(stores.userState)
+        let addedAt = completedAt.addingTimeInterval(-100)
+        let readdedAt = completedAt.addingTimeInterval(100)
+        for date in [addedAt, readdedAt] {
+            account.insert(PlaylistEntrySync(
+                playlistID: Playlist.upNextMembershipID,
+                feedURL: identity.feedURL,
+                episodeID: identity.episodeID,
+                sortIndex: 0,
+                addedAt: date,
+                updatedAt: date
+            ))
         }
+        try account.save()
 
-        StoreCutoverState.recordCopyCompletedWithTemporaryCheckpoints()
-        StoreCutoverState.cleanUpStaleSubscriptionsIfNeeded(library: stores.library, userState: stores.userState)
-        XCTAssertEqual(try staleIsSubscribed(), true, "no tombstone after a temporary-checkpoint copy")
-
-        // Control: an ordinary completed copy does run the cleanup.
-        defaults.removeObject(forKey: StoreCutoverState.completedWithTemporaryCheckpointsKey)
-        StoreCutoverState.cleanUpStaleSubscriptionsIfNeeded(library: stores.library, userState: stores.userState)
-        XCTAssertEqual(try staleIsSubscribed(), false)
+        let outcome = await runCopy(stores)
+        XCTAssertEqual(outcome, .committed)
+        let entries = try upNextEntries(stores.userState)
+        XCTAssertEqual(entries.count, 2)
+        XCTAssertTrue(entries.allSatisfy { $0.isDeleted == false })
+        let membership = try CanonicalPlaylistMembership.read(in: ModelContext(stores.userState))
+        XCTAssertEqual(membership[Playlist.upNextMembershipID]?.first?.addedAt, readdedAt)
     }
 
-    func testCleanupDoesNothingWhenTheLibraryIsEmpty() throws {
-        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
-        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let context = ModelContext(userState)
-        context.insert(SubscriptionSync(
-            feedURL: "https://example.com/real.xml",
-            isSubscribed: true,
-            subscribedAt: Date(timeIntervalSince1970: 1_000),
-            updatedAt: Date(timeIntervalSince1970: 1_000)
-        ))
-        try context.save()
-        let changed = try StoreSplitMigrationService.tombstoneSubscriptionsMissingFromLibrary(
-            libraryContainer: library,
-            userStateContainer: userState,
-            olderThan: .now
+    func testExplicitResetClearsOnlyLocalMigrationScratch() throws {
+        let stores = try makeStores(episodeCount: 1)
+        let library = ModelContext(stores.library)
+        library.insert(StoreSplitMigrationCheckpoint(id: "fixture", migrationVersion: 8, phase: "fixture"))
+        library.insert(CachedListeningBaselineAggregate(id: "fixture", feedURL: feedURL.absoluteString, podcastName: nil))
+        library.insert(CachedListeningBaselineSource(id: "fixture"))
+        library.insert(StoreSplitMigrationVerification(id: "fixture", migrationVersion: 8))
+        try library.save()
+
+        try StoreSplitMigrationService.clearLocalScratch(in: library)
+        try library.save()
+        let reopened = ModelContext(stores.library)
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<StoreSplitMigrationCheckpoint>()), 0)
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<CachedListeningBaselineAggregate>()), 0)
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<CachedListeningBaselineSource>()), 0)
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<StoreSplitMigrationVerification>()), 0)
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<Podcast>()), 1)
+    }
+
+    func testStoppedCopyDoesNotMarkCompletionAfterItsLastCheckpoint() async throws {
+        let stores = try makeStores(episodeCount: 1)
+        let library = ModelContext(stores.library)
+        for phase in StoreSplitMigrationService.slicePhaseOrder {
+            library.insert(StoreSplitMigrationCheckpoint(
+                id: StoreSplitMigrationService.checkpointID(for: phase),
+                migrationVersion: StoreSplitMigrationService.migrationVersion,
+                phase: phase,
+                cursor: "0",
+                completedAt: .now
+            ))
+        }
+        try library.save()
+        let gate = CutoverGate(1)
+        let outcome = await StoreCutoverCoordinator.runDeferred(
+            legacyContainer: stores.library,
+            userStateContainer: stores.userState,
+            shouldContinue: { gate.tick() },
+            idle: {}
         )
-        XCTAssertEqual(changed, 0)
+        XCTAssertEqual(outcome, .interrupted)
+        XCTAssertFalse(appGroupDefaults.bool(forKey: StoreCutoverState.deferredCompleteKey))
     }
 
     func testInflatedBaselineFromAnOlderTierIsCorrected() throws {
@@ -884,7 +867,6 @@ final class StoreCutoverTests: XCTestCase {
         await StoreCutoverCoordinator.runDeferred(
             legacyContainer: stores.library,
             userStateContainer: stores.userState,
-            cacheContainer: stores.cache,
             shouldContinue: { true },
             idle: {}
         )

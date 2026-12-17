@@ -197,8 +197,7 @@ final class StoreBootstrapRecoverySafetyTests: XCTestCase {
     }
 
     /// A historical cache file that is gone is never recreated at launch and
-    /// never blocks the library; only the resumable legacy copy may need it as
-    /// its checkpoint store.
+    /// never blocks the library. Legacy UserState copy checkpoints live locally.
     func testLaunchWithMissingObsoleteCacheFileSkipsItWithoutBlocking() throws {
         let directory = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -216,27 +215,15 @@ final class StoreBootstrapRecoverySafetyTests: XCTestCase {
             StoreCacheOpenDecision.resolve(
                 hasEverReset: false,
                 migrationsComplete: false,
-                cacheFileExists: files.contains("PodcastCache.sqlite"),
-                legacyCopyNeedsCheckpointStore: false
+                cacheFileExists: files.contains("PodcastCache.sqlite")
             ),
             .skipFileAbsent
         )
-        // The resumable legacy UserState copy keeps its checkpoints there.
         XCTAssertEqual(
             StoreCacheOpenDecision.resolve(
                 hasEverReset: false,
                 migrationsComplete: false,
-                cacheFileExists: false,
-                legacyCopyNeedsCheckpointStore: true
-            ),
-            .open
-        )
-        XCTAssertEqual(
-            StoreCacheOpenDecision.resolve(
-                hasEverReset: false,
-                migrationsComplete: false,
-                cacheFileExists: true,
-                legacyCopyNeedsCheckpointStore: false
+                cacheFileExists: true
             ),
             .open
         )
@@ -244,8 +231,7 @@ final class StoreBootstrapRecoverySafetyTests: XCTestCase {
             StoreCacheOpenDecision.resolve(
                 hasEverReset: false,
                 migrationsComplete: true,
-                cacheFileExists: true,
-                legacyCopyNeedsCheckpointStore: false
+                cacheFileExists: true
             ),
             .skipMigrationsComplete
         )
@@ -253,8 +239,7 @@ final class StoreBootstrapRecoverySafetyTests: XCTestCase {
             StoreCacheOpenDecision.resolve(
                 hasEverReset: true,
                 migrationsComplete: false,
-                cacheFileExists: true,
-                legacyCopyNeedsCheckpointStore: true
+                cacheFileExists: true
             ),
             .inMemoryAfterReset
         )

@@ -60,11 +60,6 @@ enum StoreBootstrapEvidence {
         files: Set<String>,
         cacheURL: URL? = nil
     ) -> Bool {
-        if let cacheURL,
-           files.contains(cacheURL.lastPathComponent),
-           cacheRecordsLegacyCopy(at: cacheURL) {
-            return false
-        }
         guard files.contains("UserState.sqlite") || files.contains("PodcastCache.sqlite"),
               files.contains(where: { $0.hasPrefix("SharedDatabase.sqlite") }) == false,
               standardDefaults.bool(forKey: persistentLibraryOpenedKey) == false,
@@ -72,7 +67,11 @@ enum StoreBootstrapEvidence {
                   forKey: StoreDevelopmentConfiguration.legacyCloudSyncLastStateKey
               ) == nil else { return false }
         let lineage = standardDefaults.stringArray(forKey: StoreLineage.key) ?? []
-        return lineage.contains("SharedDatabase.sqlite") == false
+        guard lineage.contains("SharedDatabase.sqlite") == false else { return false }
+        if let cacheURL, files.contains(cacheURL.lastPathComponent) {
+            return cacheRecordsLegacyCopy(at: cacheURL) == false
+        }
+        return true
     }
 
     /// Copy checkpoints that scanned rows prove a legacy library was on this device,
@@ -150,7 +149,6 @@ enum StoreCacheOpenDecision: Equatable {
         localDataMigrationComplete: Bool,
         aiContentMigrationComplete: Bool,
         cacheRecoveryComplete: Bool,
-        legacyCopyPending: Bool,
         libraryBackfillPending: Bool,
         firstBuildPending: Bool
     ) -> Bool {
@@ -160,7 +158,6 @@ enum StoreCacheOpenDecision: Equatable {
             localDataMigrationComplete: localDataMigrationComplete,
             aiContentMigrationComplete: aiContentMigrationComplete,
             cacheRecoveryComplete: cacheRecoveryComplete,
-            legacyCopyPending: legacyCopyPending,
             libraryBackfillPending: libraryBackfillPending,
             firstBuildPending: firstBuildPending
         ).isEmpty
@@ -175,7 +172,6 @@ enum StoreCacheOpenDecision: Equatable {
         localDataMigrationComplete: Bool,
         aiContentMigrationComplete: Bool,
         cacheRecoveryComplete: Bool,
-        legacyCopyPending: Bool,
         libraryBackfillPending: Bool,
         firstBuildPending: Bool
     ) -> [String] {
@@ -187,7 +183,6 @@ enum StoreCacheOpenDecision: Equatable {
         if localDataMigrationComplete == false { pending.append("cache_local_data_migration") }
         if aiContentMigrationComplete == false { pending.append("cache_ai_content_migration") }
         if cacheRecoveryComplete == false { pending.append("cache_recovery") }
-        if legacyCopyPending { pending.append("legacy_user_state_copy") }
         if libraryBackfillPending { pending.append("library_backfill") }
         if firstBuildPending { pending.append("first_build_projection") }
         return pending
@@ -208,17 +203,12 @@ enum StoreCacheOpenDecision: Equatable {
         hasEverReset: Bool,
         migrationsComplete: Bool,
         cacheFileExists: Bool,
-        legacyCopyNeedsCheckpointStore: Bool,
         openIsBackedOff: Bool = false
     ) -> StoreCacheOpenDecision {
         if hasEverReset { return .inMemoryAfterReset }
         if migrationsComplete { return .skipMigrationsComplete }
-        // The legacy UserState copy keeps its resumable checkpoints in this
-        // store, so it is the one caller allowed to (re)create the file.
-        if cacheFileExists == false, legacyCopyNeedsCheckpointStore == false {
-            return .skipFileAbsent
-        }
-        if cacheFileExists, openIsBackedOff { return .skipAfterRepeatedOpenFailures }
+        if cacheFileExists == false { return .skipFileAbsent }
+        if openIsBackedOff { return .skipAfterRepeatedOpenFailures }
         return .open
     }
 }
@@ -1059,6 +1049,11 @@ class ModelContainerManager: ObservableObject {
     @Published private(set) var initializationError: String?
     @Published var playlistSaveFailed = false
     @Published private(set) var bootstrapMode: StoreBootstrapMode = .freshSplitInstall
+    var isLegacyUserStateCopyPending: Bool {
+        bootstrapMode == .legacyUpgrade
+            && DeleteAllDataService.hasEverReset == false
+            && StoreCutoverState.isDeferredMigrationPending
+    }
     @Published private(set) var userStateInitializationError: String?
     @Published private(set) var cacheInitializationError: String?
     @Published private(set) var isInitializing = false
@@ -1113,9 +1108,6 @@ class ModelContainerManager: ObservableObject {
     /// Launch preparation left the historical cache closed because only the
     /// deferred migrations need it; their task opens it (#518).
     private var cacheOpenDeferredUntilAfterLaunch = false
-    /// In-memory checkpoints for the legacy UserState copy when the cache
-    /// file is persistently unreadable (`legacyCopyCheckpointSource`).
-    private var legacyCopyTemporaryCheckpointContainer: ModelContainer?
     @Published private(set) var isDeferredMigrationRunning = false
     /// Categories and counts only, for the launch diagnostics report.
     private(set) var lastHydrationSummary: String?
@@ -1246,6 +1238,7 @@ class ModelContainerManager: ObservableObject {
             userState: userState,
             appGroupContainerURL: Self.sharedContainerURL
         )
+        LibraryRestoreMonitor.shared.membershipPublished()
         await DownloadManager.shared.finishFullReset()
         await FeedRefreshCoordinator.shared.resumeAfterFullReset()
         await PlayNextWidgetSync.refresh(using: library)
@@ -1619,7 +1612,6 @@ class ModelContainerManager: ObservableObject {
                StoreRuntimeProjection.isReady,
                StoreSplitCacheLocalDataMigration.isComplete,
                StoreSplitCacheAIContentMigration.isComplete,
-               StoreCutoverState.isDeferredMigrationPending == false,
                StoreRuntimeProjection.isLibraryBackfillPending == false,
                StoreRuntimeProjection.isDirectBuiltLibraryProjectionPending == false,
                let runtimeURL = StoreRuntimeProjection.url,
@@ -1771,7 +1763,6 @@ class ModelContainerManager: ObservableObject {
                 cacheRecoveryComplete: Self.deviceUsedInMemoryProjection == false
                     || UserDefaults.standard.integer(forKey: Self.cacheRecoveryVersionKey)
                         >= Self.cacheRecoveryVersion,
-                legacyCopyPending: StoreCutoverState.isDeferredMigrationPending,
                 libraryBackfillPending: StoreRuntimeProjection.isLibraryBackfillPending,
                 firstBuildPending: StoreRuntimeProjection.isDirectBuiltLibraryProjectionPending
             )
@@ -1780,8 +1771,6 @@ class ModelContainerManager: ObservableObject {
                 hasEverReset: DeleteAllDataService.hasEverReset,
                 migrationsComplete: mayRetireCache,
                 cacheFileExists: files.contains("PodcastCache.sqlite"),
-                legacyCopyNeedsCheckpointStore: bootstrapMode == .legacyUpgrade
-                    && StoreCutoverState.isDeferredMigrationPending,
                 openIsBackedOff: files.contains("PodcastCache.sqlite")
                     && StoreCacheOpenBackoff.hasGivenUpOnCurrentFile
             )
@@ -1812,7 +1801,6 @@ class ModelContainerManager: ObservableObject {
                 CrashBreadcrumbs.shared.record("store_cache_open_skipped", details: "repeated_open_failures")
             case .open where opensEstablishedLibrary
                 && Self.cacheOpenMayWaitForDeferredMigrations(
-                    legacyCopyPending: StoreCutoverState.isDeferredMigrationPending,
                     libraryBackfillPending: StoreRuntimeProjection.isLibraryBackfillPending,
                     cacheRecoveryPending: Self.deviceUsedInMemoryProjection
                         && UserDefaults.standard.integer(forKey: Self.cacheRecoveryVersionKey)
@@ -2008,14 +1996,13 @@ class ModelContainerManager: ObservableObject {
 
     /// Whether an established library may open the historical cache after
     /// launch instead of during it: true only when nothing but the deferred
-    /// cache-local and AI-content migrations still reads it. The legacy copy,
-    /// the library backfill and cache recovery keep opening it at launch.
+    /// cache-local and AI-content migrations still read it. The library
+    /// backfill and cache recovery keep opening it at launch.
     nonisolated static func cacheOpenMayWaitForDeferredMigrations(
-        legacyCopyPending: Bool,
         libraryBackfillPending: Bool,
         cacheRecoveryPending: Bool
     ) -> Bool {
-        legacyCopyPending == false && libraryBackfillPending == false && cacheRecoveryPending == false
+        libraryBackfillPending == false && cacheRecoveryPending == false
     }
 
     /// Whether an opened direct library still has cache-local or AI-content
@@ -2399,116 +2386,29 @@ class ModelContainerManager: ObservableObject {
         }
     }
 
-    enum LegacyCopyCheckpointSource: Equatable {
-        /// The historical cache is open: resume from its checkpoints.
-        case cache
-        /// The cache file is persistently unreadable: run the copy against
-        /// in-memory checkpoints that start over each process.
-        case temporaryCheckpoints
-        /// Try the cache again on a later launch.
-        case waitForCache
-    }
-
-    nonisolated static let maximumTemporaryCheckpointAttempts = 5
-
-    /// Where the legacy UserState copy keeps its checkpoints (#394).
-    ///
-    /// Before this, an upgraded device whose PodcastCache.sqlite would not
-    /// open never ran the copy, so portable reconciliation stayed skipped
-    /// forever. Running the importer without the copy is not safe: UserState
-    /// does not yet hold this device's own subscriptions, queue and history,
-    /// and the importer applies synced subscription state as authoritative.
-    /// The copy itself only needs the cache as checkpoint and scratch space
-    /// (it reads the library and merges every row into UserState by stable
-    /// identity and date, first writer wins for baselines), so restarting it
-    /// from zero with empty checkpoints re-scans but cannot duplicate or lose
-    /// a row. That restart costs a whole-library scan per process, so it is
-    /// bounded; a changed cache file resets the backoff and the real
-    /// checkpoints are used again.
-    nonisolated static func legacyCopyCheckpointSource(
-        cacheIsOpen: Bool,
-        cacheOpenGivenUp: Bool,
-        temporaryCheckpointAttempts: Int
-    ) -> LegacyCopyCheckpointSource {
-        if cacheIsOpen { return .cache }
-        // A transient failure (protected data, busy file) retries the real
-        // cache on the next launch instead of re-scanning from zero.
-        guard cacheOpenGivenUp,
-              temporaryCheckpointAttempts < maximumTemporaryCheckpointAttempts else {
-            return .waitForCache
-        }
-        return .temporaryCheckpoints
-    }
-
-    /// Moves listening history, baselines and AI content while the app is in
-    /// use. Backgrounding stops it; the next launch or activation continues.
+    /// Copies portable state while the app is in use, with checkpoints in
+    /// the local library. A pending old-cache copy replays idempotently once.
     func runDeferredMigrationIfNeeded() async {
-        guard DeleteAllDataService.hasEverReset == false,
-              bootstrapMode == .legacyUpgrade,
-              StoreCutoverState.isDeferredMigrationPending,
+        guard isLegacyUserStateCopyPending,
               deferredMigrationTask == nil,
               runtimeStoreReadiness == .ready,
               heavyStoreWorkMayRunInCurrentAppState,
               let library = preparedContainer,
               let userState = preparedUserStateContainer else { return }
-        // A process that already started on temporary checkpoints keeps them,
-        // so a foreground resume continues instead of counting a new attempt.
-        let source: LegacyCopyCheckpointSource = legacyCopyTemporaryCheckpointContainer != nil
-            && preparedCacheContainer == nil
-            ? .temporaryCheckpoints
-            : Self.legacyCopyCheckpointSource(
-                cacheIsOpen: preparedCacheContainer != nil,
-                cacheOpenGivenUp: StoreCacheOpenBackoff.hasGivenUpOnCurrentFile,
-                temporaryCheckpointAttempts: StoreCutoverState.temporaryCheckpointAttempts
-            )
-        let cache: ModelContainer
-        let usesTemporaryCheckpoints: Bool
-        switch source {
-        case .cache:
-            guard let preparedCacheContainer else { return }
-            cache = preparedCacheContainer
-            usesTemporaryCheckpoints = false
-        case .temporaryCheckpoints:
-            if legacyCopyTemporaryCheckpointContainer == nil {
-                legacyCopyTemporaryCheckpointContainer = try? Self.makeCacheContainer(
-                    isStoredInMemoryOnly: true
-                )
-                // One attempt per process: the in-memory checkpoints start over
-                // with each process.
-                if legacyCopyTemporaryCheckpointContainer != nil {
-                    StoreCutoverState.temporaryCheckpointAttempts += 1
-                }
-            }
-            guard let scratch = legacyCopyTemporaryCheckpointContainer else { return }
-            cache = scratch
-            usesTemporaryCheckpoints = true
-            CrashBreadcrumbs.shared.record(
-                "store_cutover_temporary_checkpoints",
-                details: "attempt=\(StoreCutoverState.temporaryCheckpointAttempts)"
-            )
-            SupportDiagnosticsRecorder.shared.record(
-                "Deferred library migration using temporary checkpoints",
-                detail: "attempt \(StoreCutoverState.temporaryCheckpointAttempts)"
-            )
-        case .waitForCache:
-            if StoreCacheOpenBackoff.hasGivenUpOnCurrentFile {
-                CrashBreadcrumbs.shared.record("store_cutover_blocked", details: "reason=cache_unreadable_attempts_exhausted")
-            }
-            return
-        }
-        // Before the copy, so duplicates from an old install stop showing even
-        // while it runs. See `hideDuplicatePodcasts` for why this can't
-        // unsubscribe the surviving podcast.
-        await StoreSplitUserStateImporter.hideDuplicateLibraryPodcasts(
-            legacyContainer: library,
-            userStateContainer: userState
-        )
         isDeferredMigrationRunning = true
         let task = Task.detached(priority: .utility) { () -> StoreCutoverOutcome in
-            await StoreCutoverCoordinator.runDeferred(
+            guard await DeleteAllDataService.awaitPortableStatePublicationAllowed(),
+                  Task.isCancelled == false,
+                  DeleteAllDataService.hasEverReset == false else { return .interrupted }
+            // Hide local duplicates before the copy without unsubscribing the
+            // surviving podcast. The task is registered before either step.
+            await StoreSplitUserStateImporter.hideDuplicateLibraryPodcasts(
                 legacyContainer: library,
-                userStateContainer: userState,
-                cacheContainer: cache
+                userStateContainer: userState
+            )
+            return await StoreCutoverCoordinator.runDeferred(
+                legacyContainer: library,
+                userStateContainer: userState
             )
         }
         deferredMigrationTask = task
@@ -2520,16 +2420,12 @@ class ModelContainerManager: ObservableObject {
             detail: outcome.diagnosticSummary
         )
         if case .committed = outcome {
-            if usesTemporaryCheckpoints {
-                StoreCutoverState.recordCopyCompletedWithTemporaryCheckpoints()
-            }
             // Only now is UserState complete enough to import back.
             _ = await performSplitStoreReconcile(
                 force: true,
                 refreshMissingFeeds: false,
                 reason: "local_library_migration"
             )
-            StoreCutoverState.cleanUpStaleSubscriptionsIfNeeded(library: library, userState: userState)
             resumePendingPlaylistProjection()
         }
     }
@@ -2662,8 +2558,7 @@ class ModelContainerManager: ObservableObject {
             < Self.cacheRecoveryVersion {
             return true
         }
-        return StoreCutoverState.isDeferredMigrationPending
-            || StoreSplitCacheLocalDataMigration.isComplete == false
+        return StoreSplitCacheLocalDataMigration.isComplete == false
             || StoreSplitCacheAIContentMigration.isComplete == false
             || StoreRuntimeProjection.isLibraryBackfillPending
     }
@@ -2803,6 +2698,7 @@ class ModelContainerManager: ObservableObject {
         let monitor = PortableWriteFailureMonitor.shared
         guard monitor.canRebuildFromLibrary,
               playbackWriteRebuildTask == nil,
+              bootstrapMode == .legacyUpgrade,
               let since = StoreCutoverState.localLibraryStartedAt,
               runtimeStoreReadiness == .ready,
               isFirstLibraryBuildRuntime == false,
@@ -3121,9 +3017,6 @@ class ModelContainerManager: ObservableObject {
     var shouldWriteHistoricalCacheForMigration: Bool {
         guard StoreDevelopmentConfiguration.splitStoresEnabled,
               Self.cacheStoreFileExists else { return false }
-        if StoreCutoverState.isDeferredMigrationPending {
-            return true
-        }
         if Self.deviceUsedInMemoryProjection,
            UserDefaults.standard.integer(forKey: Self.cacheRecoveryVersionKey)
                 < Self.cacheRecoveryVersion {
@@ -3354,8 +3247,8 @@ class ModelContainerManager: ObservableObject {
             AppDiagnostics.log("database_work operation=launch_store_maintenance source=launch app_state=background_without_grant skipped=true phase=after_store_preparation")
             return
         }
-        // Tombstoning and cleanup below publish portable state: a remote reset
-        // found after launch (#518) is applied first and ends this pass.
+        // Maintenance below can publish portable state. A remote reset found
+        // after launch (#518) is applied first and ends this pass.
         if DeleteAllDataService.isLaunchFenceCheckUnresolved
             || DeleteAllDataService.hasPendingLocalReset {
             if await synchronizeRemoteDeleteAllFenceIfNeeded() { return }
@@ -3371,22 +3264,14 @@ class ModelContainerManager: ObservableObject {
         await prunePlayedPlaylistEntries()
         await splitStoreCoordinator.scheduleLaunchWork()
         if let userState = preparedUserStateContainer {
-            let library = isFirstLibraryBuildRuntime ? nil : preparedContainer
-            let mayTombstoneLegacySubscriptions = bootstrapMode == .legacyUpgrade
-                && DeleteAllDataService.hasEverReset == false
-            // Baseline repair and stale-subscription cleanup are one-time, small
-            // metadata operations. ListeningTotalsDiagnostics is intentionally
-            // excluded here: it walks the full listening history and belongs to
+            let library = bootstrapMode == .legacyUpgrade ? preparedContainer : nil
+            // ListeningTotalsDiagnostics walks the full history and belongs to
             // the explicit Support Diagnostics capture action.
             launchStoreCleanupTask?.cancel()
             let cleanupTask = Task.detached(priority: .utility) {
                 guard Task.isCancelled == false else { return }
                 if let library, DeleteAllDataService.hasEverReset == false {
                     StoreCutoverState.repairInflatedBaselineIfNeeded(library: library, userState: userState)
-                    guard Task.isCancelled == false else { return }
-                    if mayTombstoneLegacySubscriptions {
-                        StoreCutoverState.cleanUpStaleSubscriptionsIfNeeded(library: library, userState: userState)
-                    }
                 }
             }
             launchStoreCleanupTask = cleanupTask
@@ -3636,7 +3521,7 @@ class ModelContainerManager: ObservableObject {
         }
         guard StoreDevelopmentConfiguration.userStateImportEnabled,
               StoreDevelopmentConfiguration.splitStoreHeavyWorkPaused == false,
-              StoreCutoverState.isDeferredMigrationPending == false,
+              isLegacyUserStateCopyPending == false,
               runtimeStoreReadiness == .ready,
               heavyStoreWorkMayRunInCurrentAppState,
               let runtime = preparedContainer,
@@ -3847,7 +3732,7 @@ class ModelContainerManager: ObservableObject {
         guard DeleteAllDataService.hasPendingLocalReset == false else { return .skipped }
         guard await DeleteAllDataService.awaitPortableStatePublicationAllowed() else { return .skipped }
         await awaitDeferredCacheMigrations()
-        guard StoreCutoverState.isDeferredMigrationPending == false else { return .skipped }
+        guard isLegacyUserStateCopyPending == false else { return .skipped }
         guard StoreDevelopmentConfiguration.splitStoreHeavyWorkPaused == false else {
             lastSplitStoreReconcileSummary = "Paused for stability"
             pendingSplitStoreWorkReason = "paused for stability"
@@ -3967,6 +3852,8 @@ class ModelContainerManager: ObservableObject {
             try? await SideloadingCoordinator.shared.syncEnabledState(false)
             await DownloadManager.shared.cancelAllAndClear()
             await FeedRefreshCoordinator.shared.pauseForFullReset()
+            deferredMigrationTask?.cancel()
+            _ = await deferredMigrationTask?.value
             let baselineEventID = StoreCloudKitActivityMonitor.shared
                 .diagnostics(for: .userState)?.lastExportEventID
             DeleteAllDataService.setExportBaselineEventID(baselineEventID)
@@ -3975,6 +3862,7 @@ class ModelContainerManager: ObservableObject {
                 userState: userState,
                 appGroupContainerURL: Self.sharedContainerURL
             )
+            LibraryRestoreMonitor.shared.membershipPublished()
             await DownloadManager.shared.finishFullReset()
             await FeedRefreshCoordinator.shared.resumeAfterFullReset()
             await PlayNextWidgetSync.refresh(using: library)
@@ -4168,7 +4056,7 @@ class ModelContainerManager: ObservableObject {
         // Until this device's own data has reached UserState, the library is
         // the more complete record. An empty local queue can show saved items
         // while a legacy copy is still pending.
-        guard StoreCutoverState.isDeferredMigrationPending == false
+        guard isLegacyUserStateCopyPending == false
                 || localDefaultQueueIsEmpty(in: runtime) else { return }
         guard await buildCompatibilityProjectionIfNeeded() == .ready,
               !Task.isCancelled,
@@ -4852,7 +4740,7 @@ class ModelContainerManager: ObservableObject {
               heavyStoreWorkMayRunInCurrentAppState,
               runtimeStoreReadiness == .ready,
               compatibilityProjectionTask == nil,
-              StoreCutoverState.isDeferredMigrationPending == false,
+              isLegacyUserStateCopyPending == false,
               DeleteAllDataService.hasPendingLocalReset == false,
               let runtime = preparedContainer,
               let userState = preparedUserStateContainer,
@@ -4966,6 +4854,9 @@ class ModelContainerManager: ObservableObject {
         // Optional: while a historical cache is still open for migration, the
         // importer may read its retired local-settings/bookmark-detail rows.
         let cacheContainer = preparedCacheContainer
+        let subscriptionCreationCutoff = bootstrapMode == .legacyUpgrade
+            ? StoreCutoverState.localLibraryStartedAt
+            : nil
 
         // Only a pass that starts after the import has seen its subscriptions.
         let startedAfterImport = UserDefaults.standard.bool(forKey: Self.bootstrapImportedKey)
@@ -5025,6 +4916,7 @@ class ModelContainerManager: ObservableObject {
                             .projectsListeningHistoryToLegacy,
                         episodeStateProjectionRecencyCutoff: StoreDevelopmentConfiguration
                             .episodeStateProjectionRecencyCutoff,
+                        subscriptionCreationCutoff: subscriptionCreationCutoff,
                         changedStreams: changedStreams
                     )
                 }
@@ -5404,6 +5296,10 @@ class ModelContainerManager: ObservableObject {
                 CachedMissingEpisodeReference.self,
                 CachedTranscriptAlignment.self,
                 CachedTranscriptSynchronizationJob.self,
+                StoreSplitMigrationCheckpoint.self,
+                CachedListeningBaselineAggregate.self,
+                CachedListeningBaselineSource.self,
+                StoreSplitMigrationVerification.self,
                 configurations: configuration
             )
         } catch {

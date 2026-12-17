@@ -194,7 +194,8 @@ final class StoreSplitSliceMigrationTests: XCTestCase {
     private func drainSlices(
         _ containers: Containers,
         shouldContinue: @escaping @Sendable () -> Bool,
-        maxSlices: Int = 2_000
+        maxSlices: Int = 2_000,
+        copiesLocalCacheContent: Bool = true
     ) async -> [StoreSplitSliceReport] {
         var reports: [StoreSplitSliceReport] = []
         for _ in 0..<maxSlices {
@@ -202,6 +203,7 @@ final class StoreSplitSliceMigrationTests: XCTestCase {
                 legacyContainer: containers.legacy,
                 userStateContainer: containers.userState,
                 cacheContainer: containers.cache,
+                copiesLocalCacheContent: copiesLocalCacheContent,
                 shouldContinue: shouldContinue
             )
             reports.append(report)
@@ -231,6 +233,199 @@ final class StoreSplitSliceMigrationTests: XCTestCase {
     }
 
     // MARK: - Tests
+
+    @MainActor
+    func testPortableCopyResumesOldCheckpointAndKeepsLocalHistoryAndAIOnlyInLibrary() async throws {
+        let containers = try makeContainers()
+        try populate(containers.legacy, episodeCount: 2)
+        let source = containers.legacy.mainContext
+        let episode = try XCTUnwrap(try source.fetch(FetchDescriptor<Episode>()).first)
+        source.insert(PlaySession(
+            id: UUID(),
+            episode: episode,
+            startTime: Date(timeIntervalSince1970: 4_000),
+            endTime: nil,
+            startPosition: 0,
+            endPosition: nil,
+            endedCleanly: false
+        ))
+        let chapter = Marker(start: 12, title: "Local chapter", type: .ai)
+        chapter.duration = 30
+        chapter.creationtime = Date(timeIntervalSince1970: 5_000)
+        chapter.episode = episode
+        episode.chapters = [chapter]
+        try source.save()
+
+        let first = await StoreSplitMigrationService.runSlice(
+            legacyContainer: containers.legacy,
+            userStateContainer: containers.userState,
+            cacheContainer: containers.cache
+        )
+        XCTAssertEqual(first.phase, StoreSplitMigrationService.Phase.subscriptions)
+        XCTAssertEqual(first.status, .phaseCompleted)
+
+        let reports = await drainSlices(
+            containers,
+            shouldContinue: { true },
+            copiesLocalCacheContent: false
+        )
+        XCTAssertFalse(reports.contains { $0.phase == StoreSplitMigrationService.Phase.subscriptions })
+        XCTAssertEqual(reports.last?.status, .completed, reports.last?.error ?? "")
+        let cache = ModelContext(containers.cache)
+        XCTAssertEqual(try cache.fetchCount(FetchDescriptor<CachedPlaySession>()), 0)
+        XCTAssertEqual(try cache.fetchCount(FetchDescriptor<CachedRateSegment>()), 0)
+        XCTAssertEqual(try cache.fetchCount(FetchDescriptor<CachedHourlyListeningStat>()), 0)
+        XCTAssertEqual(try cache.fetchCount(FetchDescriptor<AIChapterSetSync>()), 0)
+        XCTAssertEqual(try source.fetchCount(FetchDescriptor<PlaySession>()), 2)
+        XCTAssertEqual(episode.chapters?.first?.title, "Local chapter")
+        let counts = try destinationCounts(containers.userState)
+        XCTAssertEqual(counts["listeningHistory"], 1)
+
+        let replay = await drainSlices(
+            containers,
+            shouldContinue: { true },
+            copiesLocalCacheContent: false
+        )
+        XCTAssertEqual(replay.last?.status, .completed, replay.last?.error ?? "")
+        XCTAssertEqual(try destinationCounts(containers.userState), counts)
+    }
+
+    @MainActor
+    func testPortableCopyResumesItsLocalCheckpointAcrossReopenWithoutHistoricalCache() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let libraryURL = directory.appendingPathComponent("SharedDatabase.sqlite")
+        let accountURL = directory.appendingPathComponent("UserState.sqlite")
+
+        func openStores() throws -> Containers {
+            let library = try ModelContainerManager.makeLegacyContainer(storageURL: libraryURL)
+            let userState = try ModelContainerManager.makeUserStateContainer(storageURL: accountURL)
+            return Containers(legacy: library, userState: userState, cache: library)
+        }
+
+        do {
+            let stores = try openStores()
+            try populate(stores.legacy, episodeCount: 8)
+            let first = await drainSlices(
+                stores,
+                shouldContinue: { true },
+                maxSlices: 6,
+                copiesLocalCacheContent: false
+            )
+            XCTAssertEqual(first.last?.phase, StoreSplitMigrationService.Phase.listeningHistory)
+            XCTAssertEqual(try destinationCounts(stores.userState)["listeningHistory"], 1)
+        }
+
+        let reopened = try openStores()
+        let reports = await drainSlices(
+            reopened,
+            shouldContinue: { true },
+            copiesLocalCacheContent: false
+        )
+        XCTAssertEqual(reports.first?.phase, StoreSplitMigrationService.Phase.episodeStates)
+        XCTAssertEqual(reports.last?.status, .completed, reports.last?.error ?? "")
+        let counts = try destinationCounts(reopened.userState)
+        XCTAssertEqual(counts["episodeStates"], 8)
+        XCTAssertEqual(counts["listeningHistory"], 1)
+        XCTAssertEqual(try ModelContext(reopened.legacy).fetchCount(FetchDescriptor<Episode>()), 8)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("PodcastCache.sqlite").path))
+    }
+
+    @MainActor
+    func testAddingLocalCheckpointTablesPreservesTheExistingLargeLibrary() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let libraryURL = directory.appendingPathComponent("SharedDatabase.sqlite")
+        let feedURL = URL(string: "https://example.com/fixture.xml")!
+        let episodeCount = 14_000
+        do {
+            // The on-disk library model list immediately before the checkpoint move.
+            let before = try ModelContainer(
+                for: Podcast.self, PodcastMetaData.self, Episode.self, EpisodeMetaData.self,
+                Playlist.self, PlaylistEntry.self, Marker.self, Bookmark.self, RateSegment.self,
+                PlaySession.self, ListeningStat.self, PlaySessionSummary.self, TranscriptionRecord.self,
+                CachedMissingEpisodeReference.self, CachedTranscriptAlignment.self,
+                CachedTranscriptSynchronizationJob.self,
+                configurations: ModelConfiguration("Legacy", url: libraryURL, cloudKitDatabase: .none)
+            )
+            let context = ModelContext(before)
+            context.autosaveEnabled = false
+            let podcast = Podcast(feed: feedURL)
+            context.insert(podcast)
+            for index in 0..<episodeCount {
+                context.insert(Episode(
+                    guid: "episode-\(index)",
+                    title: "Episode \(index)",
+                    publishDate: Date(timeIntervalSince1970: Double(index)),
+                    url: URL(string: "https://example.com/fixture/\(index).mp3")!,
+                    podcast: podcast
+                ))
+            }
+            try context.save()
+        }
+
+        let library = try ModelContainerManager.makeLegacyContainer(storageURL: libraryURL)
+        let context = ModelContext(library)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Podcast>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<Episode>()), episodeCount)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<StoreSplitMigrationCheckpoint>()), 0)
+    }
+
+    @MainActor
+    func testPortableBaselineRestartsVerificationWhenItsLiveSourceChanges() async throws {
+        for changesTier in [false, true] {
+            let fixture = try makeContainers()
+            let stores = Containers(legacy: fixture.legacy, userState: fixture.userState, cache: fixture.legacy)
+            try populate(stores.legacy, episodeCount: 2)
+            let source = stores.legacy.mainContext
+            let summary = try XCTUnwrap(try source.fetch(FetchDescriptor<PlaySessionSummary>()).first)
+            let phases = StoreSplitMigrationService.Phase.self
+            let lastCompletedPhase = changesTier
+                ? phases.listeningBaselineVerification
+                : phases.listeningBaselineVerificationScan
+            var completedScan = false
+            for _ in 0..<50 {
+                let report = await StoreSplitMigrationService.runSlice(
+                    legacyContainer: stores.legacy,
+                    userStateContainer: stores.userState,
+                    cacheContainer: stores.cache,
+                    copiesLocalCacheContent: false
+                )
+                XCTAssertNotEqual(report.status, .failed, report.error ?? "")
+                if report.phase == lastCompletedPhase, report.status == .phaseCompleted {
+                    completedScan = true
+                    break
+                }
+            }
+            XCTAssertTrue(completedScan)
+            if changesTier {
+                summary.periodKind = PlaySessionSummaryPeriod.month.rawValue
+            } else {
+                let liveFeed = URL(string: "https://example.com/new-live-feed.xml")!
+                source.insert(PlaySessionSummary(
+                    id: UUID(), periodKind: PlaySessionSummaryPeriod.week.rawValue,
+                    periodStart: Date(timeIntervalSince1970: 0), podcastFeed: liveFeed,
+                    podcastName: "New live feed", totalSeconds: 30
+                ))
+            }
+            summary.totalSeconds = 60
+            try source.save()
+
+            let restarted = await drainSlices(
+                stores,
+                shouldContinue: { true },
+                maxSlices: 20,
+                copiesLocalCacheContent: false
+            )
+            XCTAssertEqual(restarted.first?.status, .advanced, restarted.first?.error ?? "")
+            XCTAssertEqual(restarted.dropFirst().first?.phase, phases.listeningBaselineVerificationScan)
+            XCTAssertEqual(restarted.last?.status, .completed, restarted.last?.error ?? "")
+            let baselines = try ModelContext(stores.userState).fetch(FetchDescriptor<ListeningBaselineSync>())
+            XCTAssertEqual(baselines.map(\.totalSeconds), [120])
+        }
+    }
 
     @MainActor
     func testAuthoritativeReconciliationPreservesUnprovenDestinationOnlyState() async throws {

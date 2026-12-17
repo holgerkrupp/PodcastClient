@@ -121,6 +121,7 @@ actor StoreSplitUserStateImporter {
         credentialStore: any PodcastCredentialStore,
         cacheContainer: ModelContainer? = nil,
         isInitialRuntimeHydration: Bool = false,
+        subscriptionCreationCutoff: Date? = nil,
         continuesDuringPlayback: Bool = false,
         episodeStatesUpdatedSince: Date? = nil,
         cursorSuiteName: String? = nil,
@@ -137,7 +138,7 @@ actor StoreSplitUserStateImporter {
         self.userStateContainer = userStateContainer
         self.cacheContainer = cacheContainer
         self.isInitialRuntimeHydration = isInitialRuntimeHydration
-        self.subscriptionCreationCutoff = StoreCutoverState.localLibraryStartedAt
+        self.subscriptionCreationCutoff = subscriptionCreationCutoff
         self.credentialStore = credentialStore
         previousImportCursors = cursorDefaults.map {
             StoreSplitImportCursorStore.load(defaults: $0)
@@ -157,6 +158,7 @@ actor StoreSplitUserStateImporter {
         projectListeningHistoryToLegacy: Bool = true,
         episodeStateProjectionRecencyCutoff: Date? = nil,
         isInitialRuntimeHydration: Bool = false,
+        subscriptionCreationCutoff: Date? = nil,
         continuesDuringPlayback: Bool = false,
         episodeStatesUpdatedSince: Date? = nil,
         changedStreams: Set<StoreSplitUserStateStream> = Set(
@@ -175,6 +177,7 @@ actor StoreSplitUserStateImporter {
             credentialStore: credentialStore,
             cacheContainer: cacheContainer,
             isInitialRuntimeHydration: isInitialRuntimeHydration,
+            subscriptionCreationCutoff: subscriptionCreationCutoff,
             continuesDuringPlayback: continuesDuringPlayback,
             episodeStatesUpdatedSince: episodeStatesUpdatedSince,
             cursorSuiteName: cursorSuiteName,

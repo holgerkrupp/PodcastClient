@@ -152,13 +152,12 @@ enum StoreLaunchDiagnostics {
         return entries.keys.sorted().map { "\($0)=\(entries[$0] ?? "")" }.joined(separator: ", ")
     }
 
-    /// Historical PodcastCache.sqlite retirement (#394): open backoff,
-    /// abandoned migration rows and the legacy copy's temporary checkpoints.
+    /// Historical PodcastCache.sqlite retirement (#394): open backoff and
+    /// rows that the compatibility migrations could not resolve.
     /// Counts and flags only.
     static var historicalCacheStatus: String {
         "open=\(StoreCacheOpenBackoff.diagnosticSummary); "
-            + "migrations=\(StoreCacheMigrationGiveUp.diagnosticSummary()); "
-            + "legacy_copy_temporary_checkpoints=\(StoreCutoverState.temporaryCheckpointSummary)"
+            + "migrations=\(StoreCacheMigrationGiveUp.diagnosticSummary())"
     }
 
     /// Milliseconds since this process started, from the kernel's process

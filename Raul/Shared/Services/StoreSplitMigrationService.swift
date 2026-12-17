@@ -472,15 +472,18 @@ actor StoreSplitMigrationService {
     private let legacyContainer: ModelContainer
     private let userStateContainer: ModelContainer
     private let cacheContainer: ModelContainer
+    private let copiesLocalCacheContent: Bool
 
     private init(
         legacyContainer: ModelContainer,
         userStateContainer: ModelContainer,
-        cacheContainer: ModelContainer
+        cacheContainer: ModelContainer,
+        copiesLocalCacheContent: Bool = true
     ) {
         self.legacyContainer = legacyContainer
         self.userStateContainer = userStateContainer
         self.cacheContainer = cacheContainer
+        self.copiesLocalCacheContent = copiesLocalCacheContent
     }
 
     // MARK: - Slice engine entry points
@@ -493,13 +496,15 @@ actor StoreSplitMigrationService {
         legacyContainer: ModelContainer,
         userStateContainer: ModelContainer,
         cacheContainer: ModelContainer,
+        copiesLocalCacheContent: Bool = true,
         budget: StoreWorkBudget = .migrationSlice,
         shouldContinue: @escaping @Sendable () -> Bool = { Task.isCancelled == false }
     ) async -> StoreSplitSliceReport {
         let worker = StoreSplitMigrationService(
             legacyContainer: legacyContainer,
             userStateContainer: userStateContainer,
-            cacheContainer: cacheContainer
+            cacheContainer: cacheContainer,
+            copiesLocalCacheContent: copiesLocalCacheContent
         )
         return await worker.runOneSlice(
             budget: budget,
@@ -632,7 +637,8 @@ actor StoreSplitMigrationService {
                 cacheContext: cacheContext,
                 budget: budget,
                 footprintBefore: footprintBefore,
-                shouldContinue: shouldContinue
+                shouldContinue: shouldContinue,
+                preservesPublishedBaseline: copiesLocalCacheContent == false
             )
         }
 
@@ -643,24 +649,20 @@ actor StoreSplitMigrationService {
                 cacheContext: cacheContext,
                 budget: budget,
                 footprintBefore: footprintBefore,
-                shouldContinue: shouldContinue
+                shouldContinue: shouldContinue,
+                copiesLocalCacheContent: copiesLocalCacheContent
             )
         }
 
         if phase == Phase.listeningBaselineVerificationScan
             || phase == Phase.listeningBaselineVerification
             || phase == Phase.listeningBaselineVerificationComparison {
-            let handler = phase == Phase.listeningBaselineVerificationComparison
-                ? Self.runBaselineAggregateVerificationSlice
-                : Self.runBaselineVerificationSlice
-            return handler(
-                phase,
-                Self.makeContext(for: legacyContainer),
-                Self.makeContext(for: userStateContainer),
-                cacheContext,
-                budget,
-                footprintBefore,
-                shouldContinue
+            return verifyBaselineSlice(
+                phase: phase,
+                cacheContext: cacheContext,
+                budget: budget,
+                footprintBefore: footprintBefore,
+                shouldContinue: shouldContinue
             )
         }
 
@@ -709,6 +711,10 @@ actor StoreSplitMigrationService {
         )
 
         let combined = resume.result + outcome.delta
+        guard shouldContinue() else {
+            cacheContext.rollback()
+            return StoreSplitSliceReport(status: .cancelled, phase: phase)
+        }
         let nextCursor = SliceCursor(
             offset: outcome.error == nil ? offset + outcome.processed : resume.cursor.offset,
             boundaryKey: outcome.error == nil
@@ -863,6 +869,7 @@ actor StoreSplitMigrationService {
         budget: StoreWorkBudget,
         footprintBefore: UInt64,
         shouldContinue: @Sendable () -> Bool,
+        copiesLocalCacheContent: Bool = true,
         forceStart: Bool = false
     ) -> StoreSplitSliceReport {
         let phase = Phase.listeningHistoryVerification
@@ -919,7 +926,8 @@ actor StoreSplitMigrationService {
                 destinationContext: destinationContext,
                 cacheContext: cacheContext,
                 deadline: deadline,
-                shouldContinue: shouldContinue
+                shouldContinue: shouldContinue,
+                copiesLocalCacheContent: copiesLocalCacheContent
             )
             failure = outcome.error
         }
@@ -937,6 +945,29 @@ actor StoreSplitMigrationService {
         }
         if let failure {
             cacheContext.rollback()
+            if copiesLocalCacheContent == false,
+               failure == "listening_history_verification_source_boundary_lost"
+                || failure == "listening_history_verification_source_changed"
+                || failure == "listening_history_verification_missing_record" {
+                // The live library can gain or lose sessions between pages.
+                // Replay the history copy and independent verification from
+                // their beginnings. Existing UserState rows keep their IDs.
+                do {
+                    for phase in [Phase.listeningHistory, Phase.listeningHistoryVerification] {
+                        let id = checkpointID(for: phase)
+                        try cacheContext.delete(
+                            model: StoreSplitMigrationCheckpoint.self,
+                            where: #Predicate { $0.id == id }
+                        )
+                    }
+                    try cacheContext.save()
+                } catch {
+                    cacheContext.rollback()
+                    return StoreSplitSliceReport(status: .failed, phase: phase, error: "checkpoint_save_failed")
+                }
+                CrashBreadcrumbs.shared.record("store_cutover_history_restarted", details: "reason=\(failure)")
+                return StoreSplitSliceReport(status: .advanced, phase: phase, saveCount: 1)
+            }
             progress.failed = 1
             // Record a first failure, and leave an existing cursor exactly as it is.
             let checkpointKey = checkpointID(for: phase)
@@ -1048,6 +1079,7 @@ actor StoreSplitMigrationService {
         budget: StoreWorkBudget,
         footprintBefore: UInt64,
         shouldContinue: @Sendable () -> Bool,
+        preservesPublishedBaseline: Bool = false,
         forceStart: Bool = false
     ) -> StoreSplitSliceReport {
         let deadline = ContinuousClock.now + budget.maximumWallTime
@@ -1172,7 +1204,8 @@ actor StoreSplitMigrationService {
                                 capturedByDeviceID: ListeningDeviceIdentity.current().id
                             ))
                             published += 1
-                        } else if let own = existing.first,
+                        } else if preservesPublishedBaseline == false,
+                                  let own = existing.first,
                                   own.capturedByDeviceID == ListeningDeviceIdentity.current().id,
                                   own.totalSeconds > aggregate.totalSeconds {
                             // This device's own earlier snapshot, computed before
@@ -1211,6 +1244,10 @@ actor StoreSplitMigrationService {
             failure = error
         } catch {
             failure = .scratchFetch
+        }
+        guard shouldContinue() else {
+            cacheContext.rollback()
+            return StoreSplitSliceReport(status: .cancelled, phase: phase)
         }
         if let failure {
             destinationContext.rollback()
@@ -1303,6 +1340,42 @@ actor StoreSplitMigrationService {
         case fields = "baseline_verification_semantic_mismatch"
     }
 
+    private static func restartBaselineVerification(
+        phase: String,
+        failure: BaselineVerificationError,
+        context: ModelContext,
+        shouldContinue: @Sendable () -> Bool
+    ) -> StoreSplitSliceReport {
+        guard shouldContinue() else { return StoreSplitSliceReport(status: .cancelled, phase: phase) }
+        do {
+            // The verification receipts are namespaced by run UUID. Removing
+            // the three cursors starts a new namespace while leaving the
+            // independent baseline publication and its checkpoints intact.
+            for phase in [
+                Phase.listeningBaselineVerificationScan,
+                Phase.listeningBaselineVerification,
+                Phase.listeningBaselineVerificationComparison
+            ] {
+                let id = checkpointID(for: phase)
+                for checkpoint in try context.fetch(FetchDescriptor<StoreSplitMigrationCheckpoint>(
+                    predicate: #Predicate { $0.id == id }
+                )) {
+                    context.delete(checkpoint)
+                }
+            }
+            guard shouldContinue() else {
+                context.rollback()
+                return StoreSplitSliceReport(status: .cancelled, phase: phase)
+            }
+            try context.save()
+        } catch {
+            context.rollback()
+            return StoreSplitSliceReport(status: .failed, phase: phase, error: "checkpoint_save_failed")
+        }
+        CrashBreadcrumbs.shared.record("store_cutover_baseline_verification_restarted", details: "reason=\(failure.rawValue)")
+        return StoreSplitSliceReport(status: .advanced, phase: phase, saveCount: 1)
+    }
+
     /// Runs the two local baseline checks with UUID keyset paging. Cache
     /// aggregates and the source receipt are committed with the cursor in one
     /// transaction. A second source pass checks the receipts before comparing
@@ -1315,7 +1388,8 @@ actor StoreSplitMigrationService {
         cacheContext: ModelContext,
         budget: StoreWorkBudget,
         footprintBefore: UInt64,
-        shouldContinue: @Sendable () -> Bool
+        shouldContinue: @Sendable () -> Bool,
+        preservesPublishedBaseline: Bool
     ) -> StoreSplitSliceReport {
         let deadline = ContinuousClock.now + budget.maximumWallTime
         let isScan = phase == Phase.listeningBaselineVerificationScan
@@ -1616,18 +1690,23 @@ actor StoreSplitMigrationService {
             failure = .sourceRead
         }
 
+        guard shouldContinue() else {
+            cacheContext.rollback()
+            return StoreSplitSliceReport(status: .cancelled, phase: phase)
+        }
         if let failure {
             cacheContext.rollback()
+            if preservesPublishedBaseline, failure == .sourceChanged || failure == .tierChanged {
+                return restartBaselineVerification(
+                    phase: phase, failure: failure, context: cacheContext, shouldContinue: shouldContinue
+                )
+            }
             progress.failed = 1
             guard let encoded = committedCursor.encoded,
                   recordCheckpoint(phase: phase, result: progress, cursor: encoded, completed: false, error: failure.rawValue, context: cacheContext) else {
                 return StoreSplitSliceReport(status: .failed, phase: phase, error: "checkpoint_save_failed")
             }
             return StoreSplitSliceReport(status: .failed, phase: phase, error: failure.rawValue)
-        }
-        guard shouldContinue() else {
-            cacheContext.rollback()
-            return StoreSplitSliceReport(status: .cancelled, phase: phase)
         }
         progress.scanned += processed
         progress.updated += newFeeds
@@ -1653,7 +1732,8 @@ actor StoreSplitMigrationService {
         cacheContext: ModelContext,
         budget: StoreWorkBudget,
         footprintBefore: UInt64,
-        shouldContinue: @Sendable () -> Bool
+        shouldContinue: @Sendable () -> Bool,
+        preservesPublishedBaseline: Bool
     ) -> StoreSplitSliceReport {
         let deadline = ContinuousClock.now + budget.maximumWallTime
         let phaseID = checkpointID(for: phase)
@@ -1802,16 +1882,40 @@ actor StoreSplitMigrationService {
                     do { baselines = try destinationContext.fetch(baselineDescriptor) }
                     catch { throw BaselineVerificationError.destinationRead }
                     guard baselines.count <= 1 else { throw BaselineVerificationError.duplicateBaseline }
-                    guard let baseline = baselines.first else { throw BaselineVerificationError.missingBaseline }
-                    // A row another device published first is the account's
-                    // baseline. This device's snapshot has nothing to say about it.
-                    let isOwnBaseline = baseline.capturedByDeviceID == ListeningDeviceIdentity.current().id
+                    guard let baseline = baselines.first else {
+                        // A new feed's live summary can appear after historical
+                        // publication. Require a baseline only for feeds that
+                        // the publication actually included.
+                        guard preservesPublishedBaseline else { throw BaselineVerificationError.missingBaseline }
+                        let publishedID = StableIdentityKey.make(baselineAggregateNamespace, feedURL)
+                        var descriptor = FetchDescriptor<CachedListeningBaselineAggregate>(
+                            predicate: #Predicate { $0.id == publishedID && $0.totalSeconds > 0 }
+                        )
+                        descriptor.fetchLimit = 1
+                        let wasPublished: Bool
+                        do { wasPublished = try cacheContext.fetch(descriptor).isEmpty == false }
+                        catch { throw BaselineVerificationError.cacheRead }
+                        guard wasPublished == false else { throw BaselineVerificationError.missingBaseline }
+                        cursor.lastAggregateID = first.id
+                        processed += 1
+                        continue
+                    }
+                    // A portable replay may read less local history than a
+                    // prior publication had. Confirm the account record is
+                    // usable without requiring it to fit the partial replay.
+                    guard baseline.feedURL == feedURL,
+                          baseline.totalSeconds.isFinite, baseline.totalSeconds >= 0,
+                          baseline.silenceGapTimeSavedSeconds.isFinite, baseline.silenceGapTimeSavedSeconds >= 0,
+                          baseline.playbackRateTimeSavedSeconds.isFinite, baseline.playbackRateTimeSavedSeconds >= 0 else {
+                        throw BaselineVerificationError.fields
+                    }
+                    let checksLocalUpperBound = preservesPublishedBaseline == false
+                        && baseline.capturedByDeviceID == ListeningDeviceIdentity.current().id
                     // This scan sums every row while the baseline counts each feed
                     // and period once, so the scan is the upper bound.
-                    guard isOwnBaseline == false || baseline.feedURL == feedURL,
-                          isOwnBaseline == false || baseline.totalSeconds <= first.totalSeconds + 0.5,
-                          isOwnBaseline == false || baseline.silenceGapTimeSavedSeconds <= first.silenceGapTimeSavedSeconds + 0.5,
-                          isOwnBaseline == false || baseline.playbackRateTimeSavedSeconds <= first.playbackRateTimeSavedSeconds + 0.5 else {
+                    guard checksLocalUpperBound == false || baseline.totalSeconds <= first.totalSeconds + 0.5,
+                          checksLocalUpperBound == false || baseline.silenceGapTimeSavedSeconds <= first.silenceGapTimeSavedSeconds + 0.5,
+                          checksLocalUpperBound == false || baseline.playbackRateTimeSavedSeconds <= first.playbackRateTimeSavedSeconds + 0.5 else {
                         throw BaselineVerificationError.fields
                     }
                 }
@@ -1850,18 +1954,23 @@ actor StoreSplitMigrationService {
         } catch {
             failure = .cacheRead
         }
+        guard shouldContinue() else {
+            cacheContext.rollback()
+            return StoreSplitSliceReport(status: .cancelled, phase: phase)
+        }
         if let failure {
             cacheContext.rollback()
+            if preservesPublishedBaseline, failure == .sourceChanged || failure == .tierChanged {
+                return restartBaselineVerification(
+                    phase: phase, failure: failure, context: cacheContext, shouldContinue: shouldContinue
+                )
+            }
             progress.failed = 1
             guard let encoded = cursorAtStart.encoded,
                   recordCheckpoint(phase: phase, result: progress, cursor: encoded, completed: false, error: failure.rawValue, context: cacheContext) else {
                 return StoreSplitSliceReport(status: .failed, phase: phase, error: "checkpoint_save_failed")
             }
             return StoreSplitSliceReport(status: .failed, phase: phase, error: failure.rawValue)
-        }
-        guard shouldContinue() else {
-            cacheContext.rollback()
-            return StoreSplitSliceReport(status: .cancelled, phase: phase)
         }
         progress.scanned += processed
         progress.failed = 0
@@ -1876,20 +1985,48 @@ actor StoreSplitMigrationService {
         return StoreSplitSliceReport(status: status, phase: phase, processed: processed, saveCount: 1, footprintBefore: footprintBefore, footprintAfter: MemoryFootprint.current())
     }
 
+    private func verifyBaselineSlice(
+        phase: String,
+        cacheContext: ModelContext,
+        budget: StoreWorkBudget,
+        footprintBefore: UInt64,
+        shouldContinue: @Sendable () -> Bool
+    ) -> StoreSplitSliceReport {
+        let legacyContext = Self.makeContext(for: legacyContainer)
+        let destinationContext = Self.makeContext(for: userStateContainer)
+        if phase == Phase.listeningBaselineVerificationComparison {
+            return Self.runBaselineAggregateVerificationSlice(
+                phase: phase,
+                legacyContext: legacyContext,
+                destinationContext: destinationContext,
+                cacheContext: cacheContext,
+                budget: budget,
+                footprintBefore: footprintBefore,
+                shouldContinue: shouldContinue,
+                preservesPublishedBaseline: copiesLocalCacheContent == false
+            )
+        }
+        return Self.runBaselineVerificationSlice(
+            phase: phase,
+            legacyContext: legacyContext,
+            destinationContext: destinationContext,
+            cacheContext: cacheContext,
+            budget: budget,
+            footprintBefore: footprintBefore,
+            shouldContinue: shouldContinue,
+            preservesPublishedBaseline: copiesLocalCacheContent == false
+        )
+    }
+
     private func processBaselineVerificationFully(_ phase: String) -> StoreSplitMigrationPhaseResult {
         while !Task.isCancelled {
             let context = Self.makeContext(for: cacheContainer)
-            let handler = phase == Phase.listeningBaselineVerificationComparison
-                ? Self.runBaselineAggregateVerificationSlice
-                : Self.runBaselineVerificationSlice
-            let report: StoreSplitSliceReport = handler(
-                phase,
-                Self.makeContext(for: legacyContainer),
-                Self.makeContext(for: userStateContainer),
-                context,
-                .migrationSlice,
-                MemoryFootprint.current(),
-                { !Task.isCancelled }
+            let report = verifyBaselineSlice(
+                phase: phase,
+                cacheContext: context,
+                budget: .migrationSlice,
+                footprintBefore: MemoryFootprint.current(),
+                shouldContinue: { !Task.isCancelled }
             )
             if report.status != .advanced {
                 let id = Self.checkpointID(for: phase)
@@ -2013,7 +2150,6 @@ actor StoreSplitMigrationService {
                 offset: offset,
                 legacyContext: legacyContext,
                 destinationContext: userStateContext,
-                cacheContext: cacheContext,
                 shouldContinue: shouldContinue
             )
         case Phase.preferences:
@@ -2021,7 +2157,6 @@ actor StoreSplitMigrationService {
                 offset: offset,
                 legacyContext: legacyContext,
                 destinationContext: userStateContext,
-                cacheContext: cacheContext,
                 shouldContinue: shouldContinue
             )
         case Phase.episodeStates:
@@ -2048,9 +2183,11 @@ actor StoreSplitMigrationService {
                 legacyContext: legacyContext,
                 destinationContext: userStateContext,
                 cacheContext: cacheContext,
-                shouldContinue: shouldContinue
+                shouldContinue: shouldContinue,
+                copiesLocalCacheContent: copiesLocalCacheContent
             )
         case Phase.aiTranscripts:
+            guard copiesLocalCacheContent else { return PageOutcome() }
             return Self.processAITranscriptPage(
                 offset: offset,
                 legacyContext: legacyContext,
@@ -2058,6 +2195,7 @@ actor StoreSplitMigrationService {
                 shouldContinue: shouldContinue
             )
         case Phase.aiChapters:
+            guard copiesLocalCacheContent else { return PageOutcome() }
             return Self.processAIChapterPage(
                 offset: offset,
                 legacyContext: legacyContext,
@@ -2608,7 +2746,6 @@ actor StoreSplitMigrationService {
         offset: Int,
         legacyContext: ModelContext,
         destinationContext: ModelContext,
-        cacheContext: ModelContext,
         shouldContinue: @Sendable () -> Bool
     ) -> PageOutcome {
         var outcome = PageOutcome()
@@ -2670,15 +2807,6 @@ actor StoreSplitMigrationService {
 
         guard save(destinationContext, result: &outcome.delta, shouldContinue: shouldContinue) else {
             outcome.error = shouldContinue() ? "destination_save_failed" : nil
-            outcome.processed = 0
-            outcome.reachedEnd = false
-            return outcome
-        }
-        do {
-            try cacheContext.save()
-        } catch {
-            cacheContext.rollback()
-            outcome.error = "cache_save_failed"
             outcome.processed = 0
             outcome.reachedEnd = false
             return outcome
@@ -2749,7 +2877,6 @@ actor StoreSplitMigrationService {
         offset: Int,
         legacyContext: ModelContext,
         destinationContext: ModelContext,
-        cacheContext: ModelContext,
         shouldContinue: @Sendable () -> Bool
     ) -> PageOutcome {
         var outcome = PageOutcome()
@@ -2792,15 +2919,6 @@ actor StoreSplitMigrationService {
         }
         guard save(destinationContext, result: &outcome.delta, shouldContinue: shouldContinue) else {
             outcome.error = shouldContinue() ? "destination_save_failed" : nil
-            outcome.processed = 0
-            outcome.reachedEnd = false
-            return outcome
-        }
-        do {
-            try cacheContext.save()
-        } catch {
-            cacheContext.rollback()
-            outcome.error = "cache_save_failed"
             outcome.processed = 0
             outcome.reachedEnd = false
             return outcome
@@ -3092,7 +3210,8 @@ actor StoreSplitMigrationService {
         legacyContext: ModelContext,
         destinationContext: ModelContext,
         cacheContext: ModelContext,
-        shouldContinue: @Sendable () -> Bool
+        shouldContinue: @Sendable () -> Bool,
+        copiesLocalCacheContent: Bool
     ) -> PageOutcome {
         var outcome = PageOutcome()
         var descriptor = FetchDescriptor<PlaySession>(sortBy: SourceOrder.playSessions)
@@ -3145,7 +3264,9 @@ actor StoreSplitMigrationService {
                 cacheContext.rollback()
                 return outcome
             }
-            guard let endedAt = session.endTime, endedAt > startedAt else {
+            let completedAt = session.endTime.flatMap { $0 > startedAt ? $0 : nil }
+            let listenedSeconds = completedAt?.timeIntervalSince(startedAt) ?? 0
+            if copiesLocalCacheContent {
                 do { try cacheLegacySession(
                     session,
                     episode: episode,
@@ -3153,8 +3274,8 @@ actor StoreSplitMigrationService {
                     sourceDeviceID: sourceDeviceID,
                     sourceDeviceName: sourceDeviceName,
                     startedAt: startedAt,
-                    endedAt: nil,
-                    listenedSeconds: 0,
+                    endedAt: completedAt,
+                    listenedSeconds: listenedSeconds,
                     in: cacheContext,
                     shouldContinue: shouldContinue
                 ) } catch is CancellationError {
@@ -3165,6 +3286,9 @@ actor StoreSplitMigrationService {
                     outcome.reachedEnd = false
                     break
                 }
+            }
+            guard let endedAt = completedAt else {
+                // Incomplete sessions stay in their original local library.
                 outcome.delta.skipped += 1
                 continue
             }
@@ -3176,28 +3300,7 @@ actor StoreSplitMigrationService {
                 startPosition: session.startPosition ?? 0,
                 endPosition: session.endPosition ?? 0,
             )
-            let listenedSeconds = endedAt.timeIntervalSince(startedAt)
             let updatedAt = endedAt
-
-            do { try cacheLegacySession(
-                session,
-                episode: episode,
-                identity: identity,
-                sourceDeviceID: sourceDeviceID,
-                sourceDeviceName: sourceDeviceName,
-                startedAt: startedAt,
-                endedAt: endedAt,
-                listenedSeconds: listenedSeconds,
-                in: cacheContext,
-                shouldContinue: shouldContinue
-            ) } catch is CancellationError {
-                outcome.reachedEnd = false
-                break
-            } catch {
-                outcome.error = "listening_cache_fetch_failed: \(error.localizedDescription)"
-                outcome.reachedEnd = false
-                break
-            }
 
             let destination: ListeningHistorySync?
             do {
@@ -3289,7 +3392,8 @@ actor StoreSplitMigrationService {
         destinationContext: ModelContext,
         cacheContext: ModelContext,
         deadline: ContinuousClock.Instant,
-        shouldContinue: @Sendable () -> Bool
+        shouldContinue: @Sendable () -> Bool,
+        copiesLocalCacheContent: Bool
     ) -> PageOutcome {
         var outcome = PageOutcome()
         guard StoreSplitMigrationVerifier.invalidateForMigrationStage(in: cacheContext) else {
@@ -3387,6 +3491,10 @@ actor StoreSplitMigrationService {
                 return outcome
             }
             guard let endedAt = session.endTime, endedAt > startedAt else {
+                if copiesLocalCacheContent == false {
+                    outcome.delta.skipped += 1
+                    continue
+                }
                 let cacheID = cachedLegacySessionID(
                     session,
                     identity: identity,
@@ -4742,97 +4850,6 @@ actor StoreSplitMigrationService {
         return true
     }
 
-    /// Tombstones active subscriptions this library has no podcast for and that
-    /// predate its switch to local-only: until then legacy CloudKit kept the library
-    /// complete, so these aren't subscriptions, and a new device would restore them
-    /// all. Returns how many changed. An unreadable or empty library proves nothing.
-    @discardableResult
-    nonisolated static func tombstoneSubscriptionsMissingFromLibrary(
-        libraryContainer: ModelContainer,
-        userStateContainer: ModelContainer,
-        olderThan cutoff: Date
-    ) throws -> Int {
-        let podcasts = try ModelContext(libraryContainer).fetch(FetchDescriptor<Podcast>())
-        let known = Set(podcasts.compactMap(\.feed).flatMap(\.podcastFeedComparisonKeys))
-        guard known.isEmpty == false else { return 0 }
-        let context = makeContext(for: userStateContainer)
-        let now = Date()
-        var changed = 0
-        for row in try context.fetch(FetchDescriptor<SubscriptionSync>(
-            predicate: #Predicate { $0.isSubscribed }
-        )) where row.updatedAt < cutoff {
-            // A URL that can't be compared can't be shown to be stale.
-            guard let url = URL(string: row.feedURL),
-                  url.podcastFeedComparisonKeys.isDisjoint(with: known) else { continue }
-            row.isSubscribed = false
-            row.unsubscribedAt = now
-            row.updatedAt = now
-            changed += 1
-        }
-        if context.hasChanges { try context.save() }
-        return changed
-    }
-
-    /// Tombstones memberships of episodes that UserState knows are finished, so
-    /// they don't come back on this or any other device. Membership added after
-    /// the episode finished is a deliberate re-listen and stays.
-    nonisolated static func tombstonePlayedMemberships(
-        userStateContainer: ModelContainer
-    ) throws {
-        let context = makeContext(for: userStateContainer)
-        let played = try context.fetch(FetchDescriptor<EpisodeStateSync>(
-            predicate: #Predicate { $0.isPlayed == true }
-        ))
-        let stateByID = Dictionary(played.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        guard stateByID.isEmpty == false else { return }
-        let keepsPlayed = Set(try context.fetch(FetchDescriptor<PlaylistSync>())
-            .filter { $0.removesEpisodesPlayedElsewhere == false }
-            .map(\.id))
-        let now = Date()
-        func isStale(_ feedURL: String, _ episodeID: String, _ addedAt: Date) -> Bool {
-            let key = EpisodeStableIdentity(feedURL: feedURL, episodeID: episodeID).key
-            guard let state = stateByID[key] else { return false }
-            return PlayedEpisodeQueuePolicy.isStaleQueueMembership(
-                isPlayed: state.isPlayed,
-                completionDate: state.completedAt,
-                addedAt: addedAt
-            )
-        }
-        for entry in try context.fetch(FetchDescriptor<PlaylistEntrySync>())
-        where entry.isDeleted == false
-            && keepsPlayed.contains(entry.playlistID) == false
-            && isStale(entry.feedURL, entry.episodeID, entry.addedAt) {
-            entry.isDeleted = true
-            entry.deletedAt = now
-            entry.updatedAt = now
-        }
-        if context.hasChanges { try context.save() }
-    }
-
-    /// Marks a phase done after it has repeatedly failed, keeping its failure
-    /// recorded. Only for content that stays recoverable from the backup.
-    nonisolated static func completePhaseAfterFailure(
-        _ phase: String,
-        cacheContainer: ModelContainer
-    ) -> Bool {
-        let context = makeContext(for: cacheContainer)
-        let id = checkpointID(for: phase)
-        var descriptor = FetchDescriptor<StoreSplitMigrationCheckpoint>(
-            predicate: #Predicate { $0.id == id }
-        )
-        descriptor.fetchLimit = 1
-        guard let checkpoint = try? context.fetch(descriptor).first else { return false }
-        checkpoint.completedAt = .now
-        checkpoint.updatedAt = .now
-        do {
-            try context.save()
-            return true
-        } catch {
-            context.rollback()
-            return false
-        }
-    }
-
     nonisolated static func isMigrationVerified(
         cacheContainer: ModelContainer
     ) -> Bool {
@@ -4867,6 +4884,15 @@ actor StoreSplitMigrationService {
                 .map { "\($0.phase):\($0.lastError ?? "failed=\($0.failedCount)")" }
                 .prefix(100)
         )
+    }
+
+    /// Clear only the local copy ledger during an explicit data reset. The
+    /// caller owns the library transaction and has stopped the copy worker.
+    nonisolated static func clearLocalScratch(in context: ModelContext) throws {
+        try context.delete(model: StoreSplitMigrationCheckpoint.self)
+        try context.delete(model: CachedListeningBaselineAggregate.self)
+        try context.delete(model: CachedListeningBaselineSource.self)
+        try context.delete(model: StoreSplitMigrationVerification.self)
     }
 
     /// The first required phase whose checkpoint has not completed, or `nil` when

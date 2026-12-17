@@ -921,12 +921,12 @@ final class StoreCacheMigrationGiveUpTests: XCTestCase {
     private func pending(
         mode: StoreBootstrapMode = .legacyUpgrade,
         local: Bool = true, ai: Bool = true, recovery: Bool = true,
-        copy: Bool = false, backfill: Bool = false, firstBuild: Bool = false
+        backfill: Bool = false, firstBuild: Bool = false
     ) -> [String] {
         StoreCacheOpenDecision.pendingCacheWork(
             bootstrapMode: mode, hasEverReset: false,
             localDataMigrationComplete: local, aiContentMigrationComplete: ai,
-            cacheRecoveryComplete: recovery, legacyCopyPending: copy,
+            cacheRecoveryComplete: recovery,
             libraryBackfillPending: backfill, firstBuildPending: firstBuild
         )
     }
@@ -934,17 +934,17 @@ final class StoreCacheMigrationGiveUpTests: XCTestCase {
     /// The diagnostic blocker list and the retirement predicate never disagree.
     func testPendingCacheWorkMatchesRetirementPredicate() {
         for mode in [StoreBootstrapMode.legacyUpgrade, .builtLibrary, .freshSplitInstall] {
-            for mask in 0..<(1 << 6) {
-                let flags = (0..<6).map { mask & (1 << $0) != 0 }
+            for mask in 0..<(1 << 5) {
+                let flags = (0..<5).map { mask & (1 << $0) != 0 }
                 let names = pending(
                     mode: mode, local: flags[0], ai: flags[1], recovery: flags[2],
-                    copy: flags[3], backfill: flags[4], firstBuild: flags[5]
+                    backfill: flags[3], firstBuild: flags[4]
                 )
                 let complete = StoreCacheOpenDecision.cacheWorkIsComplete(
                     bootstrapMode: mode, hasEverReset: false,
                     localDataMigrationComplete: flags[0], aiContentMigrationComplete: flags[1],
-                    cacheRecoveryComplete: flags[2], legacyCopyPending: flags[3],
-                    libraryBackfillPending: flags[4], firstBuildPending: flags[5]
+                    cacheRecoveryComplete: flags[2],
+                    libraryBackfillPending: flags[3], firstBuildPending: flags[4]
                 )
                 XCTAssertEqual(names.isEmpty, complete, "mode=\(mode) mask=\(mask)")
             }
@@ -960,32 +960,18 @@ final class StoreCacheMigrationGiveUpTests: XCTestCase {
             XCTAssertEqual(
                 StoreCacheOpenDecision.resolve(
                     hasEverReset: false, migrationsComplete: blockers.isEmpty,
-                    cacheFileExists: true, legacyCopyNeedsCheckpointStore: false
+                    cacheFileExists: true
                 ),
                 .skipMigrationsComplete
             )
         }
     }
 
-    /// An interrupted legacy copy keeps its source and resumes from it; the
-    /// diagnostics name the pending step.
-    func testInterruptedMigrationKeepsHistoricalSourceAndNamesBlocker() {
-        let blockers = pending(copy: true)
-        XCTAssertEqual(blockers, ["legacy_user_state_copy"])
-        let decision = StoreCacheOpenDecision.resolve(
-            hasEverReset: false, migrationsComplete: false,
-            cacheFileExists: true, legacyCopyNeedsCheckpointStore: true
-        )
-        XCTAssertEqual(decision, .open)
-        XCTAssertEqual(decision.diagnosticLabel(deferredUntilAfterLaunch: false), "opened_at_launch")
-        XCTAssertEqual(pending(local: false, ai: false), ["cache_local_data_migration", "cache_ai_content_migration"])
-    }
-
     /// A missing historical file never blocks a usable library.
     func testMissingHistoricalFileDoesNotBlockLibrary() {
         let decision = StoreCacheOpenDecision.resolve(
             hasEverReset: false, migrationsComplete: false,
-            cacheFileExists: false, legacyCopyNeedsCheckpointStore: false
+            cacheFileExists: false
         )
         XCTAssertEqual(decision, .skipFileAbsent)
         XCTAssertEqual(decision.diagnosticLabel(deferredUntilAfterLaunch: false), "skipped_historical_file_absent")

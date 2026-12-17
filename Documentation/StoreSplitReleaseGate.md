@@ -17,6 +17,11 @@ runtime has not fully converged yet:
 - An older split-only install with `LibraryRuntime.sqlite` keeps using that durable file until
   its ready marker is written. Promotion is attempted at a later launch with a WAL checkpoint
   and exclusive rename; if it cannot safely complete, the runtime remains available for retry.
+- The legacy portable copy checkpoints in SharedDatabase and requires no PodcastCache
+  container. Unfinished cache-checkpoint copies replay once through their existing
+  identity and date merges. Completed copies do not restart. Raw history and local AI
+  content stay in the local library. An absent local feed never causes an automatic
+  subscription tombstone.
 - Normal feed refresh, local edits and playback analytics no longer write cache mirrors.
   The queued projection writer was removed. Cache reads/writes remain for compatibility
   hydration, resumable migration, and deletion cleanup.
@@ -25,19 +30,18 @@ runtime has not fully converged yet:
   the local library. AI chapter progress and play state are preserved; cache source rows remain
   intact for recovery.
 - Direct-library startup skips `PodcastCache.sqlite` after cache-local migrations, AI recovery,
-  library backfill and any legacy UserState copy have all completed. Fresh direct builds use the
+  and library backfill have completed. Fresh direct builds use the
   cache only while first-build compatibility hydration/migrations are pending. Older
   `LibraryRuntime` installs may need it until their build is ready and promoted. This is not yet
   the two-store release state.
 - Startup never creates a missing `PodcastCache.sqlite`; a missing or unopenable cache never
   blocks the library. Portable reconciliation and the first build no longer require a cache
-  container. The cache is still opened for an unfinished legacy UserState copy (checkpoint
-  store), for unfinished cache-local migrations, and to seed an older split-only build.
+  container. The cache is still opened for unfinished cache-local migrations and
+  to seed or recover an older split-only build.
 - #394 (Nov 2026): a cache that fails to open on three consecutive launches (counting only
   launches where the file's bytes were readable) is not opened again until its size,
-  modification date or the app build changes. On an upgraded device with a pending copy, the
-  copy then runs against in-memory checkpoints (bounded to five processes, no stale-
-  subscription tombstones afterwards); reconciliation still never runs before the copy.
+  modification date or the app build changes. Legacy reconciliation waits for the
+  portable copy independently of cache availability.
   Cache-only migration rows that stay unresolved for three launches on a finished library are
   abandoned by count; the rows stay in the cache file. See `TwoDatabasePlan.md` for the
   safety reasoning and for what must happen before cache readers can be deleted.
@@ -70,14 +74,13 @@ originating device. Do not publish them into UserState as part of this work.
 
 A usable existing library opens promptly; ordinary readiness does not wait for CloudKit.
 An existing `SharedDatabase.sqlite` with no origin marker is treated as a legacy library.
-The `built` origin prevents a promoted split-only library from running the legacy copy or
-subscription cleanup against incomplete feed data.
+The `built` origin keeps a promoted split-only library out of the legacy copy.
 
-Promotion must run with no open store containers. It checkpoints the runtime WAL, confirms
-sidecars are gone, records the built origin, and exclusively renames the runtime file. A busy
-checkpoint, remaining sidecar, existing destination, or rename failure leaves the runtime
-available and retries on a later launch. Keep its feed-fill cursor and all durable user
-references across promotion and interruption.
+Promotion runs before app containers open. It checkpoints and closes WAL mode, records the
+built origin, and holds a SQLite exclusive transaction through the exclusive rename. A
+busy checkpoint or exclusive lock, remaining WAL, existing destination, or rename failure
+leaves the runtime available for another launch. A residual source-named shared-memory
+sidecar stays in place. Promotion preserves the feed-fill cursor and durable user references.
 
 The legacy deferred copy remains scoped to upgraded legacy libraries. It writes portable data
 to UserState in checkpointed slices while the app is usable, resumes after interruption, and

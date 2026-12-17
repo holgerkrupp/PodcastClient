@@ -25,10 +25,10 @@ final class StoreSplitHistoryKeysetVerificationTests: XCTestCase {
     }
 
     @MainActor
-    private func makeStores() throws -> Stores {
+    private func makeStores(usesLocalCheckpoint: Bool = false) throws -> Stores {
         let legacy = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
         let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
-        let cache = try ModelContainerManager.makeCacheContainer(isStoredInMemoryOnly: true)
+        let cache = usesLocalCheckpoint ? legacy : try ModelContainerManager.makeCacheContainer(isStoredInMemoryOnly: true)
         let podcast = Podcast(feed: URL(string: "https://example.com/history.xml")!)
         podcast.title = "Example"
         let episode = Episode(guid: "episode", title: "Example episode", url: URL(string: "https://example.com/audio.mp3")!, podcast: podcast)
@@ -97,6 +97,64 @@ final class StoreSplitHistoryKeysetVerificationTests: XCTestCase {
             XCTAssertEqual(current.scannedCount, scannedBefore)
             XCTAssertEqual(current.failedCount, failedBefore)
             XCTAssertNil(current.completedAt)
+        }
+    }
+
+    @MainActor
+    func testPortableCopyReplaysAfterTheLiveHistoryChanges() async throws {
+        for deletesBoundary in [false, true] {
+            let stores = try makeStores(usesLocalCheckpoint: true)
+            for index in 0..<3 { insertSession(index, id: id(index), stores: stores) }
+            try stores.legacy.mainContext.save()
+            try stores.userState.mainContext.save()
+            let page = StoreWorkBudget(maximumMutations: 1, maximumSaves: 2, maximumWallTime: .seconds(4))
+            let first = await StoreSplitMigrationService.runSlice(
+                legacyContainer: stores.legacy,
+                userStateContainer: stores.userState,
+                cacheContainer: stores.cache,
+                copiesLocalCacheContent: false,
+                budget: page
+            )
+            XCTAssertEqual(first.status, .advanced)
+            XCTAssertEqual(first.processed, 1)
+
+            if deletesBoundary {
+                let boundaryID = id(0)
+                let boundary = try XCTUnwrap(stores.legacy.mainContext.fetch(
+                    FetchDescriptor<PlaySession>(predicate: #Predicate { $0.id == boundaryID })
+                ).first)
+                stores.legacy.mainContext.delete(boundary)
+            }
+            // Count mismatch in the first case, a missing boundary and a
+            // newly unmirrored session in the second.
+            insertSession(3, id: id(3), stores: stores, addDestination: !deletesBoundary)
+            try stores.legacy.mainContext.save()
+            try stores.userState.mainContext.save()
+
+            let restarted = await StoreSplitMigrationService.runSlice(
+                legacyContainer: stores.legacy,
+                userStateContainer: stores.userState,
+                cacheContainer: stores.cache,
+                copiesLocalCacheContent: false
+            )
+            XCTAssertEqual(restarted.status, .advanced)
+            let copied = await StoreSplitMigrationService.runSlice(
+                legacyContainer: stores.legacy,
+                userStateContainer: stores.userState,
+                cacheContainer: stores.cache,
+                copiesLocalCacheContent: false
+            )
+            XCTAssertEqual(copied.phase, StoreSplitMigrationService.Phase.listeningHistory)
+            XCTAssertEqual(copied.status, .phaseCompleted, copied.error ?? "")
+            let verified = await StoreSplitMigrationService.runSlice(
+                legacyContainer: stores.legacy,
+                userStateContainer: stores.userState,
+                cacheContainer: stores.cache,
+                copiesLocalCacheContent: false
+            )
+            XCTAssertEqual(verified.status, .completed, verified.error ?? "")
+            // Source deletion proves nothing about the account copy.
+            XCTAssertEqual(try ModelContext(stores.userState).fetchCount(FetchDescriptor<ListeningHistorySync>()), 4)
         }
     }
 
