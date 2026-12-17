@@ -6,6 +6,20 @@ final class QueueRestoreRowsTests: XCTestCase {
         PlaylistRestoreMember(id: id, localKey: local ? id : nil)
     }
 
+    func testSavedRowsStillRepresentAnUnresolvedEmptyQueueAfterFirstRestoreSettles() {
+        XCTAssertTrue(QueueRestoreRows.showsSavedMembers(isRestoring: true, localCount: nil))
+        XCTAssertTrue(QueueRestoreRows.showsSavedMembers(isRestoring: true, localCount: 2))
+        XCTAssertTrue(QueueRestoreRows.showsSavedMembers(isRestoring: false, localCount: 0))
+        XCTAssertFalse(QueueRestoreRows.showsSavedMembers(isRestoring: false, localCount: 2))
+        XCTAssertFalse(QueueRestoreRows.showsSavedMembers(isRestoring: false, localCount: nil))
+    }
+
+    func testAnEmptyProjectionWaitsForItsSavedMembershipRead() {
+        XCTAssertTrue(QueueRestoreRows.isCheckingEmptyPlaylist(localCount: 0, hasCheckedMembers: false))
+        XCTAssertFalse(QueueRestoreRows.isCheckingEmptyPlaylist(localCount: 0, hasCheckedMembers: true))
+        XCTAssertFalse(QueueRestoreRows.isCheckingEmptyPlaylist(localCount: 3, hasCheckedMembers: false))
+    }
+
     func testPlaceholdersKeepSavedOrderBetweenLocalRows() {
         let rows = QueueRestoreRows.merge(
             localKeys: ["b", "d", "new"],

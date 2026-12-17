@@ -1,6 +1,4 @@
 import SwiftUI
-import SwiftData
-import CloudKitSyncMonitor
 import ESADesignKit
 
 enum OnboardingPreferenceKeys {
@@ -16,11 +14,9 @@ struct OnboardingView: View {
     @State private var selectedVisualStyle: ESAVisualStyle
 
     private let requiresInitialCloudImport: Bool
-    private let modelContainer: ModelContainer?
 
-    init(requiresInitialCloudImport: Bool = false, modelContainer: ModelContainer? = nil) {
+    init(requiresInitialCloudImport: Bool = false) {
         self.requiresInitialCloudImport = requiresInitialCloudImport
-        self.modelContainer = modelContainer
         let rawStyle = UpNextVisualDesignPreference.appDefaults().string(forKey: UpNextVisualDesignPreference.storageKey) ?? ESAVisualStyle.artwork.rawValue
         _selectedVisualStyle = State(initialValue: ESAVisualStyle(rawValue: rawStyle) ?? .artwork)
     }
@@ -84,7 +80,7 @@ struct OnboardingView: View {
                 isDesktop: PlatformSupport.usesDesktopLayout
             )
             let pages = pages(for: layout)
-            let pageCount = pages.count + 1 + (requiresInitialCloudImport && modelContainer != nil ? 1 : 0)
+            let pageCount = pages.count + 1 + (requiresInitialCloudImport ? 1 : 0)
 
             NavigationStack {
                 pageContent(pages: pages)
@@ -140,8 +136,8 @@ struct OnboardingView: View {
                 VisualDesignChooser(selection: $selectedVisualStyle)
             }
 
-            if selectedPage == pages.count + 1, requiresInitialCloudImport, let modelContainer {
-                OnboardingCloudSyncPageView(modelContainer: modelContainer)
+            if selectedPage == pages.count + 1, requiresInitialCloudImport {
+                OnboardingCloudSyncPageView()
             }
         }
         #else
@@ -154,8 +150,8 @@ struct OnboardingView: View {
             VisualDesignChooser(selection: $selectedVisualStyle)
                 .tag(pages.count)
 
-            if requiresInitialCloudImport, let modelContainer {
-                OnboardingCloudSyncPageView(modelContainer: modelContainer)
+            if requiresInitialCloudImport {
+                OnboardingCloudSyncPageView()
                     .tag(pages.count + 1)
             }
         }
@@ -227,168 +223,19 @@ private struct OnboardingPageView: View {
     }
 }
 
-/// Final onboarding page shown only on a fresh device that still needs to pull an
-/// existing library down from iCloud. It folds the former blocking "Waiting for
-/// iCloud" launch gate into onboarding: the app is already usable behind it, and
-/// this page simply reports sync progress until the library has arrived.
+/// Uses the same first-restore milestones as the library and queue.
 private struct OnboardingCloudSyncPageView: View {
-    @StateObject private var syncMonitor = SyncMonitor.default
-    let modelContainer: ModelContainer
-
-    @State private var localRecordCount = 0
-    @State private var referenceRecordCount: Int?
-
-    private var isComplete: Bool {
-        syncMonitor.importState.didSucceed
-    }
-
-    private var hasBlockingProblem: Bool {
-        if syncMonitor.importError != nil || syncMonitor.setupError != nil {
-            return true
-        }
-
-        switch syncMonitor.syncStateSummary {
-        case .noNetwork, .accountNotAvailable, .error:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private var systemImage: String {
-        if isComplete { return "checkmark.icloud.fill" }
-        return hasBlockingProblem ? "exclamationmark.icloud" : "arrow.clockwise.icloud"
-    }
-
-    private var tint: Color {
-        if isComplete { return .green }
-        return hasBlockingProblem ? .orange : .blue
-    }
-
-    private var title: String {
-        if isComplete {
-            return "Your Library Is Ready"
-        }
-
-        if syncMonitor.importError != nil || syncMonitor.setupError != nil {
-            return "iCloud Sync Could Not Finish"
-        }
-
-        switch syncMonitor.syncStateSummary {
-        case .noNetwork:
-            return "Waiting for a Network"
-        case .accountNotAvailable:
-            return "iCloud Is Not Available"
-        default:
-            return "Syncing Your Library"
-        }
-    }
-
-    private var summary: String {
-        if isComplete {
-            return "Your podcasts, playlists, and playback history have arrived from iCloud."
-        }
-
-        if syncMonitor.importError != nil || syncMonitor.setupError != nil {
-            return "You can start using Up Next now. Your library will keep updating in the background, though some data may not have arrived from iCloud yet."
-        }
-
-        switch syncMonitor.syncStateSummary {
-        case .noNetwork:
-            return "Connect to the internet to download your podcasts and playback data. You can start exploring now and your library will sync when you're back online."
-        case .accountNotAvailable:
-            return "Sign in to iCloud and enable iCloud Drive to download your existing library. You can still start using Up Next right away."
-        default:
-            return "Downloading podcasts, playlists, and playback data from iCloud. Large libraries may take a moment — feel free to start exploring."
-        }
-    }
-
-    private var estimatedProgress: Double? {
-        guard let referenceRecordCount, referenceRecordCount > 0 else { return nil }
-        return min(Double(localRecordCount) / Double(referenceRecordCount), 0.95)
-    }
-
     var body: some View {
-        GeometryReader { geometry in
-            ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
-            }
-            .frame(maxWidth: min(geometry.size.width, geometry.size.height) * 0.9)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        OnboardingPageView(page: OnboardingPage(
+            title: "Your Library on This Device",
+            summary: "Up Next uses iCloud to restore your saved library, with your current episode and queue first. You can finish setup at any time.",
+            systemImage: "icloud",
+            tint: .blue,
+            bullets: []
+        ))
+        .safeAreaInset(edge: .top, spacing: 0) {
+            LibraryStatusStrip()
         }
-        .task {
-            await updateEstimatedProgress()
-        }
-    }
-
-    private var content: some View {
-        VStack(alignment: .leading) {
-            HStack {
-                Image(systemName: systemImage)
-                    .font(.largeTitle)
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(tint)
-                    .symbolEffect(.rotate, options: .repeating, isActive: !isComplete && !hasBlockingProblem)
-                    .padding()
-                    .background(tint.opacity(0.12), in: .circle)
-
-                Text(title)
-                    .font(.title.bold())
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.bottom)
-
-            Text(summary)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if !isComplete && !hasBlockingProblem {
-                VStack {
-                    if let estimatedProgress {
-                        ProgressView(value: estimatedProgress)
-                            .progressViewStyle(.linear)
-
-                        Text("\(localRecordCount.formatted()) of about \(referenceRecordCount?.formatted() ?? "0") records")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ProgressView()
-                            .progressViewStyle(.linear)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top)
-            }
-        }
-        .padding()
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func updateEstimatedProgress() async {
-        while !Task.isCancelled {
-            if let reference = CloudSyncProgressReferenceStore.load() {
-                referenceRecordCount = reference.recordCount
-            }
-
-            localRecordCount = await CloudSyncProgressReferenceStore.localRecordCount(
-                modelContainer: modelContainer
-            )
-
-            if syncMonitor.importState.didSucceed { break }
-
-            try? await Task.sleep(for: .milliseconds(750))
-        }
-    }
-}
-
-private extension SyncMonitor.SyncState {
-    var didSucceed: Bool {
-        if case .succeeded = self {
-            return true
-        }
-        return false
     }
 }
 

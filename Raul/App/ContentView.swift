@@ -255,8 +255,7 @@ struct ContentView: View {
             evaluateVisualDesignWhatsNewIfNeeded()
         }) {
             OnboardingView(
-                requiresInitialCloudImport: ModelContainerManager.shared.requiresInitialCloudImport,
-                modelContainer: modelContext.container
+                requiresInitialCloudImport: ModelContainerManager.shared.requiresInitialCloudImport
             )
                 .interactiveDismissDisabled()
         }

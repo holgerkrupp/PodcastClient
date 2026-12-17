@@ -23019,6 +23019,22 @@
         }
       }
     },
+    "Saved episode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeicherte Folge"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Épisode enregistré"
+          }
+        }
+      }
+    },
     "Save Recent Links" : {
 
     },
@@ -31452,6 +31468,22 @@
         }
       }
     },
+    "Up Next uses iCloud to restore your saved library, with your current episode and queue first. You can finish setup at any time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up Next stellt deine gesicherte Mediathek aus iCloud wieder her und lädt deine aktuelle Folge und Warteschlange zuerst. Du kannst die Einrichtung jederzeit abschließen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up Next restaure votre bibliothèque depuis iCloud en commençant par votre épisode actuel et la file d’attente. Vous pouvez terminer la configuration à tout moment."
+          }
+        }
+      }
+    },
     "Your Library is empty" : {
       "localizations" : {
         "de" : {
@@ -31464,6 +31496,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre bibliothèque est vide"
+          }
+        }
+      }
+    },
+    "Your Library on This Device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Mediathek auf diesem Gerät"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre bibliothèque sur cet appareil"
           }
         }
       }

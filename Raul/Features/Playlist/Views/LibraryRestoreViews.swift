@@ -11,6 +11,14 @@ enum QueueRestoreRow: Equatable {
 }
 
 enum QueueRestoreRows {
+    static func showsSavedMembers(isRestoring: Bool, localCount: Int?) -> Bool {
+        isRestoring || localCount == 0
+    }
+
+    static func isCheckingEmptyPlaylist(localCount: Int?, hasCheckedMembers: Bool) -> Bool {
+        localCount == 0 && !hasCheckedMembers
+    }
+
     /// Puts each missing member into its saved place between the local rows.
     /// Local rows keep their own order and are never dropped.
     static func merge(localKeys: [String], members: [PlaylistRestoreMember]) -> [QueueRestoreRow] {
@@ -58,6 +66,7 @@ enum QueueRestoreRows {
 /// removable or movable.
 struct QueuePlaceholderRow: View {
     let member: PlaylistRestoreMember
+    let isRestoring: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -69,8 +78,10 @@ struct QueuePlaceholderRow: View {
                 Group {
                     if let title = member.episodeTitle, title.isEmpty == false {
                         Text(title)
-                    } else {
+                    } else if isRestoring {
                         Text("Loading episode…")
+                    } else {
+                        Text("Saved episode")
                     }
                 }
                 .font(.subheadline.weight(.semibold))
@@ -177,14 +188,10 @@ struct LibraryStatusStrip: View {
             Image(systemName: "wifi.slash")
                 .accessibilityHidden(true)
             Text("Offline. Restoring continues when you’re back online.")
-        case .loadingPodcasts(let completed, let total):
+        case .loadingPodcasts:
             ProgressView()
                 .controlSize(.small)
-            if total > 0 {
-                Text("Loading your podcasts on this device: \(completed) of \(total)")
-            } else {
-                Text("Loading your podcasts on this device")
-            }
+            Text("Loading your podcasts on this device")
         case .settled:
             EmptyView()
         }

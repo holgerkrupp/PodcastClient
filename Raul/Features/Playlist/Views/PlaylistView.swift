@@ -403,16 +403,28 @@ private struct ManualPlaylistPageView: View {
 
     var body: some View {
         let isRestoringLibrary = LibraryBootstrapMonitor.shared.phase.isRestoring
-        let rows = displayRows(includingPlaceholders: isRestoringLibrary)
+        // A feed can remain unresolved after first-device loading settles.
+        // Keep its saved place when otherwise the list would claim it is empty.
+        let showsSavedMembers = QueueRestoreRows.showsSavedMembers(
+            isRestoring: isRestoringLibrary,
+            localCount: hasBuiltProjection ? projection.count : nil
+        )
+        let savedMembers = restoreStatus.members(for: playlist.storeSplitSyncID)
+        let hasSavedPlaceholders = showsSavedMembers && savedMembers.contains { $0.localKey == nil }
+        let isCheckingEmptyPlaylist = QueueRestoreRows.isCheckingEmptyPlaylist(
+            localCount: hasBuiltProjection ? projection.count : nil,
+            hasCheckedMembers: restoreStatus.hasCheckedMembers(for: playlist.storeSplitSyncID)
+        )
+        let rows = displayRows(includingPlaceholders: showsSavedMembers)
         QueuePageLayout(
             projection: projection,
             filterState: $filterState,
             // "0 episodes" would be a false claim while entries are still coming.
-            hidesEmptySummary: isRestoringLibrary
+            hidesEmptySummary: !hasBuiltProjection || isRestoringLibrary || hasSavedPlaceholders || isCheckingEmptyPlaylist
         ) {
-            if hasBuiltProjection == false {
+            if hasBuiltProjection == false || (isCheckingEmptyPlaylist && !isRestoringLibrary) {
                 Color.clear
-            } else if projection.entries.isEmpty && rows.isEmpty {
+            } else if projection.entries.isEmpty && rows.isEmpty && !hasSavedPlaceholders {
                 if isRestoringLibrary {
                     LibraryRestoringView(content: isDefaultQueue ? .upNext : .playlist)
                 } else {
@@ -438,7 +450,7 @@ private struct ManualPlaylistPageView: View {
                         case .local(let index):
                             episodeRow(at: index, position: item.position, count: rows.count)
                         case .placeholder(let member):
-                            QueuePlaceholderRow(member: member)
+                            QueuePlaceholderRow(member: member, isRestoring: isRestoringLibrary)
                             .moveDisabled(true)
                             .deleteDisabled(true)
                             .listRowSeparator(.hidden)
@@ -507,7 +519,7 @@ private struct ManualPlaylistPageView: View {
         .modifier(PlaylistRestoreRefreshModifier(
             model: restoreStatus,
             playlistSyncID: playlist.storeSplitSyncID,
-            isRestoring: isRestoringLibrary
+            readsSavedMembers: showsSavedMembers
         ))
         .onChange(of: playlist.id) { _, _ in
             filterState.clear()
