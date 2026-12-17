@@ -72,6 +72,29 @@ final class PlaybackRecoveryCoordinatorTests: XCTestCase {
 
 @MainActor
 final class PlayerEngineRecoveryTests: XCTestCase {
+    func testPreparingContinuationSeeksTheReplacementWithoutMovingTheInstalledItem() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100))
+        buffer.frameLength = buffer.frameCapacity
+        try XCTUnwrap(buffer.floatChannelData?[0]).update(repeating: 0, count: Int(buffer.frameLength))
+        do {
+            let audioFile = try AVAudioFile(forWriting: url, settings: format.settings)
+            try audioFile.write(from: buffer)
+        }
+
+        let existing = AVPlayerItem(url: url)
+        let engine = AVPlayer(playerItem: existing)
+        let replacement = AVPlayerItem(url: url)
+        let prepared = await Player.prepareContinuationItem(replacement, at: CMTime(seconds: 1, preferredTimescale: 600))
+
+        XCTAssertTrue(prepared)
+        XCTAssertTrue(engine.currentItem === existing)
+        XCTAssertEqual(engine.currentTime().seconds, 0, accuracy: 0.01)
+        XCTAssertEqual(replacement.currentTime().seconds, 1, accuracy: 0.01)
+    }
+
     func testRebuildInstallsNewItemAndDetachesOldPlayerItem() async {
         let engine = PlayerEngine()
         let oldItem = AVPlayerItem(url: URL(fileURLWithPath: "/dev/null"))

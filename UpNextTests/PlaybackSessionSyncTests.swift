@@ -205,6 +205,47 @@ final class PlaybackSessionSyncTests: XCTestCase {
 
         XCTAssertEqual(session?.episodeURL, "https://example.com/newer.mp3")
         XCTAssertEqual(session?.position, 20)
+        XCTAssertEqual(session?.episodeID, "guid:https://example.com/newer.mp3")
+    }
+
+    func testRemoteContinuationUsesFeedScopedIdentityWhenShowsShareAnEnclosure() throws {
+        let library = try ModelContainer(
+            for: Podcast.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        )
+        let context = ModelContext(library)
+        let enclosure = try XCTUnwrap(URL(string: "https://example.com/episode.mp3"))
+        let intended = Podcast(feed: try XCTUnwrap(URL(string: "https://example.com/first.xml")))
+        let other = Podcast(feed: try XCTUnwrap(URL(string: "https://example.com/second.xml")))
+        let episode = Episode(guid: "episode", title: "First", url: enclosure, podcast: intended)
+        context.insert(intended)
+        context.insert(other)
+        context.insert(episode)
+        context.insert(Episode(guid: "episode", title: "Second", url: enclosure, podcast: other))
+        try context.save()
+
+        let alias = RemotePlaybackSession(
+            episodeURL: "https://example.com/episode.mp3#fragment", position: 11, isPlaying: true,
+            updatedAt: .now, feedURL: "http://example.com/first.xml/", episodeID: "guid:episode"
+        )
+        XCTAssertEqual(try PlaybackSessionSyncPolicy.localEpisodeID(for: alias, in: library), episode.persistentModelID)
+
+        let legacy = RemotePlaybackSession(episodeURL: enclosure.absoluteString, position: 11, isPlaying: false, updatedAt: .now)
+        XCTAssertNil(try PlaybackSessionSyncPolicy.localEpisodeID(for: legacy, in: library))
+
+        let replacementEnclosure = RemotePlaybackSession(
+            episodeURL: "https://example.com/alternate.mp3", position: 11, isPlaying: false,
+            updatedAt: .now, feedURL: "https://example.com/first.xml", episodeID: "guid:episode"
+        )
+        XCTAssertNil(try PlaybackSessionSyncPolicy.localEpisodeID(for: replacementEnclosure, in: library))
+    }
+
+    func testRemoteContinuationAcceptsRewindsAndRejectsUnusablePositions() {
+        XCTAssertEqual(PlaybackSessionSyncPolicy.continuationPosition(0, duration: 60), 0)
+        XCTAssertEqual(PlaybackSessionSyncPolicy.continuationPosition(10, duration: 60), 10)
+        XCTAssertNil(PlaybackSessionSyncPolicy.continuationPosition(-1, duration: 60))
+        XCTAssertNil(PlaybackSessionSyncPolicy.continuationPosition(60, duration: 60))
+        XCTAssertNil(PlaybackSessionSyncPolicy.continuationPosition(.infinity, duration: nil))
     }
 
     /// A queued snapshot can drain after a newer direct write from the same device.

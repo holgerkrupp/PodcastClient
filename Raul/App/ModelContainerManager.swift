@@ -3514,13 +3514,13 @@ class ModelContainerManager: ObservableObject {
 
     /// Fast path for "pick up on another device": imports only recently changed
     /// episode state, ignoring the full reconcile's 10-minute throttle and its
-    /// playback pause, then lets a paused player follow the newest session.
+    /// playback pause. A paused player can resolve the small newest-session
+    /// read independently of cache migration and the projection writer.
     func importRemotePlaybackState() async {
         if await synchronizeRemoteDeleteAllFenceIfNeeded() { return }
+        guard await DeleteAllDataService.awaitPortableStatePublicationAllowed(), !Task.isCancelled else { return }
+        Task(priority: .userInitiated) { await Player.shared.followRemotePlaybackSessionIfNeeded() }
         await awaitDeferredCacheMigrations()
-        defer {
-            Task { await Player.shared.followRemotePlaybackSessionIfNeeded() }
-        }
         guard StoreDevelopmentConfiguration.userStateImportEnabled,
               StoreDevelopmentConfiguration.splitStoreHeavyWorkPaused == false,
               isLegacyUserStateCopyPending == false,
@@ -4943,6 +4943,9 @@ class ModelContainerManager: ObservableObject {
             }
 
             let result = await runImport()
+            if result.subscriptionsApplied > 0 {
+                NotificationCenter.default.post(name: .userStateSubscriptionsDidProject, object: nil)
+            }
 
             // Only fetch feeds over the network while foreground and not
             // cancelled; otherwise the next trigger picks them up. Never-fetched

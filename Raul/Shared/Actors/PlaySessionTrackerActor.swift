@@ -291,7 +291,12 @@ actor PlaySessionTrackerActor {
         currentSessionID = session.persistentModelID
     }
 
-    func pauseSession(at position: Double) async {
+    func pauseSession(at position: Double, episodeURL: URL? = nil, silenceGapTimeSaved: TimeInterval = 0) async {
+        guard let session = currentSessionModel(),
+              episodeURL == nil || session.episode?.url == episodeURL else { return }
+        if silenceGapTimeSaved.isFinite, silenceGapTimeSaved > 0 {
+            session.silenceGapTimeSavedSeconds = (session.silenceGapTimeSavedSeconds ?? 0) + silenceGapTimeSaved
+        }
         await endSession(at: position, appTerminated: false)
     }
 
@@ -310,8 +315,9 @@ actor PlaySessionTrackerActor {
         // Optionally flush to disk here
     }
 
-    func recordSilenceGapTimeSaved(_ seconds: TimeInterval) async {
-        guard seconds.isFinite, seconds > 0, let session = currentSessionModel() else { return }
+    func recordSilenceGapTimeSaved(_ seconds: TimeInterval, episodeURL: URL? = nil) async {
+        guard seconds.isFinite, seconds > 0, let session = currentSessionModel(),
+              episodeURL == nil || session.episode?.url == episodeURL else { return }
         session.silenceGapTimeSavedSeconds = (session.silenceGapTimeSavedSeconds ?? 0) + seconds
         modelContext.saveIfNeeded()
     }

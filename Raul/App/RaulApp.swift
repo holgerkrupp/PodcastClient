@@ -1409,10 +1409,16 @@ struct RaulApp: App {
             detail: "store=User State"
         )
         cloudImportReconciliationTask = Task {
+            defer {
+                if !Task.isCancelled { cloudImportReconciliationTask = nil }
+            }
+            let appliedReset = await modelContainerManager.synchronizeRemoteDeleteAllFenceIfNeeded()
+            guard !appliedReset, !Task.isCancelled else { return }
+            // Preparing a single paused resume target only reads portable and
+            // local state. Give it a chance before the bulk projection debounce.
+            Task(priority: .userInitiated) { await Player.shared.followRemotePlaybackSessionIfNeeded() }
             do {
-                // Coalesce the setup/import bursts emitted while two mirrored
-                // stores are opening, without delaying queue convergence by a
-                // full foreground debounce interval.
+                // Coalesce projection work for a burst of UserState imports.
                 try await Task.sleep(for: .seconds(2))
             } catch {
                 return
@@ -1422,19 +1428,12 @@ struct RaulApp: App {
             // settling and replays it after their local projection is
             // hydrated. Calling directly avoids losing an import event
             // behind an app-side readiness check.
-            _ = await modelContainerManager.synchronizeRemoteDeleteAllFenceIfNeeded()
-            // On a first restore, don't leave the resume target behind the
-            // whole queue's hydration (#562).
-            if LibraryBootstrapMonitor.shared.phase.isRestoring {
-                Task { await Player.shared.followRemotePlaybackSessionIfNeeded() }
-            }
             await modelContainerManager.reconcileSplitRuntimePlaylists()
+            guard !Task.isCancelled else { return }
             await modelContainerManager.importRemotePlaybackState()
+            guard !Task.isCancelled else { return }
             if StoreDevelopmentConfiguration.userStateImportEnabled {
                 await StoreSplitWorkCoordinator.shared.scheduleCloudImportReconcile()
-            }
-            await MainActor.run {
-                cloudImportReconciliationTask = nil
             }
         }
     }
@@ -1823,6 +1822,9 @@ private struct RootWindowView: View {
         .task {
             await modelContainerManager.prepareContainer()
         }
+#if os(iOS) || os(macOS)
+        .modifier(PlaybackHandoffModifier(library: modelContainerManager.preparedContainer))
+#endif
     }
 }
 

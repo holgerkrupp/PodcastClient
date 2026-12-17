@@ -102,6 +102,10 @@
 	</dict>
 	<key>NSSupportsGroupActivities</key>
 	<true/>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>de.holgerkrupp.PodcastClient.continue-playback</string>
+	</array>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.de.holgerkrupp.PodcastClient</key>

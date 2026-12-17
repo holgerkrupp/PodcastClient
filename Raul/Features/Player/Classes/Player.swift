@@ -579,6 +579,9 @@ class Player {
     private var currentPlaybackUsesAlternateMedia = false
     private var playbackLoadGeneration: UInt64 = 0
     private var playEpisodeRequestGeneration: UInt64 = 0
+    private var ordinaryEpisodeLoadRequest: UInt64?
+    private var localPlaybackActionGeneration: UInt64 = 0
+    private(set) var playbackHandoffRevision: UInt64 = 0
     private var playbackStartTimer: PlaybackStartTimer?
     private var siriMediaInteractionGeneration: UInt64 = 0
     private var pendingSiriMediaPlaybackSnapshot: SiriMediaPlaybackSnapshot?
@@ -1108,6 +1111,20 @@ class Player {
     var isPlayerSheetPresented: Bool = false
     private var lastPublishedPlaybackSession: (url: URL, position: Double, isPlaying: Bool)?
     private var isFollowingRemoteSession = false
+    private var remotePlaybackFollowRequested = false
+    private var lastFollowedRemotePlaybackAt: Date?
+    private var pendingPlaybackHandoffID: UUID?
+    private var acceptedPlaybackHandoffIDs: [UUID] = []
+    private var playbackContinuationPreparationGeneration: UInt64 = 0
+    private var isPreviewingPlaybackContinuation = false
+
+    struct PlaybackContinuationRequest: Sendable {
+        fileprivate let episodeRequest: UInt64
+        fileprivate let localAction: UInt64
+        fileprivate let container: ObjectIdentifier?
+        fileprivate let handoffID: UUID?
+        fileprivate let resetGeneration: Int64
+    }
     /// A seek made while loading an episode isn't the listener moving it.
     private var isLoadingEpisodePosition = false
     private(set) var livePlaybackState: LivePlaybackState = .ended
@@ -1649,11 +1666,12 @@ class Player {
     }
     
     func restoreLastPlayedFromPlaylist() async {
-        guard let activePlaylistActor = await activePlaybackPlaylistActor() else { return }
+        guard pendingPlaybackHandoffID == nil,
+              let activePlaylistActor = await activePlaybackPlaylistActor() else { return }
         let candidateURL = await launchResumeCandidateURL()
         guard let resumeURL = try? await activePlaylistActor.launchEpisodeURL(
             preferring: candidateURL
-        ) else { return }
+        ), pendingPlaybackHandoffID == nil else { return }
 
         await playEpisode(
             resumeURL,
@@ -1898,7 +1916,7 @@ class Player {
             nowPlayingInfoActor.updateField(key: MPNowPlayingInfoPropertyDefaultPlaybackRate, value: 1.0)
         }
         
-        if currentEpisode != nil, currentPlaybackSource != .liveRemote {
+        if currentEpisode != nil, currentPlaybackSource != .liveRemote, isPreviewingPlaybackContinuation == false {
             await playSessionTracker?.handlePlaybackRateChange(
                 to: playbackRate,
                 at: playPosition
@@ -2865,7 +2883,7 @@ class Player {
         chapterID: UUID? = nil,
         chapterProgress explicitChapterProgress: Double? = nil
     ) {
-        guard let currentEpisodeURL else { return }
+        guard isPreviewingPlaybackContinuation == false, let currentEpisodeURL else { return }
         guard currentPlaybackSource != .liveRemote else { return }
 
         let currentPlayPosition = sanitizedPosition(playPosition)
@@ -2907,7 +2925,7 @@ class Player {
     }
 
     func saveCurrentPlaybackState(force: Bool = false) async {
-        guard let currentEpisodeURL else { return }
+        guard isPreviewingPlaybackContinuation == false, let currentEpisodeURL else { return }
         guard currentPlaybackSource != .liveRemote else { return }
 
         cacheCurrentPlaybackState()
@@ -2983,7 +3001,9 @@ class Player {
     /// stamping those as new would pull other devices back to a stale session.
     private func publishPlaybackSessionIfChanged() async {
         guard StoreDevelopmentConfiguration.splitStoresEnabled,
+              isPreviewingPlaybackContinuation == false,
               currentPlaybackSource != .liveRemote,
+              currentPlaybackUsesAlternateMedia == false,
               let episode = currentEpisode,
               let episodeURL = currentEpisodeURL else { return }
         let position = sanitizedPosition(playPosition)
@@ -3023,62 +3043,315 @@ class Player {
         try? await StoreSplitPortableWriteOutbox.shared.enqueue(.playbackSession(snapshot, now))
     }
 
+#if os(iOS) || os(macOS)
+    func hasAcceptedPlaybackHandoff(id: UUID) -> Bool {
+        acceptedPlaybackHandoffIDs.contains(id)
+    }
+
+    func beginPlaybackHandoff(id: UUID) -> PlaybackContinuationRequest? {
+        guard !hasAcceptedPlaybackHandoff(id: id),
+              isPlaying == false, engine.isPlaying() == false, engine.isActivatingPlayback == false,
+              isInSharedListeningSession == false, currentPlaybackSource != .liveRemote else { return nil }
+        acceptedPlaybackHandoffIDs.append(id)
+        if acceptedPlaybackHandoffIDs.count > 16 { acceptedPlaybackHandoffIDs.removeFirst() }
+        pendingPlaybackHandoffID = id
+        // An explicit continuation takes precedence over a remote session
+        // that is still resolving asynchronously.
+        localPlaybackActionGeneration &+= 1
+        playbackHandoffRevision &+= 1
+        return PlaybackContinuationRequest(
+            episodeRequest: playEpisodeRequestGeneration,
+            localAction: localPlaybackActionGeneration,
+            container: ModelContainerManager.shared.preparedContainer.map(ObjectIdentifier.init),
+            handoffID: id,
+            resetGeneration: DeleteAllDataService.appliedGeneration
+        )
+    }
+
+    func endPlaybackHandoff(id: UUID, prepared: Bool) {
+        guard pendingPlaybackHandoffID == id else { return }
+        pendingPlaybackHandoffID = nil
+        if prepared { lastFollowedRemotePlaybackAt = .now }
+        playbackHandoffRevision &+= 1
+    }
+
+    func makePlaybackHandoff() -> PlaybackHandoff? {
+        guard currentPlaybackSource != .liveRemote,
+              mediaSelection == .primary,
+              pendingPlaybackHandoffID == nil,
+              isInSharedListeningSession == false,
+              isPreviewingPlaybackContinuation == false,
+              ordinaryEpisodeLoadRequest == nil,
+              isLoadingEpisodePosition == false,
+              finishingEpisodeURL == nil,
+              PlaybackProgressDefaultsStore.pendingCompletion() == nil,
+              DeleteAllDataService.hasPendingLocalReset == false,
+              DeleteAllDataService.hasPendingCloudReset == false,
+              let episode = currentEpisode,
+              episode.source == .feedDownload,
+              episode.metaData?.completionDate == nil,
+              let podcast = episode.podcast,
+              let feed = podcast.feed,
+              feed.isLikelyPrivatePodcastURL == false,
+              let enclosure = episode.url,
+              enclosure == activePlaybackEpisodeURL else { return nil }
+        if let kind = podcast.metaData?.accessKindRawValue, kind != PodcastAccessKind.publicFeed.rawValue {
+            return nil
+        }
+        let currentTime = engine.currentTime()
+        guard let position = PlaybackSessionSyncPolicy.continuationPosition(
+            currentTime, duration: currentPlaybackDuration()
+        ), isPlaying || position > 0 || episode.metaData?.lastPlayed != nil else { return nil }
+        return PlaybackHandoff(
+            feedURL: feed, episodeID: episode.stableEpisodeIdentity.episodeID, mediaURL: enclosure, position: position
+        )
+    }
+#endif
+
+    /// Valid before the library opens. Accepting a Handoff already owns a
+    /// process-wide request, and the next local playback action cancels it.
+    func isPlaybackHandoffCurrent(_ request: PlaybackContinuationRequest) -> Bool {
+        guard let handoffID = request.handoffID, pendingPlaybackHandoffID == handoffID else { return false }
+        return request.localAction == localPlaybackActionGeneration
+            && request.resetGeneration == DeleteAllDataService.appliedGeneration
+    }
+
     /// Moves a paused player to what another device did more recently. Never
     /// starts audio, and leaves a playing device or a SharePlay session alone.
     func followRemotePlaybackSessionIfNeeded() async {
+        guard pendingPlaybackHandoffID == nil else { return }
+        if isFollowingRemoteSession {
+            remotePlaybackFollowRequested = true
+            return
+        }
         guard StoreDevelopmentConfiguration.splitStoresEnabled,
-              isPlaying == false,
-              isInSharedListeningSession == false,
-              currentPlaybackSource != .liveRemote,
-              PlaybackProgressDefaultsStore.pendingCompletion() == nil,
-              ModelContainerManager.shared.heavyStoreWorkMayRunInCurrentAppState,
-              let container = ModelContainerManager.shared.preparedUserStateContainer,
-              let session = PlaybackSessionSyncPolicy.newestRemoteSession(
-                in: container,
-                excludingDeviceID: ListeningDeviceIdentity.current().id
-              ),
-              PlaybackSessionSyncPolicy.shouldFollow(
-                session,
-                handledThrough: PlaybackSessionSyncPolicy.handledThrough
-              ),
-              let episodeURL = URL(string: session.episodeURL) else { return }
-        guard let episode = await fetchEpisode(with: episodeURL) else {
-            // Not in this library yet: retry after a later import or feed fetch
-            // brings it in. A first restore asks for its feed right away (#562).
+              let request = playbackContinuationRequest(),
+              let library = ModelContainerManager.shared.preparedContainer,
+              let userState = ModelContainerManager.shared.preparedUserStateContainer else { return }
+        isFollowingRemoteSession = true
+        defer {
+            isFollowingRemoteSession = false
+            if remotePlaybackFollowRequested {
+                remotePlaybackFollowRequested = false
+                Task { await followRemotePlaybackSessionIfNeeded() }
+            }
+        }
+
+        let handledThrough = max(
+            PlaybackSessionSyncPolicy.handledThrough ?? .distantPast,
+            lastFollowedRemotePlaybackAt ?? .distantPast
+        )
+        let deviceID = ListeningDeviceIdentity.current().id
+        let target = await Task.detached(priority: .userInitiated) { () -> (RemotePlaybackSession, PersistentIdentifier?)? in
+            guard let session = PlaybackSessionSyncPolicy.newestRemoteSession(in: userState, excludingDeviceID: deviceID),
+                  PlaybackSessionSyncPolicy.shouldFollow(session, handledThrough: handledThrough) else { return nil }
+            do {
+                let episodeID = try PlaybackSessionSyncPolicy.localEpisodeID(for: session, in: library)
+                return (session, episodeID)
+            } catch {
+                return nil
+            }
+        }.value
+        guard let (session, episodeID) = target,
+              remotePlaybackFollowRequested == false,
+              isPlaybackContinuationRequestCurrent(request),
+              PlaybackSessionSyncPolicy.shouldFollow(session, handledThrough: PlaybackSessionSyncPolicy.handledThrough) else {
+            return
+        }
+        guard let episodeID else {
+            // The session stays eligible for the next library commit. During
+            // first restore, request its feed while the rest of the library fills.
             if LibraryBootstrapMonitor.shared.phase.isRestoring,
-               let feed = URL(string: session.feedURL) {
+               let feed = URL(string: session.feedURL), feed.host() != nil {
                 Task {
                     await ModelContainerManager.shared.hydratePendingSubscriptions(
                         requestedFeeds: [feed],
+                        requestedPriority: .currentEpisode,
                         reason: "current_playback"
                     )
                 }
             }
             return
         }
-        guard isPlaying == false else { return }
-
-        PlaybackSessionSyncPolicy.handledThrough = session.updatedAt
-        guard episode.metaData?.completionDate == nil else { return }
-
-        let position = sanitizedPosition(session.position)
-        isFollowingRemoteSession = true
-        defer { isFollowingRemoteSession = false }
-        if episodeURL == currentEpisodeURL {
-            guard abs(position - sanitizedPosition(playPosition)) >= 2 else { return }
-            await jumpTo(time: position, protectLargeSeek: false)
-            currentEpisode?.metaData?.playPosition = position
-            PlaybackProgressDefaultsStore.removeProgress(for: episodeURL)
-        } else {
-            await playEpisode(
-                episodeURL,
-                playDirectly: false,
-                startingAt: position,
-                playbackOrigin: .synchronization,
-                skipProtectionBehavior: .ignore
-            )
+        if await preparePlaybackContinuation(episodeID: episodeID, position: session.position, request: request) {
+            lastFollowedRemotePlaybackAt = session.updatedAt
         }
+    }
+
+    /// Captures the local intent before a continuation resolves its episode.
+    func playbackContinuationRequest() -> PlaybackContinuationRequest? {
+        guard let library = ModelContainerManager.shared.preparedContainer else { return nil }
+        let request = PlaybackContinuationRequest(
+            episodeRequest: playEpisodeRequestGeneration,
+            localAction: localPlaybackActionGeneration,
+            container: ObjectIdentifier(library),
+            handoffID: nil,
+            resetGeneration: DeleteAllDataService.appliedGeneration
+        )
+        return isPlaybackContinuationRequestCurrent(request) ? request : nil
+    }
+
+    private func isPlaybackContinuationRequestCurrent(_ request: PlaybackContinuationRequest) -> Bool {
+        guard Task.isCancelled == false,
+              ordinaryEpisodeLoadRequest == nil,
+              isLoadingEpisodePosition == false,
+              isPlaying == false,
+              engine.isPlaying() == false,
+              engine.isActivatingPlayback == false,
+              isInSharedListeningSession == false,
+              currentPlaybackSource != .liveRemote,
+              PlaybackProgressDefaultsStore.pendingCompletion() == nil,
+              DeleteAllDataService.hasPendingLocalReset == false,
+              DeleteAllDataService.hasPendingCloudReset == false,
+              request.resetGeneration == DeleteAllDataService.appliedGeneration,
+              ModelContainerManager.shared.heavyStoreWorkMayRunInCurrentAppState,
+              let library = ModelContainerManager.shared.preparedContainer else { return false }
+        if let container = request.container, container != ObjectIdentifier(library) { return false }
+        if request.handoffID != nil { return isPlaybackHandoffCurrent(request) }
+        return pendingPlaybackHandoffID == nil && !remotePlaybackFollowRequested
+            && request.episodeRequest == playEpisodeRequestGeneration
+            && request.localAction == localPlaybackActionGeneration
+    }
+
+    /// Prepares a primary media item at the accepted position while remaining
+    /// paused. It never uses the ordinary play path, which finalizes the prior
+    /// episode and moves the new one within the active playlist.
+    @discardableResult
+    func preparePlaybackContinuation(
+        episodeID: PersistentIdentifier,
+        position: TimeInterval,
+        request: PlaybackContinuationRequest
+    ) async -> Bool {
+        guard isPlaybackContinuationRequestCurrent(request),
+              let library = ModelContainerManager.shared.preparedContainer,
+              let episode: Episode = library.mainContext.existingModel(for: episodeID),
+              episode.metaData?.completionDate == nil,
+              let episodeURL = episode.url else { return false }
+        playbackContinuationPreparationGeneration &+= 1
+        let preparation = playbackContinuationPreparationGeneration
+        let speedRevision = playbackSpeedSelectionRevision
+
+        let episodeAlreadyLoaded = currentEpisode?.persistentModelID == episodeID
+            && activePlaybackEpisodeURL == episodeURL && engine.avPlayer.currentItem != nil
+        guard let position = PlaybackSessionSyncPolicy.continuationPosition(
+            position, duration: episodeAlreadyLoaded ? currentPlaybackDuration() : episode.duration
+        ) else { return false }
+        if episodeAlreadyLoaded {
+            guard currentPlaybackUsesAlternateMedia == false else { return false }
+            if abs(position - engine.currentTime()) < 0.1 {
+                playEpisodeRequestGeneration &+= 1
+                return true
+            }
+        }
+
+        let time = CMTime(seconds: position, preferredTimescale: 600)
+        let feed = episode.podcast?.feed
+        let localFile = episode.localFile
+        guard time.isNumeric,
+              let playback = playbackItem(for: episode, mediaSelection: .primary),
+              playback.source != .remote || (episode.podcast?.metaData?.credentialState ?? .available) == .available else {
+            return false
+        }
+        async let playlistID = Task.detached(priority: .userInitiated) {
+            Self.continuationPlaylistID(for: episodeID, in: library)
+        }.value
+        let settings = await settingsActor?.effectiveSettings(for: feed)
+        guard isPlaybackContinuationRequestCurrent(request),
+              playbackContinuationPreparationGeneration == preparation else { return false }
+
+        // The installed item belongs to the listener until a replacement is
+        // ready. Even a same-episode rewind is performed on a separate item.
+        let item = playback.item
+        let completed = await Self.prepareContinuationItem(item, at: time)
+        let playbackPlaylistID = await playlistID
+        guard completed,
+              isPlaybackContinuationRequestCurrent(request),
+              playbackContinuationPreparationGeneration == preparation,
+              ModelContainerManager.shared.preparedContainer === library else { return false }
+
+        // A refresh or deletion in a different context can commit while media
+        // opens. Recheck the stored enclosure before installing its timeline.
+        let verificationContext = ModelContext(library)
+        guard let storedEpisode: Episode = verificationContext.existingModel(for: episodeID),
+              storedEpisode.url == episodeURL,
+              storedEpisode.podcast?.feed == feed,
+              storedEpisode.metaData?.completionDate == nil,
+              PlaybackSessionSyncPolicy.continuationPosition(position, duration: storedEpisode.duration) != nil,
+              playback.source != .local || storedEpisode.localFile == localFile,
+              playback.source != .remote || (storedEpisode.podcast?.metaData?.credentialState ?? .available) == .available,
+              let episode: Episode = library.mainContext.existingModel(for: episodeID),
+              episode.url == episodeURL else { return false }
+
+        isPreviewingPlaybackContinuation = true
+        pendingSkipProtectionOrigin = nil
+        currentEpisode = episode
+        currentEpisodeURL = episodeURL
+        currentLiveItem = nil
+        finishingEpisodeURL = nil
+        currentPlaybackPlaylistID = playbackPlaylistID
+        mediaSelection = .primary
+        currentPlaybackSource = playback.source
+        currentPlaybackUsesAlternateMedia = false
+        updateTranscriptPlaybackMetadata(for: episode, playback: playback)
+        TranscriptSynchronizationStore.shared.removeTimeline(for: episodeURL)
+        let generation = advancePlaybackLoadGeneration()
+        resetSilenceGapReduction(updateEngine: false)
+#if !os(watchOS)
+        currentAudioPlaybackProcessor = nil
+#endif
+        withdrawAdvertisementEvidence()
+        ruleDerivedAdvertisementChapterIDs.removeAll()
+        engine.replaceCurrentItem(with: item)
+        activePlaybackEpisodeURL = episodeURL
+        playEpisodeRequestGeneration &+= 1
+        playPosition = position
+        applySkipSettings(settings)
+        introSkipSeconds = Double(settings?.cutFront ?? 0)
+        outroSkipSeconds = Double(settings?.cutEnd ?? 0)
+        if let settings, playbackSpeedSelectionRevision == speedRevision {
+            applySavedPlaybackSpeed(settings.playbackSpeed, using: beginPlaybackSpeedLoad())
+        }
+        updateChapters()
+        configureOutroBoundaryObserver()
+        schedulePlaybackAudioProcessing(
+            for: item, episodeURL: episodeURL, generation: generation, preloaded: settings
+        )
+        _ = updateCurrentChapter()
+        updateChapterProgress()
         lastPublishedPlaybackSession = (episodeURL, position, false)
+        setupStaticNowPlayingInfo()
+        return true
+    }
+
+    static func prepareContinuationItem(_ item: AVPlayerItem, at time: CMTime) async -> Bool {
+        guard time.isNumeric else { return false }
+        let timeout = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            item.cancelPendingSeeks()
+        }
+        defer { timeout.cancel() }
+        let completed = await item.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+        return completed && item.status != .failed && abs(item.currentTime().seconds - time.seconds) < 0.5
+    }
+
+    /// Preserves the normal completion target without repairing preferences
+    /// or creating a queue just because a paused continuation is prepared.
+    nonisolated private static func continuationPlaylistID(
+        for episodeID: PersistentIdentifier, in container: ModelContainer
+    ) -> UUID? {
+        let context = ModelContext(container)
+        guard let playlists = try? context.fetch(FetchDescriptor<Playlist>()) else { return nil }
+        let manual = Playlist.manualVisibleSorted(playlists)
+        let selected = Playlist.resolvePlaylistID(from: UserDefaults.standard.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID))
+        let defaultID = Playlist.existingDefaultQueue(in: context)?.id
+        guard let id = (manual.first { $0.id == selected }
+            ?? manual.first { $0.id == defaultID }
+            ?? manual.first)?.id else { return nil }
+        var descriptor = FetchDescriptor<PlaylistEntry>(predicate: #Predicate { entry in
+            entry.playlist?.id == id && entry.episode?.persistentModelID == episodeID
+        })
+        descriptor.fetchLimit = 1
+        return (try? context.fetchCount(descriptor)) == 1 ? id : nil
     }
 
     func cachePlaybackStateForRecovery() {
@@ -3110,9 +3383,17 @@ class Player {
 
     func reloadPlaybackStateFromPersistenceIfNeeded() async {
         guard !isPlaying,
+              isPreviewingPlaybackContinuation == false,
               let currentEpisodeURL,
-              currentEpisode != nil,
-              let snapshot = await episodeActor?.playbackStateSnapshot(for: currentEpisodeURL) else {
+              currentEpisode != nil else { return }
+        let action = localPlaybackActionGeneration
+        let request = playEpisodeRequestGeneration
+        guard let snapshot = await episodeActor?.playbackStateSnapshot(for: currentEpisodeURL),
+              self.currentEpisodeURL == currentEpisodeURL,
+              localPlaybackActionGeneration == action,
+              playEpisodeRequestGeneration == request,
+              isPreviewingPlaybackContinuation == false,
+              isPlaying == false else {
             return
         }
 
@@ -3240,7 +3521,8 @@ class Player {
     }
 
     private func snapshotCurrentEpisodeForFastSwitch(episodeURL: URL) async -> EpisodeUnloadSnapshot? {
-        guard currentEpisodeURL == episodeURL,
+        guard isPreviewingPlaybackContinuation == false,
+              currentEpisodeURL == episodeURL,
               activePlaybackEpisodeURL == episodeURL,
               currentEpisode?.url == episodeURL,
               currentPlaybackSource != .liveRemote else {
@@ -3349,6 +3631,7 @@ class Player {
 
     private func unloadEpisode(episodeURL: URL, finishedPlayback: Bool = false) async {
         playEpisodeRequestGeneration &+= 1
+        let wasPreviewing = isPreviewingPlaybackContinuation && currentEpisodeURL == episodeURL
         if currentEpisodeURL == episodeURL, finishedPlayback == false {
             await captureCurrentPlaybackStateFromEngine(force: true)
         } else if finishedPlayback {
@@ -3357,7 +3640,11 @@ class Player {
 
         let episode = (currentEpisode?.url == episodeURL) ? currentEpisode : await fetchEpisode(with: episodeURL)
         guard let episode else { return }
-        let shouldRequeueUnfinishedEpisode = await shouldRequeueEpisodeOnUnload(episode, episodeURL: episodeURL)
+        let shouldRequeueUnfinishedEpisode = if wasPreviewing {
+            false
+        } else {
+            await shouldRequeueEpisodeOnUnload(episode, episodeURL: episodeURL)
+        }
         AppDiagnostics.log(
             "unloadEpisode url=\(episodeURL.redactedPodcastURLString) finishedPlayback=\(finishedPlayback) playProgress=\(episode.playProgress)"
         )
@@ -3397,11 +3684,13 @@ class Player {
         currentAudioPlaybackProcessor = nil
 #endif
         lastProgressSaveDate = .distantPast
+        isPreviewingPlaybackContinuation = false
         if let container = ModelContainerManager.shared.preparedContainer {
             await PlayNextWidgetSync.refresh(using: container, currentEpisodeURL: nil)
         }
         WatchSyncCoordinator.refreshSoon(force: true)
 
+        guard wasPreviewing == false else { return }
         if finishedPlayback || episode.playProgress >= progressThreshold {
             await episodeActor?.setCompletionDate(episodeURL: episodeURL)
             await episodeActor?.moveToHistory(episodeURL: episodeURL)
@@ -3446,9 +3735,19 @@ class Player {
         playbackOrigin: PlaybackRequestOrigin = .userInitiated,
         skipProtectionBehavior: SkipProtectionBehavior = .protect
     ) async {
+        if playbackOrigin == .restoration, playDirectly == false, pendingPlaybackHandoffID != nil { return }
+        if playbackOrigin != .restoration { localPlaybackActionGeneration &+= 1 }
         pendingSiriMediaPlaybackSnapshot = nil
         playEpisodeRequestGeneration &+= 1
         let requestGeneration = playEpisodeRequestGeneration
+        ordinaryEpisodeLoadRequest = requestGeneration
+        playbackHandoffRevision &+= 1
+        defer {
+            if ordinaryEpisodeLoadRequest == requestGeneration {
+                ordinaryEpisodeLoadRequest = nil
+                playbackHandoffRevision &+= 1
+            }
+        }
         func isLatestRequest() -> Bool {
             requestGeneration == playEpisodeRequestGeneration
         }
@@ -3529,6 +3828,7 @@ class Player {
             for: episode
         )
 
+        isPreviewingPlaybackContinuation = false
         currentEpisode = episode
         currentLiveItem = nil
         if currentPlaybackSource == .liveRemote {
@@ -4408,6 +4708,8 @@ class Player {
         preparePlaybackSource: Bool,
         reloadSkipDurations: Bool = true
     ) {
+        isPreviewingPlaybackContinuation = false
+        playbackHandoffRevision &+= 1
         unexpectedPauseReconciliationTask?.cancel()
         unexpectedPauseReconciliationTask = nil
         let desiredRate = playbackRate
@@ -4461,6 +4763,7 @@ class Player {
     }
 
     private func transitionToPaused(pauseEngine: Bool) {
+        playbackHandoffRevision &+= 1
         unexpectedPauseReconciliationTask?.cancel()
         unexpectedPauseReconciliationTask = nil
         pendingSiriMediaPlaybackSnapshot = nil
@@ -4475,6 +4778,10 @@ class Player {
         stopPlaybackUpdates()
         let pausePosition = sanitizedPosition(engine.currentTime())
         let pauseDuration = sanitizedPosition(engine.currentItemDuration())
+        let pausedEpisode = currentPlaybackSource != .liveRemote && isPreviewingPlaybackContinuation == false
+            ? currentEpisodeURL : nil
+        let pauseSilenceGapTimeSaved = pendingSilenceGapTimeSavedSeconds
+        if pausedEpisode != nil { pendingSilenceGapTimeSavedSeconds = 0 }
         if pauseDuration > 0,
            pausePosition / pauseDuration >= 0.99,
            pausePosition < pauseDuration {
@@ -4484,13 +4791,19 @@ class Player {
         }
         updateNowPlayingInfo()
         Task {
-            await captureCurrentPlaybackStateFromEngine(force: true)
-            await PlayNextWidgetSync.publishPlaybackState()
-
-            if currentEpisode != nil, currentPlaybackSource != .liveRemote {
-                await flushSilenceGapTimeSaved()
-                await playSessionTracker?.pauseSession(at: playPosition)
+            if let pausedEpisode {
+                if pausedEpisode == currentEpisodeURL, isPlaying {
+                    await playSessionTracker?.recordSilenceGapTimeSaved(pauseSilenceGapTimeSaved, episodeURL: pausedEpisode)
+                } else {
+                    await playSessionTracker?.pauseSession(
+                        at: pausePosition, episodeURL: pausedEpisode, silenceGapTimeSaved: pauseSilenceGapTimeSaved
+                    )
+                }
             }
+            if let pausedEpisode, pausedEpisode == currentEpisodeURL, isPlaying == false {
+                await captureCurrentPlaybackStateFromEngine(force: true)
+            }
+            await PlayNextWidgetSync.publishPlaybackState()
             WatchSyncCoordinator.refreshSoon(force: true)
         }
     }
@@ -4566,6 +4879,7 @@ class Player {
     }
 
     func play(origin: PlaybackRequestOrigin = .userInitiated){
+        localPlaybackActionGeneration &+= 1
         StoreLaunchTimer.recordMilestone("play_command")
         playbackStartTimer = PlaybackStartTimer(kind: "resume")
         if origin == .userInitiated {
@@ -4631,6 +4945,7 @@ class Player {
     
 
     func pause() {
+        localPlaybackActionGeneration &+= 1
         transitionToPaused(pauseEngine: true)
     }
     
@@ -4682,6 +4997,8 @@ class Player {
 
     func jumpTo(time: Double, protectLargeSeek: Bool = true) async {
         guard currentPlaybackSource != .liveRemote else { return }
+        localPlaybackActionGeneration &+= 1
+        isPreviewingPlaybackContinuation = false
         let safeTime = max(0, time)
         cancelChapterSleepTimerForManualSeekIfNeeded(to: safeTime)
         if protectLargeSeek,
@@ -4703,18 +5020,21 @@ class Player {
         await engine.seek(to: cmTime)
 
         playPosition = safeTime
+        playbackHandoffRevision &+= 1
         updateNowPlayingInfo()
         await PlayNextWidgetSync.publishPlaybackState()
         _ = updateCurrentChapter()
         updateChapterProgress()
         cacheCurrentPlaybackState()
         await skipOverChapters()
-        if isPlaying == false, isFollowingRemoteSession == false, isLoadingEpisodePosition == false {
+        if isPlaying == false, isLoadingEpisodePosition == false {
             await saveCurrentPlaybackState(force: true)
         }
     }
     
     func setRate(_ rate: Float){
+        localPlaybackActionGeneration &+= 1
+        if rate > 0 { isPreviewingPlaybackContinuation = false }
         Task { await engine.setRate(rate) }
         isPlaying = rate > 0
         playbackRate = rate
@@ -5230,6 +5550,7 @@ class Player {
 
 
     private func handlePlaybackFinished() {
+        guard isPreviewingPlaybackContinuation == false else { return }
         stopPlaybackUpdates()
         let finishedEpisodeURL = currentEpisodeURL
         guard let finishedEpisodeURL else {
@@ -5241,6 +5562,7 @@ class Player {
             return
         }
         finishingEpisodeURL = finishedEpisodeURL
+        playbackHandoffRevision &+= 1
         let finalPlaybackPosition = max(playPosition, currentEpisode?.duration ?? 0.0)
         let playbackPlaylistID = currentPlaybackPlaylistID
         let episodeToken = SHA256.hash(data: Data(finishedEpisodeURL.absoluteString.utf8))

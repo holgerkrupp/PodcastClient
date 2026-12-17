@@ -36,6 +36,13 @@ struct ContentView: View {
     @State private var didRestoreSelection = false
     @State private var showOnboarding: Bool = false
     @State private var showVisualDesignWhatsNew = false
+#if os(iOS) || os(macOS)
+    @Environment(\.playbackHandoffSceneState) private var playbackHandoffSceneState
+    @State private var opensHandoffAfterSetupDismisses = false
+#if os(macOS)
+    @Environment(\.openWindow) private var openHandoffWindow
+#endif
+#endif
     @State private var didEvaluateOnboardingLaunch = false
     @State private var didCompleteInitialContentLoad = false
     @State private var sharedEpisodeRecovery: SharedEpisodeRecovery?
@@ -252,6 +259,9 @@ struct ContentView: View {
         .sheet(isPresented: $showOnboarding, onDismiss: {
             didCompleteOnboarding = true
             didAcknowledgeVisualDesignWhatsNew = true
+#if os(iOS) || os(macOS)
+            openHandoffAfterSetupIfNeeded()
+#endif
             evaluateVisualDesignWhatsNewIfNeeded()
         }) {
             OnboardingView(
@@ -260,6 +270,9 @@ struct ContentView: View {
                 .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showVisualDesignWhatsNew, onDismiss: {
+#if os(iOS) || os(macOS)
+            openHandoffAfterSetupIfNeeded()
+#endif
             evaluateVisualDesignWhatsNewIfNeeded()
         }) {
             VisualDesignWhatsNewSheet {
@@ -268,6 +281,25 @@ struct ContentView: View {
             }
             .interactiveDismissDisabled()
         }
+#if os(iOS) || os(macOS)
+        .onChange(of: playbackHandoffSceneState, initial: true) { _, state in
+            switch state {
+            case .ready:
+                opensHandoffAfterSetupDismisses = true
+                if showOnboarding || showVisualDesignWhatsNew {
+                    showOnboarding = false
+                    showVisualDesignWhatsNew = false
+                } else {
+                    openHandoffAfterSetupIfNeeded()
+                }
+            case nil:
+                evaluateOnboardingLaunchIfNeeded()
+                evaluateVisualDesignWhatsNewIfNeeded()
+            case .resolving:
+                break
+            }
+        }
+#endif
         .onChange(of: subscribedPodcastCount) { _, _ in
             evaluateOnboardingLaunchIfNeeded()
             evaluateVisualDesignWhatsNewIfNeeded()
@@ -610,6 +642,9 @@ struct ContentView: View {
     }
 
     private func evaluateOnboardingLaunchIfNeeded() {
+#if os(iOS) || os(macOS)
+        guard playbackHandoffSceneState == nil else { return }
+#endif
         guard didEvaluateOnboardingLaunch == false else { return }
         guard let subscribedPodcastCount else { return }
         didEvaluateOnboardingLaunch = true
@@ -625,6 +660,9 @@ struct ContentView: View {
     }
 
     private func evaluateVisualDesignWhatsNewIfNeeded() {
+#if os(iOS) || os(macOS)
+        guard playbackHandoffSceneState == nil else { return }
+#endif
         guard didCompleteOnboarding,
               didAcknowledgeVisualDesignWhatsNew == false,
               showOnboarding == false,
@@ -634,6 +672,19 @@ struct ContentView: View {
               navigation.isPlayerPresented == false else { return }
         showVisualDesignWhatsNew = true
     }
+
+#if os(iOS) || os(macOS)
+    private func openHandoffAfterSetupIfNeeded() {
+        guard opensHandoffAfterSetupDismisses else { return }
+        opensHandoffAfterSetupDismisses = false
+#if os(macOS)
+        openHandoffWindow(id: AppWindowID.player)
+#else
+        PlayerOpeningPerformance.beginOpen()
+        navigation.isPlayerPresented = true
+#endif
+    }
+#endif
 
     private var visualDesignPresentationSignature: String {
         [

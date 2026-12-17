@@ -300,6 +300,25 @@ final class PlaybackAudioEnhancementTests: XCTestCase {
         XCTAssertTrue(summaries.contains { ($0.playbackRateTimeSavedSeconds ?? 0) > 0 })
     }
 
+    func testLatePauseDoesNotCloseADifferentEpisodesSession() async throws {
+        let fixture = try makeSettingsFixture()
+        let currentURL = URL(string: "https://example.com/current.mp3")!
+        let previousURL = URL(string: "https://example.com/previous.mp3")!
+        let episode = Episode(guid: "current", title: "Current", url: currentURL, podcast: fixture.podcast)
+        fixture.context.insert(episode)
+        try fixture.context.save()
+
+        let actor = PlaySessionTrackerActor(modelContainer: fixture.container)
+        await actor.startOrUpdateSession(episodeURL: currentURL, position: 100, rate: 1, appVersion: "test")
+        await actor.pauseSession(at: 15, episodeURL: previousURL, silenceGapTimeSaved: 8)
+        await actor.pauseSession(at: 110, episodeURL: currentURL, silenceGapTimeSaved: 2)
+
+        let context = ModelContext(fixture.container)
+        let session = try XCTUnwrap(try context.fetch(FetchDescriptor<PlaySession>()).first)
+        XCTAssertEqual(session.endPosition, 110)
+        XCTAssertEqual(session.silenceGapTimeSavedSeconds, 2)
+    }
+
     func testPlaybackRateSavingsDoesNotDoubleCountOverlappingUnorderedSegments() {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let end = start.addingTimeInterval(100)

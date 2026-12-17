@@ -16,14 +16,15 @@ struct RemotePlaybackSession: Sendable, Equatable {
     let isPlaying: Bool
     let updatedAt: Date
     var feedURL: String = ""
+    var episodeID: String = ""
 }
 
 enum PlaybackSessionSyncPolicy {
     private static let handledThroughKey = "playbackSession.handledThrough"
 
-    /// Newest session this device published or already followed. Keeping it in
-    /// defaults covers a publish still waiting in the outbox, which the store
-    /// cannot show yet.
+    /// Newest local session this device published. Keeping it in defaults
+    /// covers a publish still waiting in the outbox. A remote preview uses an
+    /// in-memory cursor so an untouched preview can be offered again on launch.
     @MainActor
     static var handledThrough: Date? {
         get { UserDefaults.standard.object(forKey: handledThroughKey) as? Date }
@@ -43,7 +44,7 @@ enum PlaybackSessionSyncPolicy {
         let context = ModelContext(container)
         var descriptor = FetchDescriptor<PlaybackSessionSync>(
             predicate: #Predicate { $0.id != deviceID },
-            sortBy: [SortDescriptor(\PlaybackSessionSync.updatedAt, order: .reverse)]
+            sortBy: [SortDescriptor(\PlaybackSessionSync.updatedAt, order: .reverse), SortDescriptor(\PlaybackSessionSync.id)]
         )
         descriptor.fetchLimit = 1
         guard let row = try? context.fetch(descriptor).first else { return nil }
@@ -52,8 +53,58 @@ enum PlaybackSessionSyncPolicy {
             position: row.position,
             isPlaying: row.isPlaying,
             updatedAt: row.updatedAt,
-            feedURL: row.feedURL
+            feedURL: row.feedURL,
+            episodeID: row.episodeID
         )
+    }
+
+    /// Resolve within the same feed. Older rows without episode identity can
+    /// still use the enclosure, provided it identifies one unambiguous episode.
+    static func localEpisodeID(for session: RemotePlaybackSession, in container: ModelContainer) throws -> PersistentIdentifier? {
+        guard let enclosure = URL(string: session.episodeURL),
+              let scheme = enclosure.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), enclosure.host() != nil else { return nil }
+        let context = ModelContext(container)
+        let feedKeys = session.feedURL.isEmpty
+            ? [] : URL(string: session.feedURL)?.podcastFeedComparisonKeys ?? []
+        let hasIdentity = session.episodeID.isEmpty == false
+
+        func matches(_ episode: Episode) -> Bool {
+            if feedKeys.isEmpty == false {
+                guard let feed = episode.podcast?.feed,
+                      feed.podcastFeedComparisonKeys.isDisjoint(with: feedKeys) == false else { return false }
+            }
+            return hasIdentity == false || episode.stableEpisodeIdentity.episodeID == session.episodeID
+        }
+
+        let exact = try context.fetch(FetchDescriptor<Episode>(predicate: #Predicate { $0.url == enclosure }))
+            .filter(matches)
+        if exact.count == 1 { return exact.first?.persistentModelID }
+        guard exact.isEmpty, feedKeys.isEmpty == false, session.episodeID.hasPrefix("guid:") else { return nil }
+
+        // A feed or enclosure spelling can change. A GUID alone cannot prove
+        // that a different enclosure has the same playback timeline.
+        let guid = String(session.episodeID.dropFirst("guid:".count))
+        let enclosureKey = enclosedTimelineURL(enclosure)
+        let candidates = try context.fetch(FetchDescriptor<Episode>(predicate: #Predicate { $0.guid == guid }))
+            .filter { episode in
+                matches(episode) && episode.url.flatMap(enclosedTimelineURL) == enclosureKey
+            }
+        return candidates.count == 1 ? candidates.first?.persistentModelID : nil
+    }
+
+    private static func enclosedTimelineURL(_ url: URL) -> URL? {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        components.host = components.host?.lowercased()
+        components.scheme = components.scheme?.lowercased()
+        components.fragment = nil
+        return components.url
+    }
+
+    static func continuationPosition(_ position: TimeInterval, duration: TimeInterval?) -> TimeInterval? {
+        guard position.isFinite, position >= 0 else { return nil }
+        if let duration, duration.isFinite, duration > 0, position >= duration { return nil }
+        return position
     }
 }
 

@@ -6521,6 +6521,22 @@
         }
       }
     },
+    "Continue listening in Up Next" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Up Next weiterhören"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer l’écoute dans Up Next"
+          }
+        }
+      }
+    },
     "Continue listening and control your podcast." : {
       "localizations" : {
         "de" : {
@@ -16194,6 +16210,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "hors connexion"
+          }
+        }
+      }
+    },
+    "Handoff paused because playback changed on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handoff wurde angehalten, weil sich die Wiedergabe auf diesem Gerät geändert hat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Handoff s’est interrompu, car la lecture a changé sur cet appareil."
+          }
+        }
+      }
+    },
+    "Opening episode from Handoff…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folge über Handoff öffnen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouverture de l’épisode avec Handoff…"
           }
         }
       }
@@ -28121,6 +28169,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cet épisode n'a pas pu être chargé."
+          }
+        }
+      }
+    },
+    "This episode couldn’t be opened. Find it in your library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Folge konnte nicht geöffnet werden. Du findest sie in deiner Mediathek."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’ouvrir cet épisode. Retrouvez-le dans votre bibliothèque."
           }
         }
       }
