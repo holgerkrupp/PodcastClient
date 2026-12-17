@@ -271,6 +271,34 @@ extension SubscriptionHydrationScheduler {
 // MARK: - Bounded worker pool (#483)
 
 extension SubscriptionHydrationScheduler {
+    struct WorkItem: Sendable {
+        let key: String
+        let feed: URL
+        let explicit: Bool
+        let priority: Priority
+    }
+
+    /// Promote a buffered feed in place when a resume request makes it more
+    /// urgent. Match exact normalized request keys, since a path or query
+    /// can distinguish real feed endpoints.
+    static func enqueueExplicitRequest(_ request: WorkItem, in queue: inout [WorkItem], stubs: inout [WorkItem]) {
+        func matches(_ item: WorkItem) -> Bool {
+            item.key == request.key
+        }
+
+        let bufferedPriority = stubs.lazy.filter(matches).map(\.priority).min()
+        stubs.removeAll(where: matches)
+        let priority = min(request.priority, bufferedPriority ?? request.priority)
+        if let index = queue.firstIndex(where: matches) {
+            let existing = queue[index]
+            if priority < existing.priority {
+                queue[index] = WorkItem(key: existing.key, feed: existing.feed, explicit: true, priority: priority)
+            }
+        } else {
+            queue.append(WorkItem(key: request.key, feed: request.feed, explicit: true, priority: priority))
+        }
+    }
+
     /// Foreground restore overlaps up to this many feed fetches. SwiftData
     /// writes stay serialized by `PodcastFeedCommitCoordinator`.
     static func foregroundConcurrency() -> Int {

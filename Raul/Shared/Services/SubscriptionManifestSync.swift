@@ -1,6 +1,10 @@
 import Foundation
 import SwiftData
 
+extension Notification.Name {
+    static let userStateSubscriptionsDidProject = Notification.Name("userStateSubscriptionsDidProject")
+}
+
 struct SubscriptionManifest: Codable, Sendable {
     static let currentSchemaVersion = 2
 
@@ -76,11 +80,9 @@ enum SubscriptionManifestSync {
     private static let deletedFeedsKey = "subscriptionManifest.deletedFeeds.v1"
     private static let maximumRememberedDeletions = 250
     private static let deletionMemoryDuration: TimeInterval = 180 * 24 * 60 * 60
-    private static let bootstrapEpisodeLimit = 25
-    private static let bootstrapConcurrency = 3
-
     static func loadManifest(
-        credentialStore: any PodcastCredentialStore = PodcastCredentialStoreProvider.current
+        credentialStore: any PodcastCredentialStore = PodcastCredentialStoreProvider.current,
+        persistsSanitization: Bool = true
     ) -> SubscriptionManifest? {
         let store = NSUbiquitousKeyValueStore.default
         store.synchronize()
@@ -126,9 +128,8 @@ enum SubscriptionManifestSync {
         guard didSanitize == false else {
             var sanitizedManifest = manifest
             sanitizedManifest.entries = sanitizedEntries
-            sanitizedManifest.updatedAt = Date()
             sanitizedManifest.resetGeneration = resetGeneration
-            save(sanitizedManifest)
+            if persistsSanitization { save(sanitizedManifest) }
             return sanitizedManifest
         }
         return manifest
@@ -138,12 +139,18 @@ enum SubscriptionManifestSync {
         modelContainer: ModelContainer,
         allowEmpty: Bool = false
     ) async {
+        // A still-restoring device can have provisional manifest stubs. Its
+        // local subscription list cannot replace the last complete manifest.
+        guard await LibraryBootstrapMonitor.shared.isInitialRestorePending == false else { return }
         // The previously published entries carry the newest episode of every
         // feed. Handing them to the actor lets it skip the episode lookup for
         // podcasts that have not been refreshed since.
         let previousEntries = entriesByFeedKey(in: loadManifest())
         let manifest = await SubscriptionManifestModelActor(modelContainer: modelContainer)
             .makeManifest(previousEntries: previousEntries, deletedFeeds: deletedFeeds())
+        guard await LibraryBootstrapMonitor.shared.isInitialRestorePending == false,
+              DeleteAllDataService.hasPendingLocalReset == false,
+              DeleteAllDataService.hasPendingCloudReset == false else { return }
         guard allowEmpty || manifest.entries.isEmpty == false else { return }
         forgetDeletions(for: manifest.entries)
         save(manifest)
@@ -177,42 +184,44 @@ enum SubscriptionManifestSync {
         credentialStore: any PodcastCredentialStore = PodcastCredentialStoreProvider.current
     ) async -> SubscriptionManifestRestoreResult? {
         guard DeleteAllDataService.hasPendingLocalReset == false,
-              DeleteAllDataService.hasPendingCloudReset == false else { return nil }
-        guard var manifest = loadManifest(credentialStore: credentialStore),
+              DeleteAllDataService.hasPendingCloudReset == false,
+              await LibraryBootstrapMonitor.shared.isInitialRestorePending else { return nil }
+        let manager = await MainActor.run { ModelContainerManager.shared }
+        await manager.prepareSplitStores()
+        guard await DeleteAllDataService.awaitPortableStatePublicationAllowed(),
+              Task.isCancelled == false,
+              let userState = await MainActor.run(body: {
+                  manager.preparedContainer === modelContainer ? manager.preparedUserStateContainer : nil
+              }),
+              let manifest = loadManifest(credentialStore: credentialStore, persistsSanitization: false),
               manifest.entries.isEmpty == false else { return nil }
 
-        // The manifest is one shared copy that the last device to write it owns.
-        // A device with a library follows UserState instead: restoring here let
-        // an old install re-create stale feeds on every other device, and
-        // re-subscribed duplicates the import had hidden.
-        let manifestActor = SubscriptionManifestModelActor(modelContainer: modelContainer)
-        guard await manifestActor.libraryHasSubscriptions() == false else { return nil }
-
-        // KVS is recovery/bootstrap data. Once a per-feed authoritative row
-        // exists, its current value (including an unsubscribe tombstone) wins
-        // over an older device's manifest.
-        await ModelContainerManager.shared.prepareSplitStores()
-        if let userStateContainer = await MainActor.run(body: {
-            ModelContainerManager.shared.preparedUserStateContainer
-        }) {
-            manifest = filteringKnownSubscriptionTombstones(
-                in: manifest,
-                userStateContainer: userStateContainer
-            )
+        let confirmed = filteringKnownSubscriptionTombstones(in: manifest, userStateContainer: userState)
+        let local = ModelContext(modelContainer)
+        let projectedKeys = Set(((try? local.fetch(FetchDescriptor<Podcast>())) ?? []).compactMap { podcast -> String? in
+            guard podcast.isSubscribed, let feed = podcast.feed,
+                  podcast.metaData?.accessKindRawValue.map({ $0 == PodcastAccessKind.publicFeed.rawValue }) ?? true else { return nil }
+            return normalizedFeedKey(feed)
+        })
+        let feeds = confirmed.entries.compactMap { entry -> URL? in
+            guard let feed = URL(string: entry.feedURL),
+                  projectedKeys.contains(normalizedFeedKey(feed)),
+                  feed.isLikelyPrivatePodcastURL == false,
+                  entry.accessKindRawValue == PodcastAccessKind.publicFeed.rawValue
+                    || (entry.accessKindRawValue == nil && entry.accessProfileID == nil) else {
+                return nil
+            }
+            return feed
         }
-        guard manifest.entries.isEmpty == false else { return nil }
+        guard !feeds.isEmpty, !Task.isCancelled,
+              DeleteAllDataService.hasPendingLocalReset == false else { return nil }
 
-        let restoreResult = await manifestActor
-            .restoreWithStatus(
-                manifest,
-                deletedFeeds: deletedFeeds(),
-                credentialStore: credentialStore
-            )
-
-        if restoreResult.feedsToBootstrap.isEmpty == false {
-            await bootstrap(restoreResult.feedsToBootstrap, modelContainer: modelContainer)
-        }
-        return restoreResult
+        // The manifest supplies feed requests for already projected stubs.
+        // UserState alone creates subscriptions and applies deletions.
+        await manager.hydratePendingSubscriptions(
+            requestedFeeds: feeds, in: modelContainer, reason: "subscription_manifest"
+        )
+        return SubscriptionManifestRestoreResult(feedsToBootstrap: feeds)
     }
 
     static func filteringKnownSubscriptionTombstones(
@@ -221,20 +230,33 @@ enum SubscriptionManifestSync {
     ) -> SubscriptionManifest {
         var filtered = manifest
         let context = ModelContext(userStateContainer)
-        filtered.entries = manifest.entries.filter { entry in
-            guard let feedURL = URL(string: entry.feedURL) else { return false }
-            var newestRecord: SubscriptionSync?
-            for key in feedURL.podcastFeedComparisonKeys {
-                let descriptor = FetchDescriptor<SubscriptionSync>(
-                    predicate: #Predicate<SubscriptionSync> { $0.id == key }
-                )
-                if let record = try? context.fetch(descriptor).first,
-                   newestRecord.map({ $0.updatedAt < record.updatedAt }) ?? true {
-                    newestRecord = record
+        do {
+            filtered.entries = try manifest.entries.filter { entry in
+                guard let feedURL = URL(string: entry.feedURL) else { return false }
+                let keys = Array(feedURL.podcastFeedComparisonKeys.union([normalizedFeedKey(feedURL)]))
+                var records = try context.fetch(FetchDescriptor<SubscriptionSync>(
+                    predicate: #Predicate<SubscriptionSync> { keys.contains($0.id) }
+                ))
+                var profileIDs = Set(records.compactMap(\.accessProfileID))
+                if let profileID = entry.accessProfileID { profileIDs.insert(profileID) }
+                for profileID in profileIDs {
+                    records += try context.fetch(FetchDescriptor<SubscriptionSync>(
+                        predicate: #Predicate<SubscriptionSync> { $0.accessProfileID == profileID }
+                    ))
                 }
+                guard let newest = records.max(by: { lhs, rhs in
+                    if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt < rhs.updatedAt }
+                    let lhsActive = lhs.isSubscribed && lhs.unsubscribedAt == nil
+                    let rhsActive = rhs.isSubscribed && rhs.unsubscribedAt == nil
+                    return lhsActive == rhsActive ? lhs.id < rhs.id : lhsActive
+                }) else { return false }
+                // If this profile moved, UserState will provide the current
+                // endpoint. A former alias must not become a second feed.
+                return newest.isSubscribed && newest.unsubscribedAt == nil && keys.contains(newest.id)
             }
-            guard let newestRecord else { return true }
-            return newestRecord.isSubscribed && newestRecord.unsubscribedAt == nil
+        } catch {
+            // An unreadable authority cannot prove that a stale manifest is safe.
+            filtered.entries = []
         }
         return filtered
     }
@@ -305,29 +327,6 @@ enum SubscriptionManifestSync {
         )
     }
 
-    private static func bootstrap(_ feeds: [URL], modelContainer: ModelContainer) async {
-        await withTaskGroup(of: Void.self) { group in
-            var iterator = feeds.makeIterator()
-
-            for _ in 0..<min(bootstrapConcurrency, feeds.count) {
-                guard let feed = iterator.next() else { break }
-                group.addTask {
-                    _ = try? await PodcastModelActor(modelContainer: modelContainer)
-                        .bootstrapPodcast(feed, maximumEpisodes: bootstrapEpisodeLimit)
-                }
-            }
-
-            while await group.next() != nil {
-                guard let feed = iterator.next() else { continue }
-                group.addTask {
-                    _ =  try? await PodcastModelActor(modelContainer: modelContainer)
-                        .bootstrapPodcast(feed, maximumEpisodes: bootstrapEpisodeLimit)
-                }
-            }
-        }
-
-        await publishCurrentSubscriptions(modelContainer: modelContainer)
-    }
 }
 
 @ModelActor

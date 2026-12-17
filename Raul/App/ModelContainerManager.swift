@@ -1130,11 +1130,12 @@ class ModelContainerManager: ObservableObject {
     private var requestedFeedBackoff: [String: SubscriptionHydrationScheduler.RequestBackoff] = [:]
     private var subscriptionHydrationTask: Task<Bool, Never>?
     private var subscriptionHydrationRunID: UUID?
+    private var subscriptionHydrationUsesBackgroundGrant = false
     /// A subscription change or new trigger arrived mid-run: select stubs again.
     private var subscriptionHydrationRerunRequested = false
     /// Requests are pulled live by the running worker pool, so a request that
     /// arrives mid-run is fetched in priority order rather than waiting.
-    private var pendingHydrationRequests: [String: URL] = [:]
+    private var pendingHydrationRequests: [String: (feed: URL, priority: SubscriptionHydrationScheduler.Priority)] = [:]
     private var hydrationIgnoresFailureBackoff = false
     /// Referenced feeds committed since the last incremental publication.
     private var hydrationPublishPendingFeeds: Set<String> = []
@@ -1209,6 +1210,7 @@ class ModelContainerManager: ObservableObject {
             .diagnostics(for: .userState)?.lastExportEventID
         DeleteAllDataService.setExportBaselineEventID(priorExportEventID)
         await FeedRefreshCoordinator.shared.pauseForFullReset()
+        await stopSubscriptionHydrationForReset()
         Player.shared.pause()
         Player.shared.currentEpisode = nil
         Player.shared.currentEpisodeURL = nil
@@ -3852,6 +3854,7 @@ class ModelContainerManager: ObservableObject {
             try? await SideloadingCoordinator.shared.syncEnabledState(false)
             await DownloadManager.shared.cancelAllAndClear()
             await FeedRefreshCoordinator.shared.pauseForFullReset()
+            await stopSubscriptionHydrationForReset()
             deferredMigrationTask?.cancel()
             _ = await deferredMigrationTask?.value
             let baselineEventID = StoreCloudKitActivityMonitor.shared
@@ -4201,24 +4204,33 @@ class ModelContainerManager: ObservableObject {
     @discardableResult
     func hydratePendingSubscriptions(
         requestedFeeds: [URL] = [],
+        requestedPriority: SubscriptionHydrationScheduler.Priority? = nil,
         in container: ModelContainer? = nil,
         reason: String,
         ignoresFailureBackoff: Bool = false
     ) async -> Bool {
-        guard DeleteAllDataService.hasPendingLocalReset == false,
+        guard Task.isCancelled == false,
+              DeleteAllDataService.hasPendingLocalReset == false,
               heavyStoreWorkMayRunInCurrentAppState,
               let container = container ?? preparedContainer else { return false }
         for feed in requestedFeeds {
             let key = PodcastFeedIdentity.normalizedFeedURLString(feed)
-            if pendingHydrationRequests[key] == nil { pendingHydrationRequests[key] = feed }
+            let priority = requestedPriority ?? .otherReference
+            if let pending = pendingHydrationRequests[key], pending.priority <= priority { continue }
+            pendingHydrationRequests[key] = (feed, priority)
         }
         if ignoresFailureBackoff { hydrationIgnoresFailureBackoff = true }
         if let subscriptionHydrationTask {
             subscriptionHydrationRerunRequested = true
-            return await Self.awaitHydration(subscriptionHydrationTask)
+            return await Self.awaitHydration(
+                subscriptionHydrationTask,
+                cancellingOnExit: subscriptionHydrationUsesBackgroundGrant && isRunningBackgroundProcessingTask
+            )
         }
         let runID = UUID()
+        let usesGrant = isRunningBackgroundProcessingTask
         subscriptionHydrationRunID = runID
+        subscriptionHydrationUsesBackgroundGrant = usesGrant
         let task = Task { [weak self] () -> Bool in
             guard let self else { return false }
             var refreshed = false
@@ -4241,22 +4253,35 @@ class ModelContainerManager: ObservableObject {
             if self.subscriptionHydrationRunID == runID {
                 self.subscriptionHydrationTask = nil
                 self.subscriptionHydrationRunID = nil
+                self.subscriptionHydrationUsesBackgroundGrant = false
             }
             self.refreshLibraryBootstrap()
             return refreshed
         }
         subscriptionHydrationTask = task
-        return await Self.awaitHydration(task)
+        return await Self.awaitHydration(task, cancellingOnExit: usesGrant)
     }
 
-    /// Backgrounding cancels the import or maintenance task that is waiting
-    /// here; the network pass must stop with it rather than keep fetching.
-    private static func awaitHydration(_ task: Task<Bool, Never>) async -> Bool {
-        await withTaskCancellationHandler {
+    /// Scene lifecycle owns foreground work. A short-lived requester must
+    /// not cancel the shared pool, while expiration of a processing grant
+    /// still stops that grant's network work.
+    private static func awaitHydration(_ task: Task<Bool, Never>, cancellingOnExit: Bool) async -> Bool {
+        guard cancellingOnExit else { return await task.value }
+        return await withTaskCancellationHandler {
             await task.value
         } onCancel: {
             task.cancel()
         }
+    }
+
+    /// Referenced feeds can write local episode metadata outside the normal
+    /// refresh coordinator. Wait for those writes before clearing either store.
+    private func stopSubscriptionHydrationForReset() async {
+        subscriptionHydrationTask?.cancel()
+        _ = await subscriptionHydrationTask?.value
+        pendingHydrationRequests.removeAll()
+        requestedFeedBackoff.removeAll()
+        hydrationIgnoresFailureBackoff = false
     }
 
     // MARK: First-device bootstrap (#562)
@@ -4438,12 +4463,7 @@ class ModelContainerManager: ObservableObject {
         await hydratePendingSubscriptionsWhenReady(reason: "user_retry_library", ignoresFailureBackoff: true)
     }
 
-    private struct HydrationItem: Sendable {
-        let key: String
-        let feed: URL
-        let explicit: Bool
-        let priority: SubscriptionHydrationScheduler.Priority
-    }
+    private typealias HydrationItem = SubscriptionHydrationScheduler.WorkItem
 
     private enum HydrationOutcome: Sendable {
         case fetched(updated: Bool, milliseconds: Int64)
@@ -4480,19 +4500,31 @@ class ModelContainerManager: ObservableObject {
             let requests = pendingHydrationRequests
             pendingHydrationRequests.removeAll()
             let ignoresBackoff = hydrationIgnoresFailureBackoff
-            let due = requests.compactMap { key, feed -> (key: String, feed: URL)? in
-                guard attempted.contains(key) == false,
-                      explicitQueue.contains(where: { $0.key == key }) == false else { return nil }
+            guard requests.isEmpty == false else { return }
+            for (key, request) in requests.sorted(by: { $0.key < $1.key }) {
+                guard attempted.contains(key) == false else { continue }
                 if ignoresBackoff == false,
                    let backoff = requestedFeedBackoff[key], now < backoff.retryAfter {
-                    return nil
+                    continue
                 }
-                return (key, feed)
+                let priority = min(request.priority, priorities.priority(for: request.feed) ?? .otherReference)
+                SubscriptionHydrationScheduler.enqueueExplicitRequest(
+                    HydrationItem(key: key, feed: request.feed, explicit: true, priority: priority),
+                    in: &explicitQueue, stubs: &stubBuffer
+                )
             }
-            guard due.isEmpty == false else { return }
-            explicitQueue += SubscriptionHydrationScheduler.orderedRequests(due, priorities: priorities)
-                .map { HydrationItem(key: $0.key, feed: $0.feed, explicit: true, priority: $0.priority) }
             explicitQueue.sort { $0.priority == $1.priority ? $0.key < $1.key : $0.priority < $1.priority }
+        }
+
+        func takeExplicit(now: Date) -> HydrationItem? {
+            guard let head = explicitQueue.first,
+                  requestsTaken < Self.maximumRequestedHydrationFeedsPerRun,
+                  head.priority <= (stubBuffer.first?.priority ?? .subscriptionStub) else { return nil }
+            explicitQueue.removeFirst()
+            requestsTaken += 1
+            attempted.insert(head.key)
+            requestedFeedBackoff[head.key] = .attempt(previous: requestedFeedBackoff[head.key], now: now)
+            return head
         }
 
         func next() async -> HydrationItem? {
@@ -4504,14 +4536,7 @@ class ModelContainerManager: ObservableObject {
             }
             // Explicit requests outrank buffered stubs unless a stub is more
             // urgent (a queue feed that is also a never-fetched subscription).
-            if let head = explicitQueue.first, requestsTaken < Self.maximumRequestedHydrationFeedsPerRun,
-               head.priority <= (stubBuffer.first?.priority ?? .subscriptionStub) {
-                explicitQueue.removeFirst()
-                requestsTaken += 1
-                attempted.insert(head.key)
-                requestedFeedBackoff[head.key] = .attempt(previous: requestedFeedBackoff[head.key], now: now)
-                return head
-            }
+            if let head = takeExplicit(now: now) { return head }
             if stubBuffer.isEmpty, stubsExhausted == false,
                stubsSelected < Self.maximumSubscriptionHydrationStubsPerRun,
                // The first library build fetches every subscription itself.
@@ -4541,17 +4566,10 @@ class ModelContainerManager: ObservableObject {
                         explicit: false,
                         priority: priorities.priority(for: $0) ?? .subscriptionStub
                     )
-                }.filter { attempted.contains($0.key) == false }
+                }.filter { excluded.contains($0.key) == false }
                 // A request may have arrived during the selection.
                 drainRequests(now: Date())
-                if let head = explicitQueue.first, requestsTaken < Self.maximumRequestedHydrationFeedsPerRun,
-                   head.priority <= (stubBuffer.first?.priority ?? .subscriptionStub) {
-                    explicitQueue.removeFirst()
-                    requestsTaken += 1
-                    attempted.insert(head.key)
-                    requestedFeedBackoff[head.key] = .attempt(previous: requestedFeedBackoff[head.key], now: now)
-                    return head
-                }
+                if let head = takeExplicit(now: Date()) { return head }
             }
             guard stubBuffer.isEmpty == false else { return nil }
             let stub = stubBuffer.removeFirst()
@@ -4585,7 +4603,8 @@ class ModelContainerManager: ObservableObject {
                 return item
             },
             shouldContinue: { [weak self] in
-                Task.isCancelled == false && (self?.heavyStoreWorkMayRunInCurrentAppState ?? false)
+                Task.isCancelled == false && DeleteAllDataService.hasPendingLocalReset == false
+                    && (self?.heavyStoreWorkMayRunInCurrentAppState ?? false)
             },
             operation: { @Sendable (item: HydrationItem) async -> HydrationOutcome in
                 let feedStartedAt = ContinuousClock.now
@@ -4649,8 +4668,9 @@ class ModelContainerManager: ObservableObject {
         hydrationIgnoresFailureBackoff = false
         // Requests beyond the per-run cap (or left by cancellation) wait for
         // the next trigger rather than being dropped.
-        for item in explicitQueue where pendingHydrationRequests[item.key] == nil {
-            pendingHydrationRequests[item.key] = item.feed
+        for item in explicitQueue {
+            if let pending = pendingHydrationRequests[item.key], pending.priority <= item.priority { continue }
+            pendingHydrationRequests[item.key] = (item.feed, item.priority)
             requestedFeedBackoff.removeValue(forKey: item.key)
         }
         if announcedStart {

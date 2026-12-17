@@ -381,4 +381,60 @@ final class SubscriptionManifestSyncTests: XCTestCase {
         )
         XCTAssertEqual(filteredNewManifest.entries.count, 1)
     }
+
+    @MainActor
+    func testBootstrapManifestUsesNewestSubscriptionAcrossKnownFeedAliases() async throws {
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let changedFeed = URL(string: "https://example.com/new.xml")!
+        let profile = PodcastAccessProfile.make(for: changedFeed, kind: .publicFeed)
+        let oldDate = Date(timeIntervalSince1970: 1_000)
+        let deletedAt = Date(timeIntervalSince1970: 2_000)
+        for (url, isSubscribed, date) in [(feed, true, oldDate), (changedFeed, false, deletedAt)] {
+            userState.mainContext.insert(SubscriptionSync(
+                feedURL: url.absoluteString,
+                accessProfileID: profile.id,
+                isSubscribed: isSubscribed,
+                subscribedAt: oldDate,
+                unsubscribedAt: isSubscribed ? nil : date,
+                updatedAt: date
+            ))
+        }
+        try userState.mainContext.save()
+
+        let manifest = SubscriptionManifest(entries: [
+            SubscriptionManifestEntry(feedURL: feed.absoluteString),
+            SubscriptionManifestEntry(feedURL: changedFeed.absoluteString)
+        ])
+        let deleted = SubscriptionManifestSync.filteringKnownSubscriptionTombstones(in: manifest, userStateContainer: userState)
+        XCTAssertTrue(deleted.entries.isEmpty)
+
+        let subscribed = StoreSplitSubscriptionSyncWriter(modelContainer: userState)
+        _ = try await subscribed.setSubscribed(
+            feedURL: changedFeed, isSubscribed: true, accessProfile: profile, at: deletedAt.addingTimeInterval(1)
+        )
+        let added = SubscriptionManifestSync.filteringKnownSubscriptionTombstones(in: manifest, userStateContainer: userState)
+        XCTAssertEqual(added.entries.map(\.feedURL), [changedFeed.absoluteString])
+    }
+
+    @MainActor
+    func testBootstrapManifestRequiresAnActiveRecordForACaseSensitiveEndpoint() throws {
+        let account = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let feedURL = "https://example.com/Show/Feed.xml"
+        let manifest = SubscriptionManifest(entries: [SubscriptionManifestEntry(feedURL: feedURL)])
+        func confirmedFeeds() -> [String] {
+            SubscriptionManifestSync.filteringKnownSubscriptionTombstones(in: manifest, userStateContainer: account)
+                .entries.map(\.feedURL)
+        }
+        XCTAssertTrue(confirmedFeeds().isEmpty)
+
+        let subscription = SubscriptionSync(feedURL: feedURL)
+        account.mainContext.insert(subscription)
+        try account.mainContext.save()
+        XCTAssertEqual(confirmedFeeds(), [feedURL])
+
+        subscription.isSubscribed = false
+        subscription.unsubscribedAt = .now
+        try account.mainContext.save()
+        XCTAssertTrue(confirmedFeeds().isEmpty)
+    }
 }

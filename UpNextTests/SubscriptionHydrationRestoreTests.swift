@@ -5,6 +5,48 @@ import XCTest
 /// #483 / #443: prioritized, bounded, incremental second-device restore and
 /// the readiness value the Queue and Settings show.
 final class SubscriptionHydrationRestoreTests: XCTestCase {
+    func testLateResumePromotesBufferedFeedAndReusesItsExplicitRequest() {
+        typealias Work = SubscriptionHydrationScheduler.WorkItem
+        let feed = URL(string: "https://example.com/show.xml")!
+        let alias = URL(string: "https://EXAMPLE.com:443/show.xml")!
+        let otherFeed = URL(string: "https://example.com/other.xml")!
+        let generic = Work(key: feed.absoluteString, feed: feed, explicit: false, priority: .subscriptionStub)
+        let unrelated = Work(key: otherFeed.absoluteString, feed: otherFeed, explicit: false, priority: .subscriptionStub)
+        var stubs = [generic, unrelated]
+        var explicit: [Work] = []
+
+        SubscriptionHydrationScheduler.enqueueExplicitRequest(
+            Work(key: feed.absoluteString, feed: feed, explicit: true, priority: .otherReference),
+            in: &explicit, stubs: &stubs
+        )
+        SubscriptionHydrationScheduler.enqueueExplicitRequest(
+            Work(key: PodcastFeedIdentity.normalizedFeedURLString(alias), feed: alias, explicit: true, priority: .currentEpisode),
+            in: &explicit, stubs: &stubs
+        )
+
+        XCTAssertEqual(stubs.map(\.feed), [otherFeed])
+        XCTAssertEqual(explicit.map(\.feed), [feed])
+        XCTAssertEqual(explicit.map(\.priority), [.currentEpisode])
+    }
+
+    func testUrgentRequestDoesNotDropDistinctCaseSensitiveOrQueryFeeds() throws {
+        typealias Work = SubscriptionHydrationScheduler.WorkItem
+        let endpoints = try ["/Feed.xml?id=one", "/feed.xml?id=one", "/Feed.xml?id=two"].map {
+            try XCTUnwrap(URL(string: "https://example.com" + $0))
+        }
+        var stubs = endpoints.map { feed in
+            Work(key: PodcastFeedIdentity.normalizedFeedURLString(feed), feed: feed, explicit: false, priority: .subscriptionStub)
+        }
+        let target = try XCTUnwrap(stubs.first)
+        var explicit: [Work] = []
+        SubscriptionHydrationScheduler.enqueueExplicitRequest(
+            Work(key: target.key, feed: target.feed, explicit: true, priority: .currentEpisode),
+            in: &explicit, stubs: &stubs
+        )
+        XCTAssertEqual(explicit.map(\.feed), [endpoints[0]])
+        XCTAssertEqual(stubs.map(\.feed), Array(endpoints.dropFirst()))
+    }
+
     private typealias Scheduler = SubscriptionHydrationScheduler
 
     // MARK: Priority
