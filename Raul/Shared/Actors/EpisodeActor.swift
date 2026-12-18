@@ -1736,6 +1736,14 @@ actor EpisodeActor {
         let playnext = routing.position
         print("Processing episode: \(episode.title) - playnext Status is \(playnext)")
 
+        if routing.ignoresNewEpisodes {
+            // Neither Inbox, playlist, notification nor prefetch.
+            episode.metaData?.setInboxMembership(false)
+            modelContext.saveIfNeeded()
+            await InboxChangeBroadcaster.notifyInboxDidChange()
+            return
+        }
+
         if playnext != .none {
             let targets: [(playlistID: UUID?, position: Playlist.Position)]
             if routing.hasConfiguredRoutes {

@@ -31,6 +31,8 @@ struct EffectivePodcastSettings: Sendable {
     var autoDownloadFilterJSON: String?
     var archiveFileRetentionDays = 7
     var playnextPositionRawValue = ""
+    /// "Do Nothing": new episodes reach neither Inbox nor a playlist.
+    var ignoresNewEpisodes = false
     var defaultPlaylistID: UUID?
     var defaultPlaylistSyncID: String?
     var networkTrackingProtectionEnabled = false
@@ -60,6 +62,7 @@ struct EffectivePodcastSettings: Sendable {
         autoDownloadFilterJSON = global.autoDownloadFilterJSON
         archiveFileRetentionDays = global.archiveFileRetentionDays
         playnextPositionRawValue = (try? String(decoding: JSONEncoder().encode(global.playnextPosition), as: UTF8.self)) ?? ""
+        ignoresNewEpisodes = global.ignoresNewEpisodes
         defaultPlaylistID = global.defaultPlaylistID
         defaultPlaylistSyncID = global.defaultPlaylistSyncID
         automaticRoutesJSON = global.automaticRoutesJSON
@@ -118,7 +121,12 @@ struct EffectivePodcastSettings: Sendable {
             autoDownloadFilterJSON = payload[.autoDownloadFilterJSON].flatMap { $0.isEmpty ? nil : $0 }
         }
         if let value = payload[.archiveFileRetentionDays].flatMap(Int.init) { archiveFileRetentionDays = value }
-        if let value = payload[.playnextPosition] { playnextPositionRawValue = value }
+        if let value = payload[.playnextPosition] {
+            playnextPositionRawValue = value
+            // An own destination replaces an inherited "Do Nothing".
+            ignoresNewEpisodes = false
+        }
+        if let value = payload[.ignoresNewEpisodes].flatMap(Bool.init) { ignoresNewEpisodes = value }
         if payload.values.keys.contains(PodcastSettingsOverrideField.defaultPlaylistSyncID.rawValue) {
             defaultPlaylistSyncID = payload[.defaultPlaylistSyncID].flatMap { $0.isEmpty ? nil : $0 }
         }
@@ -148,7 +156,8 @@ struct EffectivePodcastSettings: Sendable {
     }
 
     var playnextPosition: Playlist.Position {
-        guard let data = playnextPositionRawValue.data(using: .utf8),
+        guard ignoresNewEpisodes == false,
+              let data = playnextPositionRawValue.data(using: .utf8),
               let position = try? JSONDecoder().decode(Playlist.Position.self, from: data) else {
             return .none
         }
@@ -193,12 +202,16 @@ struct AutomaticEpisodeRoutingSnapshot: Sendable {
     let routes: [PodcastAutomaticResolvedRoute]
     let hasConfiguredRoutes: Bool
 
+    let ignoresNewEpisodes: Bool
+
     init(
         position: Playlist.Position,
         playlistID: UUID?,
         routes: [PodcastAutomaticResolvedRoute] = [],
-        hasConfiguredRoutes: Bool = false
+        hasConfiguredRoutes: Bool = false,
+        ignoresNewEpisodes: Bool = false
     ) {
+        self.ignoresNewEpisodes = ignoresNewEpisodes
         self.position = position
         self.playlistID = playlistID
         self.routes = routes
@@ -771,7 +784,10 @@ actor PodcastSettingsModelActor {
             let effective = await effectiveSettings(for: podcastFeed)
             let position = effective.playnextPosition
             guard position != .none else {
-                return AutomaticEpisodeRoutingSnapshot(position: .none, playlistID: nil)
+                return AutomaticEpisodeRoutingSnapshot(
+                    position: .none, playlistID: nil,
+                    ignoresNewEpisodes: effective.ignoresNewEpisodes
+                )
             }
 
             let playlists = try modelContext.fetch(FetchDescriptor<Playlist>())
@@ -1053,6 +1069,13 @@ actor PodcastSettingsModelActor {
 
         guard effective.autoDownload else {
             await logAutoDownload("policy-resolution/none feed=\(podcastFeed.redactedPodcastURLString) source=\(source) reason=auto-download-disabled")
+            return nil
+        }
+
+        // "Do Nothing" for new episodes also means not downloading them. It is
+        // the listener's choice, so it must not be repaired like Inbox below.
+        guard effective.ignoresNewEpisodes == false else {
+            await logAutoDownload("policy-resolution/none feed=\(podcastFeed.redactedPodcastURLString) source=\(source) reason=new-episodes-ignored")
             return nil
         }
 

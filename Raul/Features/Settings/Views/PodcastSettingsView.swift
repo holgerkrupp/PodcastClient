@@ -1000,7 +1000,7 @@ struct PodcastSettingsView: View {
         Section("Applied Right Now") {
             SettingsBehaviorRow(
                 title: "Queue placement for new episodes",
-                value: effectiveSettings.playnextPosition.settingsLabel,
+                value: effectiveSettings.newEpisodeDestination.settingsLabel,
                 detail: "Used when new episodes are processed after refresh.",
                 source: resolvedSettingsSource
             )
@@ -1065,20 +1065,20 @@ struct PodcastSettingsView: View {
         Section("Queue") {
             Picker(
                 selection: Binding(
-                    get: { settings.playnextPosition },
+                    get: { settings.newEpisodeDestination },
                     set: {
-                        settings.playnextPosition = $0
+                        settings.newEpisodeDestination = $0
                         saveAndNotify(autoDownloadPolicyChanged: true)
                     }
                 )
             ) {
-                ForEach(Playlist.Position.settingsOptions, id: \.self) { position in
-                    Text(position.settingsLabel).tag(position)
+                ForEach(NewEpisodeDestination.allCases, id: \.self) { destination in
+                    Text(destination.settingsLabel).tag(destination)
                 }
             } label: {
                 SettingsControlLabel(
                     title: "New episodes go to",
-                    detail: "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist."
+                    detail: "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist. Do Nothing leaves them only in the podcast, without notifications or automatic downloads."
                 )
             }
 
@@ -1396,20 +1396,20 @@ struct PodcastSettingsView: View {
         Section("Queue") {
             Picker(
                 selection: Binding(
-                    get: { settings.playnextPosition },
+                    get: { settings.newEpisodeDestination },
                     set: {
-                        settings.playnextPosition = $0
+                        settings.newEpisodeDestination = $0
                         saveAndNotify(autoDownloadPolicyChanged: true)
                     }
                 )
             ) {
-                ForEach(Playlist.Position.settingsOptions, id: \.self) { position in
-                    Text(position.settingsLabel).tag(position)
+                ForEach(NewEpisodeDestination.allCases, id: \.self) { destination in
+                    Text(destination.settingsLabel).tag(destination)
                 }
             } label: {
                 SettingsControlLabel(
                     title: "New episodes go to",
-                    detail: "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist."
+                    detail: "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist. Do Nothing leaves them only in the podcast, without notifications or automatic downloads."
                 )
             }
 
@@ -1452,7 +1452,7 @@ struct PodcastSettingsView: View {
                                 settings.autoDownloadIncludesArchivedEpisodes = true
                             }
                             if settings.playnextPosition == .none {
-                                settings.playnextPosition = .end
+                                settings.newEpisodeDestination = .bottom
                             }
                             if PodcastPlaylistTargetResolver.hasOwnTarget(settings) == false {
                                 settings.chooseDefaultPlaylist(
@@ -4668,7 +4668,7 @@ private struct PodcastSpecificSettingsScreen: View {
 
 private extension PodcastSettings {
     var queueAndPlaybackSummary: String {
-        "\(playnextPosition.settingsLabel) • \(playbackSpeed.formattedPlaybackSpeed) • \(archiveRetentionSummary) • \(autoDownloadSummary)"
+        "\(newEpisodeDestination.settingsLabel) • \(playbackSpeed.formattedPlaybackSpeed) • \(archiveRetentionSummary) • \(autoDownloadSummary)"
     }
 
     var autoDownloadSummary: String {
@@ -4753,17 +4753,17 @@ private extension AutoDownloadNetworkMode {
     }
 }
 
-private extension Playlist.Position {
-    static let settingsOptions: [Playlist.Position] = [.none, .front, .end]
-
+private extension NewEpisodeDestination {
     var settingsLabel: String {
         switch self {
-        case .none:
+        case .inbox:
             String(localized: "Inbox")
-        case .front:
+        case .top:
             String(localized: "Top of Playlist")
-        case .end:
+        case .bottom:
             String(localized: "Bottom of Playlist")
+        case .nothing:
+            String(localized: "Do Nothing")
         }
     }
 }

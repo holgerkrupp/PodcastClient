@@ -40,6 +40,7 @@ enum PodcastSettingsOverrideField: String, Codable, CaseIterable, Sendable {
     case autoDownloadFilterJSON
     case archiveFileRetentionDays
     case playnextPosition
+    case ignoresNewEpisodes
     case defaultPlaylistSyncID
     case autoSkipKeywords
     case networkTrackingProtectionEnabled
@@ -97,6 +98,7 @@ struct PodcastSettingsOverridePayload: Codable, Hashable, Sendable {
         result[.autoDownloadFilterJSON] = settings.autoDownloadFilterJSON ?? ""
         result[.archiveFileRetentionDays] = String(settings.archiveFileRetentionDays)
         result[.playnextPosition] = (try? String(decoding: JSONEncoder().encode(settings.playnextPosition), as: UTF8.self))
+        result[.ignoresNewEpisodes] = String(settings.ignoresNewEpisodes)
         result[.defaultPlaylistSyncID] = settings.defaultPlaylistSyncID ?? ""
         result[.autoSkipKeywords] = try? String(decoding: JSONEncoder().encode(settings.autoSkipKeywords), as: UTF8.self)
         result[.networkTrackingProtectionEnabled] = settings.networkTrackingProtectionEnabled.map(String.init) ?? ""
@@ -124,6 +126,46 @@ enum EqualizerPreset: String, CaseIterable, Codable, Hashable, Sendable, Identif
     }
 }
 
+
+/// The "New episodes go to" choice. "Do Nothing" is kept in the override
+/// payload because a new `Playlist.Position` case would change the frozen
+/// library schema.
+enum NewEpisodeDestination: CaseIterable, Hashable, Sendable {
+    case inbox, top, bottom, nothing
+}
+
+extension PodcastSettings {
+    var ignoresNewEpisodes: Bool {
+        PodcastSettingsOverridePayload(encodedString: fieldOverridesJSON)[.ignoresNewEpisodes] == "true"
+    }
+
+    var newEpisodeDestination: NewEpisodeDestination {
+        get {
+            if ignoresNewEpisodes { return .nothing }
+            return switch playnextPosition {
+            case .none: .inbox
+            case .front: .top
+            case .end: .bottom
+            }
+        }
+        set {
+            // A podcast row without a payload still counts all of its stored
+            // values as its own; keep them when creating one.
+            var payload = fieldOverridesJSON == nil && podcast != nil
+                ? PodcastSettingsOverridePayload.allCustomizableFields(from: self)
+                : PodcastSettingsOverridePayload(encodedString: fieldOverridesJSON)
+            playnextPosition = switch newValue {
+            case .inbox, .nothing: .none
+            case .top: .front
+            case .bottom: .end
+            }
+            payload[.playnextPosition] = (try? JSONEncoder().encode(playnextPosition))
+                .map { String(decoding: $0, as: UTF8.self) }
+            payload[.ignoresNewEpisodes] = String(newValue == .nothing)
+            fieldOverridesJSON = payload.encodedString
+        }
+    }
+}
 
 /// Device-local storage for settings added after the library schema was frozen.
 /// Observable, so SwiftUI refreshes as it would for a stored model property.
@@ -312,6 +354,9 @@ class PodcastSettings {
         // compatibility projection for older callers, while the empty
         // versioned payload is the authoritative mask for new consumers.
         settings.fieldOverridesJSON = PodcastSettingsOverridePayload().encodedString
+        if global.ignoresNewEpisodes {
+            settings.newEpisodeDestination = .nothing
+        }
         return settings
     }
 

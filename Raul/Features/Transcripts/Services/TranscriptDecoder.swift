@@ -34,15 +34,42 @@ class TranscriptDecoder{
     
     init (_ string: String) {
         self.transcriptContent = string
-        transcriptLines  = parseAllLines()
+        transcriptLines  = parseAllLines().map(Self.readingInlineSpeaker)
     }
     
     func reload(with content: String) {
         self.transcriptContent = content
-        self.transcriptLines = parseAllLines()
+        self.transcriptLines = parseAllLines().map(Self.readingInlineSpeaker)
     }
     
     
+    /// Some transcripts write the speaker into the text ("Speaker 1: …") instead
+    /// of naming it in a speaker field. Only numbered placeholder labels count:
+    /// a leading "Name:" can be ordinary speech.
+    private static func readingInlineSpeaker(_ line: TranscriptLineWithTime) -> TranscriptLineWithTime {
+        guard line.speaker?.isEmpty != false,
+              let label = line.text.prefixMatch(of: /\s*((?:Speaker|SPEAKER|Sprecher)[ _]?\d+)\s*:\s*/) else {
+            return line
+        }
+        // Word timings are UTF-16 ranges into the text, so move them with it.
+        let removed = line.text[..<label.range.upperBound].utf16.count
+        return TranscriptLineWithTime(
+            id: line.id,
+            speaker: String(label.output.1),
+            text: String(line.text[label.range.upperBound...]),
+            startTime: line.startTime,
+            endTime: line.endTime,
+            timedSpans: line.timedSpans.compactMap { span in
+                let location = max(0, span.location - removed)
+                let length = span.location + span.length - removed - location
+                guard length > 0 else { return nil }
+                return TranscriptTimedSpan(location: location, length: length,
+                                           startTime: span.startTime, endTime: span.endTime,
+                                           cueLevel: span.cueLevel)
+            }
+        )
+    }
+
     private func detectFormat() -> TranscriptFormat {
         let trimmed = transcriptContent.trimmingCharacters(in: .whitespacesAndNewlines)
         if transcriptContent.contains("WEBVTT") {

@@ -3853,7 +3853,6 @@
       }
     },
     "Apple TV uses the iCloud account of the current user. Subscribe to podcasts on your iPhone, iPad or Mac." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6884,7 +6883,6 @@
       }
     },
     "Continue Listening" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8904,6 +8902,22 @@
         }
       }
     },
+    "Do Nothing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nichts tun"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne rien faire"
+          }
+        }
+      }
+    },
     "Done" : {
       "localizations" : {
         "de" : {
@@ -10266,7 +10280,6 @@
       }
     },
     "Episodes you add to Up Next on any of your devices appear here." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10876,7 +10889,6 @@
       }
     },
     "Feed Unavailable" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12644,7 +12656,6 @@
       }
     },
     "iCloud" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13061,18 +13072,18 @@
         }
       }
     },
-    "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist." : {
+    "Inbox keeps episodes out of Up Next. Top and Bottom add them to the selected playlist. Do Nothing leaves them only in the podcast, without notifications or automatic downloads." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Eingang hält Episoden aus „Als Nächstes“ heraus. „Oben“ und „Unten“ fügen sie der ausgewählten Playlist hinzu."
+            "value" : "Der Eingang hält Episoden aus „Als Nächstes“ heraus. „Oben“ und „Unten“ fügen sie der ausgewählten Playlist hinzu. Bei „Nichts tun“ erscheinen sie nur im Podcast, ohne Mitteilungen oder automatische Downloads."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Boîte de réception garde les épisodes hors de À suivre. En haut et En bas les ajoutent à la playlist sélectionnée."
+            "value" : "Boîte de réception garde les épisodes hors de À suivre. En haut et En bas les ajoutent à la playlist sélectionnée. Ne rien faire les laisse uniquement dans le podcast, sans notifications ni téléchargements automatiques."
           }
         }
       }
@@ -13758,7 +13769,6 @@
       }
     },
     "Last Received" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17720,7 +17730,6 @@
       }
     },
     "No Subscriptions" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18090,7 +18099,6 @@
       }
     },
     "Nothing Up Next" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -23743,7 +23751,6 @@
       }
     },
     "Refresh Feeds" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -24995,7 +25002,6 @@
       }
     },
     "Restart Up Next. If this keeps happening, check the free space on this Apple TV." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30329,7 +30335,6 @@
       }
     },
     "Subscribe on your iPhone, iPad or Mac. Podcasts appear here once iCloud has synced." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -32412,7 +32417,6 @@
       }
     },
     "This feed could not be loaded. Private feeds that need a sign-in are not supported on Apple TV yet." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -34113,7 +34117,6 @@
       }
     },
     "Unable to Open Your Library" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
