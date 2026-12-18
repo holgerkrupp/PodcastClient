@@ -14,23 +14,44 @@ final class TVLibrary {
     private(set) var continueEpisode: TVEpisode?
     private(set) var isRefreshing = false
     private(set) var lastSync: Date?
-    private(set) var playbackSpeed: Double = 1
-    private(set) var continuousPlay = true
+    private(set) var playlists: [TVPlaylist] = []
+    private(set) var bookmarks: [TVBookmark] = []
+    private(set) var latest: [TVEpisode] = []
+    private(set) var favorites: [TVEpisode] = []
+    private(set) var history: [TVEpisode] = []
+
+    /// Choices made on this Apple TV; `nil` follows the synced setting. They
+    /// stay local so the TV can never overwrite settings from other devices.
+    var localPlaybackSpeed: Double? {
+        didSet { UserDefaults.standard.set(localPlaybackSpeed, forKey: Self.speedKey) }
+    }
+    var localContinuousPlay: Bool? {
+        didSet { UserDefaults.standard.set(localContinuousPlay, forKey: Self.continuousKey) }
+    }
 
     private let container: ModelContainer
     private var progress: [String: TVProgress] = [:]
     private var session: RemotePlaybackSession?
     private var subscribedFeeds: [URL] = []
     private var queue: [TVQueueEntry] = []
-    /// Feeds by comparison key, including queued-only feeds.
+    private var records = TVRecords()
+    private var subscribedKeys: Set<String> = []
+    private var episodesByKey: [String: TVEpisode] = [:]
+    /// Feeds by comparison key, including queued-only and previewed feeds.
     private var feeds: [String: TVPodcast] = [:]
     private var fetchedAt: [String: Date] = [:]
 
     private static let feedLifetime: TimeInterval = 30 * 60
+    private static let speedKey = "tv.playbackSpeed"
+    private static let continuousKey = "tv.continuousPlay"
 
     init(container: ModelContainer) {
         self.container = container
+        localPlaybackSpeed = UserDefaults.standard.object(forKey: Self.speedKey) as? Double
+        localContinuousPlay = UserDefaults.standard.object(forKey: Self.continuousKey) as? Bool
     }
+
+    var continuousPlay: Bool { localContinuousPlay ?? records.continuousPlay }
 
     // MARK: Lifecycle
 
@@ -63,13 +84,15 @@ final class TVLibrary {
     /// away from the main actor.
     private func loadRecords() async {
         let records = await Self.readRecords(from: container)
+        self.records = records
         subscribedFeeds = records.subscribedFeeds
+        subscribedKeys = Set(records.subscribedFeeds.flatMap(\.podcastFeedComparisonKeys))
         // A save made while reading is newer than what was read.
         progress = records.progress.merging(progress) { $0.updatedAt >= $1.updatedAt ? $0 : $1 }
         queue = records.queue
+        playlists = records.playlists
+        bookmarks = records.bookmarks
         session = records.session
-        playbackSpeed = records.playbackSpeed
-        continuousPlay = records.continuousPlay
         publish()
     }
 
@@ -82,6 +105,7 @@ final class TVLibrary {
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
         ))) ?? []
         var seen = Set<String>()
+        records.subscriptionRecords = subscriptions.compactMap { URL(string: $0.feedURL) }
         records.subscribedFeeds = subscriptions.compactMap { record in
             guard let url = URL(string: record.feedURL),
                   seen.insert(key(url)).inserted,
@@ -111,7 +135,35 @@ final class TVLibrary {
                 updatedAt: state.updatedAt
             )
         }
-        records.queue = readQueue(in: context)
+        records.queue = readEntries(of: upNextID, in: context)
+
+        let playlists = (try? context.fetch(FetchDescriptor<PlaylistSync>(
+            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
+        ))) ?? []
+        var seenPlaylists: Set<String> = [upNextID]
+        records.playlists = playlists
+            .filter { seenPlaylists.insert($0.id).inserted }
+            // Smart playlists are rules the phone evaluates; they have no entries.
+            .filter { $0.isDeleted == false && $0.deletedAt == nil && $0.isHidden == false && $0.kindRawValue == "manual" }
+            .sorted { $0.sortIndex < $1.sortIndex }
+            .map { TVPlaylist(id: $0.id, title: $0.title, symbolName: $0.symbolName) }
+        for playlist in records.playlists {
+            records.playlistEntries[playlist.id] = readEntries(of: playlist.id, in: context)
+        }
+
+        records.bookmarks = ((try? context.fetch(FetchDescriptor<BookmarkSync>(
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        ))) ?? [])
+            .filter { $0.isDeleted == false && $0.deletedAt == nil }
+            .map {
+                TVBookmark(
+                    id: $0.id,
+                    identity: EpisodeStableIdentity(feedURL: $0.feedURL, episodeID: $0.episodeID),
+                    time: $0.time,
+                    title: $0.title ?? "",
+                    createdAt: $0.createdAt
+                )
+            }
 
         let sessions = FetchDescriptor<PlaybackSessionSync>(
             sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
@@ -127,19 +179,31 @@ final class TVLibrary {
             )
         }
 
-        let global = StableIdentityKey.make("global")
-        let preference = try? context.fetch(FetchDescriptor<PodcastPreferenceSync>(
-            predicate: #Predicate { $0.id == global }
-        )).first
-        records.playbackSpeed = preference?.playbackSpeed ?? 1
-        records.continuousPlay = preference?.continuousPlayEnabled ?? true
+        let preferences = (try? context.fetch(FetchDescriptor<PodcastPreferenceSync>(
+            sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]
+        ))) ?? []
+        for preference in preferences {
+            guard let feed = preference.feedURL.flatMap(URL.init(string:)) else {
+                if preference.id == StableIdentityKey.make("global") {
+                    records.playbackSpeed = preference.playbackSpeed ?? 1
+                    records.continuousPlay = preference.continuousPlayEnabled
+                }
+                continue
+            }
+            guard preference.isEnabled, records.feedPreferences[key(feed)] == nil else { continue }
+            records.feedPreferences[key(feed)] = TVFeedPreference(
+                playbackSpeed: preference.playbackSpeed,
+                introSkip: preference.cutFront ?? 0,
+                outroSkip: preference.cutEnd ?? 0,
+                trackingProtection: preference.networkTrackingProtectionEnabled
+            )
+        }
         return records
     }
 
-    /// Up Next membership, resolved by the rules in `UpNextMembership.md`: the
+    /// Playlist membership, resolved by the rules in `UpNextMembership.md`: the
     /// newest record per episode wins and a tombstone removes it.
-    private nonisolated static func readQueue(in context: ModelContext) -> [TVQueueEntry] {
-        let playlistID = upNextID
+    private nonisolated static func readEntries(of playlistID: String, in context: ModelContext) -> [TVQueueEntry] {
         let records = ((try? context.fetch(FetchDescriptor<PlaylistEntrySync>(
             predicate: #Predicate { $0.playlistID == playlistID }
         ))) ?? []).sorted(by: PlaylistMembershipResolver.isNewer)
@@ -181,8 +245,13 @@ final class TVLibrary {
 
     private func refreshFeeds(force: Bool = false) async {
         var wanted: [String: URL] = [:]
-        let queueFeeds = queue.compactMap { URL(string: $0.identity.feedURL) }
-        for url in subscribedFeeds + queueFeeds { wanted[Self.key(url)] = url }
+        let identities = queue.map(\.identity)
+            + records.playlistEntries.values.flatMap { $0.map(\.identity) }
+            + bookmarks.map(\.identity)
+        let referenced = identities.compactMap { URL(string: $0.feedURL) }
+        for url in subscribedFeeds + referenced where wanted[Self.key(url)] == nil {
+            wanted[Self.key(url)] = url
+        }
         let stale = wanted.filter { key, _ in
             force || fetchedAt[key].map { Date.now.timeIntervalSince($0) > Self.feedLifetime } ?? true
         }
@@ -233,6 +302,7 @@ final class TVLibrary {
                         title: draft.title,
                         publishDate: draft.publishDate
                     ),
+                    feedURL: url,
                     title: draft.title,
                     podcastTitle: title,
                     summary: TVEpisode.plainText(draft.desc ?? draft.content),
@@ -246,6 +316,9 @@ final class TVLibrary {
             return TVPodcast(
                 feedURL: url,
                 title: title,
+                summary: TVEpisode.plainText(
+                    (header["description"] ?? header["itunes:summary"]) as? String
+                ),
                 artworkURL: artwork,
                 episodes: episodes.sorted { ($0.publishDate ?? .distantPast) > ($1.publishDate ?? .distantPast) }
             )
@@ -263,6 +336,7 @@ final class TVLibrary {
         for podcast in feeds.values {
             for episode in podcast.episodes { byKey[episode.membershipKey] = episode }
         }
+        episodesByKey = byKey
         upNext = queue.compactMap { entry in
             guard let episode = byKey[entry.key] else { return nil }
             // A finished episode stays out unless it was queued again later.
@@ -275,6 +349,93 @@ final class TVLibrary {
         continueEpisode = session.flatMap { session in
             byKey[PlaylistMembershipResolver.identityKey(feedURL: session.feedURL, episodeID: session.episodeID)]
         }.flatMap { isPlayed($0) ? nil : $0 }
+
+        latest = Array(podcasts.flatMap(\.episodes)
+            .filter { progress[$0.membershipKey].map { $0.isPlayed == false && $0.isArchived == false } ?? true }
+            .sorted { ($0.publishDate ?? .distantPast) > ($1.publishDate ?? .distantPast) }
+            .prefix(60))
+        favorites = progress
+            .filter { $0.value.isFavorite || $0.value.isSavedForLater }
+            .sorted { $0.value.updatedAt > $1.value.updatedAt }
+            .compactMap { byKey[$0.key] }
+        history = Array(progress
+            .filter { $0.value.lastPlayedAt != nil }
+            .sorted { $0.value.lastPlayedAt ?? .distantPast > $1.value.lastPlayedAt ?? .distantPast }
+            .compactMap { byKey[$0.key] }
+            .prefix(60))
+    }
+
+    // MARK: Lookup
+
+    func isSubscribed(_ feedURL: URL) -> Bool {
+        subscribedKeys.isDisjoint(with: feedURL.podcastFeedComparisonKeys) == false
+    }
+
+    /// The loaded feed, whether or not it is subscribed.
+    func podcast(for feedURL: URL) -> TVPodcast? {
+        feeds[Self.key(feedURL)]
+    }
+
+    /// Loads a feed for browsing. Nothing is written until the user subscribes.
+    func preview(_ feedURL: URL) async {
+        let key = Self.key(feedURL)
+        if let fetched = fetchedAt[key], Date.now.timeIntervalSince(fetched) < Self.feedLifetime { return }
+        let podcast = await Self.load(feedURL)
+        if podcast.loadFailed == false || feeds[key] == nil { feeds[key] = podcast }
+        if podcast.loadFailed == false { fetchedAt[key] = .now }
+        publish()
+    }
+
+    func episode(for bookmark: TVBookmark) -> TVEpisode? {
+        episodesByKey[bookmark.episodeKey]
+    }
+
+    func bookmarks(for episode: TVEpisode) -> [TVBookmark] {
+        bookmarks.filter { $0.episodeKey == episode.membershipKey }.sorted { $0.time < $1.time }
+    }
+
+    func episodes(in playlist: TVPlaylist) -> [TVEpisode] {
+        (records.playlistEntries[playlist.id] ?? []).compactMap { episodesByKey[$0.key] }
+    }
+
+    func isInPlaylist(_ episode: TVEpisode, _ playlist: TVPlaylist) -> Bool {
+        records.playlistEntries[playlist.id]?.contains { $0.key == episode.membershipKey } ?? false
+    }
+
+    func preference(for feedURL: URL) -> TVFeedPreference {
+        records.feedPreferences[Self.key(feedURL)] ?? TVFeedPreference()
+    }
+
+    func playbackSpeed(for feedURL: URL) -> Double {
+        preference(for: feedURL).playbackSpeed ?? localPlaybackSpeed ?? records.playbackSpeed
+    }
+
+    // MARK: Subscriptions
+
+    /// Returns `false` when the change could not be saved.
+    @discardableResult
+    func setSubscribed(_ isSubscribed: Bool, feedURL: URL) async -> Bool {
+        // Unsubscribing must reach every spelling another device recorded.
+        var targets = [feedURL]
+        if isSubscribed == false {
+            let keys = feedURL.podcastFeedComparisonKeys
+            let recorded = records.subscriptionRecords.filter {
+                keys.isDisjoint(with: $0.podcastFeedComparisonKeys) == false
+            }
+            if recorded.isEmpty == false { targets = recorded }
+        }
+        let writer = StoreSplitSubscriptionSyncWriter(modelContainer: container)
+        var saved = true
+        for url in targets {
+            do {
+                _ = try await writer.setSubscribed(feedURL: url, isSubscribed: isSubscribed)
+            } catch {
+                saved = false
+            }
+        }
+        await loadRecords()
+        await refreshFeeds()
+        return saved
     }
 
     // MARK: Playback state
@@ -314,11 +475,7 @@ final class TVLibrary {
     ) async {
         guard position.isFinite, position >= 0 else { return }
         let now = Date.now
-        var state = progress[episode.membershipKey] ?? TVProgress(
-            position: 0, maxPosition: 0, duration: nil, isPlayed: false, isArchived: false,
-            wasSkipped: false, isSavedForLater: false, isFavorite: false,
-            completedAt: nil, archivedAt: nil, firstPlayedAt: nil, lastPlayedAt: nil, updatedAt: now
-        )
+        var state = progress[episode.membershipKey] ?? TVProgress(updatedAt: now)
         state.position = position
         state.maxPosition = max(state.maxPosition, position)
         state.duration = duration ?? state.duration
@@ -329,24 +486,7 @@ final class TVLibrary {
             state.isPlayed = true
             state.completedAt = now
         }
-        progress[episode.membershipKey] = state
-
-        let snapshot = StoreSplitEpisodeStateSnapshot(
-            identity: episode.identity,
-            playPosition: state.position,
-            maxPlayPosition: state.maxPosition,
-            duration: state.duration,
-            isPlayed: state.isPlayed,
-            isArchived: state.isArchived,
-            wasSkipped: state.wasSkipped,
-            isSavedForLater: state.isSavedForLater,
-            isFavorite: state.isFavorite,
-            completedAt: state.completedAt,
-            archivedAt: state.archivedAt,
-            firstPlayedAt: state.firstPlayedAt,
-            lastPlayedAt: state.lastPlayedAt
-        )
-        _ = try? await StoreSplitEpisodeStateSyncWriter(modelContainer: container).upsert(snapshot, at: now)
+        await save(state, for: episode, at: now)
         _ = try? await PlaybackSessionSyncWriter(modelContainer: container).upsert(
             PlaybackSessionSnapshot(
                 identity: episode.identity,
@@ -371,6 +511,95 @@ final class TVLibrary {
         } else {
             publish()
         }
+    }
+
+    private func save(_ state: TVProgress, for episode: TVEpisode, at date: Date) async {
+        progress[episode.membershipKey] = state
+        let snapshot = StoreSplitEpisodeStateSnapshot(
+            identity: episode.identity,
+            playPosition: state.position,
+            maxPlayPosition: state.maxPosition,
+            duration: state.duration,
+            isPlayed: state.isPlayed,
+            isArchived: state.isArchived,
+            wasSkipped: state.wasSkipped,
+            isSavedForLater: state.isSavedForLater,
+            isFavorite: state.isFavorite,
+            completedAt: state.completedAt,
+            archivedAt: state.archivedAt,
+            firstPlayedAt: state.firstPlayedAt,
+            lastPlayedAt: state.lastPlayedAt
+        )
+        _ = try? await StoreSplitEpisodeStateSyncWriter(modelContainer: container).upsert(snapshot, at: date)
+    }
+
+    func isFavorite(_ episode: TVEpisode) -> Bool {
+        progress[episode.membershipKey]?.isFavorite ?? false
+    }
+
+    /// Marking is not listening: the playback session stays untouched.
+    func setPlayed(_ played: Bool, for episode: TVEpisode) async {
+        let now = Date.now
+        var state = progress[episode.membershipKey] ?? TVProgress(updatedAt: now)
+        state.isPlayed = played
+        state.completedAt = played ? now : nil
+        if played == false { state.position = 0 }
+        state.updatedAt = now
+        await save(state, for: episode, at: now)
+        if played, queue.contains(where: { $0.key == episode.membershipKey }) {
+            await removeFromUpNext(episode)
+        } else {
+            publish()
+        }
+    }
+
+    func setFavorite(_ favorite: Bool, for episode: TVEpisode) async {
+        let now = Date.now
+        var state = progress[episode.membershipKey] ?? TVProgress(updatedAt: now)
+        state.isFavorite = favorite
+        if favorite == false { state.isSavedForLater = false }
+        state.updatedAt = now
+        await save(state, for: episode, at: now)
+        publish()
+    }
+
+    // MARK: Bookmarks
+
+    func addBookmark(to episode: TVEpisode, at time: TimeInterval) async {
+        let chapter = episode.chapters.last { $0.start <= time }?.title
+        _ = try? await StoreSplitBookmarkSyncWriter(modelContainer: container).upsert(
+            StoreSplitBookmarkSnapshot(
+                id: UUID().uuidString,
+                identity: episode.identity,
+                time: time,
+                title: chapter ?? episode.title,
+                createdAt: .now
+            )
+        )
+        await loadRecords()
+    }
+
+    func removeBookmark(_ bookmark: TVBookmark) async {
+        _ = try? await StoreSplitBookmarkSyncWriter(modelContainer: container).tombstone(id: bookmark.id)
+        await loadRecords()
+    }
+
+    // MARK: Playlists
+
+    func add(_ episode: TVEpisode, to playlist: TVPlaylist) async {
+        var order = (records.playlistEntries[playlist.id] ?? []).map(\.identity)
+        order.append(episode.identity)
+        await apply(PlaylistMembershipChange(
+            playlistID: playlist.id,
+            order: order,
+            upserts: [.init(identity: episode.identity, addedAt: .now)]
+        ))
+    }
+
+    func remove(_ episode: TVEpisode, from playlist: TVPlaylist) async {
+        let identity = records.playlistEntries[playlist.id]?
+            .first { $0.key == episode.membershipKey }?.identity ?? episode.identity
+        await apply(PlaylistMembershipChange(playlistID: playlist.id, removals: [identity]))
     }
 
     // MARK: Up Next

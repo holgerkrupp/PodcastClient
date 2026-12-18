@@ -32,18 +32,16 @@ Apple TV is a platform of the `UpNext` target, not a target of its own: same bun
 
 On tvOS the target compiles only the files listed in `INCLUDED_SOURCE_FILE_NAMES[sdk=appletv*]` (`EXCLUDED_SOURCE_FILE_NAMES` is `*`), and links no Swift packages. **A new file that the TV app needs must be added to that list.**
 
-The TV app is a playback app.
+The TV app plays and manages the synced library.
 
-- **Syncs** through the same CloudKit-backed `UserState` models (`UserStateSchema.models`): subscriptions, Up Next membership and order, episode progress/played state, the playback session, default speed and continuous play.
-- **Local data:** no library database. Feeds are fetched and parsed on the Apple TV and held in memory. The UserState store lives in Caches because tvOS has no durable app storage; after a purge it downloads again.
-- **Screens:** Up Next with Continue Listening, podcast grid and episode lists, system player (Siri Remote, chapters from the feed, speed), Settings with sync status. German and French.
-- **Not in this version:** subscribe/search, downloads, transcripts, ads, statistics, per-podcast settings, password-protected private feeds, further pages of paged feeds, tracking-parameter removal.
+- **Syncs** through the same CloudKit-backed `UserState` models (`UserStateSchema.models`): subscriptions, Up Next membership and order, manual playlists, bookmarks, episode progress/played/favorite state, the playback session, default and per-podcast playback settings.
+- **Local data:** no library database. Feeds are fetched and parsed on the Apple TV and held in memory. The UserState store lives in Caches because tvOS has no durable app storage; after a purge it downloads again. Settings changed on the TV are stored in `UserDefaults` and are not synced.
+- **Screens:** Up Next, Library, Browse, Search, Settings, podcast and episode details, system player with bookmarks, sleep timer, chapters, per-podcast speed and intro/outro skip. Subscribe and unsubscribe. German and French.
+- **Not in this version:** downloads, transcripts, ads, statistics, smart playlists, collections, password-protected private feeds, further pages of paged feeds.
 
-Verified: the `UpNext` scheme builds for tvOS Simulator, iOS Simulator (including tests) and macOS, all unsigned. The library logic (queue order, progress and session writes, finished-episode tombstone, re-queue, remote removal and unsubscribe) passed a temporary Mac harness against a local test feed.
+Run in the Apple TV simulator (tvOS 27.0) with the DEBUG sample feeds (`UPNEXT_TV_SAMPLE=1`): Browse, a public broadcaster, subscribing, Library, Search, playback, adding a bookmark and playing from it, Settings.
 
-Run in the Apple TV simulator (tvOS 27.0) with the DEBUG sample feeds (`UPNEXT_TV_SAMPLE=1`): podcast grid, episode list, playback with cover art, Back button, Continue Listening. The full `UpNextTests` suite passes on an iPhone 17 simulator after the target merge.
-
-**Not verified:** a physical Apple TV, real iCloud sync, a filled Up Next queue on screen, the press-and-hold menu, the Settings tab and German/French layout.
+**Not verified:** a physical Apple TV, real iCloud sync, a filled Up Next queue on screen, the press-and-hold menu (and so Episode Details), the sleep timer menu and German/French layout.
 
 Before submitting:
 - Deploy the CloudKit schema to Production (`PlaybackSessionSync` included). Debug builds use the Development environment and will not show App Store data.

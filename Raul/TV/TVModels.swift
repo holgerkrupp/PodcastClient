@@ -8,6 +8,7 @@ struct TVChapter: Sendable, Hashable {
 
 struct TVEpisode: Identifiable, Sendable, Hashable {
     let identity: EpisodeStableIdentity
+    let feedURL: URL
     let title: String
     let podcastTitle: String
     let summary: String?
@@ -28,6 +29,7 @@ struct TVEpisode: Identifiable, Sendable, Hashable {
 struct TVPodcast: Identifiable, Sendable {
     let feedURL: URL
     var title: String
+    var summary: String?
     var artworkURL: URL?
     var episodes: [TVEpisode]
     var loadFailed = false
@@ -37,14 +39,14 @@ struct TVPodcast: Identifiable, Sendable {
 
 /// The values of one `EpisodeStateSync` record the TV app needs.
 struct TVProgress: Sendable {
-    var position: TimeInterval
-    var maxPosition: TimeInterval
+    var position: TimeInterval = 0
+    var maxPosition: TimeInterval = 0
     var duration: TimeInterval?
-    var isPlayed: Bool
-    var isArchived: Bool
-    var wasSkipped: Bool
-    var isSavedForLater: Bool
-    var isFavorite: Bool
+    var isPlayed = false
+    var isArchived = false
+    var wasSkipped = false
+    var isSavedForLater = false
+    var isFavorite = false
     var completedAt: Date?
     var archivedAt: Date?
     var firstPlayedAt: Date?
@@ -58,14 +60,45 @@ struct TVQueueEntry: Sendable {
     let addedAt: Date
 }
 
+/// A manual playlist made on another device.
+struct TVPlaylist: Identifiable, Sendable, Hashable {
+    let id: String
+    let title: String
+    let symbolName: String
+}
+
+struct TVBookmark: Identifiable, Sendable, Hashable {
+    let id: String
+    let identity: EpisodeStableIdentity
+    let time: TimeInterval
+    let title: String
+    let createdAt: Date
+
+    var episodeKey: String { PlaylistMembershipResolver.identityKey(for: identity) }
+}
+
+/// The synced per-podcast settings Apple TV honours.
+struct TVFeedPreference: Sendable {
+    var playbackSpeed: Double?
+    var introSkip: TimeInterval = 0
+    var outroSkip: TimeInterval = 0
+    var trackingProtection: Bool?
+}
+
 /// One consistent read of the synced records.
 struct TVRecords: Sendable {
+    /// Feed addresses of every subscription record, subscribed or not.
+    var subscriptionRecords: [URL] = []
     var subscribedFeeds: [URL] = []
     var progress: [String: TVProgress] = [:]
     var queue: [TVQueueEntry] = []
+    var playlists: [TVPlaylist] = []
+    var playlistEntries: [String: [TVQueueEntry]] = [:]
+    var bookmarks: [TVBookmark] = []
     var session: RemotePlaybackSession?
     var playbackSpeed: Double = 1
     var continuousPlay = true
+    var feedPreferences: [String: TVFeedPreference] = [:]
 }
 
 extension TVEpisode {
@@ -92,6 +125,13 @@ extension TVEpisode {
             .replacing(/\s+/, with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : String(text.prefix(1200))
+    }
+}
+
+extension TimeInterval {
+    /// "1:02:03" or "2:03".
+    var tvTimestamp: String {
+        Duration.seconds(self).formatted(.time(pattern: self >= 3600 ? .hourMinuteSecond : .minuteSecond))
     }
 }
 #endif

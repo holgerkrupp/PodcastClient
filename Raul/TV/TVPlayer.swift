@@ -2,6 +2,12 @@
 import AVKit
 import SwiftUI
 
+enum TVSleepTimer: Equatable {
+    case off
+    case minutes(Int)
+    case endOfEpisode
+}
+
 /// Plays one episode after another and reports progress back to the library.
 @MainActor
 @Observable
@@ -14,13 +20,18 @@ final class TVPlayer {
     private(set) var episode: TVEpisode?
     /// Cover art for audio episodes, which would otherwise play on a black screen.
     private(set) var artwork: UIImage?
+    private(set) var backdrop: UIImage?
+    private(set) var sleepTimer: TVSleepTimer = .off
     var isPresented = false
+    var errorMessage: String?
 
-    private let library: TVLibrary
+    let library: TVLibrary
     private var timeObserver: Any?
     private var endObserver: Task<Void, Never>?
     private var rateObserver: Task<Void, Never>?
+    private var sleepTask: Task<Void, Never>?
     private var lastSaved: TimeInterval = 0
+    private var outroSkip: TimeInterval = 0
     private var didFinish = false
 
     init(library: TVLibrary) {
@@ -28,26 +39,43 @@ final class TVPlayer {
         player.allowsExternalPlayback = true
     }
 
-    func play(_ episode: TVEpisode) {
+    /// - Parameter time: Where to start, for chapters and bookmarks. `nil` resumes.
+    func play(_ episode: TVEpisode, at time: TimeInterval? = nil) {
         if self.episode?.id == episode.id, didFinish == false {
+            if let time { player.seek(to: CMTime(seconds: time, preferredTimescale: 600)) }
             isPresented = true
             player.play()
             return
         }
+
+        let preference = library.preference(for: episode.feedURL)
+        let decision = PodcastNetworkPrivacyPolicy.prepare(
+            episode.mediaURL,
+            purpose: .audio,
+            enabled: preference.trackingProtection ?? PodcastNetworkPrivacyPolicy.isEnabled
+        )
+        guard decision.outcome != .blocked else {
+            errorMessage = String(localized: "This tracking link cannot be opened safely. Turn off tracking protection in Settings to play it.")
+            return
+        }
+
         save(isPlaying: false)
         stopObserving()
 
         self.episode = episode
         didFinish = false
         artwork = nil
-        let item = AVPlayerItem(url: episode.mediaURL)
+        backdrop = nil
+        outroSkip = preference.outroSkip
+        let item = AVPlayerItem(url: decision.url)
         item.externalMetadata = metadata(for: episode, artwork: nil)
         item.navigationMarkerGroups = chapterGroups(for: episode)
         item.audioTimePitchAlgorithm = .timeDomain
         player.replaceCurrentItem(with: item)
-        player.defaultRate = Float(library.playbackSpeed)
+        player.defaultRate = Float(library.playbackSpeed(for: episode.feedURL))
 
-        let start = library.resumePosition(for: episode)
+        var start = time ?? library.resumePosition(for: episode)
+        if time == nil { start = max(start, preference.introSkip) }
         lastSaved = start
         if start > 1 {
             player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
@@ -64,7 +92,25 @@ final class TVPlayer {
     /// Called when the full-screen player is dismissed.
     func stop() {
         player.pause()
+        setSleepTimer(.off)
         save(isPlaying: false)
+    }
+
+    func setSleepTimer(_ timer: TVSleepTimer) {
+        sleepTask?.cancel()
+        sleepTimer = timer
+        guard case .minutes(let minutes) = timer else { return }
+        sleepTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(minutes * 60)) } catch { return }
+            self?.player.pause()
+            self?.sleepTimer = .off
+        }
+    }
+
+    func addBookmark() {
+        guard let episode else { return }
+        let time = position
+        Task { await library.addBookmark(to: episode, at: time) }
     }
 
     private var position: TimeInterval {
@@ -103,9 +149,15 @@ final class TVPlayer {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.player.rate != 0,
-                      abs(self.position - self.lastSaved) >= Self.saveInterval else { return }
-                self.save(isPlaying: true)
+                guard let self, self.player.rate != 0 else { return }
+                if self.outroSkip > 0, self.didFinish == false, let duration = self.duration,
+                   duration > self.outroSkip, duration - self.position <= self.outroSkip {
+                    self.didFinish = true
+                    self.player.pause()
+                    Task { await self.finish() }
+                } else if abs(self.position - self.lastSaved) >= Self.saveInterval {
+                    self.save(isPlaying: true)
+                }
             }
         }
         rateObserver = Task { [weak self] in
@@ -128,7 +180,8 @@ final class TVPlayer {
     private func finish() async {
         guard let episode else { return }
         didFinish = true
-        let next = library.continuousPlay ? library.nextEpisode(after: episode) : nil
+        let stopHere = sleepTimer == .endOfEpisode
+        let next = library.continuousPlay && stopHere == false ? library.nextEpisode(after: episode) : nil
         await library.record(
             episode,
             position: duration ?? position,
@@ -139,6 +192,7 @@ final class TVPlayer {
         if let next, isPresented {
             play(next)
         } else {
+            setSleepTimer(.off)
             isPresented = false
         }
     }
@@ -179,6 +233,9 @@ final class TVPlayer {
         let videoTracks = try? await item.asset.loadTracks(withMediaType: .video)
         guard videoTracks?.isEmpty != false, self.episode?.id == episode.id else { return }
         artwork = UIImage(data: data)
+        let blurred = await TVCoverBackground.blurred(data)
+        guard self.episode?.id == episode.id else { return }
+        backdrop = blurred
     }
 
     private func chapterGroups(for episode: TVEpisode) -> [AVNavigationMarkersGroup] {
@@ -203,20 +260,37 @@ final class TVPlayer {
     }
 }
 
-/// The system player gives Siri Remote control, scrubbing, chapters and
-/// Now Playing without any custom chrome.
+/// The system player gives Siri Remote control, scrubbing, chapters, speed and
+/// Now Playing. Bookmark and sleep timer join its transport bar.
 struct TVPlayerScreen: UIViewControllerRepresentable {
-    let player: AVPlayer
-    let artwork: UIImage?
+    let player: TVPlayer
+
+    @MainActor
+    final class Coordinator {
+        let artwork = UIImageView()
+        let backdrop = UIImageView()
+        var shownTimer: TVSleepTimer?
+    }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
-        controller.player = player
-        let imageView = context.coordinator
+        controller.player = player.player
+        let imageView = context.coordinator.artwork
         imageView.contentMode = .scaleAspectFit
         imageView.translatesAutoresizingMaskIntoConstraints = false
+        let backdrop = context.coordinator.backdrop
+        backdrop.contentMode = .scaleAspectFill
+        backdrop.clipsToBounds = true
+        backdrop.translatesAutoresizingMaskIntoConstraints = false
         if let overlay = controller.contentOverlayView {
+            overlay.addSubview(backdrop)
             overlay.addSubview(imageView)
+            NSLayoutConstraint.activate([
+                backdrop.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+                backdrop.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+                backdrop.topAnchor.constraint(equalTo: overlay.topAnchor),
+                backdrop.bottomAnchor.constraint(equalTo: overlay.bottomAnchor)
+            ])
             // Upper part of the screen, clear of the transport controls.
             NSLayoutConstraint.activate([
                 imageView.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
@@ -229,9 +303,40 @@ struct TVPlayerScreen: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        context.coordinator.image = artwork
+        context.coordinator.artwork.image = player.artwork
+        context.coordinator.backdrop.image = player.backdrop
+        // Rebuilding an open menu would close it.
+        guard context.coordinator.shownTimer != player.sleepTimer else { return }
+        context.coordinator.shownTimer = player.sleepTimer
+        controller.transportBarCustomMenuItems = menuItems()
     }
 
-    func makeCoordinator() -> UIImageView { UIImageView() }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    private func menuItems() -> [UIMenuElement] {
+        let bookmark = UIAction(
+            title: String(localized: "Add Bookmark"),
+            image: UIImage(systemName: "bookmark")
+        ) { [player] _ in player.addBookmark() }
+
+        let choices: [(TVSleepTimer, String)] = [
+            (.off, String(localized: "Off")),
+            (.minutes(15), String(localized: "\(15) Minutes")),
+            (.minutes(30), String(localized: "\(30) Minutes")),
+            (.minutes(45), String(localized: "\(45) Minutes")),
+            (.minutes(60), String(localized: "\(60) Minutes")),
+            (.endOfEpisode, String(localized: "End of Episode"))
+        ]
+        let timer = UIMenu(
+            title: String(localized: "Sleep Timer"),
+            image: UIImage(systemName: player.sleepTimer == .off ? "moon" : "moon.fill"),
+            children: choices.map { choice, title in
+                UIAction(title: title, state: choice == player.sleepTimer ? .on : .off) { [player] _ in
+                    player.setSleepTimer(choice)
+                }
+            }
+        )
+        return [bookmark, timer]
+    }
 }
 #endif

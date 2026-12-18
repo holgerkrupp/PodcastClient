@@ -78,17 +78,6 @@ enum PodcastRefreshFailureClassifier {
     }
 }
 
-enum PodcastFeedSwitchError: LocalizedError {
-    case feedAlreadyExists
-
-    var errorDescription: String? {
-        switch self {
-        case .feedAlreadyExists:
-            return "Another podcast already uses this feed URL."
-        }
-    }
-}
-
 enum PodcastFeedEndpointRecoveryError: LocalizedError {
     case identityCouldNotBeVerified
     case feedCouldNotBeValidated
@@ -232,26 +221,6 @@ enum PodcastEpisodeImportClassification: Sendable, Equatable {
         // establish that an episode was released after the subscription.
         guard let publishDate, let subscriptionDate else { return .backCatalog }
         return publishDate > subscriptionDate ? .newlyPublished : .backCatalog
-    }
-}
-
-enum PodcastSubscriptionMutationError: LocalizedError {
-    case missingPodcast
-    case authoritativeStoreUnavailable
-    case legacyProjectionFailed(Error)
-    case supersededByNewerState
-
-    var errorDescription: String? {
-        switch self {
-        case .missingPodcast:
-            return "This podcast no longer has a usable feed and cannot change subscription state."
-        case .authoritativeStoreUnavailable:
-            return "Subscription storage is temporarily unavailable. Please try again."
-        case .legacyProjectionFailed:
-            return "The subscription was not fully applied to the library. Please try again."
-        case .supersededByNewerState:
-            return "A newer subscription change was received. Refresh the podcast state and try again."
-        }
     }
 }
 

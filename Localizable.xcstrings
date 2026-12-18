@@ -1323,6 +1323,22 @@
         }
       }
     },
+    "%lld Minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Minuten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld minutes"
+          }
+        }
+      }
+    },
     "%lld next" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -2181,6 +2197,22 @@
         }
       }
     },
+    "Add a bookmark from the player while an episode plays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge während der Wiedergabe im Player ein Lesezeichen hinzu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez un signet depuis le lecteur pendant la lecture d’un épisode."
+          }
+        }
+      }
+    },
     "Add a Private Feed" : {
       "localizations" : {
         "de" : {
@@ -2693,6 +2725,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter au début de la playlist"
+          }
+        }
+      }
+    },
+    "Add to Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur Mediathek hinzufügen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter à la bibliothèque"
+          }
+        }
+      }
+    },
+    "Add to Playlist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zur Playlist hinzufügen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter à la playlist"
           }
         }
       }
@@ -3853,6 +3917,7 @@
       }
     },
     "Apple TV uses the iCloud account of the current user. Subscribe to podcasts on your iPhone, iPad or Mac." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5258,6 +5323,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annuler la transcription"
+          }
+        }
+      }
+    },
+    "Cannot Play Episode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episode kann nicht abgespielt werden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de lire l’épisode"
           }
         }
       }
@@ -6978,6 +7059,22 @@
         }
       }
     },
+    "Continuous Play" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortlaufende Wiedergabe"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture en continu"
+          }
+        }
+      }
+    },
     "Continuous playback" : {
       "localizations" : {
         "de" : {
@@ -7393,6 +7490,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de vérifier un flux RSS actuel"
+          }
+        }
+      }
+    },
+    "Country" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Land"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pays"
           }
         }
       }
@@ -8614,6 +8727,22 @@
         }
       }
     },
+    "Description" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschreibung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Description"
+          }
+        }
+      }
+    },
     "Descriptions" : {
       "localizations" : {
         "de" : {
@@ -9734,6 +9863,22 @@
         }
       }
     },
+    "End of Episode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ende der Episode"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fin de l’épisode"
+          }
+        }
+      }
+    },
     "Ended cleanly" : {
       "localizations" : {
         "de" : {
@@ -9922,6 +10067,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pochette de l’épisode"
+          }
+        }
+      }
+    },
+    "Episode Details" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episodendetails"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détails de l’épisode"
           }
         }
       }
@@ -10280,6 +10441,7 @@
       }
     },
     "Episodes you add to Up Next on any of your devices appear here." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11108,6 +11270,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trouvez les podcasts auxquels vous êtes abonné qui sont en direct, et lancez ou arrêtez leur lecture."
+          }
+        }
+      }
+    },
+    "Find podcasts in Browse or Search. Subscriptions from your other devices appear here once iCloud has synced." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finde Podcasts unter „Stöbern“ oder „Suchen“. Abos von deinen anderen Geräten erscheinen hier, sobald iCloud synchronisiert hat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouvez des podcasts dans Parcourir ou Rechercher. Les abonnements de vos autres appareils apparaissent ici après la synchronisation iCloud."
           }
         }
       }
@@ -12098,6 +12276,22 @@
         }
       }
     },
+    "Go to Podcast" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Podcast"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aller au podcast"
+          }
+        }
+      }
+    },
     "Go to the previous chapter of the current episode." : {
       "localizations" : {
         "de" : {
@@ -13008,6 +13202,22 @@
         }
       }
     },
+    "In Your Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In deiner Mediathek"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans votre bibliothèque"
+          }
+        }
+      }
+    },
     "In-app scrubbing" : {
       "localizations" : {
         "de" : {
@@ -13892,6 +14102,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dernier sous-titre disponible"
+          }
+        }
+      }
+    },
+    "Latest Episodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neueste Episoden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derniers épisodes"
           }
         }
       }
@@ -15221,6 +15447,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mars"
+          }
+        }
+      }
+    },
+    "Mark as Played" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als gespielt markieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer comme lu"
+          }
+        }
+      }
+    },
+    "Mark as Unplayed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als ungespielt markieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marquer comme non lu"
           }
         }
       }
@@ -16831,6 +17089,22 @@
         }
       }
     },
+    "No Bookmarks" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Lesezeichen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun signet"
+          }
+        }
+      }
+    },
     "No Bookmarks saved for this podcast." : {
       "localizations" : {
         "de" : {
@@ -17036,6 +17310,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun épisode en cours de lecture."
+          }
+        }
+      }
+    },
+    "No Episodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Episoden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun épisode"
           }
         }
       }
@@ -17533,6 +17823,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun adaptateur de compte de fournisseur n’est connecté"
+          }
+        }
+      }
+    },
+    "No public podcast feed was found for %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für %@ wurde kein öffentlicher Podcast-Feed gefunden."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun flux de podcast public trouvé pour %@."
           }
         }
       }
@@ -18402,34 +18708,34 @@
         }
       }
     },
-    "On iPhone or iPad, open Up Next → Settings → Playback → Skip Controls. Under Lock Screen, Control Center & CarPlay, set Forward button and Back button to Seconds or Chapter independently. These settings are shared with other external playback controls, not specific to one headset." : {
+    "On iPhone, open Up Next → Settings → Playback → Skip Controls. Under Lock Screen, Control Center & CarPlay, set Forward button and Back button to Seconds or Chapter independently. These settings are shared with other external playback controls, not specific to one headset." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Öffne auf iPhone oder iPad Up Next → Einstellungen → Wiedergabe → Sprungsteuerung. Stelle unter „Sperrbildschirm, Kontrollzentrum & CarPlay“ die Vor- und die Zurücktaste unabhängig voneinander auf Sekunden oder Kapitel. Diese Einstellungen gelten auch für andere externe Wiedergabesteuerungen, nicht nur für einen Kopfhörer."
+            "value" : "Öffne auf dem iPhone Up Next → Einstellungen → Wiedergabe → Sprungsteuerung. Stelle unter „Sperrbildschirm, Kontrollzentrum & CarPlay“ die Vor- und die Zurücktaste unabhängig voneinander auf Sekunden oder Kapitel. Diese Einstellungen gelten auch für andere externe Wiedergabesteuerungen, nicht nur für einen Kopfhörer."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sur iPhone ou iPad, ouvrez Up Next → Réglages → Lecture → Commandes de saut. Sous Écran verrouillé, Centre de contrôle et CarPlay, réglez séparément les boutons Avancer et Reculer sur Secondes ou Chapitre. Ces réglages sont partagés avec les autres commandes de lecture externes et ne sont pas propres à un casque."
+            "value" : "Sur iPhone, ouvrez Up Next → Réglages → Lecture → Commandes de saut. Sous Écran verrouillé, Centre de contrôle et CarPlay, réglez séparément les boutons Avancer et Reculer sur Secondes ou Chapitre. Ces réglages sont partagés avec les autres commandes de lecture externes et ne sont pas propres à un casque."
           }
         }
       }
     },
-    "On iPhone or iPad: Settings → Playback → Skip Controls." : {
+    "On iPhone: Settings → Playback → Skip Controls." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Auf iPhone oder iPad: Einstellungen → Wiedergabe → Sprungsteuerung."
+            "value" : "Auf dem iPhone: Einstellungen → Wiedergabe → Sprungsteuerung."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sur iPhone ou iPad : Réglages → Lecture → Commandes de saut."
+            "value" : "Sur iPhone : Réglages → Lecture → Commandes de saut."
           }
         }
       }
@@ -18869,6 +19175,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir le site web de l’épisode"
+          }
+        }
+      }
+    },
+    "Open Feed Address" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feed-Adresse öffnen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir l’adresse du flux"
           }
         }
       }
@@ -20514,6 +20836,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lire depuis %@"
+          }
+        }
+      }
+    },
+    "Play from Start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von Anfang an abspielen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lire depuis le début"
           }
         }
       }
@@ -22420,6 +22758,22 @@
         }
       }
     },
+    "Podcasts, episodes or feed address" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcasts, Episoden oder Feed-Adresse"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcasts, épisodes ou adresse de flux"
+          }
+        }
+      }
+    },
     "Podcasts.opml" : {
       "localizations" : {
         "de" : {
@@ -22704,6 +23058,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Préparation de votre bibliothèque de podcasts"
+          }
+        }
+      }
+    },
+    "Press and hold an episode to add it to Up Next." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Halte eine Episode gedrückt, um sie zu „Als Nächstes“ hinzuzufügen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Maintenez un épisode appuyé pour l’ajouter à Up Next."
           }
         }
       }
@@ -23602,6 +23972,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transcriptions récentes"
+          }
+        }
+      }
+    },
+    "Recently Played" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt gehört"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écoutés récemment"
           }
         }
       }
@@ -26780,6 +27166,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recherche dans les transcriptions…"
+          }
+        }
+      }
+    },
+    "Searching…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche läuft …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche…"
           }
         }
       }
@@ -30335,6 +30737,7 @@
       }
     },
     "Subscribe on your iPhone, iPad or Mac. Podcasts appear here once iCloud has synced." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30906,6 +31309,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronisé"
+          }
+        }
+      }
+    },
+    "Synced Setting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisierte Einstellung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglage synchronisé"
           }
         }
       }
@@ -31616,18 +32035,18 @@
         }
       }
     },
-    "The operating system and your headphone model determine which media commands reach Up Next. AirPods 1 and 2 can use a double-tap assigned separately to each earbud in system settings. Other Bluetooth headphones and wired remotes may use different gestures. Forward and Back are independent, and the selected command is handled once: Seconds uses its configured interval; Chapter uses the matching previous/next chapter command when a verified chapter is available, then falls back safely to seconds. The chapter setting also changes the advertised system skip buttons, and the previous chapter action can restart the current chapter. Live streams cannot be skipped this way. Custom press-and-hold or multi-press patterns are not configurable in Up Next; Siri, volume and noise-control gestures are managed by the system or headphones. On Mac, the chapter-mode setting is not currently exposed in the Playback settings form. Open the Siri & Shortcuts guide for other hands-free actions, including bookmarking." : {
+    "The operating system and your headphone model determine which media commands reach Up Next. AirPods 1 and 2 can use a double-tap assigned separately to each earbud in system settings. Other Bluetooth headphones and wired remotes may use different gestures. Forward and Back are independent, and the selected command is handled once: Seconds uses its configured interval; Chapter uses the matching previous/next chapter command when a verified chapter is available, then falls back safely to seconds. The chapter setting also changes the advertised system skip buttons, and the previous chapter action can restart the current chapter. Live streams cannot be skipped this way. Custom press-and-hold or multi-press patterns are not configurable in Up Next; Siri, volume and noise-control gestures are managed by the system or headphones. Open the Siri & Shortcuts guide for other hands-free actions, including bookmarking." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Betriebssystem und dein Kopfhörermodell bestimmen, welche Medienbefehle Up Next erreichen. Bei AirPods 1 und 2 kann in den Systemeinstellungen jedem Ohrhörer ein eigenes Doppeltippen zugewiesen werden. Andere Bluetooth-Kopfhörer und Kabelfernbedienungen nutzen möglicherweise andere Gesten. Vor und Zurück sind unabhängig, und der gewählte Befehl wird einmal ausgeführt: „Sekunden“ verwendet das eingestellte Intervall; „Kapitel“ nutzt den Befehl für das vorherige oder nächste Kapitel, wenn ein geprüftes Kapitel verfügbar ist, und fällt sonst sicher auf Sekunden zurück. Die Kapiteleinstellung ändert auch die vom System angezeigten Sprungtasten, und die Aktion für das vorherige Kapitel kann das aktuelle Kapitel neu starten. Livestreams lassen sich so nicht überspringen. Eigene Muster für langes oder mehrfaches Drücken sind in Up Next nicht konfigurierbar; Gesten für Siri, Lautstärke und Geräuschkontrolle werden vom System oder den Kopfhörern verwaltet. Auf dem Mac ist die Kapitelmodus-Einstellung derzeit nicht in den Wiedergabeeinstellungen verfügbar. Öffne die Anleitung „Siri & Kurzbefehle“ für weitere freihändige Aktionen, einschließlich Lesezeichen."
+            "value" : "Das Betriebssystem und dein Kopfhörermodell bestimmen, welche Medienbefehle Up Next erreichen. Bei AirPods 1 und 2 kann in den Systemeinstellungen jedem Ohrhörer ein eigenes Doppeltippen zugewiesen werden. Andere Bluetooth-Kopfhörer und Kabelfernbedienungen nutzen möglicherweise andere Gesten. Vor und Zurück sind unabhängig, und der gewählte Befehl wird einmal ausgeführt: „Sekunden“ verwendet das eingestellte Intervall; „Kapitel“ nutzt den Befehl für das vorherige oder nächste Kapitel, wenn ein geprüftes Kapitel verfügbar ist, und fällt sonst sicher auf Sekunden zurück. Die Kapiteleinstellung ändert auch die vom System angezeigten Sprungtasten, und die Aktion für das vorherige Kapitel kann das aktuelle Kapitel neu starten. Livestreams lassen sich so nicht überspringen. Eigene Muster für langes oder mehrfaches Drücken sind in Up Next nicht konfigurierbar; Gesten für Siri, Lautstärke und Geräuschkontrolle werden vom System oder den Kopfhörern verwaltet. Öffne die Anleitung „Siri & Kurzbefehle“ für weitere freihändige Aktionen, einschließlich Lesezeichen."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le système d’exploitation et le modèle de casque déterminent quelles commandes multimédias parviennent à Up Next. Avec les AirPods 1 et 2, un double toucher peut être attribué séparément à chaque écouteur dans les réglages du système. D’autres casques Bluetooth et télécommandes filaires peuvent utiliser d’autres gestes. Avancer et Reculer sont indépendants, et la commande choisie est traitée une seule fois : Secondes utilise l’intervalle configuré ; Chapitre utilise la commande de chapitre précédent ou suivant lorsqu’un chapitre vérifié est disponible, puis revient sans risque aux secondes. Le réglage de chapitre modifie aussi les boutons de saut proposés au système, et l’action Chapitre précédent peut relancer le chapitre en cours. Les directs ne peuvent pas être parcourus de cette façon. Les appuis longs ou multiples personnalisés ne sont pas configurables dans Up Next ; Siri, le volume et les gestes de contrôle du bruit sont gérés par le système ou le casque. Sur Mac, le mode Chapitre n’est actuellement pas proposé dans les réglages de lecture. Ouvrez le guide Siri et Raccourcis pour d’autres actions mains libres, dont les signets."
+            "value" : "Le système d’exploitation et le modèle de casque déterminent quelles commandes multimédias parviennent à Up Next. Avec les AirPods 1 et 2, un double toucher peut être attribué séparément à chaque écouteur dans les réglages du système. D’autres casques Bluetooth et télécommandes filaires peuvent utiliser d’autres gestes. Avancer et Reculer sont indépendants, et la commande choisie est traitée une seule fois : Secondes utilise l’intervalle configuré ; Chapitre utilise la commande de chapitre précédent ou suivant lorsqu’un chapitre vérifié est disponible, puis revient sans risque aux secondes. Le réglage de chapitre modifie aussi les boutons de saut proposés au système, et l’action Chapitre précédent peut relancer le chapitre en cours. Les directs ne peuvent pas être parcourus de cette façon. Les appuis longs ou multiples personnalisés ne sont pas configurables dans Up Next ; Siri, le volume et les gestes de contrôle du bruit sont gérés par le système ou le casque. Ouvrez le guide Siri et Raccourcis pour d’autres actions mains libres, dont les signets."
           }
         }
       }
@@ -32220,6 +32639,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette app lit de l’audio parlé et ne propose pas de piste d’audiodescription distincte. Les titres des chapitres et les transcriptions apportent le contexte descriptif."
+          }
+        }
+      }
+    },
+    "This Apple TV" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Apple TV"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette Apple TV"
           }
         }
       }
@@ -33064,6 +33499,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce titre est utilisé pour chaque aperçu et exportation d'image de partage."
+          }
+        }
+      }
+    },
+    "This tracking link cannot be opened safely. Turn off tracking protection in Settings to play it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Tracking-Link kann nicht sicher geöffnet werden. Deaktiviere den Trackingschutz in den Einstellungen, um ihn abzuspielen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce lien de suivi ne peut pas être ouvert en toute sécurité. Désactivez la protection contre le suivi dans les réglages pour le lire."
           }
         }
       }
@@ -33924,6 +34375,22 @@
         }
       }
     },
+    "Try Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer"
+          }
+        }
+      }
+    },
     "Try it" : {
       "localizations" : {
         "de" : {
@@ -34471,6 +34938,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se désabonner"
+          }
+        }
+      }
+    },
+    "Unsubscribe on all your devices?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf allen deinen Geräten abbestellen?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se désabonner sur tous vos appareils ?"
           }
         }
       }
@@ -36470,6 +36953,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre récapitulatif d'écoute %lld est prêt. Ouvrez la vue d'image de partage pour le personnaliser et l'exporter."
+          }
+        }
+      }
+    },
+    "Your change could not be saved. Please try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Änderung konnte nicht gesichert werden. Bitte versuche es erneut."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’enregistrer votre modification. Veuillez réessayer."
           }
         }
       }

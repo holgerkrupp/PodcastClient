@@ -1269,7 +1269,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1295,6 +1295,8 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				"INCLUDED_SOURCE_FILE_NAMES[sdk=appletv*]" = (
+					"OPMLParser.swift",
+					PodcastFeedResolver.swift,
 					CrashBreadcrumbs.swift,
 					DateExtensions.swift,
 					EpisodeFeedValues.swift,
@@ -1325,6 +1327,42 @@
 					TVViews.swift,
 					URLextension.swift,
 					UpNextTVApp.swift,
+					ARDSoundsAPI.swift,
+					ARDSoundsDiscoveryProvider.swift,
+					ARDSoundsModels.swift,
+					ApplePodcastsFeedResolver.swift,
+					ApplePublisherDiscoveryProvider.swift,
+					ApplePublisherRules.swift,
+					CBCDirectoryParser.swift,
+					CBCDiscoveryProvider.swift,
+					DiscoveredPodcast.swift,
+					DiscoveryMarkupScanner.swift,
+					ORFDiscoveryProvider.swift,
+					ORFModels.swift,
+					PodcastDiscoveryCache.swift,
+					PodcastDiscoveryCatalogCache.swift,
+					PodcastDiscoveryCategory.swift,
+					PodcastDiscoveryConfiguration.swift,
+					PodcastDiscoveryError.swift,
+					PodcastDiscoveryHTTPClient.swift,
+					PodcastDiscoveryProvider.swift,
+					PodcastDiscoveryRegistry.swift,
+					PodcastDiscoveryService.swift,
+					PodcastRegion.swift,
+					PodcastSearchInputRecognizer.swift,
+					PublicBroadcaster.swift,
+					PublicBroadcasterCatalog.swift,
+					RNZDirectoryParser.swift,
+					RNZDiscoveryProvider.swift,
+					RTPDirectoryParser.swift,
+					RTPDiscoveryProvider.swift,
+					SRGSSRAPI.swift,
+					SRGSSRDiscoveryProvider.swift,
+					SRGSSRModels.swift,
+					StoreSplitBookmarkSyncWriter.swift,
+					StoreSplitSubscriptionSyncWriter.swift,
+					TVDiscoveryViews.swift,
+					iTunesSearchActor.swift,
 				);
 				INFOPLIST_FILE = Raul/Info.plist;
 				"INFOPLIST_FILE[sdk=appletv*]" = "Config/Info-tvOS.plist";
@@ -1371,7 +1409,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1432,7 +1470,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1458,6 +1496,8 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				"INCLUDED_SOURCE_FILE_NAMES[sdk=appletv*]" = (
+					"OPMLParser.swift",
+					PodcastFeedResolver.swift,
 					CrashBreadcrumbs.swift,
 					DateExtensions.swift,
 					EpisodeFeedValues.swift,
@@ -1488,6 +1528,42 @@
 					TVViews.swift,
 					URLextension.swift,
 					UpNextTVApp.swift,
+					ARDSoundsAPI.swift,
+					ARDSoundsDiscoveryProvider.swift,
+					ARDSoundsModels.swift,
+					ApplePodcastsFeedResolver.swift,
+					ApplePublisherDiscoveryProvider.swift,
+					ApplePublisherRules.swift,
+					CBCDirectoryParser.swift,
+					CBCDiscoveryProvider.swift,
+					DiscoveredPodcast.swift,
+					DiscoveryMarkupScanner.swift,
+					ORFDiscoveryProvider.swift,
+					ORFModels.swift,
+					PodcastDiscoveryCache.swift,
+					PodcastDiscoveryCatalogCache.swift,
+					PodcastDiscoveryCategory.swift,
+					PodcastDiscoveryConfiguration.swift,
+					PodcastDiscoveryError.swift,
+					PodcastDiscoveryHTTPClient.swift,
+					PodcastDiscoveryProvider.swift,
+					PodcastDiscoveryRegistry.swift,
+					PodcastDiscoveryService.swift,
+					PodcastRegion.swift,
+					PodcastSearchInputRecognizer.swift,
+					PublicBroadcaster.swift,
+					PublicBroadcasterCatalog.swift,
+					RNZDirectoryParser.swift,
+					RNZDiscoveryProvider.swift,
+					RTPDirectoryParser.swift,
+					RTPDiscoveryProvider.swift,
+					SRGSSRAPI.swift,
+					SRGSSRDiscoveryProvider.swift,
+					SRGSSRModels.swift,
+					StoreSplitBookmarkSyncWriter.swift,
+					StoreSplitSubscriptionSyncWriter.swift,
+					TVDiscoveryViews.swift,
+					iTunesSearchActor.swift,
 				);
 				INFOPLIST_FILE = Raul/Info.plist;
 				"INFOPLIST_FILE[sdk=appletv*]" = "Config/Info-tvOS.plist";
@@ -1534,7 +1610,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1645,7 +1721,7 @@
 				CODE_SIGN_ENTITLEMENTS = PodcastShareExtension/PodcastShareExtension.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PodcastShareExtension/PodcastShareExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1677,7 +1753,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatch/UpNextWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpNextWatch/Info.plist;
@@ -1707,7 +1783,7 @@
 				CODE_SIGN_ENTITLEMENTS = PlayNextWidget/PlayNextWidget.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PlayNextWidget/PlayNextWidget-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1754,7 +1830,7 @@
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatchComplications/UpNextWatchComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1793,7 +1869,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1819,6 +1895,8 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				"INCLUDED_SOURCE_FILE_NAMES[sdk=appletv*]" = (
+					"OPMLParser.swift",
+					PodcastFeedResolver.swift,
 					CrashBreadcrumbs.swift,
 					DateExtensions.swift,
 					EpisodeFeedValues.swift,
@@ -1849,6 +1927,42 @@
 					TVViews.swift,
 					URLextension.swift,
 					UpNextTVApp.swift,
+					ARDSoundsAPI.swift,
+					ARDSoundsDiscoveryProvider.swift,
+					ARDSoundsModels.swift,
+					ApplePodcastsFeedResolver.swift,
+					ApplePublisherDiscoveryProvider.swift,
+					ApplePublisherRules.swift,
+					CBCDirectoryParser.swift,
+					CBCDiscoveryProvider.swift,
+					DiscoveredPodcast.swift,
+					DiscoveryMarkupScanner.swift,
+					ORFDiscoveryProvider.swift,
+					ORFModels.swift,
+					PodcastDiscoveryCache.swift,
+					PodcastDiscoveryCatalogCache.swift,
+					PodcastDiscoveryCategory.swift,
+					PodcastDiscoveryConfiguration.swift,
+					PodcastDiscoveryError.swift,
+					PodcastDiscoveryHTTPClient.swift,
+					PodcastDiscoveryProvider.swift,
+					PodcastDiscoveryRegistry.swift,
+					PodcastDiscoveryService.swift,
+					PodcastRegion.swift,
+					PodcastSearchInputRecognizer.swift,
+					PublicBroadcaster.swift,
+					PublicBroadcasterCatalog.swift,
+					RNZDirectoryParser.swift,
+					RNZDiscoveryProvider.swift,
+					RTPDirectoryParser.swift,
+					RTPDiscoveryProvider.swift,
+					SRGSSRAPI.swift,
+					SRGSSRDiscoveryProvider.swift,
+					SRGSSRModels.swift,
+					StoreSplitBookmarkSyncWriter.swift,
+					StoreSplitSubscriptionSyncWriter.swift,
+					TVDiscoveryViews.swift,
+					iTunesSearchActor.swift,
 				);
 				INFOPLIST_FILE = Raul/Info.plist;
 				"INFOPLIST_FILE[sdk=appletv*]" = "Config/Info-tvOS.plist";
@@ -1895,7 +2009,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -2017,7 +2131,7 @@
 				CODE_SIGN_ENTITLEMENTS = PlayNextWidget/PlayNextWidget.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PlayNextWidget/PlayNextWidget-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2048,7 +2162,7 @@
 				CODE_SIGN_ENTITLEMENTS = PlayNextWidget/PlayNextWidget.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PlayNextWidget/PlayNextWidget-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2078,7 +2192,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatch/UpNextWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpNextWatch/Info.plist;
@@ -2107,7 +2221,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatch/UpNextWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpNextWatch/Info.plist;
@@ -2184,7 +2298,7 @@
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatchComplications/UpNextWatchComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2214,7 +2328,7 @@
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatchComplications/UpNextWatchComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2245,7 +2359,7 @@
 				CODE_SIGN_ENTITLEMENTS = PodcastShareExtension/PodcastShareExtension.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PodcastShareExtension/PodcastShareExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2278,7 +2392,7 @@
 				CODE_SIGN_ENTITLEMENTS = PodcastShareExtension/PodcastShareExtension.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PodcastShareExtension/PodcastShareExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 864;
+				CURRENT_PROJECT_VERSION = 865;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;

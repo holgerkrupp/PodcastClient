@@ -1,6 +1,38 @@
 import Foundation
 import SwiftData
 
+enum PodcastFeedSwitchError: LocalizedError {
+    case feedAlreadyExists
+
+    var errorDescription: String? {
+        switch self {
+        case .feedAlreadyExists:
+            return "Another podcast already uses this feed URL."
+        }
+    }
+}
+
+enum PodcastSubscriptionMutationError: LocalizedError {
+    case missingPodcast
+    case authoritativeStoreUnavailable
+    case legacyProjectionFailed(Error)
+    case supersededByNewerState
+
+    var errorDescription: String? {
+        switch self {
+        case .missingPodcast:
+            return "This podcast no longer has a usable feed and cannot change subscription state."
+        case .authoritativeStoreUnavailable:
+            return "Subscription storage is temporarily unavailable. Please try again."
+        case .legacyProjectionFailed:
+            return "The subscription was not fully applied to the library. Please try again."
+        case .supersededByNewerState:
+            return "A newer subscription change was received. Refresh the podcast state and try again."
+        }
+    }
+}
+
+#if !os(tvOS)
 /// Shared entry point for subscription writes from both model actors and
 /// feed-discovery routes. The split store is prepared before an outcome is
 /// reported so callers never mistake a manifest-only write for a commit.
@@ -143,6 +175,7 @@ func storedPodcastAccessProfile(for podcast: Podcast) -> PodcastAccessProfile? {
         providerID: metadata.accessProviderID.flatMap(PremiumPodcastProviderID.init(rawValue:))
     )
 }
+#endif
 
 @ModelActor
 actor StoreSplitSubscriptionSyncWriter {
