@@ -495,7 +495,8 @@ final class WatchPlaybackController: ObservableObject {
         }
         guard let protectedURL = WatchNetworkURLPolicy.resolve(
             sourceURL,
-            enabled: store?.snapshot.networkTrackingProtectionEnabled ?? true
+            enabled: episode.networkTrackingProtectionEnabled
+                ?? store?.snapshot.networkTrackingProtectionEnabled ?? true
         ) else {
             store?.errorMessage = "This tracking link cannot be opened safely. Use the original episode link."
             return

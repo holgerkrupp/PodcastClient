@@ -371,7 +371,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
         let downloadSession = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
         guard let protectedURL = WatchNetworkURLPolicy.resolve(
             remoteURL,
-            enabled: snapshot.networkTrackingProtectionEnabled
+            enabled: episode.networkTrackingProtectionEnabled ?? snapshot.networkTrackingProtectionEnabled
         ) else {
             errorMessage = "This tracking link cannot be opened safely. Use the original episode link."
             return
@@ -846,7 +846,8 @@ final class WatchSyncStore: NSObject, ObservableObject {
             fileSize: episode.fileSize,
             playPosition: clampedPosition,
             chapters: episode.chapters,
-            playbackSettings: episode.playbackSettings
+            playbackSettings: episode.playbackSettings,
+            networkTrackingProtectionEnabled: episode.networkTrackingProtectionEnabled
         )
     }
 
@@ -884,7 +885,8 @@ final class WatchSyncStore: NSObject, ObservableObject {
             fileSize: episode.fileSize,
             playPosition: episode.playPosition,
             chapters: chapters,
-            playbackSettings: episode.playbackSettings
+            playbackSettings: episode.playbackSettings,
+            networkTrackingProtectionEnabled: episode.networkTrackingProtectionEnabled
         )
     }
 
@@ -916,7 +918,8 @@ final class WatchSyncStore: NSObject, ObservableObject {
             fileSize: episode.fileSize,
             playPosition: episode.playPosition,
             chapters: episode.chapters,
-            playbackSettings: playbackSettings
+            playbackSettings: playbackSettings,
+            networkTrackingProtectionEnabled: episode.networkTrackingProtectionEnabled
         )
     }
 

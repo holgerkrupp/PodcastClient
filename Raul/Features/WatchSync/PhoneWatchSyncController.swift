@@ -331,7 +331,8 @@ final class PhoneWatchSyncController: NSObject {
             "\(episode.phoneHasLocalFile)",
             "\(episode.fileSize ?? 0)",
             chapterSignature,
-            "\(String(describing: episode.playbackSettings))"
+            "\(String(describing: episode.playbackSettings))",
+            "\(String(describing: episode.networkTrackingProtectionEnabled))"
         ].joined(separator: "|")
     }
 

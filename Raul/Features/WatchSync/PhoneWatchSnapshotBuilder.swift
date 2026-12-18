@@ -298,7 +298,8 @@ actor PhoneWatchSnapshotBuilder {
             fileSize: resolvedFileSize(for: episode),
             playPosition: episode.metaData?.playPosition,
             chapters: includeChapters ? makeSyncChapters(from: episode) : [],
-            playbackSettings: playbackSettings
+            playbackSettings: playbackSettings,
+            networkTrackingProtectionEnabled: PodcastNetworkPrivacyPolicy.isEnabled(forPodcast: episode.podcast)
         )
     }
 

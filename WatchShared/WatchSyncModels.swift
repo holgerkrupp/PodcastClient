@@ -133,6 +133,8 @@ struct WatchSyncEpisode: Codable, Hashable, Identifiable, Sendable {
     let playPosition: Double?
     let chapters: [WatchSyncChapter]
     let playbackSettings: WatchPlaybackSettings?
+    /// The podcast's effective choice; nil from an older phone app.
+    let networkTrackingProtectionEnabled: Bool?
 
     var id: String { episodeURL }
 
@@ -150,8 +152,10 @@ struct WatchSyncEpisode: Codable, Hashable, Identifiable, Sendable {
         fileSize: Int64?,
         playPosition: Double? = nil,
         chapters: [WatchSyncChapter] = [],
-        playbackSettings: WatchPlaybackSettings? = nil
+        playbackSettings: WatchPlaybackSettings? = nil,
+        networkTrackingProtectionEnabled: Bool? = nil
     ) {
+        self.networkTrackingProtectionEnabled = networkTrackingProtectionEnabled
         self.episodeURL = episodeURL
         self.audioURL = audioURL
         self.podcastFeedURL = podcastFeedURL
@@ -184,6 +188,7 @@ struct WatchSyncEpisode: Codable, Hashable, Identifiable, Sendable {
         case playPosition
         case chapters
         case playbackSettings
+        case networkTrackingProtectionEnabled
     }
 
     init(from decoder: any Decoder) throws {
@@ -203,6 +208,7 @@ struct WatchSyncEpisode: Codable, Hashable, Identifiable, Sendable {
         playPosition = try container.decodeIfPresent(Double.self, forKey: .playPosition)
         chapters = try container.decodeIfPresent([WatchSyncChapter].self, forKey: .chapters) ?? []
         playbackSettings = try container.decodeIfPresent(WatchPlaybackSettings.self, forKey: .playbackSettings)
+        networkTrackingProtectionEnabled = try container.decodeIfPresent(Bool.self, forKey: .networkTrackingProtectionEnabled)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -222,6 +228,7 @@ struct WatchSyncEpisode: Codable, Hashable, Identifiable, Sendable {
         try container.encodeIfPresent(playPosition, forKey: .playPosition)
         try container.encode(chapters, forKey: .chapters)
         try container.encodeIfPresent(playbackSettings, forKey: .playbackSettings)
+        try container.encodeIfPresent(networkTrackingProtectionEnabled, forKey: .networkTrackingProtectionEnabled)
     }
 
     var resolvedEpisodeURL: URL? {
