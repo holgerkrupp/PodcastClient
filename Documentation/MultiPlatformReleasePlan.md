@@ -47,7 +47,7 @@ Run in the Apple TV simulator (tvOS 27.0) with the DEBUG sample feeds (`UPNEXT_T
 
 Before submitting:
 - Deploy the CloudKit schema to Production (`PlaybackSessionSync` included). Debug builds use the Development environment and will not show App Store data.
-- Add the layered app icon and Top Shelf image (there is no asset catalog yet).
+- App icon and Top Shelf images are in `Raul/TV/TVAssets.xcassets`, generated from the iPhone icon's colours and shapes with `swift Scripts/generate-tv-icon.swift`. Re-run it after changing `AppIcon.icon`; alternate icons are not offered on Apple TV.
 - The bundle ID is shared with iPhone, so the existing App ID (iCloud and Push) covers Apple TV. A signed tvOS build has not been tried.
 
 ## Still missing
