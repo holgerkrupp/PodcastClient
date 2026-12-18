@@ -323,6 +323,7 @@ class PodcastFeed: Hashable, @unchecked Sendable {
         optionalTags = feed.optionalTags ?? optionalTags
     }
 
+#if !os(tvOS)
     func discoveryMatchEvidence(for podcast: Podcast) -> PodcastDiscoveryMatchEvidence? {
         if let url, podcast.matchesFeedURL(url) {
             return .feedURL
@@ -342,7 +343,9 @@ class PodcastFeed: Hashable, @unchecked Sendable {
         }
         return nil
     }
+#endif
 
+#if !os(tvOS)
     func discoverySubscriptionMatch(
         for podcast: Podcast,
         context: ModelContext? = nil
@@ -365,13 +368,16 @@ class PodcastFeed: Hashable, @unchecked Sendable {
             evidence: evidence
         )
     }
+#endif
 
+#if !os(tvOS)
     func matchesExistingPodcast(_ podcast: Podcast) -> Bool {
         if discoveryMatchEvidence(for: podcast) != nil { return true }
         return importedLastEpisodeURL.map { url in
             podcast.episodes?.contains(where: { $0.url == url }) == true
         } ?? false
     }
+#endif
 
 }
 

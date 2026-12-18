@@ -29,6 +29,7 @@ enum PodcastNetworkPrivacyPolicy {
         return defaults.object(forKey: settingKey) as? Bool ?? true
     }
 
+#if !os(tvOS)
     static func isEnabled(forPodcast podcast: Podcast?) -> Bool {
         guard let settings = podcast?.settings,
               settings.isEnabled,
@@ -37,6 +38,7 @@ enum PodcastNetworkPrivacyPolicy {
         }
         return override
     }
+#endif
 
     static func prepare(_ url: URL, purpose: Purpose, enabled: Bool = isEnabled) -> Decision {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",

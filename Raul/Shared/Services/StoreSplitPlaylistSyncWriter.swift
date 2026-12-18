@@ -82,6 +82,7 @@ struct PlaylistMembershipChange: Codable, Sendable, Equatable {
     var isEmpty: Bool { upserts.isEmpty && removals.isEmpty }
 }
 
+#if !os(tvOS)
 extension Playlist {
     var storeSplitSyncID: String {
         if title == Self.defaultQueueTitle {
@@ -141,6 +142,7 @@ enum StoreSplitPlaylistSnapshotBuilder {
         }
     }
 }
+#endif
 
 enum PlaylistPersistenceError: LocalizedError {
     case storageUnavailable
@@ -155,6 +157,7 @@ enum PlaylistPersistenceError: LocalizedError {
     }
 }
 
+#if !os(tvOS)
 @MainActor
 enum StoreSplitPlaylistSyncCoordinator {
     /// Publishes the playlist header (name, symbol, settings). Never writes
@@ -196,6 +199,7 @@ enum StoreSplitPlaylistSyncCoordinator {
         Task { await ModelContainerManager.shared.reconcileSplitRuntimePlaylists() }
     }
 }
+#endif
 
 @ModelActor
 actor StoreSplitPlaylistSyncWriter {
@@ -203,17 +207,21 @@ actor StoreSplitPlaylistSyncWriter {
     private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitPlaylistSyncWriter")
     nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
 
+#if !os(tvOS)
     func upsertSettings(_ snapshot: StoreSplitPlaylistSnapshot, at date: Date? = nil) throws {
         try StoreSplitPlaylistTransaction(modelContext: modelContext).upsertSettings(snapshot, at: date)
     }
+#endif
 
     func apply(_ change: PlaylistMembershipChange) throws {
         try StoreSplitPlaylistTransaction(modelContext: modelContext).apply(change)
     }
 
+#if !os(tvOS)
     func tombstonePlaylist(id: String, at date: Date = .now) throws {
         try StoreSplitPlaylistTransaction(modelContext: modelContext).tombstonePlaylist(id: id, at: date)
     }
+#endif
 }
 
 /// Changes that could not reach UserState yet. Device-local and durable; each
@@ -261,6 +269,7 @@ actor PlaylistMembershipPendingChanges {
     }
 }
 
+#if !os(tvOS)
 /// Commits a membership change to the authority first. When UserState is not
 /// available the change is queued and replayed before the next import; the
 /// caller still saves its local projection, so the user never loses the edit.
@@ -315,6 +324,7 @@ enum PlaylistMembershipCommitter {
         return true
     }
 }
+#endif
 
 /// Protects the local projection from a UserState snapshot that preceded a
 /// newer edit in this process. The mutex only covers synchronous store saves;
@@ -380,6 +390,7 @@ struct StoreSplitPlaylistTransaction {
         }
     }
 
+#if !os(tvOS)
     func upsertSettings(
         _ snapshot: StoreSplitPlaylistSnapshot,
         at requestedDate: Date? = nil
@@ -432,6 +443,7 @@ struct StoreSplitPlaylistTransaction {
         try save()
         committed = true
     }
+#endif
 
     /// Applies one explicit membership change. Idempotent: replaying the same
     /// change yields the same records, and a change older than the current
@@ -616,6 +628,7 @@ struct StoreSplitPlaylistTransaction {
         return result
     }
 
+#if !os(tvOS)
     private func validateSmartFilterPayload(_ rawValue: String?) throws {
         guard let rawValue else { return }
         guard let data = rawValue.data(using: .utf8),
@@ -690,4 +703,5 @@ struct StoreSplitPlaylistTransaction {
         try save()
         committed = true
     }
+#endif
 }

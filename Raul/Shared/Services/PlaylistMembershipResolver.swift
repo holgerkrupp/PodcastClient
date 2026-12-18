@@ -55,10 +55,12 @@ struct PlaylistMembershipResolver {
         return StableIdentityKey.make(normalizedFeedURL, episodeID)
     }
 
+#if !os(tvOS)
     static func identityKey(for episode: Episode) -> String {
         let identity = episode.stableEpisodeIdentity
         return identityKey(feedURL: identity.feedURL, episodeID: identity.episodeID)
     }
+#endif
 
     static func identityKey(for identity: EpisodeStableIdentity) -> String {
         identityKey(feedURL: identity.feedURL, episodeID: identity.episodeID)
@@ -72,6 +74,7 @@ struct PlaylistMembershipResolver {
         return components[1]
     }
 
+#if !os(tvOS)
     /// A reference authored before the episode was finished never brings it
     /// back; a deliberate re-listen (added after completion) still counts.
     /// Gated exactly like the importer and pruner.
@@ -83,7 +86,9 @@ struct PlaylistMembershipResolver {
                 addedAt: addedAt
             )
     }
+#endif
 
+#if !os(tvOS)
     static func isStaleCompletion(for episode: Episode, addedAt: Date?) -> Bool {
         isStaleCompletion(
             isPlayed: episode.isPlayed,
@@ -91,6 +96,7 @@ struct PlaylistMembershipResolver {
             addedAt: addedAt
         )
     }
+#endif
 
     static func playlistLogicalKey(title: String, kindRawValue: String) -> String {
         StableIdentityKey.make(
@@ -103,6 +109,7 @@ struct PlaylistMembershipResolver {
         [SortDescriptor(\PlaylistEntrySync.updatedAt, order: .reverse), SortDescriptor(\PlaylistEntrySync.id)]
     }
 
+#if !os(tvOS)
     /// The synced playlist IDs whose entries belong to a local playlist. Up
     /// Next has exactly one; legacy Up Next IDs are never aliases.
     static func aliasIDs(for playlist: Playlist) -> Set<String> {
@@ -111,6 +118,7 @@ struct PlaylistMembershipResolver {
         }
         return [playlist.storeSplitSyncID, playlist.id.uuidString]
     }
+#endif
 
     /// Records of the given synced playlist IDs in contract order.
     static func records(

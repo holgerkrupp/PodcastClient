@@ -148,6 +148,7 @@ enum StableIdentityKey {
     }
 }
 
+#if !os(tvOS)
 extension Episode {
     var stableFeedURLString: String? {
         podcast?.feed.map(PodcastFeedIdentity.normalizedFeedURLString)
@@ -185,3 +186,4 @@ extension Podcast {
         return StableIdentityKey.make("title", normalizedTitle)
     }
 }
+#endif

@@ -5378,22 +5378,7 @@ class ModelContainerManager: ObservableObject {
         isStoredInMemoryOnly: Bool = false,
         storageURL: URL? = nil
     ) throws -> ModelContainer {
-        let schema = Schema([
-            SubscriptionSync.self,
-            EpisodeStateSync.self,
-            QueueEntrySync.self,
-            PlaylistSync.self,
-            PlaylistEntrySync.self,
-            BookmarkSync.self,
-            PodcastPreferenceSync.self,
-            ListeningBaselineSync.self,
-            ListeningHistorySync.self,
-            PlaybackSessionSync.self,
-            CollectionSync.self,
-            CollectionMembershipSync.self,
-            SubscriptionProfileSync.self,
-            SubscriptionProfileAssignmentSync.self
-        ])
+        let schema = Schema(UserStateSchema.models)
         let configuration: ModelConfiguration
 
         if isStoredInMemoryOnly {

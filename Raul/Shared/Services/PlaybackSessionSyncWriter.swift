@@ -1,15 +1,6 @@
 import Foundation
 import SwiftData
 
-/// What one device was last doing with the player. Syncs through UserState so
-/// another device can follow along while it is paused.
-struct PlaybackSessionSnapshot: Codable, Sendable, Equatable {
-    let identity: EpisodeStableIdentity
-    let episodeURL: String
-    let position: Double
-    let isPlaying: Bool
-}
-
 struct RemotePlaybackSession: Sendable, Equatable {
     let episodeURL: String
     let position: Double
@@ -58,6 +49,7 @@ enum PlaybackSessionSyncPolicy {
         )
     }
 
+#if !os(tvOS)
     /// Resolve within the same feed. Older rows without episode identity can
     /// still use the enclosure, provided it identifies one unambiguous episode.
     static func localEpisodeID(for session: RemotePlaybackSession, in container: ModelContainer) throws -> PersistentIdentifier? {
@@ -100,6 +92,7 @@ enum PlaybackSessionSyncPolicy {
         components.fragment = nil
         return components.url
     }
+#endif
 
     static func continuationPosition(_ position: TimeInterval, duration: TimeInterval?) -> TimeInterval? {
         guard position.isFinite, position >= 0 else { return nil }

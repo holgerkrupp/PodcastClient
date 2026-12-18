@@ -30,6 +30,9 @@
 # not shipped in the app. If a future Xcode breaks it the build fails with a clear message,
 # and you can export from Icon Composer by hand until it is fixed.
 
+# Apple TV has no icon picker and does not compile these assets.
+case "${PLATFORM_NAME:-}" in appletv*) exit 0 ;; esac
+
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

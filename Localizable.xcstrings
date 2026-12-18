@@ -1,70 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "When enabled, Up Next listens through downloaded episodes of this podcast on this device and adds the ad breaks it finds as chapters. Needs Apple Intelligence, can make mistakes, and doesn't skip anything by itself." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wenn aktiviert, hört Up Next geladene Folgen dieses Podcasts auf diesem Gerät durch und fügt gefundene Werbeblöcke als Kapitel hinzu. Benötigt Apple Intelligence, kann sich irren und überspringt von selbst nichts."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lorsque cette option est activée, Up Next écoute sur cet appareil les épisodes téléchargés de ce podcast et ajoute les pauses publicitaires trouvées en tant que chapitres. Nécessite Apple Intelligence, peut se tromper et ne saute rien de lui-même."
-          }
-        }
-      }
-    },
-    "Generated chapters use the on-device transcript model. Detected advertisements are added as separate chapters and never enable ad skipping by themselves." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Generierte Kapitel nutzen das Transkriptmodell auf dem Gerät. Erkannte Werbung wird als eigene Kapitel hinzugefügt und aktiviert von selbst nie das Überspringen von Werbung."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les chapitres générés utilisent le modèle de transcription sur l’appareil. Les publicités détectées sont ajoutées comme chapitres distincts et n’activent jamais d’elles-mêmes le saut des publicités."
-          }
-        }
-      }
-    },
-    "Possible advertisement" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mögliche Werbung"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Publicité possible"
-          }
-        }
-      }
-    },
-    "Inserted ad break" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eingefügter Werbeblock"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pause publicitaire insérée"
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "de" : {
@@ -3916,6 +3852,23 @@
         }
       }
     },
+    "Apple TV uses the iCloud account of the current user. Subscribe to podcasts on your iPhone, iPad or Mac." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple TV verwendet den iCloud-Account der aktuellen Person. Abonniere Podcasts auf iPhone, iPad oder Mac."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’Apple TV utilise le compte iCloud de l’utilisateur actuel. Abonnez-vous aux podcasts sur votre iPhone, iPad ou Mac."
+          }
+        }
+      }
+    },
     "Applied Right Now" : {
       "localizations" : {
         "de" : {
@@ -6926,6 +6879,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continuer"
+          }
+        }
+      }
+    },
+    "Continue Listening" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiterhören"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reprendre l’écoute"
           }
         }
       }
@@ -10295,6 +10265,23 @@
         }
       }
     },
+    "Episodes you add to Up Next on any of your devices appear here." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folgen, die du auf einem deiner Geräte zu „Als Nächstes“ hinzufügst, erscheinen hier."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les épisodes que vous ajoutez à la file d’attente sur l’un de vos appareils apparaissent ici."
+          }
+        }
+      }
+    },
     "Episodes you download will appear here." : {
       "localizations" : {
         "de" : {
@@ -10873,6 +10860,23 @@
       }
     },
     "Feed unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feed nicht verfügbar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Flux indisponible"
+          }
+        }
+      }
+    },
+    "Feed Unavailable" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11695,7 +11699,24 @@
         }
       }
     },
+    "Generated chapters use the on-device transcript model. Detected advertisements are added as separate chapters and never enable ad skipping by themselves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Generierte Kapitel nutzen das Transkriptmodell auf dem Gerät. Erkannte Werbung wird als eigene Kapitel hinzugefügt und aktiviert von selbst nie das Überspringen von Werbung."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les chapitres générés utilisent le modèle de transcription sur l’appareil. Les publicités détectées sont ajoutées comme chapitres distincts et n’activent jamais d’elles-mêmes le saut des publicités."
+          }
+        }
+      }
+    },
     "Generated editorial chapters use the on-device transcript model. Confirmed detected advertisements are added as separate chapters and never enable ad skipping." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12622,6 +12643,23 @@
         }
       }
     },
+    "iCloud" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        }
+      }
+    },
     "iCloud Account" : {
       "localizations" : {
         "de" : {
@@ -13147,6 +13185,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Indexe sur cet appareil les noms des podcasts et les titres des épisodes téléchargés. Les flux privés et le contenu des transcriptions sont exclus. L’indexation Spotlight ne s’exécute que lorsque ce réglage est activé."
+          }
+        }
+      }
+    },
+    "Inserted ad break" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eingefügter Werbeblock"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause publicitaire insérée"
           }
         }
       }
@@ -13698,6 +13753,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Langue"
+          }
+        }
+      }
+    },
+    "Last Received" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt empfangen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière réception"
           }
         }
       }
@@ -17643,6 +17715,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun podcast auquel vous êtes abonné n’est en direct."
+          }
+        }
+      }
+    },
+    "No Subscriptions" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Abos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun abonnement"
           }
         }
       }
@@ -22403,6 +22492,22 @@
         }
       }
     },
+    "Possible advertisement" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mögliche Werbung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Publicité possible"
+          }
+        }
+      }
+    },
     "Prediction confidence" : {
       "localizations" : {
         "de" : {
@@ -23633,6 +23738,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actualiser le flux maintenant"
+          }
+        }
+      }
+    },
+    "Refresh Feeds" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feeds aktualisieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualiser les flux"
           }
         }
       }
@@ -24868,6 +24990,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relance le chapitre en cours de l’épisode en lecture."
+          }
+        }
+      }
+    },
+    "Restart Up Next. If this keeps happening, check the free space on this Apple TV." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starte Up Next neu. Falls das wiederholt passiert, prüfe den freien Speicher auf diesem Apple TV."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrez Up Next. Si le problème persiste, vérifiez l’espace libre sur cette Apple TV."
           }
         }
       }
@@ -30189,6 +30328,23 @@
         }
       }
     },
+    "Subscribe on your iPhone, iPad or Mac. Podcasts appear here once iCloud has synced." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abonniere auf iPhone, iPad oder Mac. Die Podcasts erscheinen hier, sobald iCloud synchronisiert hat."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abonnez-vous sur votre iPhone, iPad ou Mac. Les podcasts apparaissent ici après la synchronisation iCloud."
+          }
+        }
+      }
+    },
     "Subscribe to All Available Podcasts" : {
       "localizations" : {
         "de" : {
@@ -30809,6 +30965,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchronisation des données utilisateur"
+          }
+        }
+      }
+    },
+    "Tap a podcast to add it to this collection or remove it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf einen Podcast, um ihn dieser Sammlung hinzuzufügen oder daraus zu entfernen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez un podcast pour l’ajouter à cette collection ou l’en retirer."
           }
         }
       }
@@ -32235,6 +32407,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cet épisode est lu de façon indépendante. Ajoutez des épisodes à Up Next pour continuer l’écoute."
+          }
+        }
+      }
+    },
+    "This feed could not be loaded. Private feeds that need a sign-in are not supported on Apple TV yet." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Feed konnte nicht geladen werden. Private Feeds mit Anmeldung werden auf Apple TV noch nicht unterstützt."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de charger ce flux. Les flux privés nécessitant une connexion ne sont pas encore pris en charge sur Apple TV."
           }
         }
       }
@@ -33919,6 +34108,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de charger Up Next"
+          }
+        }
+      }
+    },
+    "Unable to Open Your Library" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mediathek kann nicht geöffnet werden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d’ouvrir votre bibliothèque"
           }
         }
       }
@@ -35810,7 +36016,24 @@
         }
       }
     },
+    "When enabled, Up Next listens through downloaded episodes of this podcast on this device and adds the ad breaks it finds as chapters. Needs Apple Intelligence, can make mistakes, and doesn't skip anything by itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn aktiviert, hört Up Next geladene Folgen dieses Podcasts auf diesem Gerät durch und fügt gefundene Werbeblöcke als Kapitel hinzu. Benötigt Apple Intelligence, kann sich irren und überspringt von selbst nichts."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lorsque cette option est activée, Up Next écoute sur cet appareil les épisodes téléchargés de ce podcast et ajoute les pauses publicitaires trouvées en tant que chapitres. Nécessite Apple Intelligence, peut se tromper et ne saute rien de lui-même."
+          }
+        }
+      }
+    },
     "When enabled, Up Next uses bounded checks of downloaded episodes for positively classified sponsor ranges. The choice is stored only for this podcast on this device." : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -36404,22 +36627,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vos modifications de règles non enregistrées seront perdues."
-          }
-        }
-      }
-    },
-    "Tap a podcast to add it to this collection or remove it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippe auf einen Podcast, um ihn dieser Sammlung hinzuzufügen oder daraus zu entfernen."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Touchez un podcast pour l’ajouter à cette collection ou l’en retirer."
           }
         }
       }

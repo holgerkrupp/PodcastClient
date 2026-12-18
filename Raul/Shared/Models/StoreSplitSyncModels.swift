@@ -2,6 +2,38 @@ import Foundation
 import SwiftData
 import CryptoKit
 
+/// Every model of the synced `UserState.sqlite` store. The iPhone, iPad, Mac and
+/// Apple TV apps mirror the same CloudKit schema, so they share this one list.
+enum UserStateSchema {
+    static var models: [any PersistentModel.Type] {
+        [
+            SubscriptionSync.self,
+            EpisodeStateSync.self,
+            QueueEntrySync.self,
+            PlaylistSync.self,
+            PlaylistEntrySync.self,
+            BookmarkSync.self,
+            PodcastPreferenceSync.self,
+            ListeningBaselineSync.self,
+            ListeningHistorySync.self,
+            PlaybackSessionSync.self,
+            CollectionSync.self,
+            CollectionMembershipSync.self,
+            SubscriptionProfileSync.self,
+            SubscriptionProfileAssignmentSync.self
+        ]
+    }
+}
+
+/// What one device was last doing with the player. Syncs through UserState so
+/// another device can follow along while it is paused.
+struct PlaybackSessionSnapshot: Codable, Sendable, Equatable {
+    let identity: EpisodeStableIdentity
+    let episodeURL: String
+    let position: Double
+    let isPlaying: Bool
+}
+
 /// One row per device, keyed by its installation ID. See `PlaybackSessionSyncPolicy`.
 @Model
 final class PlaybackSessionSync: Identifiable {
@@ -594,6 +626,7 @@ struct PersonalCollectionSnapshot: Identifiable, Hashable, Sendable {
     var memberCount: Int { memberFeedURLs.count }
 }
 
+#if !os(tvOS)
 /// The single actor-owned mutation boundary for collections. It operates on
 /// UserState records only and returns immutable snapshots to UI/library code.
 @ModelActor
@@ -701,6 +734,7 @@ actor PersonalCollectionModelActor {
             }
     }
 }
+#endif
 
 /// The one number the split cannot recompute: how much listening happened before
 /// this account migrated.
