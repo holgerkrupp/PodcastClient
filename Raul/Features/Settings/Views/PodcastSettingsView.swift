@@ -1890,6 +1890,16 @@ struct PodcastSettingsView: View {
 
     private var integrationsSection: some View {
         Section("Integrations") {
+#if os(macOS)
+            NavigationLink {
+                IPodSyncView()
+            } label: {
+                SettingsControlLabel(
+                    title: "iPod Sync",
+                    detail: "Copy episodes to an iPod connected with a cable."
+                )
+            }
+#endif
 #if os(iOS)
             Toggle(isOn: Binding(
                 get: { CarPlayArtworkSettings.showArtwork },

@@ -54,7 +54,16 @@ private enum UserGuideRegistry {
     /// Topics for platforms that have not shipped yet. Empty this to show them.
     private static let hiddenTopicIDs: Set<String> = ["apple-tv", "vision-pro"]
 
-    static let topics = allTopics.filter { hiddenTopicIDs.contains($0.id) == false }
+    /// iPod Sync exists only in the Mac app.
+    private static var unavailableTopicIDs: Set<String> {
+        #if os(macOS)
+        hiddenTopicIDs
+        #else
+        hiddenTopicIDs.union(["ipod-sync"])
+        #endif
+    }
+
+    static let topics = allTopics.filter { unavailableTopicIDs.contains($0.id) == false }
 
     private static let allTopics: [UserGuideTopic] = [
         .init(id: "first-listen", title: "From a new show to listening", category: .start,
@@ -159,6 +168,12 @@ private enum UserGuideRegistry {
               steps: ["Use an episode's download action for a manual download.", "Use Pause, Resume, or Cancel while the transfer is in progress. If a download fails or makes no progress for 90 seconds, choose Retry. A failed save may mean the device is low on free storage.", "When an episode is downloaded, tap the native trash button to remove only its local media. There is no confirmation for this reversible device-only action; playback history, position, queue and playlist membership remain.", "Open Downloads to find saved episodes and available download controls. Imported files are not removed by this control.", "Configure automatic downloads in podcast or playlist settings. Playlist downloads follow the enabled playlist's first-N or all-in-order policy, remain off when that playlist setting is off, and wait for the permitted network. A later retry can recover a committed playlist insertion after the app was suspended."],
               example: "Removing a downloaded file frees local space; it does not unsubscribe from the show.",
               options: "Up Next also tidies up after itself: exported video clips are removed from the app’s temporary files after about a day, and roughly once a week, while the device is charging and iOS allows it, the app releases unused space in its library database. Portable automatic-download policy settings sync with your account. Downloaded episode files remain on the device that downloaded them and stay available after reopening the app while the files still exist. Use Downloads → More → Rescan to refresh the file inventory. Covers you have already seen are stored on this device and appear again after reopening the app, also offline. Storage cleanup, scheduled or with Delete Unprotected Files, removes only downloaded episodes that are not in Up Next or still protected by archive retention. Covers and other cached files stay. Delete All Stored Files removes them too, and the system can clear them when storage is low. A missing file is unavailable; opening Downloads does not download it again. Background transfers may continue after the app closes; iOS schedules their progress. Retry restarts a stalled transfer. Sideloaded media is available only when that feature is enabled.", action: .section(.downloads, title: "Open Downloads"), related: ["transcripts", "playlists", "network-privacy"]),
+        .init(id: "ipod-sync", title: "Copy episodes to an iPod", category: .refresh,
+              aliases: ["iPod", "iPod classic", "iPod nano", "iPod shuffle", "iPod mini", "cable", "USB", "eject", "offline device"],
+              summary: "The Mac app can copy unplayed episodes to a classic iPod connected with its cable and take over what you listened to there.",
+              steps: ["On your Mac, connect the iPod with its cable and wait until it appears in Finder.", "Open Settings → Integrations → iPod Sync and choose Connect iPod…, then select the iPod itself. This is needed once per iPod.", "Choose playlists and podcasts, the number of unplayed episodes per show and an optional storage limit.", "Choose Sync Now. Missing downloads are fetched first. Keep the cable connected until it says Done.", "Choose Eject before unplugging."],
+              example: "Select Up Next and keep 3 episodes per show. The next sync removes what you finished and copies what is new.",
+              options: "Supported: iPod 1st–5th generation, photo, video, classic, mini, shuffle and nano 1st–4th generation. iPod nano 5th–7th generation and iPod touch are not supported. The iPod must be usable as a disk. Episodes appear under Podcasts on iPods with a screen. MP3 and AAC files are copied as they are; other audio is converted to AAC, and audio the Mac can’t read is listed and skipped. Video episodes are not copied. Music and other content that Up Next did not copy stays on the iPod, and the previous iPod database is kept as a backup file. Sync removes copied episodes that are played or no longer selected. With Take over playback from the iPod on, finished episodes and positions are applied to your library at the next sync; this is not available for iPod shuffle. If the model is not recognised, choose it in the Model menu.", action: nil, related: ["downloads", "playlists"]),
         .init(id: "bookmarks", title: "Save a bookmark or share a clip", category: .sharing,
               aliases: ["scissors", "clip", "timestamp", "episode link", "copy link", "export", "share", "range handles", "waveform selection", "clip captions", "highlighted captions", "centered captions", "subtitle line length"],
               summary: "Bookmarks save a point in an episode. Clip tools select a range to preview and share when the source media permits it.",
