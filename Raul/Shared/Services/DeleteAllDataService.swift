@@ -460,7 +460,7 @@ private actor LocalDataCleaner {
         clearSubscriptionManifest()
         clearAppPreferences()
         clearKnownAppGroupArtifacts()
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
         await LocalSpotlightIndexer.deleteAllIndexedItems()
 #endif
     }

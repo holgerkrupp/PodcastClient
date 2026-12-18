@@ -690,7 +690,7 @@ struct PlayerPrimaryTransportControlsView: View {
             }
 
             HStack {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
                 clipButton.frame(height: 30)
 #endif
                 Spacer()
@@ -704,7 +704,7 @@ struct PlayerPrimaryTransportControlsView: View {
 
     private var verticalLayout: some View {
         VStack(spacing: verticalControlsSpacing) {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
             clipButton.frame(width: 30, height: 30)
 #endif
             skipBackButton.frame(width: 44, height: 44)
@@ -784,7 +784,7 @@ struct PlayerPrimaryTransportControlsView: View {
         .accessibilityInputLabels([Text("Skip Forward"), Text("Forward \(player.skipForwardStep.rawValue) seconds")])
     }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     private var clipButton: some View {
         Button(action: { showClipExport = true }) {
             Label {
@@ -814,6 +814,10 @@ struct PlayerPrimaryTransportControlsView: View {
                     playPosition: player.playPosition,
                     duration: episode.duration ?? 60
                 )
+#if os(visionOS)
+                // The default sheet height cuts off the trim controls.
+                .frame(minWidth: 560, minHeight: 760)
+#endif
             } else {
                 EmptyView()
             }

@@ -4,7 +4,7 @@ extension Notification.Name {
     static let spotlightLibraryDidChange = Notification.Name("spotlightLibraryDidChange")
 }
 
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
 import CoreSpotlight
 import CryptoKit
 import SwiftData

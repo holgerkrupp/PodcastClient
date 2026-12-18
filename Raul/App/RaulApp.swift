@@ -1859,7 +1859,7 @@ private struct RootWindowView: View {
         .task {
             await modelContainerManager.prepareContainer()
         }
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
         .modifier(PlaybackHandoffModifier(library: modelContainerManager.preparedContainer))
 #endif
     }

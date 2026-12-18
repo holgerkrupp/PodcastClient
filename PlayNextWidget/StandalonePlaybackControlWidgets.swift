@@ -60,7 +60,11 @@ struct UpNextSkipForwardWidget: Widget {
         }
         .configurationDisplayName("Skip Forward")
         .description("Skip forward by your configured interval.")
+#if os(visionOS)
+        .supportedFamilies([.systemSmall])
+#else
         .supportedFamilies([.accessoryCircular, .systemSmall])
+#endif
         .contentMarginsDisabled()
     }
 }
@@ -77,7 +81,11 @@ struct UpNextSkipBackWidget: Widget {
         }
         .configurationDisplayName("Skip Back")
         .description("Skip back by your configured interval.")
+#if os(visionOS)
+        .supportedFamilies([.systemSmall])
+#else
         .supportedFamilies([.accessoryCircular, .systemSmall])
+#endif
         .contentMarginsDisabled()
     }
 }
@@ -94,7 +102,11 @@ struct UpNextPlayPauseWidget: Widget {
         }
         .configurationDisplayName("Play or Pause")
         .description("Control Up Next playback.")
+#if os(visionOS)
+        .supportedFamilies([.systemSmall])
+#else
         .supportedFamilies([.accessoryCircular, .systemSmall])
+#endif
         .contentMarginsDisabled()
     }
 }

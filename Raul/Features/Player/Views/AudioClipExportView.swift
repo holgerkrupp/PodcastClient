@@ -4,7 +4,7 @@ import AVKit
 import CoreImage
 import TipKit
 import SwiftData
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 import UIKit
 #elseif os(macOS)
 import AppKit
@@ -967,7 +967,7 @@ struct AudioClipExportView: View {
     private func startPreviewWithAudioSession(_ start: @escaping @MainActor () -> Void) {
         previewAudioSessionRequestID &+= 1
         let requestID = previewAudioSessionRequestID
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         Task { @MainActor in
             guard await AudioSessionConfigurator.activateForPlayback() == nil,
                   self.previewAudioSessionRequestID == requestID else { return }
@@ -1274,7 +1274,7 @@ enum ClipExportShareLinkBuilder {
 @MainActor
 enum ClipExportClipboard {
     static func copy(_ payload: String) -> Bool {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         UIPasteboard.general.string = payload
         return true
 #elseif os(macOS)

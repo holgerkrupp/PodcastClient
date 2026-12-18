@@ -372,7 +372,7 @@ struct PlayNextQueueWidget: Widget {
         }
         .configurationDisplayName("Play Next Queue")
         .description("Shows episodes from a selected playlist.")
-        #if os(macOS)
+        #if os(macOS) || os(visionOS)
         .supportedFamilies([
             .systemSmall,
             .systemMedium,

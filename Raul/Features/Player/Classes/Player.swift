@@ -2844,7 +2844,7 @@ class Player {
         try? await StoreSplitPortableWriteOutbox.shared.enqueue(.playbackSession(snapshot, now))
     }
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
     func hasAcceptedPlaybackHandoff(id: UUID) -> Bool {
         acceptedPlaybackHandoffIDs.contains(id)
     }

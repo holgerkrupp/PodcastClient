@@ -8,7 +8,7 @@
 import SwiftUI
 import SwiftData
 import StoreKit
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
 import CoreSpotlight
 #endif
 import ESADesignKit
@@ -36,10 +36,10 @@ struct ContentView: View {
     @State private var didRestoreSelection = false
     @State private var showOnboarding: Bool = false
     @State private var showVisualDesignWhatsNew = false
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
     @Environment(\.playbackHandoffSceneState) private var playbackHandoffSceneState
     @State private var opensHandoffAfterSetupDismisses = false
-#if os(macOS)
+#if os(macOS) || os(visionOS)
     @Environment(\.openWindow) private var openHandoffWindow
 #endif
 #endif
@@ -182,12 +182,12 @@ struct ContentView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .spotlightLibraryDidChange)) { _ in
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
             Task { await LocalSpotlightIndexer.refresh(container: modelContext.container) }
 #endif
         }
         .onReceive(NotificationCenter.default.publisher(for: .episodeDownloadFinished)) { _ in
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
             Task { await LocalSpotlightIndexer.refresh(container: modelContext.container) }
 #endif
         }
@@ -209,7 +209,7 @@ struct ContentView: View {
         .onOpenURL { url in
             openAppLink(url)
         }
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             guard let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
             Task {
@@ -225,12 +225,12 @@ struct ContentView: View {
             if let userStateContainer = modelContainerManager.preparedUserStateContainer {
                 await PodcastCollectionWorkspace.shared.configure(userStateContainer: userStateContainer)
             }
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
             await LocalSpotlightIndexer.refresh(container: modelContext.container)
 #endif
         }
         .onChange(of: localSpotlightIndexingEnabled) { _, _ in
-#if canImport(CoreSpotlight) && (os(iOS) || os(macOS))
+#if canImport(CoreSpotlight) && (os(iOS) || os(macOS) || os(visionOS))
             Task { await LocalSpotlightIndexer.refresh(container: modelContext.container, force: true) }
 #endif
         }
@@ -258,7 +258,7 @@ struct ContentView: View {
         .sheet(isPresented: $showOnboarding, onDismiss: {
             didCompleteOnboarding = true
             didAcknowledgeVisualDesignWhatsNew = true
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
             openHandoffAfterSetupIfNeeded()
 #endif
             evaluateVisualDesignWhatsNewIfNeeded()
@@ -269,7 +269,7 @@ struct ContentView: View {
                 .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showVisualDesignWhatsNew, onDismiss: {
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
             openHandoffAfterSetupIfNeeded()
 #endif
             evaluateVisualDesignWhatsNewIfNeeded()
@@ -280,7 +280,7 @@ struct ContentView: View {
             }
             .interactiveDismissDisabled()
         }
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
         .onChange(of: playbackHandoffSceneState, initial: true) { _, state in
             switch state {
             case .ready:
@@ -641,7 +641,7 @@ struct ContentView: View {
     }
 
     private func evaluateOnboardingLaunchIfNeeded() {
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
         guard playbackHandoffSceneState == nil else { return }
 #endif
         guard didEvaluateOnboardingLaunch == false else { return }
@@ -659,7 +659,7 @@ struct ContentView: View {
     }
 
     private func evaluateVisualDesignWhatsNewIfNeeded() {
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
         guard playbackHandoffSceneState == nil else { return }
 #endif
         guard didCompleteOnboarding,
@@ -672,11 +672,11 @@ struct ContentView: View {
         showVisualDesignWhatsNew = true
     }
 
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
     private func openHandoffAfterSetupIfNeeded() {
         guard opensHandoffAfterSetupDismisses else { return }
         opensHandoffAfterSetupDismisses = false
-#if os(macOS)
+#if os(macOS) || os(visionOS)
         openHandoffWindow(id: AppWindowID.player)
 #else
         PlayerOpeningPerformance.beginOpen()

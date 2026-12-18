@@ -807,7 +807,7 @@ struct PodcastSettingsView: View {
                     .accessibilityLabel("Local network privacy request counts")
             }
         }
-#if os(iOS) || os(macOS)
+#if os(iOS) || os(macOS) || os(visionOS)
         Section("Local Search") {
             Toggle("Show my library in Spotlight", isOn: $localSpotlightIndexingEnabled)
             Text("Indexes podcast names and downloaded episode titles on this device. Private feeds and transcript contents are excluded. Spotlight indexing runs only while this setting is enabled.")
