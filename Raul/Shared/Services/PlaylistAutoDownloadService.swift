@@ -94,6 +94,10 @@ final class PlaylistAutoDownloadIntentStore: @unchecked Sendable {
 /// policy) stays the only thing that removes a downloaded file.
 @ModelActor
 actor PlaylistAutoDownloadService {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PlaylistAutoDownloadService")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     /// Why a read could not produce a trustworthy answer. Always retryable.
     private struct TransientReadError: Error {
         let reason: String

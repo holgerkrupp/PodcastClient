@@ -106,6 +106,10 @@ struct PortablePodcastPreferenceSnapshot: Sendable {
 
 @ModelActor
 actor StoreSplitPreferenceSyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitPreferenceSyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     @discardableResult
     func upsert(_ value: PortablePodcastPreferenceSnapshot, at date: Date = .now) -> Bool {
         let feedKey = value.feedURL.map(PodcastFeedIdentity.normalizedFeedURLString)

@@ -58,6 +58,10 @@ enum WatchSyncChapterIdentity {
 /// running.
 @ModelActor
 actor PhoneWatchSnapshotBuilder {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PhoneWatchSnapshotBuilder")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     /// A Watch snapshot must fit inside the background scene-update budget.
     /// The watch UI remains useful with a recent queue window; trying to
     /// serialize an unbounded queue can fault thousands of SwiftData objects.

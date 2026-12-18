@@ -67,6 +67,10 @@ enum StoreSplitPlaylistPresenceStore {
 
 @ModelActor
 private actor StoreSplitPlaylistRecordCounter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitPlaylistRecordCounter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func counts() -> StoreSplitPlaylistRecordCounts {
         let upNextID = Playlist.upNextMembershipID
         let upNextMembers = ((try? modelContext.fetch(FetchDescriptor<PlaylistEntrySync>(
@@ -99,6 +103,10 @@ private actor StoreSplitPlaylistRecordCounter {
 
 @ModelActor
 private actor CloudSyncRecordCounter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "CloudSyncRecordCounter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func recordCount() -> Int {
         count(Podcast.self)
             + count(PodcastMetaData.self)

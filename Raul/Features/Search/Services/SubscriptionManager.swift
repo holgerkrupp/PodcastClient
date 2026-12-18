@@ -196,6 +196,10 @@ actor PredictedReleaseSlotStateStore {
 
 @ModelActor
 actor SubscriptionManager:NSObject{
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "SubscriptionManager")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     private static let refreshPerformanceLog = OSLog(
         subsystem: Bundle.main.bundleIdentifier ?? "UpNext",
         category: .pointsOfInterest

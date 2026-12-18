@@ -598,6 +598,10 @@ struct PersonalCollectionSnapshot: Identifiable, Hashable, Sendable {
 /// UserState records only and returns immutable snapshots to UI/library code.
 @ModelActor
 actor PersonalCollectionModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PersonalCollectionModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     @discardableResult
     func upsertCollection(
         id: String = UUID().uuidString,

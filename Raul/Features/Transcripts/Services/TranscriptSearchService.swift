@@ -126,6 +126,10 @@ protocol TranscriptSearching: Sendable {
 /// text for search.
 @ModelActor
 actor TranscriptSearchActor: TranscriptSearching {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "TranscriptSearchActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     private struct Candidate {
         let id: String
         let text: String

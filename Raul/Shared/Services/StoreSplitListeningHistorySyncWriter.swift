@@ -30,6 +30,10 @@ struct StoreSplitListeningHistoryWriterIO: Sendable {
 
 @ModelActor
 actor StoreSplitListeningHistorySyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitListeningHistorySyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     /// Sessions are the only thing this writer publishes.
     ///
     /// It also used to maintain per-device, per-period rollups in the synced

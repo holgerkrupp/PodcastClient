@@ -208,6 +208,10 @@ struct AutomaticEpisodeRoutingSnapshot: Sendable {
 
 @ModelActor
 actor PodcastSettingsModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PodcastSettingsModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     private static let includeArchivedEpisodesMigrationKey = "PodcastSettings.autoDownloadIncludesArchivedEpisodes.v1"
 
     private func logAutoDownload(_ message: String) async {

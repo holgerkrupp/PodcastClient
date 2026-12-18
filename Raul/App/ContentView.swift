@@ -712,6 +712,10 @@ private struct AppLaunchCounts: Sendable {
 
 @ModelActor
 private actor AppLaunchCountLoader {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "AppLaunchCountLoader")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func counts() throws -> AppLaunchCounts {
         let inboxPredicate = #Predicate<EpisodeMetaData> { $0.isInbox == true }
         // Count the scalar metadata row instead of traversing Podcast.metaData

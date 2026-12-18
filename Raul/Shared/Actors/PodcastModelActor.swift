@@ -299,6 +299,10 @@ typealias PodcastRefreshFeedTimingHandler = @Sendable (PodcastRefreshFeedTiming)
 
 @ModelActor
 actor PodcastModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PodcastModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     private let maximumTrustedHeaderSkipInterval: TimeInterval = 60 * 60 * 6
     private let authenticationRetryInterval: TimeInterval = 6 * 60 * 60
     private static let refreshLogger = Logger(

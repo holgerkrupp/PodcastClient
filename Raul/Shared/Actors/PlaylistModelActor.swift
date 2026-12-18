@@ -25,6 +25,10 @@ enum SmartShuffleResult: Sendable, Equatable {
 }
 
 actor PlaylistModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PlaylistModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     private var episodeURLsBeingAppended: Set<URL> = []
     enum RemovalOrigin: Sendable {
         case user

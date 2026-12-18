@@ -199,6 +199,10 @@ enum StoreSplitPlaylistSyncCoordinator {
 
 @ModelActor
 actor StoreSplitPlaylistSyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitPlaylistSyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func upsertSettings(_ snapshot: StoreSplitPlaylistSnapshot, at date: Date? = nil) throws {
         try StoreSplitPlaylistTransaction(modelContext: modelContext).upsertSettings(snapshot, at: date)
     }

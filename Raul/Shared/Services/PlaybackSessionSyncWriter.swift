@@ -122,6 +122,10 @@ enum PlaybackSessionUpsertOutcome: Sendable, Equatable {
 
 @ModelActor
 actor PlaybackSessionSyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PlaybackSessionSyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     /// Positions closer than this are the same session for followers, which
     /// only move a paused player for a difference of two seconds or more.
     static let equivalentPositionTolerance: Double = 1

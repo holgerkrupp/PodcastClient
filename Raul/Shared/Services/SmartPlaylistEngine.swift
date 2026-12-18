@@ -922,6 +922,10 @@ enum SmartPlaylistEngine {
 /// large library never blocks the playlist switch animation or scrolling.
 @ModelActor
 actor SmartPlaylistEvaluationActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "SmartPlaylistEvaluationActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func matchingEpisodeIDs(
         for playlistID: UUID,
         expectedFilter: SmartPlaylistFilter?,
@@ -1012,6 +1016,10 @@ struct SmartPlaylistPreview: Sendable, Equatable {
 /// playlists and never inserts, downloads, queues, or mutates user state.
 @ModelActor
 actor SmartPlaylistPreviewActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "SmartPlaylistPreviewActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func preview(
         filter: SmartPlaylistFilter,
         collectionSnapshot: SmartPlaylistCollectionMembershipSnapshot? = nil

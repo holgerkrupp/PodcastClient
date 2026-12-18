@@ -209,6 +209,10 @@ final class PlaySession: Identifiable {
 
 @ModelActor
 actor PlaySessionTrackerActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PlaySessionTrackerActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     private let rawSessionRetentionDays = 30
     private let analyticsBatchSize = 500
     private let playbackRateSavingsRepairKey = "playbackRateSavingsRepairVersion"

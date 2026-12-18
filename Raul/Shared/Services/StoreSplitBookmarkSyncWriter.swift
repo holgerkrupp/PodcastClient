@@ -44,6 +44,10 @@ struct StoreSplitBookmarkWriterIO: Sendable {
 
 @ModelActor
 actor StoreSplitBookmarkSyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitBookmarkSyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func upsert(_ snapshot: StoreSplitBookmarkSnapshot, at date: Date = .now, io: StoreSplitBookmarkWriterIO = .init()) throws {
         do {
         let bookmarkID = snapshot.id

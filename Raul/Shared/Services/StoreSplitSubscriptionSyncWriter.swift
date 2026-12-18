@@ -146,6 +146,10 @@ func storedPodcastAccessProfile(for podcast: Podcast) -> PodcastAccessProfile? {
 
 @ModelActor
 actor StoreSplitSubscriptionSyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitSubscriptionSyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     enum WriteError: LocalizedError {
         case fetchFailed(Error)
         case saveFailed(Error)

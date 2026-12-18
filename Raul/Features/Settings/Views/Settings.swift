@@ -905,6 +905,10 @@ private func isSupportedAudioFile(_ url: URL) -> Bool {
 
 @ModelActor
 actor SideLoadedLibraryActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "SideLoadedLibraryActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     lazy var episodeActor: EpisodeActor = EpisodeActor(modelContainer: self.modelContainer)
 
     func reconcile(presentFileURLs: [URL], availableFileURLs: [URL]) async -> Bool {

@@ -81,6 +81,10 @@ struct StoreSplitEpisodeStateWriterIO: Sendable {
 
 @ModelActor
 actor StoreSplitEpisodeStateSyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitEpisodeStateSyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     /// Returns whether the stored record actually changed, so callers can avoid
     /// dirtying the local row (and forcing a save) on a no-op republish.
     @discardableResult

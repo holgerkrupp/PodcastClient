@@ -32,6 +32,10 @@ final class EpisodeReferenceAvailabilityEntry {
 
 @ModelActor
 actor EpisodeReferenceAvailabilityLoader {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "EpisodeReferenceAvailabilityLoader")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func availability(
         for requests: [URL: PersistentIdentifier]
     ) -> [URL: EpisodeReferenceAvailability] {

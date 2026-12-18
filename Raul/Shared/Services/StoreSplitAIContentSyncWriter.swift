@@ -5,6 +5,10 @@ import SwiftData
 /// Despite the historical type name, this writer is constructed only with the
 /// local `PodcastCache` container; AI payloads are never part of UserState.
 actor StoreSplitAIContentSyncWriter {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "StoreSplitAIContentSyncWriter")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func writeTranscript(
         identity: EpisodeStableIdentity,
         lines: [AITranscriptLineValue],

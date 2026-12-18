@@ -10,6 +10,10 @@ import AppKit
 
 @ModelActor
 actor LiveTranscriptStoreActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "LiveTranscriptStoreActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func load(episodeURL: URL) throws -> LiveTranscriptState? {
         var descriptor = FetchDescriptor<Episode>(predicate: #Predicate { $0.url == episodeURL })
         descriptor.fetchLimit = 1

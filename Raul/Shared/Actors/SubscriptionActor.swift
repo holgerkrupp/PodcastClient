@@ -13,6 +13,10 @@ import SwiftData
 
 @ModelActor
 actor SubscriptionActor:NSObject{
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "SubscriptionActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     
     
     

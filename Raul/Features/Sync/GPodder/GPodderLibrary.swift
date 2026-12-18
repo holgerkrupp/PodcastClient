@@ -80,6 +80,10 @@ enum GPodderPrivacy {
 
 @ModelActor
 actor GPodderSwiftDataLibrary: GPodderLibrary {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "GPodderSwiftDataLibrary")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func subscriptions() async -> [GPodderLocalSubscription]? {
         let descriptor = FetchDescriptor<Podcast>(
             predicate: #Predicate<Podcast> { $0.metaData?.isSubscribed ?? true == true }

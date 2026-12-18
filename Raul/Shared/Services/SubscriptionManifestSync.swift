@@ -331,6 +331,10 @@ enum SubscriptionManifestSync {
 
 @ModelActor
 actor SubscriptionManifestModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "SubscriptionManifestModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func makeManifest(
         previousEntries: [String: SubscriptionManifestEntry] = [:],
         deletedFeeds: [String: Date] = [:]

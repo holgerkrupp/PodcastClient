@@ -20,6 +20,10 @@ protocol LibrarySearching: Sendable {
 /// with one query variant.
 @ModelActor
 actor LibrarySearchActor: LibrarySearching {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "LibrarySearchActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     /// Most candidates one page examines before it returns a continuation.
     private static let candidateBudget = 800
 

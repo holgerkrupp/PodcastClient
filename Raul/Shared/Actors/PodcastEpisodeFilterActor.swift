@@ -49,6 +49,10 @@ struct PodcastEpisodeFilterResult: Sendable {
 
 @ModelActor
 actor PodcastEpisodeFilterActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PodcastEpisodeFilterActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func episodeIDs(
         podcastID: PersistentIdentifier,
         request: PodcastEpisodeFilterRequest

@@ -13,6 +13,10 @@ import Foundation
 
 @ModelActor
 actor ChapterModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "ChapterModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func fetchChapter(byID chapterID: UUID) async -> Marker? {
         let predicate = #Predicate<Marker> { chapter in
             chapter.uuid == chapterID

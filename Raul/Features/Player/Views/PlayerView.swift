@@ -630,6 +630,10 @@ private actor PlayerContentAvailabilitySnapshotCache {
 
 @ModelActor
 actor PlayerContentAvailabilityModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PlayerContentAvailabilityModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func availability(for episodeURL: URL) async -> PlayerContentAvailability {
         if let cached = await PlayerContentAvailabilitySnapshotCache.shared.snapshot(for: episodeURL) {
             os_signpost(.event, log: PlayerOpeningPerformance.log, name: "Player availability cache hit")
@@ -714,6 +718,10 @@ private actor PlayerTranscriptSnapshotCache {
 
 @ModelActor
 actor PlayerTranscriptModelActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "PlayerTranscriptModelActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func preparedSnapshot(for episodeURL: URL) async throws -> TranscriptPreparedSnapshot? {
         if let cached = await PlayerTranscriptSnapshotCache.shared.snapshot(for: episodeURL) {
             os_signpost(.event, log: PlayerOpeningPerformance.log, name: "Transcript snapshot cache hit")

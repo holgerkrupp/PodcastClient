@@ -27,36 +27,36 @@ final class StoreLibraryConvergenceStepTests: XCTestCase {
     // MARK: Index backfill
 
     func testBackfillRunsOnceThenLeavesTheStoreUnopened() throws {
-        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)"])
+        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)", "ZMARKER(ZUUID)"])
 
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
-        XCTAssertEqual(try indexCount(), 5)
+        XCTAssertEqual(try indexCount(), 6)
 
         try execute("DROP INDEX Z_PlaylistEntry_SwiftDataIndexOnBinaryorder")
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        XCTAssertEqual(try indexCount(), 4)
+        XCTAssertEqual(try indexCount(), 5)
     }
 
     func testBackfillRetriesWhileATableIsMissing() throws {
-        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)"])
+        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)", "ZMARKER(ZUUID)"])
 
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
-        XCTAssertEqual(try indexCount(), 4)
+        XCTAssertEqual(try indexCount(), 5)
 
         try execute("CREATE TABLE ZPLAYLISTENTRY(ZORDER)")
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        XCTAssertEqual(try indexCount(), 5)
+        XCTAssertEqual(try indexCount(), 6)
     }
 
     func testBackfillRetriesWhenTheStoreIsMissing() throws {
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)"])
+        try makeStore(tables: ["ZEPISODE(ZPUBLISHDATE, ZPODCAST, ZURL)", "ZPLAYSESSION(ZSTARTTIME)", "ZPLAYLISTENTRY(ZORDER)", "ZMARKER(ZUUID)"])
         LegacyStoreIndexBackfill.run(storeURL: storeURL, defaults: defaults)
 
-        XCTAssertEqual(try indexCount(), 5)
+        XCTAssertEqual(try indexCount(), 6)
     }
 
     /// The backfill must name its URL index exactly as SwiftData does, or a

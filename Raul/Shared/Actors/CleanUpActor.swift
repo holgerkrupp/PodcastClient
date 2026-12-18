@@ -10,6 +10,10 @@ import SwiftData
 
 @ModelActor
 actor CleanUpActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "CleanUpActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     lazy var episodeActor: EpisodeActor = EpisodeActor(modelContainer: self.modelContainer)
     lazy var settingsActor: PodcastSettingsModelActor = PodcastSettingsModelActor(modelContainer: self.modelContainer)
 

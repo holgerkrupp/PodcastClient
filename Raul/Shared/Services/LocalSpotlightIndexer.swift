@@ -21,6 +21,10 @@ private struct LocalSpotlightEntry: Sendable {
 
 @ModelActor
 private actor LocalSpotlightQueryActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "LocalSpotlightQueryActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func entries() throws -> [LocalSpotlightEntry] {
         var result: [LocalSpotlightEntry] = []
         var podcasts = FetchDescriptor<Podcast>(sortBy: [SortDescriptor(\.title)])

@@ -313,6 +313,10 @@ struct IntentPodcastSnapshot: Sendable, Hashable {
 /// SwiftData relationship from App Intents after a concurrent store update.
 @ModelActor
 actor AppIntentLibraryQueryActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "AppIntentLibraryQueryActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func upNextEpisodes(limit: Int) throws -> [IntentEpisodeSnapshot] {
         guard limit > 0,
               let queue = Playlist.existingDefaultQueue(in: modelContext)

@@ -13,6 +13,10 @@ enum EpisodeListQuerySort: Sendable {
 
 @ModelActor
 actor EpisodeListQueryActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "EpisodeListQueryActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func allEpisodes(
         searchText: String,
         limit: Int,

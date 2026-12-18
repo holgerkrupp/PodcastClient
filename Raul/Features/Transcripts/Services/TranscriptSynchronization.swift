@@ -887,6 +887,10 @@ final class TranscriptSynchronizationStore {
 
 @ModelActor
 actor TranscriptAlignmentStoreActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "TranscriptAlignmentStoreActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     func enqueue(episodeURL: URL) {
         let url = episodeURL.absoluteString
         let jobID = StableIdentityKey.make("publisher-transcript-sync", url)

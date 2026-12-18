@@ -14,7 +14,8 @@ import SQLite3
 ///
 /// The names and definitions are exactly what SwiftData emits for the same
 /// `#Index` declarations, so a backfilled store is indistinguishable from a
-/// freshly created one and `IF NOT EXISTS` keeps this a no-op on both.
+/// freshly created one and `IF NOT EXISTS` keeps this a no-op on both. Indexes
+/// marked as having no model `#Index` exist only through this backfill.
 enum LegacyStoreIndexBackfill {
     private struct Index {
         let name: String
@@ -54,11 +55,19 @@ enum LegacyStoreIndexBackfill {
             name: "Z_PlaylistEntry_SwiftDataIndexOnBinaryorder",
             table: "ZPLAYLISTENTRY",
             columns: ["ZORDER"]
+        ),
+        // Not a model `#Index` (the library schema is frozen). Chapters and
+        // bookmarks are looked up by uuid during playback; without this each
+        // lookup scans the whole table, including its image blobs.
+        Index(
+            name: "Z_Marker_UpNextIndexOnBinaryuuid",
+            table: "ZMARKER",
+            columns: ["ZUUID"]
         )
     ]
 
     /// Bump when `indexes` gains an entry, so existing stores get it too.
-    private static let version = 2
+    private static let version = 3
     private static let completedVersionKey = "legacyStoreIndexBackfill.completedVersion"
 
     /// Best effort, and deliberately silent on failure: a store that is missing,

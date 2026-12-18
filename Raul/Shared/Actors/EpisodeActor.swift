@@ -243,6 +243,10 @@ enum ChapterLifecycleTrace {
 
 @ModelActor
 actor EpisodeActor {
+    // Own queue: the default executor runs jobs on the calling thread, including main.
+    private nonisolated let executorQueue = DispatchSerialQueue(label: "EpisodeActor")
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executorQueue.asUnownedSerialExecutor() }
+
     private static let legacyBackCatalogSuppressionMigrationKey = "EpisodeMetaData.backCatalogSuppressionMigration.v1"
     private static let legacyBackCatalogSuppressionArchiveWindow: TimeInterval = 24 * 60 * 60
     private static let remoteChapterFetchCoordinator = RemoteChapterFetchCoordinator()
