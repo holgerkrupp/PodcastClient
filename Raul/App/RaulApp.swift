@@ -55,7 +55,7 @@ enum BackgroundTaskConfiguration {
 
 enum FeedProcessingScheduler {
     static func schedule() async {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         let identifier = BackgroundTaskConfiguration.feedProcessingIdentifier
         let earliestBeginDate = Date(timeIntervalSinceNow: BackgroundTaskConfiguration.feedProcessingInterval)
         let pendingRequest = await BGTaskScheduler.shared.pendingTaskRequests().first {
@@ -258,7 +258,7 @@ actor BackgroundRefreshScheduleSnapshotStore {
                 await FeedRefreshRunCoordinator.shared.finishSchedulePrediction()
                 return nil
             }
-#if os(iOS)
+#if os(iOS) || os(visionOS)
             let predictedRelease = await PredictedReleaseRefreshScheduler
                 .predictedReleaseRefreshSchedule(using: container)
 #else
@@ -324,7 +324,7 @@ enum BackgroundRefreshScheduleSnapshotCoordinator {
     /// intentionally safe to call from startup and foreground refresh paths:
     /// concurrent requests share the same single in-flight computation.
     static func refreshIfSafe(using container: ModelContainer) async {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         guard await waitForSafeForegroundWindow() else { return }
         guard let snapshot = await BackgroundRefreshScheduleSnapshotStore.shared.refresh(using: container) else {
             return
@@ -360,7 +360,7 @@ enum BackgroundRefreshScheduleSnapshotCoordinator {
 #endif
     }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     private static func waitForSafeForegroundWindow() async -> Bool {
         for _ in 0..<15 {
             guard Task.isCancelled == false else { return false }
@@ -412,7 +412,7 @@ enum BackgroundRefreshScheduleSnapshotCoordinator {
 /// the library read happens in the foreground snapshot coordinator.
 enum FeedRefreshScheduler {
     static func schedule(using container: ModelContainer?) async -> Date? {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         CrashBreadcrumbs.shared.record("schedule_feed_refresh_requested")
         AppDiagnostics.log("schedule checkFeedUpdates")
 
@@ -483,7 +483,7 @@ enum FeedRefreshScheduler {
 
 enum PredictedReleaseRefreshScheduler {
     static func schedule(using container: ModelContainer?) async {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         CrashBreadcrumbs.shared.record("schedule_predicted_release_refresh_requested")
         AppDiagnostics.log("schedule refreshPredictedRelease")
         _ = container // Scheduling consumes a foreground-computed snapshot only.
@@ -597,7 +597,7 @@ enum PredictedReleaseRefreshScheduler {
         using container: ModelContainer,
         fulfilledFeed: URL
     ) async {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         guard let snapshot = await BackgroundRefreshScheduleSnapshotStore.shared.cachedSnapshot(),
               (snapshot.predictedReleaseTarget?.feed ?? snapshot.predictedReleaseTargetFeed) == fulfilledFeed else {
             return
@@ -676,7 +676,7 @@ enum PredictedReleaseRefreshScheduler {
         using container: ModelContainer?,
         delay: TimeInterval
     ) async {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         let earliestBeginDate: Date
         if let container {
             guard let schedule = await predictedReleaseRefreshSchedule(using: container) else {
@@ -717,7 +717,7 @@ enum PredictedReleaseRefreshScheduler {
 #endif
     }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     static func predictedReleaseRefreshSchedule(
         using container: ModelContainer
     ) async -> (
@@ -811,6 +811,10 @@ struct RaulApp: App {
                 settingsRequest: $settingsRequest
             )
         }
+#elseif os(visionOS)
+        // One instance per window, so opening a window that is already there
+        // brings it forward instead of duplicating it.
+        let mainWindow = Window("Up Next", id: AppWindowID.main, content: RootWindowView.make)
 #elseif os(iOS) && !targetEnvironment(macCatalyst)
         // SwiftUI may evaluate a WindowGroup's static content callback on its
         // async-renderer thread. Pass a genuinely nonisolated function value:
@@ -1070,7 +1074,7 @@ struct RaulApp: App {
             }
         }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         .backgroundTask(.appRefresh(BackgroundTaskConfiguration.feedRefreshIdentifier)) { task in
             CrashBreadcrumbs.shared.record("feed_refresh_background_task_started")
             guard Task.isCancelled == false else { return }
@@ -1250,6 +1254,14 @@ struct RaulApp: App {
         }
         .defaultSize(width: 820, height: 680)
 #else
+#if os(visionOS)
+        // People can leave these floating or snap them to a wall or table;
+        // visionOS restores them there.
+        Window("Now Playing", id: AppWindowID.player, content: RootWindowView.makePlayer)
+            .defaultSize(width: 640, height: 860)
+        Window("Queue", id: AppWindowID.queue, content: RootWindowView.makeQueue)
+            .defaultSize(width: 620, height: 860)
+#endif
         WindowGroup(
             "Settings",
             id: SettingsWindowRequest.sceneID,
@@ -1475,14 +1487,14 @@ struct RaulApp: App {
     
 
     func scheduleFeedRefresh() async {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         let container = modelContainerManager.preparedContainer
         _ = await FeedRefreshScheduler.schedule(using: container)
 #endif
     }
 
     func schedulePredictedReleaseRefresh() async {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         let container = await MainActor.run(body: { modelContainerManager.preparedContainer })
         await PredictedReleaseRefreshScheduler.schedule(using: container)
 #endif
@@ -1511,13 +1523,13 @@ struct RaulApp: App {
     }
 
     func scheduleFeedProcessing() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         Task { await FeedProcessingScheduler.schedule() }
 #endif
     }
 
     func scheduleStorageCleanup() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         CrashBreadcrumbs.shared.record("schedule_storage_cleanup_requested")
         AppDiagnostics.log("schedule storageCleanup")
         let request = BGAppRefreshTaskRequest(identifier: BackgroundTaskConfiguration.storageCleanupIdentifier)
@@ -1634,22 +1646,40 @@ struct RaulApp: App {
 /// main actor. On iOS, `make()` also keeps the `WindowGroup` callback itself
 /// nonisolated so the async renderer can safely invoke it.
 private struct RootWindowView: View {
-#if os(iOS) && !targetEnvironment(macCatalyst)
+    /// Every window goes through this view, so launch work and store loading
+    /// also happen when visionOS restores only the player or queue window.
+    enum Content: Sendable { case main, player, queue }
+
+    /// Once per process, however many windows open.
+    private static var didScheduleLaunchWork = false
+
+#if (os(iOS) && !targetEnvironment(macCatalyst)) || os(visionOS)
     @StateObject private var modelContainerManager = ModelContainerManager.shared
     @State private var downloadedFilesManager = DownloadedFilesManager.shared
     @State private var settingsRequest = SettingsWindowRequest.global
-    @State private var didScheduleLaunchWork = false
+    private let content: Content
 
-    nonisolated init() {}
+    nonisolated init(content: Content = .main) {
+        self.content = content
+    }
 
     nonisolated static func make() -> RootWindowView {
         RootWindowView()
     }
+
+#if os(visionOS)
+    nonisolated static func makePlayer() -> RootWindowView {
+        RootWindowView(content: .player)
+    }
+
+    nonisolated static func makeQueue() -> RootWindowView {
+        RootWindowView(content: .queue)
+    }
+#endif
 #else
     @ObservedObject var modelContainerManager: ModelContainerManager
     let downloadedFilesManager: DownloadedFilesManager
     @Binding var settingsRequest: SettingsWindowRequest
-    @State private var didScheduleLaunchWork = false
 #endif
 
     var body: some View {
@@ -1664,7 +1694,7 @@ private struct RootWindowView: View {
                     }
                 )
             } else if let container = modelContainerManager.preparedContainer {
-                ContentView()
+                windowContent
 #if DEBUG
                 .coverHeroHarnessOverride()
 #endif
@@ -1676,7 +1706,7 @@ private struct RootWindowView: View {
                     modelContainer: container,
                     settingsRequest: $settingsRequest
                 )
-#if os(iOS)
+#if os(iOS) || os(visionOS)
                 .onReceive(NotificationCenter.default.publisher(for: .podcastFeedImportDidCommit)) { notification in
                     guard let feed = notification.object as? URL else { return }
                     Task(priority: .utility) {
@@ -1702,8 +1732,8 @@ private struct RootWindowView: View {
 
                 .onAppear {
                     CrashBreadcrumbs.shared.record("root_view_on_appear")
-                    guard didScheduleLaunchWork == false else { return }
-                    didScheduleLaunchWork = true
+                    guard Self.didScheduleLaunchWork == false else { return }
+                    Self.didScheduleLaunchWork = true
                     let managerReference = DownloadedFilesManagerReference(manager: downloadedFilesManager)
 
 #if canImport(UIKit)
@@ -1831,6 +1861,19 @@ private struct RootWindowView: View {
         }
 #if os(iOS) || os(macOS)
         .modifier(PlaybackHandoffModifier(library: modelContainerManager.preparedContainer))
+#endif
+    }
+
+    @ViewBuilder
+    private var windowContent: some View {
+#if os(visionOS)
+        switch content {
+        case .main: ContentView()
+        case .player: VisionPlayerWindowContent()
+        case .queue: VisionQueueWindowContent()
+        }
+#else
+        ContentView()
 #endif
     }
 }

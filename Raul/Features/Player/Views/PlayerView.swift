@@ -402,7 +402,7 @@ struct PlayerView: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 PlayerPrimaryTransportControlsView(includeBookmark: true, axis: .vertical)
-                    .tint(.primary)
+                    .platformPrimaryTint()
                 Spacer(minLength: 0)
             }
             .frame(width: max(barWidth, 64))
@@ -420,7 +420,7 @@ struct PlayerView: View {
 
     private var transportControls: some View {
         PlayerPrimaryTransportControlsView(includeBookmark: true)
-            .tint(.primary)
+            .platformPrimaryTint()
             .padding(.horizontal)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity)

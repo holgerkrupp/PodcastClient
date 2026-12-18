@@ -36,7 +36,9 @@ struct CompactAppShell: View {
         }
         // Selecting the search tab turns it into the search field instead of
         // just switching to the Add page with a collapsed field.
+#if !os(visionOS)
         .tabViewSearchActivation(.searchTabSelection)
+#endif
 #if os(iOS)
         // The compact layout's visible search field is owned by TabView's
         // search role, so its keyboard toolbar must be attached here too.

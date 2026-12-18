@@ -32,6 +32,18 @@ extension View {
     }
 }
 
+extension View {
+    /// Tints controls with the primary color. visionOS fills bordered buttons
+    /// with their tint, which turns them into blank white shapes.
+    func platformPrimaryTint() -> some View {
+#if os(visionOS)
+        return self
+#else
+        return tint(.primary)
+#endif
+    }
+}
+
 extension Comparable {
     func clamped(to limits: ClosedRange<Self>) -> Self {
         min(max(self, limits.lowerBound), limits.upperBound)

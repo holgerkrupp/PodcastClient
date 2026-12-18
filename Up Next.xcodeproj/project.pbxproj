@@ -7,15 +7,15 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		4803081F2E5B7D6C0059DFA2 /* RichText in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = 4803081E2E5B7D6C0059DFA2 /* RichText */; };
+		4803081F2E5B7D6C0059DFA2 /* RichText in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 4803081E2E5B7D6C0059DFA2 /* RichText */; };
 		F1AB6502B6C9D706BC7C0B8C /* RichText in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1F2B6C28A3085731D3F3CA1 /* RichText */; };
-		4812C1023020000100000001 /* CloudKitSyncMonitor in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = 4812C1033020000100000001 /* CloudKitSyncMonitor */; };
+		4812C1023020000100000001 /* CloudKitSyncMonitor in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 4812C1033020000100000001 /* CloudKitSyncMonitor */; };
 		F19F4B06F59F28CEC609BAC6 /* CloudKitSyncMonitor in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F19A99E7C1C9CC68E3EB7E48 /* CloudKitSyncMonitor */; };
 		4827FC7C2DA5A21A00FA6778 /* Entitlements.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4827FC7B2DA5A21A00FA6778 /* Entitlements.plist */; };
 		F1107C4F22649A8616C1C430 /* Entitlements.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4827FC7B2DA5A21A00FA6778 /* Entitlements.plist */; };
 		4827FCD42DA5AC0500FA6778 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 4827FCD32DA5AC0500FA6778 /* README.md */; };
 		F100425B6760E87F7E5AABA1 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 4827FCD32DA5AC0500FA6778 /* README.md */; };
-		485AEE7B30737DD300E5A889 /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = 485AEE7A30737DD300E5A889 /* ESADesignKit */; };
+		485AEE7B30737DD300E5A889 /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 485AEE7A30737DD300E5A889 /* ESADesignKit */; };
 		F12B0C65BAE30DE05B21E32A /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1F915653C808CEAAC9EE9CD /* ESADesignKit */; };
 		485AEE7D30737E0900E5A889 /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; productRef = 485AEE7C30737E0900E5A889 /* ESADesignKit */; };
 		486AEE7D30737E0900E5A88A /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; productRef = 486AEE7C30737E0900E5A88A /* ESADesignKit */; };
@@ -28,12 +28,12 @@
 		48B638D42F59999F00940B67 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 48B638D02F59999F00940B67 /* Localizable.xcstrings */; };
 		48BCBD602FC99A95008EC322 /* Apple Podcasts to OPML.shortcut in Resources */ = {isa = PBXBuildFile; fileRef = 48BCBD5F2FC99A95008EC322 /* Apple Podcasts to OPML.shortcut */; };
 		F12C9E286425568389B9C30D /* Apple Podcasts to OPML.shortcut in Resources */ = {isa = PBXBuildFile; fileRef = 48BCBD5F2FC99A95008EC322 /* Apple Podcasts to OPML.shortcut */; };
-		48C038EF2FF7806300343AF1 /* CloudDataPresence in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = 48C038EE2FF7806300343AF1 /* CloudDataPresence */; };
+		48C038EF2FF7806300343AF1 /* CloudDataPresence in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 48C038EE2FF7806300343AF1 /* CloudDataPresence */; };
 		F1679857CF3ED07EC42EA40C /* CloudDataPresence in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1943E6F19E08508D64B1A61 /* CloudDataPresence */; };
-		48C30C272E4B5B8200E51444 /* mp3ChapterReader in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = 48C30C262E4B5B8200E51444 /* mp3ChapterReader */; };
+		48C30C272E4B5B8200E51444 /* mp3ChapterReader in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 48C30C262E4B5B8200E51444 /* mp3ChapterReader */; };
 		F1D2D3AA21DBF76A44932D1F /* mp3ChapterReader in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F128B9E240182DF7EC05C6F4 /* mp3ChapterReader */; };
 		48E626F72FA0307A0045AC1C /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F62FA0307A0045AC1C /* AppIntents.framework */; };
-		48E626F82FA0307A0045AC1C /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F92FA0307A0045AC1C /* Intents.framework */; platformFilters = (ios, macos, ); };
+		48E626F82FA0307A0045AC1C /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F92FA0307A0045AC1C /* Intents.framework */; platformFilters = (ios, macos, xros, ); };
 		F1F07E2D091EBA34A2A65B12 /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F92FA0307A0045AC1C /* Intents.framework */; platformFilters = (ios, macos, ); };
 		A1B2C3012F00000100000001 /* PlayNextWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3022F00000100000001 /* PlayNextWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F17BE3B40FAE12162E09F6DF /* PlayNextWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3022F00000100000001 /* PlayNextWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -1264,6 +1264,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME[sdk=appletv*]" = "";
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=xr*]" = "Config/UpNext-visionOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletv*]" = "Config/UpNext-tvOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Raul/Raul-macOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -1389,12 +1390,13 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
-				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx";
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx xros xrsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2,3";
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
+				XROS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Debug;
 		};
@@ -1465,6 +1467,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME[sdk=appletv*]" = "";
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
+				"CODE_SIGN_ENTITLEMENTS[sdk=xr*]" = "Config/UpNext-visionOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletv*]" = "Config/UpNext-tvOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Raul/Raul-macOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -1590,12 +1593,13 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
-				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx";
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx xros xrsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2,3";
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
+				XROS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Release;
 		};
@@ -1989,12 +1993,13 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
-				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx";
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx xros xrsimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2,3";
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
+				XROS_DEPLOYMENT_TARGET = 26.0;
 			};
 			name = Screenshots;
 		};

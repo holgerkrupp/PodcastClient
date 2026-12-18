@@ -24,6 +24,10 @@ struct PlaylistView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openPodcastSettings) private var openSettings
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+#if os(visionOS)
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.isStandaloneQueueWindow) private var isStandaloneQueueWindow
+#endif
 
     @AppStorage(PlaylistPreferenceKeys.selectedPlaylistID) private var storedPlaylistID: String = ""
     @Binding var requestedEpisodeURL: URL?
@@ -120,6 +124,16 @@ struct PlaylistView: View {
                     playlistPicker
                 }
             }
+
+#if os(visionOS)
+            if isStandaloneQueueWindow == false {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Open Queue Window", systemImage: "macwindow.on.rectangle") {
+                        openWindow(id: AppWindowID.queue)
+                    }
+                }
+            }
+#endif
 
             ToolbarItem(placement: .primaryAction) {
                 Button(action: {
@@ -487,7 +501,9 @@ private struct ManualPlaylistPageView: View {
 #if SCREENSHOT_MODE
                 .screenshotReady(.queue)
 #endif
+#if !os(visionOS)
                 .scrollEdgeEffectStyle(.automatic, for: .top)
+#endif
                 .toolbar {
                     if projection.count > 1 {
                         ToolbarItem(placement: .primaryAction) {

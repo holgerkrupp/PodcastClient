@@ -100,7 +100,7 @@ struct FastExportClipIntent: ProgressReportingIntent {
 
         do {
             let generatedURL: URL
-            if #available(iOS 27.0, *) {
+            if #available(iOS 27.0, visionOS 27.0, *) {
                 // Rendering a video can outlast the normal intent time limit.
                 generatedURL = try await performBackgroundTask(operation: renderClip)
             } else {
@@ -1497,7 +1497,7 @@ func preparedIntentPlayer() async throws -> Player {
 /// Uses `AppIntentError(description:)` where available so Siri and Shortcuts
 /// show the localized message.
 private func intentError(_ description: LocalizedStringResource) -> any Error {
-    if #available(iOS 27.0, macOS 27.0, *) {
+    if #available(iOS 27.0, macOS 27.0, visionOS 27.0, *) {
         return AppIntentError(description: description)
     }
     return NSError(

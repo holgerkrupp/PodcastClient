@@ -219,7 +219,7 @@ actor AIChapterGenerator{
 
         let chunkBudget: Int
         let usesExactTokenCounting: Bool
-        if #available(iOS 26.4, macOS 26.4, *) {
+        if #available(iOS 26.4, macOS 26.4, visionOS 26.4, *) {
             usesExactTokenCounting = true
             chunkBudget = 2400
         } else {
@@ -547,7 +547,7 @@ actor AIChapterGenerator{
         model: SystemLanguageModel
     ) async -> Double {
         let fallback = 0.5
-        if #available(iOS 26.4, macOS 26.4, *) {
+        if #available(iOS 26.4, macOS 26.4, visionOS 26.4, *) {
             var sample = ""
             for line in lines where sample.utf8.count < 4_000 {
                 sample += formattedTranscriptLine(for: line) + "\n"

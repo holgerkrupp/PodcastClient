@@ -295,7 +295,7 @@ extension EnvironmentValues {
 
 extension View {
     func hostsPlayerPresentation(navigation: AppNavigationModel) -> some View {
-#if os(macOS) || targetEnvironment(macCatalyst)
+#if os(macOS) || targetEnvironment(macCatalyst) || os(visionOS)
         return modifier(MacPlayerPresentationHost(navigation: navigation))
 #else
         return modifier(IOSPlayerPresentationHost(navigation: navigation))
@@ -303,7 +303,8 @@ extension View {
     }
 }
 
-#if os(macOS) || targetEnvironment(macCatalyst)
+#if os(macOS) || targetEnvironment(macCatalyst) || os(visionOS)
+/// Opens the player in its own window.
 private struct MacPlayerPresentationHost: ViewModifier {
     @Environment(\.openWindow) private var openWindow
     @Bindable var navigation: AppNavigationModel

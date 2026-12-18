@@ -271,7 +271,12 @@ struct QueueFilterBar: View {
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
+#if os(visionOS)
+        // A .secondary tint fills the chip almost white behind a white label.
+        .tint(isSelected ? .accentColor : .gray)
+#else
         .tint(isSelected ? .accentColor : .secondary)
+#endif
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

@@ -52,7 +52,7 @@ private struct UserGuideTopic: Identifiable, Hashable {
 
 private enum UserGuideRegistry {
     /// Topics for platforms that have not shipped yet. Empty this to show them.
-    private static let hiddenTopicIDs: Set<String> = ["apple-tv"]
+    private static let hiddenTopicIDs: Set<String> = ["apple-tv", "vision-pro"]
 
     static let topics = allTopics.filter { hiddenTopicIDs.contains($0.id) == false }
 
@@ -207,6 +207,12 @@ private enum UserGuideRegistry {
               steps: ["On Apple TV, sign in with the same Apple Account you use for Up Next on your other devices, and open Up Next. Subscriptions appear after iCloud has synced.", "Choose Browse for categories, public broadcasters and top podcasts, or Search for a podcast, an episode or a feed address. Open a podcast and choose Add to Library to subscribe on all your devices.", "Choose Up Next to continue the last episode or play from your list. Choose Library for your podcasts, playlists, Latest Episodes, Favorites, Recently Played and Bookmarks.", "Select an episode to play it. Press and hold an episode for Episode Details, Play Next, Add to Up Next, Add to Playlist, Mark as Played or Favorite.", "While an episode plays, use the player's buttons to add a bookmark or set a sleep timer.", "Choose Settings to set playback speed and continuous play for this Apple TV, pick the country used by Browse, turn Reduce tracking in network requests on or off, or refresh feeds."],
               example: "Pause an episode on your iPhone, then open Up Next on Apple TV and choose it under Continue Listening.",
               options: "Apple TV does not offer downloads, transcripts, ad detection, statistics, smart playlists or private feeds that require a username and password. Some long feeds that are split into pages show only the first page. It loads feeds directly and streams audio, so it needs a network connection. Settings changed on Apple TV stay on that Apple TV. Sync timing depends on the network and Apple services.", action: nil, related: ["privacy-sync", "queue-inbox", "subscribe"]),
+        .init(id: "vision-pro", title: "Windows on Apple Vision Pro", category: .settings,
+              aliases: ["visionOS", "Vision Pro", "wall", "window", "floating player", "queue window", "snap"],
+              summary: "Keep the player and your queue in their own windows and place them around your room.",
+              steps: ["In the Queue section, select Open Queue Window.", "Select the player at the bottom of the main window to open Now Playing in its own window.", "Move a window by its bar. Hold it near a wall or table to snap it there.", "Use the buttons below either window to open the other one or your library."],
+              example: "Snap Now Playing to the wall beside your desk and leave the queue floating next to you.",
+              options: "Requires visionOS 26. visionOS decides whether a snapped window returns after a restart. CarPlay, Apple Watch and the sharing extension are not part of the Apple Vision Pro app.", action: nil, related: ["player", "playlists"]),
         .init(id: "gpodder-sync", title: "Sync with other podcast apps (gpodder.net)", category: .settings,
               aliases: ["gpodder", "gpodder.net", "mygpo", "AntennaPod", "sync subscriptions", "sync playback", "other podcast apps", "Android", "Linux", "self-hosted", "external sync", "episode actions"],
               summary: "Optionally sync public subscriptions and playback positions with other podcast apps through a gpodder.net-compatible server. It is off by default and separate from iCloud sync.",

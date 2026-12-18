@@ -1,3 +1,4 @@
+#if canImport(CarPlay)
 import Foundation
 import CarPlay
 import SwiftData
@@ -74,3 +75,4 @@ final class CarPlayPlaylistSelection {
         }
     }
 }
+#endif

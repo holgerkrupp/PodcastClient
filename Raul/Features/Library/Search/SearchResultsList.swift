@@ -93,7 +93,9 @@ struct SearchResultsList: View {
             }
         }
         .listStyle(.plain)
+#if !os(visionOS)
         .scrollDismissesKeyboard(.interactively)
+#endif
         .onChange(of: groups, initial: true) {
             disclosure.seed(groups, isSearching: isSearching)
         }

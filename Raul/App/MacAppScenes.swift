@@ -4,6 +4,7 @@ import SwiftUI
 enum AppWindowID {
     static let main = "main"
     static let player = "player"
+    static let queue = "queue"
 }
 
 #if os(macOS) || targetEnvironment(macCatalyst)

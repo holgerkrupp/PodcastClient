@@ -1,3 +1,4 @@
+#if canImport(CarPlay)
 import Foundation
 import CarPlay
 import Combine
@@ -245,3 +246,4 @@ class CarPlayInbox {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if canImport(CarPlay)
 import Foundation
 import CarPlay
 
@@ -95,3 +96,4 @@ class CarPlayChapterMarkList {
         return String(format: "%02d:%02d", mins, secs)
     }
 }
+#endif

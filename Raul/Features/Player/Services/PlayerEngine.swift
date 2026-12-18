@@ -29,7 +29,7 @@ enum AudioSessionActivationRetryPolicy {
     }
 }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
 /// Serializes `AVAudioSession` configuration off the main thread.
 ///
 /// `setCategory` and `setActive` are synchronous IPC to the media server and
@@ -102,7 +102,7 @@ final class PlayerEngine {
      init() {
          avPlayer.automaticallyWaitsToMinimizeStalling = false
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
          addInterruptionObserver()
          addRouteChangeObserver()
          addMediaServicesResetObserver()
@@ -114,7 +114,7 @@ final class PlayerEngine {
        }
     
     private  func addInterruptionObserver() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         interruptionObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
             object: nil,
@@ -155,7 +155,7 @@ final class PlayerEngine {
 #endif
     }
     private  func addRouteChangeObserver() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         routeChangeObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.routeChangeNotification,
             object: nil,
@@ -174,7 +174,7 @@ final class PlayerEngine {
     }
 
     private func addMediaServicesResetObserver() {
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         mediaServicesResetObserver = NotificationCenter.default.addObserver(
             forName: AVAudioSession.mediaServicesWereResetNotification,
             object: nil,
@@ -341,7 +341,7 @@ final class PlayerEngine {
             return
         }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
         invalidatePendingPlaybackRequests()
         isActivatingPlayback = true
         let requestID = playbackRequestID
@@ -392,7 +392,7 @@ final class PlayerEngine {
         startHandler = nil
     }
 
-#if os(iOS)
+#if os(iOS) || os(visionOS)
     private func attemptPlaybackActivation(requestID: UInt64, rate: Float, attempt: Int) {
         AudioSessionConfigurator.activateForPlayback { [weak self] failureDescription in
             Task { @MainActor [weak self] in

@@ -34,7 +34,7 @@ struct PlayerChapterView: View {
                     } label: {
                         SkipBackView()
                             .aspectRatio(contentMode: .fit)
-                            .tint(.primary)
+                            .platformPrimaryTint()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Previous Chapter")
@@ -119,7 +119,7 @@ struct PlayerChapterView: View {
                     } label: {
                         SkipNextView(progress: player.chapterProgress ?? 0.0)
                             .aspectRatio(contentMode: .fit)
-                            .tint(.primary)
+                            .platformPrimaryTint()
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Next Chapter")

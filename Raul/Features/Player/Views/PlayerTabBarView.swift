@@ -123,7 +123,7 @@ struct PlayerTabBarView: View {
                             .font(.headline)
                     }
                     .buttonStyle(.borderless)
-                    .tint(.primary)
+                    .platformPrimaryTint()
                     .frame(width: 32, height: 32)
                     .accessibilityLabel(player.isPlaying ? "Pause Playback" : "Start playback")
                     .accessibilityHint(player.isPlaying ? "Pauses the current episode" : "Starts playback of the current episode")

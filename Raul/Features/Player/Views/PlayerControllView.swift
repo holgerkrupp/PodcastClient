@@ -106,7 +106,7 @@ struct PlayerControllView: View {
 
                 if showPrimaryTransportControls {
                     PlayerPrimaryTransportControlsView(includeBookmark: true)
-                        .tint(.primary)
+                        .platformPrimaryTint()
                 }
 
                 if showsPlaybackUtilities {
@@ -307,7 +307,7 @@ struct PlayerPlaybackUtilitiesRow: View {
 
     private var airPlayButton: some View {
         AirPlayButtonView()
-            .tint(.primary)
+            .platformPrimaryTint()
             .esaForeground(.primary)
             .frame(width: 44, height: 44)
             .glassEffect(.regular, in: Circle())

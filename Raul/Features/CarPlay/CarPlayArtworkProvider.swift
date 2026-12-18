@@ -1,3 +1,4 @@
+#if canImport(CarPlay)
 import CarPlay
 import Foundation
 import UIKit
@@ -189,3 +190,4 @@ enum CarPlayArtworkProvider {
         }
     }
 }
+#endif

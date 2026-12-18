@@ -87,7 +87,9 @@ struct SmartPlaylistPageView: View {
                             .listRowSeparator(.hidden)
                     }
                     .listStyle(.plain)
+#if !os(visionOS)
                     .scrollEdgeEffectStyle(.automatic, for: .top)
+#endif
                 } else if evaluationFailed {
                     ContentUnavailableView {
                         Label("Couldn't Load Smart Playlist", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
@@ -153,7 +155,9 @@ struct SmartPlaylistPageView: View {
                     }
                 }
                 .listStyle(.plain)
+#if !os(visionOS)
                 .scrollEdgeEffectStyle(.automatic, for: .top)
+#endif
             }
         }
         .task(id: SmartPlaylistRefreshKey(

@@ -5,6 +5,7 @@
 //  Created by Holger Krupp on 21.02.24.
 //
 
+#if canImport(CarPlay)
 import Foundation
 import CarPlay
 import SwiftData
@@ -193,3 +194,4 @@ class CarPlayNowPlaying {
     }
     
 }
+#endif
