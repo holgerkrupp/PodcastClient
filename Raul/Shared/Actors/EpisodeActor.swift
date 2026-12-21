@@ -1801,6 +1801,25 @@ actor EpisodeActor {
             await NotificationManager().sendNotification(title: episode.displayPodcastTitle ?? "New Episode", body: episode.title)
         }
         Self.scheduleRemoteChapterFetch(episodeURL: episodeURL, modelContainer: modelContainer)
+        await fillMissingDurationFromServer(episodeURL: episodeURL)
+    }
+
+    /// For feeds that publish no duration (or "00:00:00"): reads it from the
+    /// remote MP3 header without downloading the episode.
+    func fillMissingDurationFromServer(episodeURL: URL) async {
+        guard episodeURL.pathExtension.lowercased() == "mp3",
+              let episode = await fetchEpisode(byURL: episodeURL),
+              (episode.duration ?? 0) <= 0,
+              let duration = await RemoteMP3PlaybackDurationReader.duration(from: episodeURL),
+              duration.isFinite, duration > 0,
+              let current = await fetchEpisode(byURL: episodeURL),
+              (current.duration ?? 0) <= 0 else {
+            return
+        }
+
+        current.duration = duration
+        modelContext.saveIfNeeded()
+        await InboxChangeBroadcaster.notifyInboxDidChange()
     }
     
     func getRemoteChapters(episodeURL: URL) async {

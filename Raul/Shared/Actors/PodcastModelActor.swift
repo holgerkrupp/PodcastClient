@@ -1607,8 +1607,8 @@ actor PodcastModelActor {
             return
         }
 
-        guard let duration = try? await RemoteMP3DurationReader.duration(from: episodeURL),
-              duration > 0 else {
+        guard let duration = await RemoteMP3PlaybackDurationReader.duration(from: episodeURL),
+              duration.isFinite, duration > 0 else {
             return
         }
 

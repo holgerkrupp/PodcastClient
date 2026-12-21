@@ -72,6 +72,7 @@ struct InboxListView: View {
     @State private var hasLoaded = false
     @State private var loadGeneration = 0
     @State private var didObserveRestore = false
+    @State private var durationLookupURLs: Set<URL> = []
 
     @State private var errorMessage: String?
     @State private var liveNotificationFeed: URL?
@@ -626,6 +627,7 @@ struct InboxListView: View {
             // grouping fields even when the membership is unchanged.
             rebuildProjections()
             hasLoaded = true
+            fillMissingDurations()
         } catch {
             guard generation == loadGeneration else { return }
             errorMessage = "Failed to load episodes: \(error.localizedDescription)"
@@ -633,6 +635,21 @@ struct InboxListView: View {
         }
     }
     
+    /// Retries durations that the refresh could not read, once per episode.
+    private func fillMissingDurations() {
+        let urls = episodes
+            .filter { ($0.duration ?? 0) <= 0 }
+            .compactMap(\.url)
+            .filter { durationLookupURLs.insert($0).inserted }
+        guard urls.isEmpty == false else { return }
+        let actor = EpisodeActor(modelContainer: modelContext.container)
+        Task(priority: .utility) {
+            for url in urls {
+                await actor.fillMissingDurationFromServer(episodeURL: url)
+            }
+        }
+    }
+
     private func updateTriage(_ episode: Episode, savedForLater: Bool?, favorite: Bool?) async {
         guard let url = episode.url else { return }
         let previousInbox = episode.metaData?.isInbox == true
