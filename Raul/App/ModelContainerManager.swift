@@ -1163,6 +1163,18 @@ class ModelContainerManager: ObservableObject {
     /// Feeds still due when the last follow-up fetch was started. No progress
     /// since means the rest can't be loaded now.
     private var bootstrapKickedDueCount: Int?
+    /// Watches UserState while the first import is still running.
+    private var bootstrapWatchTask: Task<Void, Never>?
+    private var bootstrapReference = LibraryRestoreReference()
+    private var bootstrapReferenceNeedsReload = true
+    private var bootstrapArrival = LibraryRestoreArrival()
+    private var bootstrapProjectedMembership = LibraryRestoreArrival.Membership()
+    private var bootstrapLastArrivalAt = Date.now
+    private var bootstrapDidLoadFeedsAfterStall = false
+    private static let bootstrapWatchInterval: Duration = .seconds(3)
+    /// Without new rows for this long, the import counts as stalled.
+    private static let bootstrapStallInterval: TimeInterval = 60
+    private var restoreSnapshotTask: Task<Void, Never>?
     private static let subscriptionHydrationStubBatch = 5
     private static let maximumSubscriptionHydrationStubsPerRun = 60
     private static let maximumRequestedHydrationFeedsPerRun = 60
@@ -2208,6 +2220,7 @@ class ModelContainerManager: ObservableObject {
             // The in-memory graph is empty until it has been rebuilt.
             await prepareSplitStores()
             refreshLibraryBootstrap()
+            watchInitialRestoreIfNeeded()
         } catch {
             if preparedContainer != nil {
                 // The local library was already mounted. Keep it usable while
@@ -3262,6 +3275,7 @@ class ModelContainerManager: ObservableObject {
             await StoreSplitPlaylistPresenceStore.publish(
                 modelContainer: userStateContainer
             )
+            scheduleRestoreSnapshotPublish()
         }
         await prunePlayedPlaylistEntries()
         await splitStoreCoordinator.scheduleLaunchWork()
@@ -3598,6 +3612,7 @@ class ModelContainerManager: ObservableObject {
         bootstrapICloudAvailable = nil
         bootstrapKickedDueCount = nil
         refreshLibraryBootstrap()
+        watchInitialRestoreIfNeeded()
         if analyticsRebuildPending {
             Task(priority: .utility) { [weak self] in
                 await self?.rebuildAllAnalytics()
@@ -4298,6 +4313,7 @@ class ModelContainerManager: ObservableObject {
             bootstrapImportFailed = true
         } else if isImport {
             bootstrapImportFailed = false
+            if isAwaitingFirstCloudImport { StoreSplitImportCursorStore.reset() }
             UserDefaults.standard.set(true, forKey: Self.bootstrapImportedKey)
         }
         bootstrapICloudAvailable = nil
@@ -4311,7 +4327,7 @@ class ModelContainerManager: ObservableObject {
 
     /// An import that arrived just before the app quit still needs its first
     /// pass; don't wait for another CloudKit event.
-    private func reconcileInitialRestoreIfNeeded() async {
+    func reconcileInitialRestoreIfNeeded() async {
         guard LibraryBootstrapMonitor.shared.isInitialRestorePending,
               UserDefaults.standard.bool(forKey: Self.bootstrapImportedKey),
               UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey) == false else { return }
@@ -4349,25 +4365,38 @@ class ModelContainerManager: ObservableObject {
             bootstrapICloudAvailable = status != .noAccount && status != .restricted
         }
         var inputs = LibraryBootstrapPhase.Inputs()
+        var progress = LibraryRestoreProgress.Inputs()
+        progress.expectation = bootstrapReference.expectation
+        progress.episodeStates = bootstrapArrival.episodeStates
+        progress.historyEntries = bootstrapArrival.historyEntries
+        progress.hasFinishedImport = UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey)
         inputs.isICloudAvailable = bootstrapICloudAvailable ?? true
         inputs.hasImportedUserState = UserDefaults.standard.bool(forKey: Self.bootstrapImportedKey)
         inputs.didImportFail = bootstrapImportFailed
         inputs.isOffline = LibraryRestoreMonitor.shared.isOffline
 
-        if inputs.hasImportedUserState, runtimeStoreReadiness == .ready,
-           let runtime = preparedContainer {
+        if runtimeStoreReadiness == .ready, let runtime = preparedContainer {
+            let userState = preparedUserStateContainer
             let wasFetching = isFetchingBootstrapFeeds
-            let counts = await Task.detached(priority: .utility) { () -> (total: Int, due: Int) in
+            let counts = await Task.detached(priority: .utility) {
+                () -> (total: Int, due: Int, upNext: PlaylistRestoreFacts) in
                 let total = ((try? ModelContext(runtime).fetch(FetchDescriptor<Podcast>())) ?? [])
                     .filter { $0.metaData?.isSubscribed == true }
                     .count
                 // Failed and login-required feeds are not due: they are done here.
                 let due = SubscriptionHydrationScheduler.dueFeeds(in: runtime, limit: .max).count
-                return (total, due)
+                let upNext = PlaylistRestoreFacts.read(
+                    playlistSyncID: Playlist.upNextMembershipID, library: runtime, userState: userState
+                )
+                return (total, due, upNext)
             }.value
+            progress.podcasts = counts.total
+            progress.loadedPodcasts = max(0, counts.total - counts.due)
+            progress.savedUpNext = counts.upNext.referenceCount
+            progress.playableUpNext = counts.upNext.resolvedCount
             inputs.totalFeeds = counts.total
             inputs.completedFeeds = max(0, counts.total - counts.due)
-            if UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey),
+            if inputs.hasImportedUserState, UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey),
                wasFetching == false, isFetchingBootstrapFeeds == false {
                 if counts.due == 0
                     || bootstrapKickedDueCount.map({ counts.due >= $0 }) == true {
@@ -4377,7 +4406,214 @@ class ModelContainerManager: ObservableObject {
                 }
             }
         }
+        LibraryBootstrapMonitor.shared.update(
+            progress: .derive(progress), isImportComplete: progress.hasFinishedImport
+        )
         LibraryBootstrapMonitor.shared.update(inputs)
+    }
+
+    // MARK: Restoring while the first import runs
+
+    /// The first iCloud import can take many minutes on an account with a long
+    /// history, and Core Data reports it only once it is over. Until then
+    /// UserState holds a growing, incomplete copy.
+    private var isAwaitingFirstCloudImport: Bool {
+        LibraryBootstrapMonitor.shared.isInitialRestorePending
+            && LibraryBootstrapMonitor.shared.phase.isRestoring
+            && UserDefaults.standard.bool(forKey: Self.bootstrapImportedKey) == false
+    }
+
+    private var isReceivingFirstCloudImport: Bool {
+        isAwaitingFirstCloudImport
+            && Date.now.timeIntervalSince(bootstrapLastArrivalAt) < Self.bootstrapStallInterval
+    }
+
+    /// Counts and shows what arrives until the import has been applied. After
+    /// that, feed commits refresh the progress themselves.
+    private func watchInitialRestoreIfNeeded() {
+        guard isRuntimeGraphFixture == false, bootstrapWatchTask == nil,
+              isWatchingInitialRestore else { return }
+        bootstrapLastArrivalAt = .now
+        bootstrapWatchTask = Task(priority: .utility) { [weak self] in
+            let changes = NotificationCenter.default.addObserver(
+                forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                object: NSUbiquitousKeyValueStore.default, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.bootstrapReferenceNeedsReload = true }
+            }
+            defer { NotificationCenter.default.removeObserver(changes) }
+            while let self, self.isWatchingInitialRestore, Task.isCancelled == false {
+                if self.heavyStoreWorkMayRunInCurrentAppState { await self.noteArrivingUserState() }
+                try? await Task.sleep(for: Self.bootstrapWatchInterval)
+            }
+            self?.bootstrapWatchTask = nil
+        }
+    }
+
+    /// Without an iCloud account the phase settles while the restore stays
+    /// pending; there is nothing to wait for then.
+    private var isWatchingInitialRestore: Bool {
+        LibraryBootstrapMonitor.shared.isInitialRestorePending
+            && LibraryBootstrapMonitor.shared.phase.isRestoring
+            && UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey) == false
+    }
+
+    private func noteArrivingUserState() async {
+        if bootstrapReferenceNeedsReload || bootstrapReference.isEmpty {
+            bootstrapReferenceNeedsReload = false
+            let reference = await Task.detached(priority: .utility) { LibraryRestoreReference.load() }.value
+            let changed = reference.expectation != bootstrapReference.expectation
+            bootstrapReference = reference
+            LibraryBootstrapMonitor.shared.show(savedUpNext: reference.savedUpNext)
+            if changed { refreshLibraryBootstrap() }
+        }
+        guard runtimeStoreReadiness == .ready, let userState = preparedUserStateContainer else { return }
+        let arrival = await Task.detached(priority: .utility) {
+            LibraryRestoreArrival.read(userState: userState)
+        }.value
+        if arrival != bootstrapArrival {
+            bootstrapArrival = arrival
+            bootstrapLastArrivalAt = .now
+            bootstrapDidLoadFeedsAfterStall = false
+            refreshLibraryBootstrap()
+        }
+        guard isAwaitingFirstCloudImport else { return }
+        if arrival.membership != bootstrapProjectedMembership, arrival.membership.isEmpty == false,
+           await projectArrivingMembership() {
+            bootstrapProjectedMembership = arrival.membership
+        }
+        // Nothing new for a while: load the podcasts that are already known.
+        if isReceivingFirstCloudImport == false, bootstrapDidLoadFeedsAfterStall == false {
+            bootstrapDidLoadFeedsAfterStall = true
+            Task(priority: .utility) { [weak self] in
+                _ = await self?.hydratePendingSubscriptions(reason: "initial_restore_stalled")
+            }
+        }
+    }
+
+    /// The part of an importer pass that is safe on incomplete data: it adds
+    /// subscriptions and playlist entries, never infers a removal, seeds
+    /// nothing, and saves no cursor. The complete pass after the import reads
+    /// every record again.
+    nonisolated static func applyArrivingMembership(
+        library: ModelContainer,
+        userState: ModelContainer
+    ) async -> StoreSplitUserStateImportResult {
+        await StoreSplitUserStateImporter.apply(
+            legacyContainer: library,
+            userStateContainer: userState,
+            projectListeningHistoryToLegacy: false,
+            continuesDuringPlayback: true,
+            changedStreams: [.subscriptions, .playlists, .playlistEntries],
+            cursorSuiteName: nil,
+            preparesPlaylistMembership: false
+        )
+    }
+
+    private func projectArrivingMembership() async -> Bool {
+        // The first library build has to finish on the empty library before
+        // podcasts are added; it treats every episode it loads as old.
+        if StoreRuntimeProjection.isLibraryBackfillPending { await runLibraryBackfillIfNeeded() }
+        guard await DeleteAllDataService.awaitPortableStatePublicationAllowed(),
+              Task.isCancelled == false,
+              isAwaitingFirstCloudImport,
+              heavyStoreWorkMayRunInCurrentAppState,
+              runtimeStoreReadiness == .ready,
+              StoreRuntimeProjection.isLibraryBackfillPending == false,
+              StoreDevelopmentConfiguration.splitStoreHeavyWorkPaused == false,
+              StoreDevelopmentConfiguration.userStateImportEnabled,
+              compatibilityProjectionTask == nil,
+              isLegacyUserStateCopyPending == false,
+              DeleteAllDataService.hasPendingLocalReset == false,
+              userStateImportTask == nil,
+              hydrationPublishApplyTask == nil,
+              let library = preparedContainer,
+              let userState = preparedUserStateContainer else { return false }
+        let task = Task {
+            await self.withUserStateImportAssertion {
+                await Self.applyArrivingMembership(library: library, userState: userState)
+            }
+        }
+        userStateImportTask = task
+        let result = await StoreSplitTaskCancellation.awaitValue(of: task)
+        if userStateImportTask == task { userStateImportTask = nil }
+        guard result.failed == 0, result.interruptedByPlayback == false else { return false }
+
+        if result.subscriptionsApplied > 0 {
+            await fillUnreadSubscriptionDetails()
+            NotificationCenter.default.post(name: .userStateSubscriptionsDidProject, object: nil)
+        }
+        recordUnresolvedPlaylistFeeds(result.playlistFeedsToBootstrap)
+        LibraryRestoreMonitor.shared.membershipPublished()
+        if result.didChangePlaylistProjection {
+            NotificationCenter.default.post(name: .splitRuntimeDidHydrate, object: nil)
+        }
+        refreshLibraryBootstrap()
+        CrashBreadcrumbs.shared.record(
+            "initial_restore_partial_projection",
+            details: "subscriptions=\(result.subscriptionsApplied),entries=\(result.playlistEntriesApplied),pending_feeds=\(result.playlistFeedsToBootstrap.count)"
+        )
+
+        let feeds = await playlistFeedsReadyToLoad(result.playlistFeedsToBootstrap, in: library)
+        if feeds.isEmpty == false {
+            Task(priority: .utility) { [weak self] in
+                _ = await self?.hydratePendingSubscriptions(
+                    requestedFeeds: feeds, requestedPriority: .queue, reason: "initial_restore_arriving"
+                )
+            }
+        }
+        return true
+    }
+
+    /// A feed whose subscription is still on its way must not be loaded as an
+    /// unsubscribed one: its new episodes would never reach the Inbox. The
+    /// published subscription list tells the two apart.
+    private func playlistFeedsReadyToLoad(_ feeds: [URL], in library: ModelContainer) async -> [URL] {
+        let manifest = bootstrapReference.manifest
+        return await Task.detached(priority: .utility) {
+            let subscribed = ((try? ModelContext(library).fetch(FetchDescriptor<Podcast>())) ?? [])
+                .filter { $0.metaData?.isSubscribed == true }
+                .compactMap(\.feed)
+            let listed = manifest?.entries.compactMap { URL(string: $0.feedURL) }
+            return LibraryRestoreFeedSelection.ready(feeds, subscribed: subscribed, listed: listed)
+        }.value
+    }
+
+    private func fillUnreadSubscriptionDetails() async {
+        guard let manifest = bootstrapReference.manifest, let library = preparedContainer else { return }
+        await SubscriptionManifestModelActor(modelContainer: library).fillUnreadSubscriptionDetails(from: manifest)
+    }
+
+    /// Publishes the preview another device shows while it restores. Coalesces
+    /// bursts of queue changes and never runs on a device still restoring.
+    func scheduleRestoreSnapshotPublish() {
+        guard restoreSnapshotTask == nil, isRuntimeGraphFixture == false,
+              LibraryBootstrapMonitor.shared.isInitialRestorePending == false else { return }
+        restoreSnapshotTask = Task(priority: .utility) { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            await self?.publishRestoreSnapshot()
+            self?.restoreSnapshotTask = nil
+        }
+    }
+
+    private func publishRestoreSnapshot() async {
+        func mayPublish() -> Bool {
+            LibraryBootstrapMonitor.shared.isInitialRestorePending == false
+                && StoreDevelopmentConfiguration.userStateCloudSyncEnabled
+                && isLegacyUserStateCopyPending == false
+                && runtimeStoreReadiness == .ready
+                && DeleteAllDataService.hasPendingLocalReset == false
+                && DeleteAllDataService.hasPendingCloudReset == false
+        }
+        guard mayPublish(), heavyStoreWorkMayRunInCurrentAppState,
+              let library = preparedContainer,
+              let userState = preparedUserStateContainer else { return }
+        let generation = DeleteAllDataService.appliedGeneration
+        let snapshot = await Task.detached(priority: .utility) {
+            try? LibraryRestoreSnapshot.make(library: library, userState: userState, resetGeneration: generation)
+        }.value
+        guard let snapshot, mayPublish(), generation == DeleteAllDataService.appliedGeneration else { return }
+        await Task.detached(priority: .utility) { LibraryRestoreSnapshotStore.publish(snapshot) }.value
     }
 
     /// One run is capped, so a large library needs more than one.
@@ -4540,7 +4776,10 @@ class ModelContainerManager: ObservableObject {
             if stubBuffer.isEmpty, stubsExhausted == false,
                stubsSelected < Self.maximumSubscriptionHydrationStubsPerRun,
                // The first library build fetches every subscription itself.
-               StoreRuntimeProjection.isLibraryBackfillPending == false {
+               StoreRuntimeProjection.isLibraryBackfillPending == false,
+               // Wait for the episode state that is still arriving, so played
+               // episodes don't show up in the Inbox first.
+               isReceivingFirstCloudImport == false {
                 let excluded = attempted.union(explicitQueue.map(\.key))
                 let limit = min(
                     Self.subscriptionHydrationStubBatch,
@@ -4880,6 +5119,15 @@ class ModelContainerManager: ObservableObject {
 
         // Only a pass that starts after the import has seen its subscriptions.
         let startedAfterImport = UserDefaults.standard.bool(forKey: Self.bootstrapImportedKey)
+        // iCloud does not deliver the first import in `updatedAt` order. A
+        // cursor saved halfway through it would hide every older record that
+        // arrives later, so such a pass must not leave one behind.
+        let startedDuringFirstImport = isAwaitingFirstCloudImport
+        defer {
+            if startedDuringFirstImport, LibraryBootstrapMonitor.shared.phase.isRestoring {
+                StoreSplitImportCursorStore.reset()
+            }
+        }
 
         // Each synchronized stream has its own cursor. Playback progress must
         // not unlock subscription, playlist, bookmark, preference, or history
@@ -4944,6 +5192,9 @@ class ModelContainerManager: ObservableObject {
 
             let result = await runImport()
             if result.subscriptionsApplied > 0 {
+                if LibraryBootstrapMonitor.shared.isInitialRestorePending {
+                    await self.fillUnreadSubscriptionDetails()
+                }
                 NotificationCenter.default.post(name: .userStateSubscriptionsDidProject, object: nil)
             }
 
@@ -5027,6 +5278,7 @@ class ModelContainerManager: ObservableObject {
         await StoreSplitPlaylistPresenceStore.publish(
             modelContainer: userStateContainer
         )
+        scheduleRestoreSnapshotPublish()
         guard Task.isCancelled == false else {
             result.failed += 1
             return result

@@ -12,6 +12,8 @@ enum CloudSyncProgressReferenceStore {
     }
 
     static func publish(modelContainer: ModelContainer) async {
+        // A restoring device's partial count must not replace the full one.
+        guard await LibraryBootstrapMonitor.shared.isInitialRestorePending == false else { return }
         let recordCount = await CloudSyncRecordCounter(modelContainer: modelContainer)
             .recordCount()
         CloudDataPresenceStore.publish(recordCount: recordCount, forKey: key)
@@ -36,6 +38,8 @@ enum StoreSplitPlaylistPresenceStore {
     private static let playlistEntriesKey = "cloudPresence.userState.playlistEntries.v1"
 
     static func publish(modelContainer: ModelContainer) async {
+        // The restoring device reads this total to show what is still missing.
+        guard await LibraryBootstrapMonitor.shared.isInitialRestorePending == false else { return }
         let counts = await localRecordCounts(modelContainer: modelContainer)
         CloudDataPresenceStore.publish(
             recordCountsByKey: [

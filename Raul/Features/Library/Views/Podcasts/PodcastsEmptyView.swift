@@ -8,6 +8,16 @@
 import SwiftUI
 
 struct PodcastsEmptyView: View {
+    var body: some View {
+        if LibraryBootstrapMonitor.shared.phase.isRestoring {
+            LibraryRestoringView(content: .library)
+        } else {
+            EmptyLibraryMessage()
+        }
+    }
+}
+
+private struct EmptyLibraryMessage: View {
     // Re-evaluates the empty state when the first iCloud import finishes.
     @ObservedObject private var storeMonitor = StoreCloudKitActivityMonitor.shared
 

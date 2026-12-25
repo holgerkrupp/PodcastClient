@@ -539,6 +539,37 @@ actor SubscriptionManifestModelActor {
         return result
     }
 
+    /// Gives subscriptions that iCloud delivered but whose feed was not read yet
+    /// their title and artwork. Only touches podcasts that already exist and are
+    /// subscribed; the manifest never creates or resubscribes one.
+    @discardableResult
+    func fillUnreadSubscriptionDetails(from manifest: SubscriptionManifest) async -> Int {
+        guard manifest.schemaVersion <= SubscriptionManifest.currentSchemaVersion else { return 0 }
+        var entriesByKey: [String: SubscriptionManifestEntry] = [:]
+        for entry in manifest.entries {
+            guard let feed = URL(string: entry.feedURL) else { continue }
+            for key in feed.podcastFeedComparisonKeys { entriesByKey[key] = entry }
+        }
+        let gate = PodcastFeedCommitCoordinator.shared
+        guard (try? await gate.acquire()) != nil else { return 0 }
+        var filled = 0
+        for podcast in (try? modelContext.fetch(FetchDescriptor<Podcast>())) ?? [] {
+            guard podcast.metaData?.isSubscribed == true, let feed = podcast.feed,
+                  podcast.title == feed.absoluteString.removingPercentEncoding
+                    || podcast.title == feed.absoluteString || podcast.title == "Loading...",
+                  let entry = feed.podcastFeedComparisonKeys.lazy.compactMap({ entriesByKey[$0] }).first,
+                  let title = nonEmpty(entry.title) else { continue }
+            podcast.title = title
+            if podcast.author == nil { podcast.author = nonEmpty(entry.author) }
+            if podcast.desc == nil { podcast.desc = nonEmpty(entry.description) }
+            if podcast.imageURL == nil { podcast.imageURL = entry.artworkURL.flatMap(URL.init(string:)) }
+            filled += 1
+        }
+        if filled > 0 { modelContext.saveIfNeeded() }
+        await gate.release()
+        return filled
+    }
+
     private func deduplicatedEntries(from manifest: SubscriptionManifest) -> [SubscriptionManifestEntry] {
         var entriesByFeed: [String: SubscriptionManifestEntry] = [:]
 

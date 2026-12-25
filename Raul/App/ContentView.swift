@@ -107,9 +107,7 @@ struct ContentView: View {
         .environment(\.episodeControlPlaylists, episodeControlPlaylists)
         .environment(\.userGuideNavigation, navigation)
         .hostsPlayerPresentation(navigation: navigation)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            LibraryStatusStrip()
-        }
+        .modifier(LibraryStatusStripAbove())
 #if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
         .focusedSceneValue(\.appNavigationModel, navigation)
 #endif

@@ -29,11 +29,12 @@ enum QueueRestoreRows {
         var rows: [QueueRestoreRow] = []
         var next = 0
         for member in members {
-            if let localKey = member.localKey {
-                guard let index = positionsByKey[localKey], index >= next else { continue }
+            // A member can have become local after this list was read.
+            if let index = positionsByKey[member.localKey ?? member.id] {
+                guard index >= next else { continue }
                 rows += (next...index).map(QueueRestoreRow.local)
                 next = index + 1
-            } else if positionsByKey[member.id] == nil {
+            } else if member.localKey == nil {
                 rows.append(.placeholder(member))
             }
         }
@@ -121,7 +122,7 @@ struct QueuePlaceholderRow: View {
 /// Replaces an empty state while "empty" cannot be trusted yet.
 struct LibraryRestoringView: View {
     enum Content {
-        case upNext, playlist, inbox
+        case upNext, playlist, inbox, library
     }
 
     let content: Content
@@ -134,6 +135,7 @@ struct LibraryRestoringView: View {
                 case .upNext: Text("Restoring Your Up Next")
                 case .playlist: Text("Restoring Your Playlist")
                 case .inbox: Text("Restoring Your Inbox")
+                case .library: Text("Restoring Your Library")
                 }
             } icon: {
                 Image(systemName: "icloud.and.arrow.down")
@@ -153,47 +155,189 @@ struct LibraryRestoringView: View {
     }
 }
 
-/// The app shell's quiet top strip for the first restore. Opening the local
-/// library is silent: it happens in the background without any banner.
+/// The app shell's quiet top strip for the first restore: how far it is and
+/// what is being restored. Opening the local library is silent: it happens in
+/// the background without any banner.
 struct LibraryStatusStrip: View {
+    @State private var showsDetails = false
+
     var body: some View {
-        let phase = LibraryBootstrapMonitor.shared.phase
-        if phase.isRestoring {
-            HStack(spacing: 8) {
-                restoreContent(phase)
+        let monitor = LibraryBootstrapMonitor.shared
+        if monitor.phase.isRestoring {
+            VStack(alignment: .leading, spacing: 14) {
+                Button {
+                    withAnimation { showsDetails.toggle() }
+                } label: {
+                    LibraryRestoreSummary(
+                        phase: monitor.phase,
+                        progress: monitor.progress,
+                        fraction: monitor.fraction,
+                        showsDetails: showsDetails
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(showsDetails ? Text("Hides details") : Text("Shows what is being restored"))
+
+                if showsDetails {
+                    LibraryRestoreDetails(progress: monitor.progress)
+                }
             }
-            .font(.subheadline)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, 8)
+            .frame(maxWidth: 640)
             .frame(maxWidth: .infinity)
             .background(.thinMaterial)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.updatesFrequently)
         }
     }
+}
 
-    @ViewBuilder
-    private func restoreContent(_ phase: LibraryBootstrapPhase) -> some View {
+/// Stacks the strip above the app shell. As a safe area inset it would cover the
+/// navigation title on iPhone and the tab bar on iPad.
+struct LibraryStatusStripAbove: ViewModifier {
+    func body(content: Content) -> some View {
+        VStack(spacing: 0) {
+            LibraryStatusStrip()
+            content
+        }
+    }
+}
+
+private struct LibraryRestoreSummary: View {
+    let phase: LibraryBootstrapPhase
+    let progress: LibraryRestoreProgress?
+    let fraction: Double?
+    let showsDetails: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                LibraryRestoreStatusIcon(phase: phase, isMeasurable: fraction != nil)
+                headline
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 8)
+                if let fraction {
+                    Text(fraction, format: .percent.precision(.fractionLength(0)))
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(showsDetails ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+            if let fraction {
+                ProgressView(value: fraction)
+                    .accessibilityHidden(true)
+            }
+            if showsDetails == false, let current = progress?.current {
+                HStack(spacing: 4) {
+                    current.kind.title
+                    LibraryRestoreCount(category: current)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    private var headline: Text {
         switch phase {
         case .checkingICloud:
-            ProgressView()
-                .controlSize(.small)
-            Text("Checking iCloud for your Up Next")
+            progress?.categories.contains { $0.received > 0 } == true
+                ? Text("Restoring from iCloud")
+                : Text("Checking iCloud for your library")
         case .iCloudDelayed:
-            Image(systemName: "exclamationmark.icloud")
-                .accessibilityHidden(true)
             Text("iCloud is taking longer than usual. Trying again.")
         case .offline:
-            Image(systemName: "wifi.slash")
-                .accessibilityHidden(true)
             Text("Offline. Restoring continues when you’re back online.")
-        case .loadingPodcasts:
-            ProgressView()
-                .controlSize(.small)
+        case .loadingPodcasts, .settled:
             Text("Loading your podcasts on this device")
-        case .settled:
-            EmptyView()
+        }
+    }
+}
+
+private struct LibraryRestoreStatusIcon: View {
+    let phase: LibraryBootstrapPhase
+    let isMeasurable: Bool
+
+    var body: some View {
+        Group {
+            switch phase {
+            case .offline:
+                Image(systemName: "wifi.slash")
+            case .iCloudDelayed:
+                Image(systemName: "exclamationmark.icloud")
+            case .checkingICloud, .loadingPodcasts, .settled:
+                if isMeasurable {
+                    Image(systemName: "icloud.and.arrow.down")
+                } else {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// One row per kind of data that is being restored.
+private struct LibraryRestoreDetails: View {
+    let progress: LibraryRestoreProgress?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(progress?.categories ?? []) { category in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        category.kind.title
+                        Spacer(minLength: 8)
+                        LibraryRestoreCount(category: category)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let fraction = category.fraction {
+                        ProgressView(value: fraction)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Text("Keep Up Next open to restore faster. You can already use the app.")
+                .foregroundStyle(.secondary)
+#if DEBUG
+            Text(verbatim: "Debug build: uses the CloudKit Development environment and never receives data saved by TestFlight or App Store builds.")
+                .foregroundStyle(.secondary)
+#endif
+        }
+        .font(.caption)
+    }
+}
+
+private struct LibraryRestoreCount: View {
+    let category: LibraryRestoreProgress.Category
+
+    var body: some View {
+        if let expected = category.expected {
+            Text("\(category.received) of \(expected)")
+                .monospacedDigit()
+        } else {
+            Text(category.received, format: .number)
+                .monospacedDigit()
+        }
+    }
+}
+
+private extension LibraryRestoreProgress.Kind {
+    var title: Text {
+        switch self {
+        case .upNext: Text("Up Next")
+        case .podcasts: Text("Podcasts")
+        case .episodeLists: Text("Episode Lists")
+        case .playbackProgress: Text("Playback Progress")
+        case .listeningHistory: Text("Listening History")
         }
     }
 }

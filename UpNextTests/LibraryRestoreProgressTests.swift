@@ -1,0 +1,191 @@
+import Foundation
+import SwiftData
+import XCTest
+@testable import UpNext
+
+/// Restoring a library on a second device while iCloud is still delivering it.
+final class LibraryRestoreProgressTests: XCTestCase {
+    private let feed = URL(string: "https://example.com/feed.xml")!
+
+    private func member(_ id: String, title: String? = nil, localKey: String? = nil) -> PlaylistRestoreMember {
+        PlaylistRestoreMember(id: id, localKey: localKey, episodeTitle: title)
+    }
+
+    // MARK: Progress
+
+    func testProgressUsesReportedTotalsUntilTheImportIsComplete() {
+        var inputs = LibraryRestoreProgress.Inputs()
+        inputs.expectation = .init(upNext: 10, subscriptions: 20)
+        inputs.playableUpNext = 5
+        inputs.savedUpNext = 6
+        inputs.podcasts = 10
+        inputs.historyEntries = 40
+
+        var progress = LibraryRestoreProgress.derive(inputs)
+        XCTAssertEqual(progress.categories.map(\.kind), [.upNext, .podcasts, .episodeLists, .listeningHistory])
+        // The history total is unknown, so it is shown but not measured.
+        XCTAssertNil(progress.categories.last?.expected)
+        XCTAssertEqual(progress.fraction ?? -1, (0.5 + 0.5 + 0) / 3, accuracy: 0.001)
+
+        inputs.hasFinishedImport = true
+        inputs.savedUpNext = 6
+        inputs.playableUpNext = 6
+        inputs.loadedPodcasts = 10
+        progress = LibraryRestoreProgress.derive(inputs)
+        XCTAssertEqual(progress.fraction, 1)
+    }
+
+    func testProgressIsUnknownWithoutAnyReportedTotal() {
+        var inputs = LibraryRestoreProgress.Inputs()
+        inputs.podcasts = 3
+        inputs.episodeStates = 12
+        XCTAssertNil(LibraryRestoreProgress.derive(inputs).fraction)
+    }
+
+    // MARK: Up Next preview
+
+    func testPreviewFillsPlacesOnlyUntilTheImportIsComplete() {
+        let preview = [member("a", title: "A"), member("b", title: "B"), member("c", title: "C")]
+        let delivered = [member("b", localKey: "b"), member("d")]
+
+        let during = SavedUpNextPreview.merge(delivered: delivered, preview: preview, isImportComplete: false)
+        XCTAssertEqual(during.map(\.id), ["a", "b", "c", "d"])
+        XCTAssertEqual(during[1].localKey, "b")
+
+        let after = SavedUpNextPreview.merge(delivered: delivered, preview: preview, isImportComplete: true)
+        XCTAssertEqual(after.map(\.id), ["b", "d"])
+    }
+
+    func testMemberThatBecameLocalIsNotShownTwice() {
+        let rows = QueueRestoreRows.merge(localKeys: ["b"], members: [member("a"), member("b"), member("c")])
+        XCTAssertEqual(rows, [.placeholder(member("a")), .local(0), .placeholder(member("c"))])
+    }
+
+    // MARK: Snapshot
+
+    @MainActor
+    func testSnapshotKeepsOrderAndLeavesOutPrivateFeeds() throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let privateFeed = URL(string: "https://example.com/members.xml")!
+        for (url, kind) in [(feed, nil), (privateFeed, PodcastAccessKind.privateURL.rawValue)] {
+            let podcast = Podcast(feed: url)
+            podcast.title = "Show"
+            podcast.metaData?.isSubscribed = true
+            podcast.metaData?.accessKindRawValue = kind
+            library.mainContext.insert(podcast)
+            for index in 0..<2 {
+                let episode = Episode(
+                    guid: "\(url.lastPathComponent)-\(index)", title: "Episode \(index)",
+                    publishDate: .now, url: url.appending(path: "\(index).mp3")
+                )
+                library.mainContext.insert(episode)
+                episode.podcast = podcast
+                userState.mainContext.insert(PlaylistEntrySync(
+                    playlistID: Playlist.upNextMembershipID, feedURL: url.absoluteString,
+                    episodeID: "guid:\(url.lastPathComponent)-\(index)", sortIndex: 1 - index
+                ))
+            }
+        }
+        try library.mainContext.save()
+        try userState.mainContext.save()
+
+        let snapshot = try LibraryRestoreSnapshot.make(library: library, userState: userState, resetGeneration: 3)
+        XCTAssertEqual(snapshot.upNext.map(\.episodeTitle), ["Episode 1", "Episode 0"])
+        XCTAssertEqual(snapshot.upNextMembers, 4)
+        XCTAssertEqual(snapshot.subscriptions, 2)
+
+        let data = try JSONEncoder().encode(snapshot)
+        XCTAssertEqual(LibraryRestoreSnapshotStore.decode(data, appliedGeneration: 3), snapshot)
+        XCTAssertNil(LibraryRestoreSnapshotStore.decode(data, appliedGeneration: 4))
+        XCTAssertFalse(snapshot.isWorthPublishing(over: snapshot))
+    }
+
+    // MARK: Partial import
+
+    @MainActor
+    func testArrivingMembershipIsShownAndLaterCorrectedByOlderRecords() async throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let feedKey = PodcastFeedIdentity.normalizedFeedURLString(feed)
+        userState.mainContext.insert(SubscriptionSync(
+            feedURL: feedKey, updatedAt: Date(timeIntervalSince1970: 2_000)
+        ))
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID, feedURL: feedKey, episodeID: "guid:one", sortIndex: 0
+        ))
+        try userState.mainContext.save()
+
+        var result = await ModelContainerManager.applyArrivingMembership(library: library, userState: userState)
+        XCTAssertEqual(result.failed, 0)
+        XCTAssertEqual(result.playlistFeedsToBootstrap.count, 1)
+        XCTAssertEqual(try ModelContext(library).fetch(FetchDescriptor<Podcast>()).count, 1)
+
+        // iCloud delivers an older subscription after the newer one.
+        userState.mainContext.insert(SubscriptionSync(
+            feedURL: "https://example.com/older.xml", updatedAt: Date(timeIntervalSince1970: 1_000)
+        ))
+        try userState.mainContext.save()
+        result = await ModelContainerManager.applyArrivingMembership(library: library, userState: userState)
+        XCTAssertEqual(result.failed, 0)
+        XCTAssertEqual(try ModelContext(library).fetch(FetchDescriptor<Podcast>()).count, 2)
+    }
+
+    func testResettingCursorsMakesOlderRecordsEligibleAgain() throws {
+        let suite = "LibraryRestoreProgressTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let newest: [StoreSplitUserStateStream: StoreSplitUserStateChangeSnapshot] = [
+            .subscriptions: .init(date: Date(timeIntervalSince1970: 200), recordIDsAtTimestamp: ["newest"])
+        ]
+        StoreSplitImportCursorStore.commit(newest, streams: [.subscriptions], defaults: defaults)
+        // An older record arriving now leaves the newest one unchanged.
+        XCTAssertTrue(StoreSplitImportCursorStore.changedStreams(
+            current: newest, force: false, defaults: defaults
+        ).isEmpty)
+        StoreSplitImportCursorStore.reset(defaults: defaults)
+        XCTAssertEqual(StoreSplitImportCursorStore.changedStreams(
+            current: newest, force: false, defaults: defaults
+        ), [.subscriptions])
+    }
+
+    func testOnlySubscribedOrKnownUnsubscribedFeedsLoadEarly() {
+        let arriving = URL(string: "https://example.com/arriving.xml")!
+        let unsubscribed = URL(string: "https://example.com/unsubscribed.xml")!
+        let feeds = [feed, arriving, unsubscribed]
+        XCTAssertEqual(
+            LibraryRestoreFeedSelection.ready(feeds, subscribed: [feed], listed: [feed, arriving]),
+            [feed, unsubscribed]
+        )
+        XCTAssertEqual(LibraryRestoreFeedSelection.ready(feeds, subscribed: [feed], listed: nil), [feed])
+    }
+
+    // MARK: Subscription details
+
+    @MainActor
+    func testManifestDetailsNeverCreateOrResubscribe() async throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let unsubscribedFeed = URL(string: "https://example.com/unsubscribed.xml")!
+        for (url, isSubscribed) in [(feed, true), (unsubscribedFeed, false)] {
+            let podcast = Podcast(feed: url)
+            podcast.metaData?.isSubscribed = isSubscribed
+            library.mainContext.insert(podcast)
+        }
+        try library.mainContext.save()
+        let manifest = SubscriptionManifest(entries: [
+            .init(feedURL: feed.absoluteString, title: "Saved Title", artworkURL: "https://example.com/art.jpg"),
+            .init(feedURL: unsubscribedFeed.absoluteString, title: "Removed"),
+            .init(feedURL: "https://example.com/unknown.xml", title: "Unknown")
+        ])
+
+        let filled = await SubscriptionManifestModelActor(modelContainer: library)
+            .fillUnreadSubscriptionDetails(from: manifest)
+
+        XCTAssertEqual(filled, 1)
+        let podcasts = try ModelContext(library).fetch(FetchDescriptor<Podcast>())
+        XCTAssertEqual(podcasts.count, 2)
+        XCTAssertEqual(podcasts.first { $0.feed == feed }?.title, "Saved Title")
+        XCTAssertEqual(podcasts.first { $0.feed == feed }?.imageURL?.absoluteString, "https://example.com/art.jpg")
+        XCTAssertEqual(podcasts.first { $0.feed == unsubscribedFeed }?.metaData?.isSubscribed, false)
+    }
+}

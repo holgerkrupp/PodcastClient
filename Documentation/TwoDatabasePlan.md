@@ -74,6 +74,15 @@ with cache data.
 - Portable reconciliation (`applySyncedUserStateIfPossible`, `reconcileSplitRuntimePlaylists`,
   `importRemotePlaybackState`) no longer requires a cache container; the importer receives it
   only as an optional migration fallback while it is still open.
+- Second-device restore (Dec 2026): Core Data reports the first CloudKit import only when it is
+  complete, which can take many minutes. While it runs, `ModelContainerManager` counts the rows
+  that have reached UserState and projects subscriptions, playlists and playlist entries
+  (`applyArrivingMembership`): additive, no seeding, no saved cursors. Import passes that start
+  before the first import is complete drop their cursors, because CloudKit does not deliver records
+  in `updatedAt` order and a saved cursor would hide older records that arrive later. The complete
+  pass after the import stays authoritative. Established devices publish `LibraryRestoreSnapshot`
+  (first 60 public Up Next entries and totals) to the iCloud key-value store next to the
+  subscription manifest. It is display data: it never creates entries, subscriptions or episodes.
 - `runtimeProjectsFromCache` / `usesInMemoryRuntimeProjection` are replaced by
   `isFirstLibraryBuildRuntime`, which depends only on the bootstrap mode and the
   direct-build pending marker. Every install uses a durable on-disk library; this flag gates

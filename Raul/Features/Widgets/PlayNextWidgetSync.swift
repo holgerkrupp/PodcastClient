@@ -105,6 +105,8 @@ enum PlayNextWidgetSync {
             currentEpisodeURL: currentEpisodeURL,
             playlistIDs: playlistIDs
         )
+        // The same changes matter to a device that restores this library.
+        await ModelContainerManager.shared.scheduleRestoreSnapshotPublish()
     }
 
     fileprivate static func performRefresh(

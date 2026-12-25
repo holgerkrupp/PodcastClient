@@ -83,6 +83,11 @@ enum StoreSplitImportCursorStore {
         (suppliedDefaults ?? defaults()).set(data, forKey: key)
     }
 
+    /// Forgets all progress, so the next pass reads every record again.
+    static func reset(defaults suppliedDefaults: UserDefaults? = nil) {
+        (suppliedDefaults ?? defaults()).removeObject(forKey: key)
+    }
+
     static func changedStreams(
         current: [StoreSplitUserStateStream: StoreSplitUserStateChangeSnapshot],
         force: Bool,

@@ -9,7 +9,10 @@ final class PlaylistRestoreStatusModel {
     private var members: [PlaylistRestoreMember] = []
 
     func members(for playlistSyncID: String) -> [PlaylistRestoreMember] {
-        self.playlistSyncID == playlistSyncID ? members : []
+        LibraryBootstrapMonitor.shared.displayedMembers(
+            self.playlistSyncID == playlistSyncID ? members : [],
+            playlistSyncID: playlistSyncID
+        )
     }
 
     func hasCheckedMembers(for playlistSyncID: String) -> Bool {

@@ -1445,6 +1445,11 @@ struct RaulApp: App {
             // settling and replays it after their local projection is
             // hydrated. Calling directly avoids losing an import event
             // behind an app-side readiness check.
+            // The first import on a new device applies everything at once, before
+            // any wait for podcast feeds. Another import event can cancel this
+            // task but must not restart that pass.
+            await Task { await modelContainerManager.reconcileInitialRestoreIfNeeded() }.value
+            guard !Task.isCancelled else { return }
             await modelContainerManager.reconcileSplitRuntimePlaylists()
             guard !Task.isCancelled else { return }
             await modelContainerManager.importRemotePlaybackState()

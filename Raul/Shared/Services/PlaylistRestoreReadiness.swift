@@ -423,7 +423,7 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
         return facts
     }
 
-    private enum LocalAvailability {
+    enum LocalAvailability {
         case available(episodeTitle: String?, podcastTitle: String?, artworkURL: URL?)
         case staleCompletion
     }
@@ -431,7 +431,7 @@ struct PlaylistRestoreFacts: Sendable, Equatable {
     /// The unresolved references whose episode already exists in this
     /// library, keyed by feed-scoped identity. A bare GUID from an unrelated
     /// feed can never prove that this episode is already here.
-    private static func locallyAvailableReferences(
+    static func locallyAvailableReferences(
         for references: [PlaylistMembershipResolver.Reference],
         in context: ModelContext
     ) -> [String: LocalAvailability] {
@@ -684,6 +684,38 @@ final class LibraryBootstrapMonitor {
         UserDefaults.standard.bool(forKey: Self.pendingDefaultsKey)
     }
 
+    /// What has arrived so far. Nil until the first count.
+    private(set) var progress: LibraryRestoreProgress?
+    /// Never moves backwards while totals become known. Nil: not measurable yet.
+    private(set) var fraction: Double?
+    /// Another device's published Up Next, for display only.
+    private(set) var savedUpNext: [PlaylistRestoreMember] = []
+    private var isImportComplete = false
+
+    func show(savedUpNext members: [PlaylistRestoreMember]) {
+        if savedUpNext != members { savedUpNext = members }
+    }
+
+    func update(progress next: LibraryRestoreProgress, isImportComplete: Bool) {
+        if progress != next { progress = next }
+        if self.isImportComplete != isImportComplete { self.isImportComplete = isImportComplete }
+        if let value = next.fraction, value > (fraction ?? -1) { fraction = value }
+    }
+
+    /// Saved members to show for a playlist, with the published preview filling
+    /// in what iCloud has not delivered yet.
+    func displayedMembers(
+        _ delivered: [PlaylistRestoreMember],
+        playlistSyncID: String
+    ) -> [PlaylistRestoreMember] {
+        guard phase.isRestoring,
+              playlistSyncID == Playlist.defaultQueueSyncID
+                || playlistSyncID == Playlist.upNextMembershipID else { return delivered }
+        return SavedUpNextPreview.merge(
+            delivered: delivered, preview: savedUpNext, isImportComplete: isImportComplete
+        )
+    }
+
     private init() {}
 
     func beginInitialRestore() {
@@ -699,6 +731,11 @@ final class LibraryBootstrapMonitor {
             UserDefaults.standard.set(false, forKey: Self.pendingDefaultsKey)
         }
         if next != phase { phase = next }
+        if next == .settled {
+            savedUpNext = []
+            progress = nil
+            fraction = nil
+        }
     }
 }
 
