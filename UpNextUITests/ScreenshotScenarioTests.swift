@@ -19,16 +19,67 @@ final class ScreenshotScenarioTests: XCTestCase {
         let orientation = try value("SCREENSHOT_ORIENTATION")
 
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = orientation == "landscape" ? .landscapeLeft : .portrait
-        let app = ScreenshotApp.launch(
+        try capture(
             scenario: scenario,
             entryPoint: entryPoint,
             locale: locale,
             language: try value("SCREENSHOT_APPLE_LANGUAGE"),
             appleLocale: try value("SCREENSHOT_APPLE_LOCALE"),
+            displayClass: displayClass,
+            orientation: orientation,
             fixtureDirectory: try value("SCREENSHOT_FIXTURE_DIR")
         )
+    }
 
+    /// Captures several screens and languages in one test run; used by `.screenshots/capture.py`.
+    /// Both lists are comma-separated. A failed screen is reported and the rest still run.
+    @MainActor
+    func testCaptureMatrix() throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let scenarios = environment["SCREENSHOT_MATRIX_SCENARIOS"],
+              let locales = environment["SCREENSHOT_MATRIX_LOCALES"] else {
+            throw XCTSkip("Set SCREENSHOT_MATRIX_SCENARIOS and SCREENSHOT_MATRIX_LOCALES to capture.")
+        }
+        let displayClass = try XCTUnwrap(environment["SCREENSHOT_DISPLAY_CLASS"])
+        let orientation = environment["SCREENSHOT_ORIENTATION"] ?? "portrait"
+        let fixtureDirectory = try XCTUnwrap(environment["SCREENSHOT_FIXTURE_DIR"])
+        continueAfterFailure = true
+        for locale in locales.split(separator: ",").map(String.init) {
+            for scenario in scenarios.split(separator: ",").map(String.init) {
+                do {
+                    try capture(
+                        scenario: scenario,
+                        entryPoint: scenario,
+                        locale: locale,
+                        language: String(locale.prefix(2)),
+                        appleLocale: locale.replacing("-", with: "_"),
+                        displayClass: displayClass,
+                        orientation: orientation,
+                        fixtureDirectory: fixtureDirectory
+                    )
+                } catch {
+                    XCTFail("\(locale) \(scenario): \(error)")
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func capture(scenario: String, entryPoint: String, locale: String, language: String, appleLocale: String,
+                         displayClass: String, orientation: String, fixtureDirectory: String) throws {
+        XCUIDevice.shared.orientation = orientation == "landscape" ? .landscapeLeft : .portrait
+        let app = ScreenshotApp.launch(
+            scenario: scenario,
+            entryPoint: entryPoint,
+            locale: locale,
+            language: language,
+            appleLocale: appleLocale,
+            fixtureDirectory: fixtureDirectory
+        )
+
+        _ = try ScreenshotApp.waitForReadiness(of: entryPoint, in: app)
+        // The marker withdraws while late rows still load their artwork, so check it a second time.
+        _ = XCTWaiter.wait(for: [XCTestExpectation(description: "late rows")], timeout: 3)
         let marker = try ScreenshotApp.waitForReadiness(of: entryPoint, in: app)
         let screenshot = try ScreenshotApp.stableScreenshot()
         XCTAssertEqual(marker.value as? String, "network=0", "The app attempted network requests")

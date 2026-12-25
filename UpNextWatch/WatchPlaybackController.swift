@@ -42,6 +42,16 @@ final class WatchPlaybackController: ObservableObject {
         self.store = store
     }
 
+#if SCREENSHOT_MODE
+    /// Shows the episode as playing without starting audio.
+    func showForScreenshot(_ episode: WatchSyncEpisode) {
+        fallbackEpisode = episode
+        currentEpisodeID = episode.episodeURL
+        playPosition = episode.playPosition ?? 0
+        isPlaying = true
+    }
+#endif
+
     var currentEpisode: WatchSyncEpisode? {
         if isRemoteControlEnabled {
             guard let remoteCurrentEpisodeID else { return fallbackEpisode }

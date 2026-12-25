@@ -11,3 +11,7 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Captured screenshots (.screenshots/capture.py and ScreenshotTool)
+.screenshots/output/
+__pycache__/

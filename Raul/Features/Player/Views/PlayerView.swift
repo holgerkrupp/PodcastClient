@@ -298,6 +298,10 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(.regularMaterial)
+#if SCREENSHOT_MODE
+        // This layout shows the tabs without scrolling.
+        .onAppear { ScreenshotSession.shared.hasScrolled = true }
+#endif
     }
 
     private func compactFullPlayer(episode: Episode, in size: CGSize) -> some View {

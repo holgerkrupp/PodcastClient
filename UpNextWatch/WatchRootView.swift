@@ -113,6 +113,20 @@ struct WatchRootView: View {
                 }
             }
         }
+#if SCREENSHOT_MODE
+        .task {
+            // The screen `.screenshots/capture.py` asked for.
+            guard let screen = ProcessInfo.processInfo.environment["UPNEXT_WATCH_SCREEN"],
+                  let episode = store.playlist.first else { return }
+            playback.showForScreenshot(episode)
+            switch screen {
+            case "player": selectedPlayerSource = .local
+            case "playlist": selectedPage = .upNext
+            case "inbox": selectedPage = .inbox
+            default: break
+            }
+        }
+#endif
         .onOpenURL { url in
             // Complication taps only navigate; they never start playback or change the source.
             guard url.scheme == "upnext" else { return }

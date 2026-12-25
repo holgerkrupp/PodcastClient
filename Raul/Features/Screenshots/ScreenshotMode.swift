@@ -8,9 +8,14 @@ enum ScreenshotMode {
     static let launchArgument = "-screenshot-mode"
 
     /// Simulator only: a screenshot build on a device behaves like the normal app.
+    /// On a Mac the build shares the machine with the real app, so it must run in its own sandbox
+    /// container (`capture.py mac` signs it that way) and cannot reach the real library.
     static var isRequested: Bool {
 #if targetEnvironment(simulator)
         CommandLine.arguments.contains(launchArgument)
+#elseif os(macOS)
+        CommandLine.arguments.contains(launchArgument)
+            && ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"]?.hasSuffix(".screenshots") == true
 #else
         false
 #endif

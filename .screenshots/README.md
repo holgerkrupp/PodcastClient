@@ -6,9 +6,9 @@ Input for [ScreenshotTool](https://github.com/holgerkrupp/ScreenshotTool), contr
 
 | Locales | Display classes | Orientation | Scenarios |
 | --- | --- | --- | --- |
-| en-US, de-DE, fr-FR | iPhone Dynamic Island, medium | portrait | inbox, queue, library, player, chapters, transcript |
+| en-US, de-DE, fr-FR | iPhone Dynamic Island, medium; iPad 13" | portrait | inbox, queue, library, player, chapters, transcript |
 
-iPad is not supported: the app has no native iPad target (`TARGETED_DEVICE_FAMILY` is `1,6`).
+ScreenshotTool covers iPhone and iPad. For every other device use `capture.py` (below).
 
 ## Screens
 
@@ -23,7 +23,7 @@ screen list edits the scenarios and offers the declared `entryPoints`:
 | `player-transcript` | Transcript with the current word highlighted (`transcript` in the fixture) |
 
 A new entry point needs a case in `ScreenshotScenario` (`ScreenshotMode.swift`), its route and
-readiness identifier `screenshot.ready.<entryPoint>`, and a line in `entryPoints`; a test checks
+readiness identifier `screenshot.ready.<entryPoint>`, and a line in `entryPoints`. No test checks
 that the two lists match.
 
 ## How it works
@@ -64,10 +64,37 @@ xcodebuild test -project "Up Next.xcodeproj" -scheme UpNext-Screenshots \
   -resultBundlePath /tmp/upnext-screenshot.xcresult
 ```
 
+## Capture all devices
+
+`capture.py` writes `<out>/<device>/<locale>/NN-screen.png`. `output/` is ignored by git.
+Build with the `Screenshots` configuration into a folder outside the repository:
+
+| Command | Build | Screens |
+| --- | --- | --- |
+| `ios --build DERIVED_DATA` | scheme `UpNext-Screenshots`, `build-for-testing`, iOS Simulator | as in the manifest |
+| `tv --app APP` | scheme `UpNext`, tvOS Simulator | up-next, library, podcast, episode, player |
+| `vision --app APP` | scheme `UpNext`, visionOS Simulator | queue, inbox, library, player |
+| `watch --app APP` | scheme `UpNextWatch`, watchOS Simulator | player, playlist, inbox |
+| `mac --app APP` | scheme `UpNext`, macOS, `CODE_SIGNING_ALLOWED=NO` | queue, inbox, library, player |
+
+```bash
+python3 .screenshots/capture.py ios --build "$TMPDIR/PodcastClient/dd-ios" \
+  --out .screenshots/output/test iphone-18-pro=SIMULATOR_UDID
+```
+
+- Use simulators you can afford to modify: the iOS run changes their language and restarts them.
+- iOS checks readiness and that nothing used the network. The other platforms only wait until
+  the picture stops changing, so look at the images.
+- TV and Watch read the fixtures from a server on `localhost:8765` that the script starts.
+- The Mac app runs as a sandboxed copy with its own container. The Mac must be unlocked with the
+  display on, and the terminal needs the Screen Recording permission.
+- The Watch simulator shows the real time.
+- If the Mac has no working audio output (seen while it was locked), the visionOS simulator restarts
+  its window server every half minute. The script retries, but may still miss a picture.
+
 ## Tests
 
-- `UpNextTests/ScreenshotModeTests` and `UpNextUITests/ScreenshotModeUITests`, Screenshots
-  configuration.
+- `UpNextUITests/ScreenshotModeUITests`, Screenshots configuration.
 - Release ignores the screenshot arguments (the other unit tests only compile in Debug, hence
   the exclusion):
 

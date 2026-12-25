@@ -363,6 +363,10 @@ struct BlurredCoverImageView: View {
             } else {
                 Rectangle()
                     .fill(Color.accent)
+#if SCREENSHOT_MODE
+                    .onAppear { ScreenshotSession.shared.pendingArtwork += 1 }
+                    .onDisappear { ScreenshotSession.shared.pendingArtwork -= 1 }
+#endif
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .artworkConnectivityRecovered)) { _ in

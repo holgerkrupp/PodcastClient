@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "appName": "UpNext",
-  "supportsIPad": false,
+  "supportsIPad": true,
   "uiTest": {
     "scheme": "UpNext-Screenshots",
     "configuration": "Screenshots",
@@ -12,7 +12,7 @@
     { "appStore": "de-DE", "appleLanguage": "de", "appleLocale": "de_DE" },
     { "appStore": "fr-FR", "appleLanguage": "fr", "appleLocale": "fr_FR" }
   ],
-  "displayClasses": ["iphone-dynamic-island-medium"],
+  "displayClasses": ["iphone-dynamic-island-medium", "ipad-13"],
   "entryPoints": [
     { "id": "inbox", "title": "Inbox" },
     { "id": "queue", "title": "Up Next queue" },

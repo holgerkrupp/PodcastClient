@@ -38,6 +38,8 @@ final class ScreenshotSession {
     private(set) var library: ScreenshotStore.Library?
     private(set) var failure: String?
     var hasScrolled = false
+    /// Blurred artwork backgrounds that still show their placeholder colour.
+    var pendingArtwork = 0
 
     private init() {}
 
@@ -87,7 +89,11 @@ final class ScreenshotSession {
         case .player, .playerChapters, .playerTranscript:
             navigation.select(.queue)
             await loadCurrentEpisode(library)
+#if os(macOS) || os(visionOS)
+            Player.shared.isPlayerSheetPresented = true
+#else
             navigation.isPlayerPresented = true
+#endif
         }
     }
 
@@ -103,13 +109,39 @@ final class ScreenshotSession {
 
 struct ScreenshotApp: App {
     var body: some Scene {
-        WindowGroup {
-            ScreenshotRootView()
+        // Mac and Vision use the same windows and sizes as `RaulApp`.
+#if os(macOS)
+        Window("Up Next", id: AppWindowID.main) {
+            ScreenshotRootView { ContentView() }
         }
+        .defaultSize(width: 1280, height: 800)
+        .defaultLaunchBehavior(.presented)
+
+        Window("Now Playing", id: AppWindowID.player) {
+            ScreenshotRootView { MacPlayerWindowContent() }
+        }
+        .defaultSize(width: 760, height: 820)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+#elseif os(visionOS)
+        Window("Up Next", id: AppWindowID.main) {
+            ScreenshotRootView { ContentView() }
+        }
+
+        Window("Now Playing", id: AppWindowID.player) {
+            ScreenshotRootView { VisionPlayerWindowContent() }
+        }
+        .defaultSize(width: 640, height: 860)
+#else
+        WindowGroup {
+            ScreenshotRootView { ContentView() }
+        }
+#endif
     }
 }
 
-private struct ScreenshotRootView: View {
+private struct ScreenshotRootView<Content: View>: View {
+    @ViewBuilder let content: Content
     @State private var session = ScreenshotSession.shared
     @State private var downloadedFilesManager = DownloadedFilesManager.shared
     @State private var settingsRequest = SettingsWindowRequest.global
@@ -117,7 +149,7 @@ private struct ScreenshotRootView: View {
     var body: some View {
         Group {
             if let library = session.library {
-                ContentView()
+                content
                     .modelContainer(library.runtime)
                     .environment(downloadedFilesManager)
                     .accentColor(.accent)
@@ -160,7 +192,8 @@ extension View {
     /// The value reports how many network requests were attempted.
     func screenshotReady(_ scenario: ScreenshotScenario, when ready: Bool = true) -> some View {
         overlay(alignment: .topLeading) {
-            if ready, ScreenshotSession.shared.request?.scenario == scenario,
+            if ready, ScreenshotSession.shared.pendingArtwork == 0,
+               ScreenshotSession.shared.request?.scenario == scenario,
                scenario.needsScroll == false || ScreenshotSession.shared.hasScrolled {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                     Color.clear

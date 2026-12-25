@@ -36,10 +36,22 @@ extension EnvironmentValues {
 struct TVStack<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var path: [TVRoute] = []
+#if DEBUG
+    @Environment(TVLibrary.self) private var library
+    @Environment(TVPlayer.self) private var player
+    @State private var didOpenSampleScreen = false
+#endif
 
     var body: some View {
         NavigationStack(path: $path) {
             content
+#if DEBUG
+                .task {
+                    guard TVSampleData.screen != nil, didOpenSampleScreen == false else { return }
+                    didOpenSampleScreen = true
+                    await TVSampleData.openScreen(library: library, player: player) { path.append($0) }
+                }
+#endif
                 .navigationDestination(for: TVRoute.self) { route in
                     switch route {
                     case .episode(let episode): TVEpisodeDetailView(episode: episode)
@@ -58,27 +70,39 @@ struct TVStack<Content: View>: View {
     }
 }
 
+private enum TVTab: Hashable {
+    case upNext, library, browse, settings, search
+
+    static var initial: TVTab {
+#if DEBUG
+        if ["library", "podcast", "episode"].contains(TVSampleData.screen) { return .library }
+#endif
+        return .upNext
+    }
+}
+
 struct TVRootView: View {
     @Environment(TVPlayer.self) private var player
     @Environment(TVLibrary.self) private var library
     @Environment(\.scenePhase) private var scenePhase
+    @State private var selectedTab = TVTab.initial
 
     var body: some View {
         @Bindable var player = player
-        TabView {
-            Tab("Up Next", systemImage: "list.bullet") {
+        TabView(selection: $selectedTab) {
+            Tab("Up Next", systemImage: "list.bullet", value: TVTab.upNext) {
                 TVStack { TVUpNextView() }
             }
-            Tab("Library", systemImage: "square.grid.2x2") {
+            Tab("Library", systemImage: "square.grid.2x2", value: TVTab.library) {
                 TVStack { TVLibraryView() }
             }
-            Tab("Browse", systemImage: "sparkles") {
+            Tab("Browse", systemImage: "sparkles", value: TVTab.browse) {
                 TVStack { TVBrowseView() }
             }
-            Tab("Settings", systemImage: "gearshape") {
+            Tab("Settings", systemImage: "gearshape", value: TVTab.settings) {
                 TVSettingsView()
             }
-            Tab(role: .search) {
+            Tab(value: TVTab.search, role: .search) {
                 TVStack { TVSearchView() }
             }
         }
