@@ -39,6 +39,7 @@ enum CloudUserStateFetch {
             predicate: NSPredicate(format: "CD_entityName == %@", entity)
         )
         var records: [CKRecord] = []
+        let startedAt = ContinuousClock.now
         do {
             var page = try await database.records(matching: query, inZoneWith: zoneID)
             records += page.matchResults.compactMap { try? $0.1.get() }
@@ -50,6 +51,9 @@ enum CloudUserStateFetch {
         } catch let error as CKError where error.code == .unknownItem {
             // This account's environment has never stored a record of this type.
             return []
+        }
+        if let step = LibraryRestoreTimings.Step(entity: entity) {
+            await LibraryRestoreTimings.finished(step, since: startedAt, items: records.count)
         }
         return records
     }

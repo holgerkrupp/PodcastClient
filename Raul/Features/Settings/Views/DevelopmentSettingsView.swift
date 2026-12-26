@@ -318,6 +318,16 @@ struct DevelopmentSettingsView: View {
 
             Section {
                 NavigationLink {
+                    RestoreTimingsView()
+                } label: {
+                    Label("Restore Timings", systemImage: "stopwatch")
+                }
+            } footer: {
+                Text("How long each part of this device's first restore from iCloud took. DEBUG builds only.")
+            }
+
+            Section {
+                NavigationLink {
                     StoreSplitAutomaticChecksView()
                 } label: {
                     Label("Automatic Migration Checks", systemImage: "checkmark.seal")

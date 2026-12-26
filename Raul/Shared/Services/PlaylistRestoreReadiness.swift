@@ -698,6 +698,7 @@ final class LibraryBootstrapMonitor {
 
     func show(savedUpNext members: [PlaylistRestoreMember]) {
         if savedUpNext != members { savedUpNext = members }
+        if members.isEmpty == false { LibraryRestoreTimings.reached(.previewShown) }
     }
 
     func update(progress next: LibraryRestoreProgress, isImportComplete: Bool) {
@@ -723,6 +724,7 @@ final class LibraryBootstrapMonitor {
     private init() {}
 
     func beginInitialRestore() {
+        if isInitialRestorePending == false { LibraryRestoreTimings.begin() }
         UserDefaults.standard.set(true, forKey: Self.pendingDefaultsKey)
         if phase == .settled { phase = .checkingICloud }
     }
@@ -736,6 +738,7 @@ final class LibraryBootstrapMonitor {
         }
         if next != phase { phase = next }
         if next == .settled {
+            if inputs.hasFinishedLoadingFeeds { LibraryRestoreTimings.reached(.restoreFinished) }
             savedUpNext = []
             progress = nil
             fraction = nil

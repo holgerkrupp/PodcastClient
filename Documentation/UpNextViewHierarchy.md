@@ -114,6 +114,8 @@ The Inbox toolbar exposes **Clear inbox** beside refresh when episodes are prese
 
 DEBUG builds add **Release calendar** at the leading edge of the Inbox toolbar. It shows future cached release predictions for subscribed podcasts in a month calendar or a chronological scrolling list grouped by day. Both views use the standard podcast row and open Podcast Details when a row is tapped. The list includes all currently available upcoming predictions; selecting a marked day in month view shows that day's podcasts and predicted times. The control is development-only and is not part of the in-app user guide.
 
+DEBUG builds add **Restore Timings** to the development settings. It shows how long each part of this device's first restore from iCloud took and can copy the result as text. It is not part of the in-app user guide.
+
 All subscriptions, including OPML imports, admit only episodes released strictly after the subscription date to Inbox. Older or undated episodes remain in Library as suppressed back catalogue.
 
 

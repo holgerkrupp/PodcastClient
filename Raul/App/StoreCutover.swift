@@ -435,6 +435,7 @@ enum StoreRuntimeProjection {
                 while inFlight < max(1, maxConcurrent), Task.isCancelled == false,
                       let item = remaining.popFirst() {
                     group.addTask {
+                        let startedAt = ContinuousClock.now
                         do {
                             _ = try await PodcastModelActor(modelContainer: runtime).updatePodcast(
                                 item.feed,
@@ -442,8 +443,12 @@ enum StoreRuntimeProjection {
                                 silent: true,
                                 resolveExistingMissingDurations: false
                             )
+                            await LibraryRestoreTimings.finished(.podcastFeed, since: startedAt)
                             return (item.feed, item.priority, true)
                         } catch {
+                            if Task.isCancelled == false {
+                                await LibraryRestoreTimings.finished(.failedPodcastFeed, since: startedAt)
+                            }
                             return (item.feed, item.priority, false)
                         }
                     }

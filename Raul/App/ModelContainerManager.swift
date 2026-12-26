@@ -2199,6 +2199,7 @@ class ModelContainerManager: ObservableObject {
                 LibraryBootstrapMonitor.shared.beginInitialRestore()
             }
             if LibraryBootstrapMonitor.shared.isInitialRestorePending {
+                LibraryRestoreTimings.noteLaunch()
                 startConnectivityMonitoring()
             }
             bootstrapMode = preparation.bootstrapMode
@@ -4329,6 +4330,7 @@ class ModelContainerManager: ObservableObject {
             bootstrapImportFailed = false
             if isAwaitingFirstCloudImport { StoreSplitImportCursorStore.reset() }
             UserDefaults.standard.set(true, forKey: Self.bootstrapImportedKey)
+            LibraryRestoreTimings.reached(.fullImportFinished)
             // From here on UserState itself is complete.
             bootstrapCloudState = nil
         }
@@ -4338,6 +4340,7 @@ class ModelContainerManager: ObservableObject {
 
     private func noteBootstrapSubscriptionsReconciled() {
         UserDefaults.standard.set(true, forKey: Self.bootstrapReconciledKey)
+        LibraryRestoreTimings.reached(.fullImportApplied)
         refreshLibraryBootstrap()
     }
 
@@ -4421,6 +4424,14 @@ class ModelContainerManager: ObservableObject {
             progress.loadedPodcasts = max(0, counts.total - counts.due)
             progress.savedUpNext = counts.upNext.referenceCount
             progress.playableUpNext = counts.upNext.resolvedCount
+            if counts.upNext.referenceCount > 0 { LibraryRestoreTimings.reached(.upNextRestored) }
+            if counts.upNext.resolvedCount > 0 { LibraryRestoreTimings.reached(.firstEpisodePlayable) }
+            if progress.loadedPodcasts > 0 { LibraryRestoreTimings.reached(.firstPodcastLoaded) }
+            if bootstrapCloudState != nil || progress.hasFinishedImport,
+               counts.upNext.referenceCount > 0,
+               counts.upNext.resolvedCount >= counts.upNext.referenceCount {
+                LibraryRestoreTimings.reached(.upNextPlayable)
+            }
             inputs.totalFeeds = counts.total
             inputs.completedFeeds = max(0, counts.total - counts.due)
             if isRestoredFromCloudState
@@ -4559,6 +4570,7 @@ class ModelContainerManager: ObservableObject {
         guard await DeleteAllDataService.awaitPortableStatePublicationAllowed(),
               DeleteAllDataService.hasPendingLocalReset == false else { return }
         let startedAt = ContinuousClock.now
+        LibraryRestoreTimings.reached(.cloudRequestStarted)
         do {
             if bootstrapCloudState == nil {
                 let state = try Self.makeUserStateContainer(isStoredInMemoryOnly: true)
@@ -4582,6 +4594,7 @@ class ModelContainerManager: ObservableObject {
             guard isAwaitingFirstCloudImport else { return }
             bootstrapCloudArrival = LibraryRestoreArrival.read(userState: state)
             bootstrapHasCloudEpisodeStates = true
+            LibraryRestoreTimings.reached(.episodeStatesReceived)
             // Project again, now with played state and positions.
             bootstrapCloudProjectedPodcasts = nil
             refreshLibraryBootstrap()
@@ -4616,6 +4629,7 @@ class ModelContainerManager: ObservableObject {
             .map { PlaylistMembershipResolver.effectiveMembership(playlistEntries: $0, aliasIDs: upNextIDs).count }) ?? 0
         bootstrapCloudArrival = LibraryRestoreArrival.read(userState: state)
         bootstrapCloudState = state
+        LibraryRestoreTimings.reached(.membershipReceived)
         bootstrapCloudProjectedPodcasts = nil
         LibraryRestoreMonitor.shared.membershipPublished()
         refreshLibraryBootstrap()
@@ -4690,6 +4704,7 @@ class ModelContainerManager: ObservableObject {
               let userState = restoreStateContainer else { return false }
         let hasCompleteMembership = bootstrapCloudState != nil
         let includesEpisodeStates = hasCompleteMembership && bootstrapHasCloudEpisodeStates
+        let startedAt = ContinuousClock.now
         let task = Task {
             await self.withUserStateImportAssertion {
                 await Self.applyArrivingMembership(
@@ -4701,6 +4716,8 @@ class ModelContainerManager: ObservableObject {
         let result = await StoreSplitTaskCancellation.awaitValue(of: task)
         if userStateImportTask == task { userStateImportTask = nil }
         guard result.failed == 0, result.interruptedByPlayback == false else { return false }
+        LibraryRestoreTimings.finished(.apply, since: startedAt)
+        if includesEpisodeStates { LibraryRestoreTimings.reached(.episodeStatesApplied) }
 
         if result.subscriptionsApplied > 0 {
             await fillUnreadSubscriptionDetails()
@@ -5049,6 +5066,7 @@ class ModelContainerManager: ObservableObject {
                     LibraryRestoreSignposts.feedFinished(
                         priority: item.priority.rawValue, succeeded: true, milliseconds: milliseconds
                     )
+                    LibraryRestoreTimings.finished(.podcastFeed, milliseconds: milliseconds)
                     if item.explicit || item.priority.unblocksPlaylistMembership {
                         scheduleHydrationPublish(feedKey: item.key, runStartedAt: startedAt)
                     }
@@ -5063,6 +5081,7 @@ class ModelContainerManager: ObservableObject {
                     LibraryRestoreSignposts.feedFinished(
                         priority: item.priority.rawValue, succeeded: false, milliseconds: milliseconds
                     )
+                    LibraryRestoreTimings.finished(.failedPodcastFeed, milliseconds: milliseconds)
                 case .cancelled:
                     // Not an outcome of the feed; the next trigger retries it.
                     if item.explicit { requestedFeedBackoff.removeValue(forKey: item.key) }

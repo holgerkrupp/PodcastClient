@@ -43,6 +43,31 @@ final class LibraryRestoreProgressTests: XCTestCase {
         XCTAssertNil(LibraryRestoreProgress.derive(inputs).fraction)
     }
 
+    // MARK: Timings (DEBUG)
+
+    func testTimelineKeepsFirstTimesAndAddsUpRepeatedWork() throws {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var timeline = LibraryRestoreTimeline(startedAt: start)
+        timeline.reached(.fullImportApplied, at: start.addingTimeInterval(90))
+        timeline.reached(.membershipReceived, at: start.addingTimeInterval(4))
+        timeline.reached(.membershipReceived, at: start.addingTimeInterval(50))
+        timeline.add(.podcastFeed, milliseconds: 1_000, items: 0)
+        timeline.add(.podcastFeed, milliseconds: 3_000, items: 0)
+
+        XCTAssertEqual(timeline.entries.map(\.milestone), [.membershipReceived, .fullImportApplied])
+        XCTAssertEqual(timeline.entries.map(\.elapsed), [4, 90])
+        XCTAssertEqual(timeline.entries.map(\.step), [4, 86])
+        XCTAssertEqual(timeline.total(of: .podcastFeed)?.runs, 2)
+        XCTAssertEqual(timeline.total(of: .podcastFeed)?.longestMilliseconds, 3_000)
+        // Podcasts are still loading, so there is more to record.
+        XCTAssertFalse(timeline.isComplete)
+        timeline.reached(.restoreFinished, at: start.addingTimeInterval(95))
+        XCTAssertTrue(timeline.isComplete)
+
+        let decoded = try JSONDecoder().decode(LibraryRestoreTimeline.self, from: JSONEncoder().encode(timeline))
+        XCTAssertEqual(decoded, timeline)
+    }
+
     // MARK: Up Next preview
 
     func testPreviewFillsPlacesOnlyUntilTheImportIsComplete() {
