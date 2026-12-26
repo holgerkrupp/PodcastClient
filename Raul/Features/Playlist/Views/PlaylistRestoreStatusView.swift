@@ -22,7 +22,7 @@ final class PlaylistRestoreStatusModel {
     func refresh(playlistSyncID: String) async {
         let manager = ModelContainerManager.shared
         guard let library = manager.preparedContainer,
-              let userState = manager.preparedUserStateContainer else {
+              let userState = manager.restoreStateContainer else {
             recordUnavailableMembers(for: playlistSyncID)
             return
         }

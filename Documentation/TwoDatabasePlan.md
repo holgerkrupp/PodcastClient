@@ -74,6 +74,16 @@ with cache data.
 - Portable reconciliation (`applySyncedUserStateIfPossible`, `reconcileSplitRuntimePlaylists`,
   `importRemotePlaybackState`) no longer requires a cache container; the importer receives it
   only as an optional migration fallback while it is still open.
+- Direct restore fetch (Dec 2026): the CloudKit zone still holds the records of the former
+  full-library sync, because clients can't delete records of entities they no longer model. A new
+  device's first Core Data import pages through all of them before it is done. `CloudUserStateFetch`
+  therefore queries `CD_SubscriptionSync`, `CD_PlaylistSync`, `CD_PlaylistEntrySync` and
+  `CD_EpisodeStateSync` directly (`CD_entityName` must be queryable), keeps them in memory and
+  projects them additively. They are never written to UserState, which would export duplicates.
+  The restore settles once they are applied and feeds are loaded; Core Data's import continues
+  and stays authoritative, and also brings bookmarks, preferences and listening history. If the
+  query fails, the restore falls back to the arriving rows below. Deleting the old records from
+  the zone remains a separate, unscheduled decision.
 - Second-device restore (Dec 2026): Core Data reports the first CloudKit import only when it is
   complete, which can take many minutes. While it runs, `ModelContainerManager` counts the rows
   that have reached UserState and projects subscriptions, playlists and playlist entries

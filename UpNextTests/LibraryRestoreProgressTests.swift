@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 import SwiftData
 import XCTest
@@ -187,5 +188,76 @@ final class LibraryRestoreProgressTests: XCTestCase {
         XCTAssertEqual(podcasts.first { $0.feed == feed }?.title, "Saved Title")
         XCTAssertEqual(podcasts.first { $0.feed == feed }?.imageURL?.absoluteString, "https://example.com/art.jpg")
         XCTAssertEqual(podcasts.first { $0.feed == unsubscribedFeed }?.metaData?.isSubscribed, false)
+    }
+
+    // MARK: Direct iCloud fetch
+
+    private func record(_ type: String, _ fields: [String: any CKRecordValueProtocol]) -> CKRecord {
+        let record = CKRecord(recordType: "CD_\(type)", recordID: .init(
+            recordName: UUID().uuidString, zoneID: CloudUserStateFetch.zoneID
+        ))
+        record["CD_entityName"] = type
+        for (name, value) in fields { record["CD_\(name)"] = value }
+        return record
+    }
+
+    @MainActor
+    func testFetchedRecordsRestoreTheLibraryWithoutTouchingUserState() async throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let fetched = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let feedKey = PodcastFeedIdentity.normalizedFeedURLString(feed)
+        let old = Date(timeIntervalSince1970: 1_000)
+        func entry(_ guid: String) -> CKRecord {
+            record("PlaylistEntrySync", [
+                "id": StableIdentityKey.make(Playlist.upNextMembershipID, feedKey, "guid:\(guid)"),
+                "playlistID": Playlist.upNextMembershipID, "feedURL": feedKey,
+                "episodeID": "guid:\(guid)", "sortIndex": 0, "isDeleted": 0, "addedAt": old, "updatedAt": old
+            ])
+        }
+        try CloudUserStateFetch.insert([
+            record("SubscriptionSync", ["id": feedKey, "feedURL": feedKey, "isSubscribed": 1,
+                                        "subscribedAt": old, "updatedAt": old]),
+            record("Episode", ["title": "Record of the former library sync"]),
+            entry("kept"), entry("removed")
+        ], into: fetched)
+        XCTAssertEqual(LibraryRestoreArrival.read(userState: fetched).membership.playlistEntries, 2)
+
+        // Removed on this device while Core Data is still importing.
+        userState.mainContext.insert(PlaylistEntrySync(
+            playlistID: Playlist.upNextMembershipID, feedURL: feedKey, episodeID: "guid:removed",
+            sortIndex: 0, isDeleted: true, deletedAt: .now
+        ))
+        try userState.mainContext.save()
+        try CloudUserStateFetch.addLocalChanges(from: userState, to: fetched)
+
+        let podcast = Podcast(feed: feed)
+        library.mainContext.insert(podcast)
+        for guid in ["kept", "removed"] {
+            let episode = Episode(guid: guid, title: guid, publishDate: .now, url: feed.appending(path: guid))
+            library.mainContext.insert(episode)
+            episode.podcast = podcast
+        }
+        try library.mainContext.save()
+
+        let result = await ModelContainerManager.applyArrivingMembership(library: library, userState: fetched)
+        XCTAssertEqual(result.failed, 0)
+        let context = ModelContext(library)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<PlaylistEntry>()).compactMap { $0.episode?.guid }, ["kept"])
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Podcast>()).map { $0.metaData?.isSubscribed }, [true])
+        // Nothing may be written back, or Core Data would export duplicates.
+        XCTAssertEqual(try ModelContext(userState).fetchCount(FetchDescriptor<PlaylistEntrySync>()), 1)
+        XCTAssertEqual(try ModelContext(userState).fetchCount(FetchDescriptor<SubscriptionSync>()), 0)
+    }
+
+    func testRestoreSettlesFromFetchedStateWhileTheImportStillRuns() {
+        var inputs = LibraryBootstrapPhase.Inputs()
+        inputs.isInitialRestorePending = true
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .checkingICloud)
+        inputs.hasRestoredCloudState = true
+        inputs.totalFeeds = 2
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .loadingPodcasts(completed: 0, total: 2))
+        inputs.hasFinishedLoadingFeeds = true
+        XCTAssertEqual(LibraryBootstrapPhase.derive(inputs), .settled)
     }
 }

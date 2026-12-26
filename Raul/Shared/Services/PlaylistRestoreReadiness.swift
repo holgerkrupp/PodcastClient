@@ -643,6 +643,9 @@ enum LibraryBootstrapPhase: Equatable, Sendable {
         var isInitialRestorePending = false
         var isICloudAvailable = true
         var hasImportedUserState = false
+        /// Read directly from iCloud and applied, while Core Data's import may
+        /// still run for a long time.
+        var hasRestoredCloudState = false
         var didImportFail = false
         var isOffline = false
         /// True only once subscriptions have been reconciled locally and no
@@ -655,9 +658,10 @@ enum LibraryBootstrapPhase: Equatable, Sendable {
 
     static func derive(_ inputs: Inputs) -> LibraryBootstrapPhase {
         guard inputs.isInitialRestorePending, inputs.isICloudAvailable else { return .settled }
-        if inputs.hasImportedUserState, inputs.hasFinishedLoadingFeeds { return .settled }
+        let hasUserState = inputs.hasImportedUserState || inputs.hasRestoredCloudState
+        if hasUserState, inputs.hasFinishedLoadingFeeds { return .settled }
         if inputs.isOffline { return .offline }
-        if inputs.hasImportedUserState == false {
+        if hasUserState == false {
             return inputs.didImportFail ? .iCloudDelayed : .checkingICloud
         }
         return .loadingPodcasts(completed: inputs.completedFeeds, total: inputs.totalFeeds)
