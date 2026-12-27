@@ -776,7 +776,11 @@ struct RaulApp: App {
                 MacMenuBarPlayerSupport.isAvailable && isMacMenuBarPlayerEnabled
             },
             set: { newValue in
-                guard MacMenuBarPlayerSupport.isAvailable else { return }
+                // MenuBarExtra reports its visibility on every scene update.
+                // Storing an unchanged value updates the scenes again, which
+                // never ends and keeps the app on its launch screen.
+                guard MacMenuBarPlayerSupport.isAvailable,
+                      newValue != isMacMenuBarPlayerEnabled else { return }
                 isMacMenuBarPlayerEnabled = newValue
             }
         )
