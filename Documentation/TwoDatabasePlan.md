@@ -74,6 +74,13 @@ with cache data.
 - Portable reconciliation (`applySyncedUserStateIfPossible`, `reconcileSplitRuntimePlaylists`,
   `importRemotePlaybackState`) no longer requires a cache container; the importer receives it
   only as an optional migration fallback while it is still open.
+- Resume positions (Dec 2026): Core Data uploads `PlaybackSessionSync` only while the app is open, so
+  a pause from the lock screen stayed on the device. Each device therefore also writes its last
+  session to the iCloud key-value store (`PlaybackSessionBeacon`, public feeds only). It is a hint for
+  the player, not a third store; UserState stays authoritative for episode state.
+  `PlaybackPositionPolicy` decides between two positions of one episode: a device that knew the other
+  position wins with the later one, otherwise the furthest wins. The importer applies the same rule
+  through `maxPlayPosition`. Apple TV still writes and reads only the synced rows.
 - Direct restore fetch (Dec 2026): the CloudKit zone still holds the records of the former
   full-library sync, because clients can't delete records of entities they no longer model. A new
   device's first Core Data import pages through all of them before it is done. `CloudUserStateFetch`

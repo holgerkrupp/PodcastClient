@@ -437,6 +437,19 @@ final class PlayerEngine {
         resume(atRate: newRate)
     }
 
+    /// Changes the speed of audio that is already playing. Unlike `resume`, this
+    /// neither re-activates the audio session nor starts paused playback, so a
+    /// pause can be shortened and speech resumed at normal speed without delay.
+    func adjustRateWhilePlaying(_ rate: Float) {
+        guard rate > 0 else { return }
+        if isActivatingPlayback {
+            // Playback is about to start with an outdated rate.
+            resume(atRate: rate)
+        } else if avPlayer.rate != 0 {
+            avPlayer.rate = rate
+        }
+    }
+
     func pause() {
         invalidatePendingPlaybackRequests()
         cancelAudioStartObservation()

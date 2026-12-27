@@ -346,7 +346,18 @@ private struct IOSPlayerPresentationHost: ViewModifier {
                 isDesktop: false
             )
 
-            if layout.playerPresentation == .contextPanel {
+            if PlatformSupport.isPhone == false {
+                // iPad: the player owns the whole window, so its content and
+                // controls fit next to each other.
+                playerActionContent
+                    .fullScreenCover(isPresented: $navigation.isPlayerPresented) {
+                        PlayerView(
+                            fullSize: true,
+                            onDismiss: { navigation.isPlayerPresented = false }
+                        )
+                        .environment(\.userGuideNavigation, navigation)
+                    }
+            } else if layout.playerPresentation == .contextPanel {
                 playerActionContent
                     .overlay(alignment: .trailing) {
                         if navigation.isPlayerPresented {
@@ -355,6 +366,7 @@ private struct IOSPlayerPresentationHost: ViewModifier {
                                 usesExpandedLayout: true,
                                 onDismiss: { navigation.isPlayerPresented = false }
                             )
+                            .environment(\.userGuideNavigation, navigation)
                             .frame(
                                 width: proxy.size.width * layout.playerPanelFraction,
                                 height: proxy.size.height
@@ -366,6 +378,7 @@ private struct IOSPlayerPresentationHost: ViewModifier {
                 playerActionContent
                     .sheet(isPresented: $navigation.isPlayerPresented) {
                         PlayerView(fullSize: true)
+                            .environment(\.userGuideNavigation, navigation)
                             .presentationBackground(.clear)
                             .presentationDragIndicator(.visible)
                     }
@@ -459,6 +472,7 @@ struct IOSAppCommands: Commands {
     private func sectionButton(_ section: AppSection, key: KeyEquivalent) -> some View {
         Button(section.sidebarTitle) {
             navigation?.select(section)
+            navigation?.isPlayerPresented = false
         }
         .keyboardShortcut(key, modifiers: .command)
         .disabled(navigation == nil)

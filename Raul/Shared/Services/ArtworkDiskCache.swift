@@ -56,6 +56,11 @@ actor ArtworkDiskCache {
         return data
     }
 
+    func contains(_ sourceURL: URL, variant: Variant, profileID: String? = nil) -> Bool {
+        guard let fileURL = fileURL(for: sourceURL, variant: variant, profileID: profileID) else { return false }
+        return FileManager.default.fileExists(atPath: fileURL.path)
+    }
+
     func store(_ data: Data, for sourceURL: URL, variant: Variant, profileID: String? = nil) {
         guard data.isEmpty == false,
               Int64(data.count) <= byteLimit,

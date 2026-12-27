@@ -1,134 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Restoring Your Library" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deine Mediathek wird wiederhergestellt"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restauration de votre bibliothèque"
-          }
-        }
-      }
-    },
-    "Restoring from iCloud" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wiederherstellung aus iCloud"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restauration depuis iCloud"
-          }
-        }
-      }
-    },
-    "Checking iCloud for your library" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud wird nach deiner Mediathek durchsucht"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recherche de votre bibliothèque dans iCloud"
-          }
-        }
-      }
-    },
-    "Episode Lists" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Episodenlisten"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Listes d’épisodes"
-          }
-        }
-      }
-    },
-    "Playback Progress" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wiedergabefortschritt"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Progression de lecture"
-          }
-        }
-      }
-    },
-    "Keep Up Next open to restore faster. You can already use the app." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lass Up Next geöffnet, damit die Wiederherstellung schneller geht. Du kannst die App schon benutzen."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laissez Up Next ouvert pour accélérer la restauration. Vous pouvez déjà utiliser l’app."
-          }
-        }
-      }
-    },
-    "Shows what is being restored" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeigt, was wiederhergestellt wird"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affiche ce qui est en cours de restauration"
-          }
-        }
-      }
-    },
-    "Hides details" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blendet Details aus"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Masque les détails"
-          }
-        }
-      }
-    },
     "" : {
       "localizations" : {
         "de" : {
@@ -138,6 +10,9 @@
           }
         }
       }
+    },
+    "-%@" : {
+
     },
     "#%lld" : {
       "localizations" : {
@@ -317,6 +192,19 @@
           }
         }
       }
+    },
+    "%@ free of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ free of %2$@"
+          }
+        }
+      }
+    },
+    "%@ is not supported. Up Next can’t write its database." : {
+
     },
     "%@ is shared metadata or SQLite overhead that can’t be tied to a single podcast." : {
       "localizations" : {
@@ -764,6 +652,12 @@
         }
       }
     },
+    "%lld episodes could not be downloaded." : {
+
+    },
+    "%lld episodes didn’t fit on the iPod." : {
+
+    },
     "%lld episodes in %@." : {
       "localizations" : {
         "de" : {
@@ -1075,6 +969,9 @@
           }
         }
       }
+    },
+    "%lld GB" : {
+
     },
     "%lld inbox / %lld on watch" : {
       "localizations" : {
@@ -1468,7 +1365,6 @@
       }
     },
     "%lld next" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "variations" : {
@@ -1795,6 +1691,9 @@
           }
         }
       }
+    },
+    "%lld selected" : {
+
     },
     "^[%lld episode](inflect: true)" : {
       "localizations" : {
@@ -2470,7 +2369,6 @@
       }
     },
     "Add Bookmark" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5439,6 +5337,9 @@
         }
       }
     },
+    "Cancel Sync" : {
+
+    },
     "Cancel transcription" : {
       "localizations" : {
         "de" : {
@@ -6176,7 +6077,24 @@
         }
       }
     },
+    "Checking iCloud for your library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud wird nach deiner Mediathek durchsucht"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de votre bibliothèque dans iCloud"
+          }
+        }
+      }
+    },
     "Checking iCloud for your Up Next" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6354,7 +6272,6 @@
       }
     },
     "Choose an episode from the playlist below." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6529,6 +6446,12 @@
           }
         }
       }
+    },
+    "Choose your iPod" : {
+
+    },
+    "Choose…" : {
+
     },
     "Christmas" : {
       "localizations" : {
@@ -6899,6 +6822,9 @@
         }
       }
     },
+    "Collecting episodes…" : {
+
+    },
     "Collection" : {
       "localizations" : {
         "de" : {
@@ -7010,6 +6936,15 @@
           }
         }
       }
+    },
+    "Connect" : {
+
+    },
+    "Connect iPod…" : {
+
+    },
+    "Connect the iPod with its cable and choose it once. Works with iPod classic, mini, photo, video, shuffle and nano up to the 4th generation. iPod touch and nano 5th–7th generation are not supported." : {
+
     },
     "Connect your headphones, then start an episode in Up Next. On AirPods 3, AirPods 4, and AirPods Pro, press the stem once to play or pause, twice for the forward command, or three times for the back command. On AirPods Max, use the Digital Crown instead. Wired EarPods use the middle button." : {
       "localizations" : {
@@ -7315,6 +7250,9 @@
         }
       }
     },
+    "Copy episodes to an iPod connected with a cable." : {
+
+    },
     "Copy Link" : {
       "localizations" : {
         "de" : {
@@ -7346,6 +7284,9 @@
           }
         }
       }
+    },
+    "Copying to the iPod…" : {
+
     },
     "Correct" : {
       "localizations" : {
@@ -7508,6 +7449,9 @@
           }
         }
       }
+    },
+    "Couldn’t prepare: %@" : {
+
     },
     "Couldn't refresh this smart playlist." : {
       "localizations" : {
@@ -9223,6 +9167,16 @@
         }
       }
     },
+    "Done. Added %lld, removed %lld, unchanged %lld." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Done. Added %1$lld, removed %2$lld, unchanged %3$lld."
+          }
+        }
+      }
+    },
     "Double tap anywhere on the mini player to open full player controls" : {
       "localizations" : {
         "de" : {
@@ -9655,6 +9609,16 @@
         }
       }
     },
+    "Downloading %lld of %lld: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Downloading %1$lld of %2$lld: %3$@"
+          }
+        }
+      }
+    },
     "Downloading episode…" : {
       "localizations" : {
         "de" : {
@@ -9894,6 +9858,9 @@
           }
         }
       }
+    },
+    "Eject" : {
+
     },
     "Eligible Files" : {
       "localizations" : {
@@ -10340,6 +10307,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'épisode n'est plus disponible ici."
+          }
+        }
+      }
+    },
+    "Episode Lists" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episodenlisten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listes d’épisodes"
           }
         }
       }
@@ -11691,6 +11674,9 @@
         }
       }
     },
+    "Forget" : {
+
+    },
     "Format" : {
       "localizations" : {
         "de" : {
@@ -12753,7 +12739,6 @@
       }
     },
     "Hide Menu Bar Player" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12813,6 +12798,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer la transcription"
+          }
+        }
+      }
+    },
+    "Hides details" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blendet Details aus"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masque les détails"
           }
         }
       }
@@ -13683,6 +13684,9 @@
         }
       }
     },
+    "iPod Sync" : {
+
+    },
     "Is exactly" : {
       "localizations" : {
         "de" : {
@@ -13946,7 +13950,6 @@
       }
     },
     "Keep playback controls and the selected playlist available from the macOS menu bar." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -13990,6 +13993,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gardez ce podcast synchronisé avec les réglages communs."
+          }
+        }
+      }
+    },
+    "Keep Up Next open to restore faster. You can already use the app." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lass Up Next geöffnet, damit die Wiederherstellung schneller geht. Du kannst die App schon benutzen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laissez Up Next ouvert pour accélérer la restauration. Vous pouvez déjà utiliser l’app."
           }
         }
       }
@@ -15115,6 +15134,9 @@
         }
       }
     },
+    "Loading player" : {
+
+    },
     "Loading playlist…" : {
       "localizations" : {
         "de" : {
@@ -16029,7 +16051,6 @@
       }
     },
     "Menu Bar Player" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16046,7 +16067,6 @@
       }
     },
     "Menu bar player unavailable" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16271,6 +16291,9 @@
         }
       }
     },
+    "Model" : {
+
+    },
     "Models are language-specific on-device speech assets. The app uses the episode language when available and falls back to the current device locale." : {
       "localizations" : {
         "de" : {
@@ -16448,7 +16471,6 @@
       }
     },
     "More playback actions" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -17619,6 +17641,9 @@
         }
       }
     },
+    "No limit" : {
+
+    },
     "No listening data yet." : {
       "localizations" : {
         "de" : {
@@ -18500,7 +18525,6 @@
       }
     },
     "Nothing Playing" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -19724,7 +19748,6 @@
       }
     },
     "Open Up Next" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -20299,6 +20322,9 @@
           }
         }
       }
+    },
+    "Options" : {
+
     },
     "Options and availability" : {
       "localizations" : {
@@ -21540,6 +21566,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Position de lecture"
+          }
+        }
+      }
+    },
+    "Playback Progress" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiedergabefortschritt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Progression de lecture"
           }
         }
       }
@@ -23190,6 +23232,9 @@
         }
       }
     },
+    "Preparing…" : {
+
+    },
     "Press and hold an episode to add it to Up Next." : {
       "localizations" : {
         "de" : {
@@ -23829,6 +23874,9 @@
           }
         }
       }
+    },
+    "Reading playback from the iPod…" : {
+
     },
     "Reading shared link…" : {
       "extractionState" : "stale",
@@ -25627,6 +25675,22 @@
         }
       }
     },
+    "Restoring from iCloud" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wiederherstellung aus iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration depuis iCloud"
+          }
+        }
+      }
+    },
     "Restoring Your Inbox" : {
       "localizations" : {
         "de" : {
@@ -25639,6 +25703,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restauration de votre boîte de réception"
+          }
+        }
+      }
+    },
+    "Restoring Your Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Mediathek wird wiederhergestellt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restauration de votre bibliothèque"
           }
         }
       }
@@ -27394,6 +27474,9 @@
         }
       }
     },
+    "Select" : {
+
+    },
     "Select All" : {
       "localizations" : {
         "de" : {
@@ -27907,7 +27990,6 @@
       }
     },
     "Share Export" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28036,7 +28118,6 @@
       }
     },
     "Sharing Unavailable" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28341,7 +28422,6 @@
       }
     },
     "Show menu bar player" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -28819,6 +28899,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Affiche le panneau de transcription sur l’illustration"
+          }
+        }
+      }
+    },
+    "Shows what is being restored" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt, was wiederhergestellt wird"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche ce qui est en cours de restauration"
           }
         }
       }
@@ -30687,6 +30783,9 @@
         }
       }
     },
+    "Storage limit" : {
+
+    },
     "Store Imports Complete" : {
       "localizations" : {
         "de" : {
@@ -31361,6 +31460,9 @@
         }
       }
     },
+    "Sync cancelled." : {
+
+    },
     "Sync Error" : {
       "localizations" : {
         "de" : {
@@ -31505,6 +31607,9 @@
         }
       }
     },
+    "Syncing removes episodes from the iPod that are played or no longer selected. Music and other content that Up Next did not copy stays on the iPod." : {
+
+    },
     "Syncing user data" : {
       "localizations" : {
         "de" : {
@@ -31520,6 +31625,9 @@
           }
         }
       }
+    },
+    "Take over playback from the iPod" : {
+
     },
     "Tap a podcast to add it to this collection or remove it." : {
       "localizations" : {
@@ -32114,7 +32222,6 @@
       }
     },
     "The menu bar player includes play and pause, skipping, chapter navigation, bookmarks, playback speed, and shortcuts to the player and app windows." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -32131,7 +32238,6 @@
       }
     },
     "The menu bar player is temporarily disabled on this macOS version to prevent a launch loop." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -33059,6 +33165,9 @@
         }
       }
     },
+    "This folder is not an iPod. Choose the iPod itself, not a folder on it." : {
+
+    },
     "This happens once and saves progress as it goes. You can leave Up Next and resume when you return." : {
       "localizations" : {
         "de" : {
@@ -33124,7 +33233,6 @@
       }
     },
     "This item cannot be shared on macOS yet." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -33157,7 +33265,6 @@
       }
     },
     "This playlist has no later episodes." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -35054,6 +35161,9 @@
         }
       }
     },
+    "Unplayed episodes per show" : {
+
+    },
     "Unsubscribe" : {
       "localizations" : {
         "de" : {
@@ -35262,6 +35372,12 @@
         }
       }
     },
+    "Up Next couldn’t read the database on this iPod and left it unchanged." : {
+
+    },
+    "Up Next couldn’t read this iPod’s identifier, which is needed to sign its database. Reconnect the iPod and try again." : {
+
+    },
     "Up Next couldn’t save this podcast’s credentials in secure storage on this device. Unlock your device and try again." : {
       "localizations" : {
         "de" : {
@@ -35359,7 +35475,6 @@
       }
     },
     "Up Next is starting" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -35390,6 +35505,9 @@
           }
         }
       }
+    },
+    "Up Next player" : {
+
     },
     "Up Next Support Diagnostics" : {
       "comment" : "Title of the support report",

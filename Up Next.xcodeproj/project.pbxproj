@@ -8,42 +8,42 @@
 
 /* Begin PBXBuildFile section */
 		4803081F2E5B7D6C0059DFA2 /* RichText in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 4803081E2E5B7D6C0059DFA2 /* RichText */; };
-		F1AB6502B6C9D706BC7C0B8C /* RichText in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1F2B6C28A3085731D3F3CA1 /* RichText */; };
 		4812C1023020000100000001 /* CloudKitSyncMonitor in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 4812C1033020000100000001 /* CloudKitSyncMonitor */; };
-		F19F4B06F59F28CEC609BAC6 /* CloudKitSyncMonitor in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F19A99E7C1C9CC68E3EB7E48 /* CloudKitSyncMonitor */; };
 		4827FC7C2DA5A21A00FA6778 /* Entitlements.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4827FC7B2DA5A21A00FA6778 /* Entitlements.plist */; };
-		F1107C4F22649A8616C1C430 /* Entitlements.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4827FC7B2DA5A21A00FA6778 /* Entitlements.plist */; };
 		4827FCD42DA5AC0500FA6778 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 4827FCD32DA5AC0500FA6778 /* README.md */; };
-		F100425B6760E87F7E5AABA1 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 4827FCD32DA5AC0500FA6778 /* README.md */; };
 		485AEE7B30737DD300E5A889 /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 485AEE7A30737DD300E5A889 /* ESADesignKit */; };
-		F12B0C65BAE30DE05B21E32A /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1F915653C808CEAAC9EE9CD /* ESADesignKit */; };
 		485AEE7D30737E0900E5A889 /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; productRef = 485AEE7C30737E0900E5A889 /* ESADesignKit */; };
 		486AEE7D30737E0900E5A88A /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; productRef = 486AEE7C30737E0900E5A88A /* ESADesignKit */; };
 		4878D3812DDA612600BA3D92 /* PodcastFeactures.md in Resources */ = {isa = PBXBuildFile; fileRef = 4878D3802DDA612600BA3D92 /* PodcastFeactures.md */; };
-		F1C1DD0A99C624D8B5B42898 /* PodcastFeactures.md in Resources */ = {isa = PBXBuildFile; fileRef = 4878D3802DDA612600BA3D92 /* PodcastFeactures.md */; };
 		48B638D12F59999F00940B67 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 48B638D02F59999F00940B67 /* Localizable.xcstrings */; };
-		F1AD8D1E793E057118CBCFC2 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 48B638D02F59999F00940B67 /* Localizable.xcstrings */; };
 		48B638D22F59999F00940B67 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 48B638D02F59999F00940B67 /* Localizable.xcstrings */; };
 		48B638D32F59999F00940B67 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 48B638D02F59999F00940B67 /* Localizable.xcstrings */; };
 		48B638D42F59999F00940B67 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 48B638D02F59999F00940B67 /* Localizable.xcstrings */; };
 		48BCBD602FC99A95008EC322 /* Apple Podcasts to OPML.shortcut in Resources */ = {isa = PBXBuildFile; fileRef = 48BCBD5F2FC99A95008EC322 /* Apple Podcasts to OPML.shortcut */; };
-		F12C9E286425568389B9C30D /* Apple Podcasts to OPML.shortcut in Resources */ = {isa = PBXBuildFile; fileRef = 48BCBD5F2FC99A95008EC322 /* Apple Podcasts to OPML.shortcut */; };
 		48C038EF2FF7806300343AF1 /* CloudDataPresence in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 48C038EE2FF7806300343AF1 /* CloudDataPresence */; };
-		F1679857CF3ED07EC42EA40C /* CloudDataPresence in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1943E6F19E08508D64B1A61 /* CloudDataPresence */; };
 		48C30C272E4B5B8200E51444 /* mp3ChapterReader in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, xros, ); productRef = 48C30C262E4B5B8200E51444 /* mp3ChapterReader */; };
-		F1D2D3AA21DBF76A44932D1F /* mp3ChapterReader in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F128B9E240182DF7EC05C6F4 /* mp3ChapterReader */; };
 		48E626F72FA0307A0045AC1C /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F62FA0307A0045AC1C /* AppIntents.framework */; };
 		48E626F82FA0307A0045AC1C /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F92FA0307A0045AC1C /* Intents.framework */; platformFilters = (ios, macos, xros, ); };
-		F1F07E2D091EBA34A2A65B12 /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F92FA0307A0045AC1C /* Intents.framework */; platformFilters = (ios, macos, ); };
 		A1B2C3012F00000100000001 /* PlayNextWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3022F00000100000001 /* PlayNextWidget.appex */; platformFilters = (ios, xros, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		F17BE3B40FAE12162E09F6DF /* PlayNextWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3022F00000100000001 /* PlayNextWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B1C2D3002F10000100000001 /* UpNextWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = B1C2D3022F10000100000001 /* UpNextWatch.app */; platformFilter = ios; };
-		F16BA93C424BA2FF7E8107E8 /* UpNextWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = B1C2D3022F10000100000001 /* UpNextWatch.app */; platformFilter = ios; };
 		D4C001002FB9000100000001 /* UpNextWatchComplications.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D4C004002FB9000100000001 /* UpNextWatchComplications.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E1A000012FC0000100000001 /* PodcastShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E1A000022FC0000100000001 /* PodcastShareExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		F191E44F0D64679462AD6B8B /* PodcastShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E1A000022FC0000100000001 /* PodcastShareExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		F33900012F00000100000001 /* PlayNextWidget/WidgetPlaybackIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33900022F00000100000001 /* PlayNextWidget/WidgetPlaybackIntents.swift */; };
+		F100425B6760E87F7E5AABA1 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 4827FCD32DA5AC0500FA6778 /* README.md */; };
+		F1107C4F22649A8616C1C430 /* Entitlements.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4827FC7B2DA5A21A00FA6778 /* Entitlements.plist */; };
+		F12B0C65BAE30DE05B21E32A /* ESADesignKit in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1F915653C808CEAAC9EE9CD /* ESADesignKit */; };
+		F12C9E286425568389B9C30D /* Apple Podcasts to OPML.shortcut in Resources */ = {isa = PBXBuildFile; fileRef = 48BCBD5F2FC99A95008EC322 /* Apple Podcasts to OPML.shortcut */; };
 		F14D5DF6B3537030BA973FF1 /* PlayNextWidget/WidgetPlaybackIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33900022F00000100000001 /* PlayNextWidget/WidgetPlaybackIntents.swift */; };
+		F1679857CF3ED07EC42EA40C /* CloudDataPresence in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1943E6F19E08508D64B1A61 /* CloudDataPresence */; };
+		F16BA93C424BA2FF7E8107E8 /* UpNextWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = B1C2D3022F10000100000001 /* UpNextWatch.app */; platformFilter = ios; };
+		F17BE3B40FAE12162E09F6DF /* PlayNextWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3022F00000100000001 /* PlayNextWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F191E44F0D64679462AD6B8B /* PodcastShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E1A000022FC0000100000001 /* PodcastShareExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		F19F4B06F59F28CEC609BAC6 /* CloudKitSyncMonitor in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F19A99E7C1C9CC68E3EB7E48 /* CloudKitSyncMonitor */; };
+		F1AB6502B6C9D706BC7C0B8C /* RichText in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F1F2B6C28A3085731D3F3CA1 /* RichText */; };
+		F1AD8D1E793E057118CBCFC2 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 48B638D02F59999F00940B67 /* Localizable.xcstrings */; };
+		F1C1DD0A99C624D8B5B42898 /* PodcastFeactures.md in Resources */ = {isa = PBXBuildFile; fileRef = 4878D3802DDA612600BA3D92 /* PodcastFeactures.md */; };
+		F1D2D3AA21DBF76A44932D1F /* mp3ChapterReader in Frameworks */ = {isa = PBXBuildFile; platformFilters = (ios, macos, ); productRef = F128B9E240182DF7EC05C6F4 /* mp3ChapterReader */; };
+		F1F07E2D091EBA34A2A65B12 /* Intents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 48E626F92FA0307A0045AC1C /* Intents.framework */; platformFilters = (ios, macos, ); };
+		F33900012F00000100000001 /* PlayNextWidget/WidgetPlaybackIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33900022F00000100000001 /* PlayNextWidget/WidgetPlaybackIntents.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -61,21 +61,7 @@
 			remoteGlobalIDString = A1B2C3062F00000100000001;
 			remoteInfo = PlayNextWidget;
 		};
-		F1EF7A8BAC66AEAD7F66F377 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 487F5C672D9D4F0C00056D08 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = A1B2C3062F00000100000001;
-			remoteInfo = PlayNextWidget;
-		};
 		B1C2D3012F10000100000001 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 487F5C672D9D4F0C00056D08 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = B1C2D3062F10000100000001;
-			remoteInfo = UpNextWatch;
-		};
-		F1FE8575A942A68F93D3EE88 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 487F5C672D9D4F0C00056D08 /* Project object */;
 			proxyType = 1;
@@ -103,6 +89,13 @@
 			remoteGlobalIDString = E1A000062FC0000100000001;
 			remoteInfo = PodcastShareExtension;
 		};
+		F1EF7A8BAC66AEAD7F66F377 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 487F5C672D9D4F0C00056D08 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3062F00000100000001;
+			remoteInfo = PlayNextWidget;
+		};
 		F1EFDED2999FD4F11160374E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 487F5C672D9D4F0C00056D08 /* Project object */;
@@ -110,20 +103,17 @@
 			remoteGlobalIDString = E1A000062FC0000100000001;
 			remoteInfo = PodcastShareExtension;
 		};
+		F1FE8575A942A68F93D3EE88 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 487F5C672D9D4F0C00056D08 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B1C2D3062F10000100000001;
+			remoteInfo = UpNextWatch;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
 		480234B92E0560EE0013C50D /* Embed ExtensionKit Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
-			dstSubfolderSpec = 16;
-			files = (
-			);
-			name = "Embed ExtensionKit Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		F183BCCB3402E807A5C0B4A7 /* Embed ExtensionKit Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
@@ -145,18 +135,6 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F119BA3C9D781585A9C65984 /* Embed Foundation Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				F17BE3B40FAE12162E09F6DF /* PlayNextWidget.appex in Embed Foundation Extensions */,
-				F191E44F0D64679462AD6B8B /* PodcastShareExtension.appex in Embed Foundation Extensions */,
-			);
-			name = "Embed Foundation Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		B1C2D3082F10000100000001 /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -164,17 +142,6 @@
 			dstSubfolderSpec = 16;
 			files = (
 				B1C2D3002F10000100000001 /* UpNextWatch.app in Embed Watch Content */,
-			);
-			name = "Embed Watch Content";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		F1E4D784560C06849C4F736D /* Embed Watch Content */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
-			dstSubfolderSpec = 16;
-			files = (
-				F16BA93C424BA2FF7E8107E8 /* UpNextWatch.app in Embed Watch Content */,
 			);
 			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -190,6 +157,39 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F119BA3C9D781585A9C65984 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				F17BE3B40FAE12162E09F6DF /* PlayNextWidget.appex in Embed Foundation Extensions */,
+				F191E44F0D64679462AD6B8B /* PodcastShareExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F183BCCB3402E807A5C0B4A7 /* Embed ExtensionKit Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+			);
+			name = "Embed ExtensionKit Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F1E4D784560C06849C4F736D /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				F16BA93C424BA2FF7E8107E8 /* UpNextWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
@@ -199,7 +199,6 @@
 		4845F15C2E7D32980096FCA6 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = /System/Library/Frameworks/SwiftUI.framework; sourceTree = "<absolute>"; };
 		4878D3802DDA612600BA3D92 /* PodcastFeactures.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = PodcastFeactures.md; sourceTree = "<group>"; };
 		487F5C6F2D9D4F0C00056D08 /* UpNext.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UpNext.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		F137EA62F45449CC5F694E96 /* UpNext.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UpNext.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		48B638D02F59999F00940B67 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		48BCBD5F2FC99A95008EC322 /* Apple Podcasts to OPML.shortcut */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Apple Podcasts to OPML.shortcut"; sourceTree = "<group>"; };
 		48E626F62FA0307A0045AC1C /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = /System/Library/Frameworks/AppIntents.framework; sourceTree = "<absolute>"; };
@@ -232,6 +231,7 @@
 		D4C004002FB9000100000001 /* UpNextWatchComplications.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = UpNextWatchComplications.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E1A000022FC0000100000001 /* PodcastShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PodcastShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F10000012FCB000100000001 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
+		F137EA62F45449CC5F694E96 /* UpNext.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UpNext.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F33900022F00000100000001 /* PlayNextWidget/WidgetPlaybackIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayNextWidget/WidgetPlaybackIntents.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -242,13 +242,6 @@
 				Info.plist,
 			);
 			target = 487F5C6E2D9D4F0C00056D08 /* UpNext */;
-		};
-		F1D2CF710F7C5A80F92E5A14 /* Exceptions for "Raul" folder in "UpNext-iPhone" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = F11EC4C59F2FBC4566456171 /* UpNext-iPhone */;
 		};
 		488DEBA02F76391C0088432A /* Exceptions for "Raul" folder in "UpNextWatch" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
@@ -299,13 +292,6 @@
 			);
 			target = 487F5C6E2D9D4F0C00056D08 /* UpNext */;
 		};
-		F1ACE9626B199CA90F4C4410 /* Exceptions for "PlayerIntentsExtension" folder in "UpNext-iPhone" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Info.plist,
-			);
-			target = F11EC4C59F2FBC4566456171 /* UpNext-iPhone */;
-		};
 		A1B2C3032F00000100000001 /* Exceptions for "PlayNextWidget" folder in "PlayNextWidget" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -334,6 +320,20 @@
 			);
 			target = E1A000062FC0000100000001 /* PodcastShareExtension */;
 		};
+		F1ACE9626B199CA90F4C4410 /* Exceptions for "PlayerIntentsExtension" folder in "UpNext-iPhone" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = F11EC4C59F2FBC4566456171 /* UpNext-iPhone */;
+		};
+		F1D2CF710F7C5A80F92E5A14 /* Exceptions for "Raul" folder in "UpNext-iPhone" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = F11EC4C59F2FBC4566456171 /* UpNext-iPhone */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -341,7 +341,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				48ED0E6B2E65C7B60024637A /* Exceptions for "PlayerIntentsExtension" folder in "UpNext" target */,
-				F1ACE9626B199CA90F4C4410 /* Exceptions for "PlayerIntentsExtension" folder in "UpNext" target */,
+				F1ACE9626B199CA90F4C4410 /* Exceptions for "PlayerIntentsExtension" folder in "UpNext-iPhone" target */,
 			);
 			path = PlayerIntentsExtension;
 			sourceTree = "<group>";
@@ -350,7 +350,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				487F5CC22D9FF19000056D08 /* Exceptions for "Raul" folder in "UpNext" target */,
-				F1D2CF710F7C5A80F92E5A14 /* Exceptions for "Raul" folder in "UpNext" target */,
+				F1D2CF710F7C5A80F92E5A14 /* Exceptions for "Raul" folder in "UpNext-iPhone" target */,
 				488DEBA02F76391C0088432A /* Exceptions for "Raul" folder in "UpNextWatch" target */,
 				48AAB9B12FBB310200F99F71 /* Exceptions for "Raul" folder in "UpNextWatchComplications" target */,
 				488DEBA12F76391C0088432A /* Exceptions for "Raul" folder in "PlayNextWidget" target */,
@@ -421,19 +421,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F191B2C0EC84BA6F42C48F8F /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				F1F07E2D091EBA34A2A65B12 /* Intents.framework in Frameworks */,
-				F19F4B06F59F28CEC609BAC6 /* CloudKitSyncMonitor in Frameworks */,
-				F1679857CF3ED07EC42EA40C /* CloudDataPresence in Frameworks */,
-				F1D2D3AA21DBF76A44932D1F /* mp3ChapterReader in Frameworks */,
-				F12B0C65BAE30DE05B21E32A /* ESADesignKit in Frameworks */,
-				F1AB6502B6C9D706BC7C0B8C /* RichText in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		5C408CC16FE254F9819C7088 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -476,6 +463,19 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F191B2C0EC84BA6F42C48F8F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F1F07E2D091EBA34A2A65B12 /* Intents.framework in Frameworks */,
+				F19F4B06F59F28CEC609BAC6 /* CloudKitSyncMonitor in Frameworks */,
+				F1679857CF3ED07EC42EA40C /* CloudDataPresence in Frameworks */,
+				F1D2D3AA21DBF76A44932D1F /* mp3ChapterReader in Frameworks */,
+				F12B0C65BAE30DE05B21E32A /* ESADesignKit in Frameworks */,
+				F1AB6502B6C9D706BC7C0B8C /* RichText in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -598,42 +598,6 @@
 			);
 			productName = Raul;
 			productReference = 487F5C6F2D9D4F0C00056D08 /* UpNext.app */;
-			productType = "com.apple.product-type.application";
-		};
-		F11EC4C59F2FBC4566456171 /* UpNext */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = F151F2E0534004D539A0E8D5 /* Build configuration list for PBXNativeTarget "UpNext" */;
-			buildPhases = (
-				F1F05390BF61EC9EB2E60B12 /* Generate App Icon Previews */,
-				F1CCB787F329978AFEC827A9 /* Sources */,
-				F191B2C0EC84BA6F42C48F8F /* Frameworks */,
-				F106D1A15A25580B1D4F1F1C /* Resources */,
-				F1E4D784560C06849C4F736D /* Embed Watch Content */,
-				F183BCCB3402E807A5C0B4A7 /* Embed ExtensionKit Extensions */,
-				F119BA3C9D781585A9C65984 /* Embed Foundation Extensions */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-				F1C1B30FA43FE0B02993EBB8 /* PBXTargetDependency */,
-				F14599DAA0A2EE146CD39360 /* PBXTargetDependency */,
-				F1C7A2E0ED6358A66771E2B2 /* PBXTargetDependency */,
-			);
-			fileSystemSynchronizedGroups = (
-				480234AC2E0560EE0013C50D /* PlayerIntentsExtension */,
-				487F5C712D9D4F0C00056D08 /* Raul */,
-				B1C2D3052F10000100000001 /* WatchShared */,
-			);
-			name = "UpNext-iPhone";
-			packageProductDependencies = (
-				F19A99E7C1C9CC68E3EB7E48 /* CloudKitSyncMonitor */,
-				F1943E6F19E08508D64B1A61 /* CloudDataPresence */,
-				F128B9E240182DF7EC05C6F4 /* mp3ChapterReader */,
-				F1F2B6C28A3085731D3F3CA1 /* RichText */,
-				F1F915653C808CEAAC9EE9CD /* ESADesignKit */,
-			);
-			productName = UpNext;
-			productReference = F137EA62F45449CC5F694E96 /* UpNext.app */;
 			productType = "com.apple.product-type.application";
 		};
 		5C1131A54C161AA5BCF87589 /* UpNextUITests */ = {
@@ -778,6 +742,42 @@
 			productReference = E1A000022FC0000100000001 /* PodcastShareExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		F11EC4C59F2FBC4566456171 /* UpNext-iPhone */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F151F2E0534004D539A0E8D5 /* Build configuration list for PBXNativeTarget "UpNext-iPhone" */;
+			buildPhases = (
+				F1F05390BF61EC9EB2E60B12 /* Generate App Icon Previews */,
+				F1CCB787F329978AFEC827A9 /* Sources */,
+				F191B2C0EC84BA6F42C48F8F /* Frameworks */,
+				F106D1A15A25580B1D4F1F1C /* Resources */,
+				F1E4D784560C06849C4F736D /* Embed Watch Content */,
+				F183BCCB3402E807A5C0B4A7 /* Embed ExtensionKit Extensions */,
+				F119BA3C9D781585A9C65984 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F1C1B30FA43FE0B02993EBB8 /* PBXTargetDependency */,
+				F14599DAA0A2EE146CD39360 /* PBXTargetDependency */,
+				F1C7A2E0ED6358A66771E2B2 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				480234AC2E0560EE0013C50D /* PlayerIntentsExtension */,
+				487F5C712D9D4F0C00056D08 /* Raul */,
+				B1C2D3052F10000100000001 /* WatchShared */,
+			);
+			name = "UpNext-iPhone";
+			packageProductDependencies = (
+				F19A99E7C1C9CC68E3EB7E48 /* CloudKitSyncMonitor */,
+				F1943E6F19E08508D64B1A61 /* CloudDataPresence */,
+				F128B9E240182DF7EC05C6F4 /* mp3ChapterReader */,
+				F1F2B6C28A3085731D3F3CA1 /* RichText */,
+				F1F915653C808CEAAC9EE9CD /* ESADesignKit */,
+			);
+			productName = UpNext;
+			productReference = F137EA62F45449CC5F694E96 /* UpNext.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -789,9 +789,6 @@
 				LastUpgradeCheck = 2640;
 				TargetAttributes = {
 					487F5C6E2D9D4F0C00056D08 = {
-						CreatedOnToolsVersion = 16.2;
-					};
-					F11EC4C59F2FBC4566456171 = {
 						CreatedOnToolsVersion = 16.2;
 					};
 					5C1131A54C161AA5BCF87589 = {
@@ -812,6 +809,9 @@
 						CreatedOnToolsVersion = 16.2;
 					};
 					E1A000062FC0000100000001 = {
+						CreatedOnToolsVersion = 16.2;
+					};
+					F11EC4C59F2FBC4566456171 = {
 						CreatedOnToolsVersion = 16.2;
 					};
 				};
@@ -864,18 +864,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F106D1A15A25580B1D4F1F1C /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				F12C9E286425568389B9C30D /* Apple Podcasts to OPML.shortcut in Resources */,
-				F100425B6760E87F7E5AABA1 /* README.md in Resources */,
-				F1C1DD0A99C624D8B5B42898 /* PodcastFeactures.md in Resources */,
-				F1107C4F22649A8616C1C430 /* Entitlements.plist in Resources */,
-				F1AD8D1E793E057118CBCFC2 /* Localizable.xcstrings in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		5C168C3E8EFFEED0F4ACC806 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -921,29 +909,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F106D1A15A25580B1D4F1F1C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F12C9E286425568389B9C30D /* Apple Podcasts to OPML.shortcut in Resources */,
+				F100425B6760E87F7E5AABA1 /* README.md in Resources */,
+				F1C1DD0A99C624D8B5B42898 /* PodcastFeactures.md in Resources */,
+				F1107C4F22649A8616C1C430 /* Entitlements.plist in Resources */,
+				F1AD8D1E793E057118CBCFC2 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		A10000012F00000100000309 /* Generate App Icon Previews */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Generate App Icon Previews";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "# Regenerates the app icon previews in Raul/Assets.xcassets/iconPreviews from the\n# .icon bundles in Raul. See Scripts/generate-icon-previews.sh for details.\n\"${SRCROOT}/Scripts/generate-icon-previews.sh\"\n";
-		};
-		F1F05390BF61EC9EB2E60B12 /* Generate App Icon Previews */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -1005,6 +986,25 @@
 			shellPath = /bin/sh;
 			shellScript = "CONTAINER_APP_PATH=\"${TARGET_BUILD_DIR}/${WRAPPER_NAME}\" /bin/sh \"${SRCROOT}/Scripts/validate-watch-complication-bundle.sh\"\n";
 		};
+		F1F05390BF61EC9EB2E60B12 /* Generate App Icon Previews */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Generate App Icon Previews";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# Regenerates the app icon previews in Raul/Assets.xcassets/iconPreviews from the\n# .icon bundles in Raul. See Scripts/generate-icon-previews.sh for details.\n\"${SRCROOT}/Scripts/generate-icon-previews.sh\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -1013,14 +1013,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				F33900012F00000100000001 /* PlayNextWidget/WidgetPlaybackIntents.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-		F1CCB787F329978AFEC827A9 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				F14D5DF6B3537030BA973FF1 /* PlayNextWidget/WidgetPlaybackIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1066,6 +1058,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F1CCB787F329978AFEC827A9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F14D5DF6B3537030BA973FF1 /* PlayNextWidget/WidgetPlaybackIntents.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1076,27 +1076,18 @@
 		};
 		A1B2C3072F00000100000001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			platformFilters = (ios, xros, );
+			platformFilters = (
+				ios,
+				xros,
+			);
 			target = A1B2C3062F00000100000001 /* PlayNextWidget */;
 			targetProxy = A1B2C3082F00000100000001 /* PBXContainerItemProxy */;
-		};
-		F14599DAA0A2EE146CD39360 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			platformFilter = ios;
-			target = A1B2C3062F00000100000001 /* PlayNextWidget */;
-			targetProxy = F1EF7A8BAC66AEAD7F66F377 /* PBXContainerItemProxy */;
 		};
 		B1C2D3072F10000100000001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			platformFilter = ios;
 			target = B1C2D3062F10000100000001 /* UpNextWatch */;
 			targetProxy = B1C2D3012F10000100000001 /* PBXContainerItemProxy */;
-		};
-		F1C1B30FA43FE0B02993EBB8 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			platformFilter = ios;
-			target = B1C2D3062F10000100000001 /* UpNextWatch */;
-			targetProxy = F1FE8575A942A68F93D3EE88 /* PBXContainerItemProxy */;
 		};
 		C0D3A0082FAD000100000001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1113,6 +1104,18 @@
 			platformFilter = ios;
 			target = E1A000062FC0000100000001 /* PodcastShareExtension */;
 			targetProxy = E1A000032FC0000100000001 /* PBXContainerItemProxy */;
+		};
+		F14599DAA0A2EE146CD39360 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = A1B2C3062F00000100000001 /* PlayNextWidget */;
+			targetProxy = F1EF7A8BAC66AEAD7F66F377 /* PBXContainerItemProxy */;
+		};
+		F1C1B30FA43FE0B02993EBB8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = B1C2D3062F10000100000001 /* UpNextWatch */;
+			targetProxy = F1FE8575A942A68F93D3EE88 /* PBXContainerItemProxy */;
 		};
 		F1C7A2E0ED6358A66771E2B2 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1261,18 +1264,18 @@
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=xr*]" = "AppIcon-visionOS";
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
+				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=xr*]" = "AppIcon-visionOS";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME[sdk=appletv*]" = "";
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=xr*]" = "Config/UpNext-visionOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletv*]" = "Config/UpNext-tvOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Raul/Raul-macOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=xr*]" = "Config/UpNext-visionOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1298,7 +1301,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				"INCLUDED_SOURCE_FILE_NAMES[sdk=appletv*]" = (
-					"OPMLParser.swift",
+					OPMLParser.swift,
 					PodcastFeedResolver.swift,
 					CrashBreadcrumbs.swift,
 					DateExtensions.swift,
@@ -1387,7 +1390,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1399,62 +1402,6 @@
 				TARGETED_DEVICE_FAMILY = "1,2,3,7";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
 				XROS_DEPLOYMENT_TARGET = 26.0;
-			};
-			name = Debug;
-		};
-		F1EC6717CB180C383B84B53B /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress";
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 865;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
-				DEVELOPMENT_TEAM = 46D3VYP253;
-				ENABLE_APP_SANDBOX = YES;
-				ENABLE_HARDENED_RUNTIME = YES;
-				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
-				ENABLE_PREVIEWS = YES;
-				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				ENABLE_USER_SELECTED_FILES = readonly;
-				EXCLUDED_SOURCE_FILE_NAMES = TVAssets.xcassets;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Raul/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Up Next";
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "To save exported clips to the library";
-				INFOPLIST_KEY_NSSiriUsageDescription = "To resume playback or create bookmarks";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
-				"INFOPLIST_KEY_UILaunchStoryboardName[sdk=appletv*]" = "";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				MARKETING_VERSION = 2026.46;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
-				PRODUCT_MODULE_NAME = UpNext;
-				PRODUCT_NAME = UpNext;
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				REGISTER_APP_GROUPS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -1466,18 +1413,18 @@
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=xr*]" = "AppIcon-visionOS";
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
+				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=xr*]" = "AppIcon-visionOS";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME[sdk=appletv*]" = "";
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=xr*]" = "Config/UpNext-visionOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=appletv*]" = "Config/UpNext-tvOS.entitlements";
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Raul/Raul-macOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=xr*]" = "Config/UpNext-visionOS.entitlements";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1503,7 +1450,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				"INCLUDED_SOURCE_FILE_NAMES[sdk=appletv*]" = (
-					"OPMLParser.swift",
+					OPMLParser.swift,
 					PodcastFeedResolver.swift,
 					CrashBreadcrumbs.swift,
 					DateExtensions.swift,
@@ -1592,7 +1539,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -1604,62 +1551,6 @@
 				TARGETED_DEVICE_FAMILY = "1,2,3,7";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
 				XROS_DEPLOYMENT_TARGET = 26.0;
-			};
-			name = Release;
-		};
-		F11ADE2F363A3084F5F59A33 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress";
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 865;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
-				DEVELOPMENT_TEAM = 46D3VYP253;
-				ENABLE_APP_SANDBOX = YES;
-				ENABLE_HARDENED_RUNTIME = YES;
-				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
-				ENABLE_PREVIEWS = YES;
-				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				ENABLE_USER_SELECTED_FILES = readonly;
-				EXCLUDED_SOURCE_FILE_NAMES = TVAssets.xcassets;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Raul/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Up Next";
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "To save exported clips to the library";
-				INFOPLIST_KEY_NSSiriUsageDescription = "To resume playback or create bookmarks";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
-				"INFOPLIST_KEY_UILaunchStoryboardName[sdk=appletv*]" = "";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				MARKETING_VERSION = 2026.46;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
-				PRODUCT_MODULE_NAME = UpNext;
-				PRODUCT_NAME = UpNext;
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				REGISTER_APP_GROUPS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -1729,7 +1620,7 @@
 				CODE_SIGN_ENTITLEMENTS = PodcastShareExtension/PodcastShareExtension.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PodcastShareExtension/PodcastShareExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1742,7 +1633,7 @@
 				);
 				LM_SKIP_METADATA_EXTRACTION = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.2;
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).PodcastShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1761,7 +1652,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatch/UpNextWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpNextWatch/Info.plist;
@@ -1770,7 +1661,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1791,7 +1682,7 @@
 				CODE_SIGN_ENTITLEMENTS = PlayNextWidget/PlayNextWidget.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PlayNextWidget/PlayNextWidget-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1802,7 +1693,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).PlayNextWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1839,7 +1730,7 @@
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatchComplications/UpNextWatchComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1849,7 +1740,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).watchkitapp.UpNextWatchComplications";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -1870,8 +1761,8 @@
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=xr*]" = "AppIcon-visionOS";
 				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=appletv*]" = "App Icon & Top Shelf Image";
+				"ASSETCATALOG_COMPILER_APPICON_NAME[sdk=xr*]" = "AppIcon-visionOS";
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME[sdk=appletv*]" = "";
 				CODE_SIGN_ENTITLEMENTS = Raul/Screenshots.entitlements;
@@ -1880,7 +1771,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
 				DEVELOPMENT_TEAM = 46D3VYP253;
@@ -1906,7 +1797,7 @@
 				);
 				GENERATE_INFOPLIST_FILE = YES;
 				"INCLUDED_SOURCE_FILE_NAMES[sdk=appletv*]" = (
-					"OPMLParser.swift",
+					OPMLParser.swift,
 					PodcastFeedResolver.swift,
 					CrashBreadcrumbs.swift,
 					DateExtensions.swift,
@@ -1995,7 +1886,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -2007,62 +1898,6 @@
 				TARGETED_DEVICE_FAMILY = "1,2,3,7";
 				TVOS_DEPLOYMENT_TARGET = 26.0;
 				XROS_DEPLOYMENT_TARGET = 26.0;
-			};
-			name = Screenshots;
-		};
-		F1F6210BE281CD6BE57C0F64 /* Screenshots */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress";
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = Raul/Screenshots.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 865;
-				DEAD_CODE_STRIPPING = YES;
-				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
-				DEVELOPMENT_TEAM = 46D3VYP253;
-				ENABLE_APP_SANDBOX = YES;
-				ENABLE_HARDENED_RUNTIME = YES;
-				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
-				ENABLE_PREVIEWS = YES;
-				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
-				ENABLE_USER_SCRIPT_SANDBOXING = NO;
-				ENABLE_USER_SELECTED_FILES = readonly;
-				EXCLUDED_SOURCE_FILE_NAMES = TVAssets.xcassets;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = Raul/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Up Next";
-				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
-				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
-				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "To save exported clips to the library";
-				INFOPLIST_KEY_NSSiriUsageDescription = "To resume playback or create bookmarks";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
-				"INFOPLIST_KEY_UILaunchStoryboardName[sdk=appletv*]" = "";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/../Frameworks",
-				);
-				MARKETING_VERSION = 2026.46;
-				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
-				PRODUCT_MODULE_NAME = UpNext;
-				PRODUCT_NAME = UpNext;
-				PROVISIONING_PROFILE_SPECIFIER = "";
-				REGISTER_APP_GROUPS = YES;
-				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
-				SUPPORTS_MACCATALYST = NO;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Screenshots;
 		};
@@ -2143,7 +1978,7 @@
 				CODE_SIGN_ENTITLEMENTS = PlayNextWidget/PlayNextWidget.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PlayNextWidget/PlayNextWidget-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2154,7 +1989,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).PlayNextWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2175,7 +2010,7 @@
 				CODE_SIGN_ENTITLEMENTS = PlayNextWidget/PlayNextWidget.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PlayNextWidget/PlayNextWidget-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2186,7 +2021,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).PlayNextWidget";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2206,7 +2041,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatch/UpNextWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpNextWatch/Info.plist;
@@ -2215,7 +2050,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -2235,7 +2070,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatch/UpNextWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpNextWatch/Info.plist;
@@ -2244,7 +2079,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).watchkitapp";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -2312,7 +2147,7 @@
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatchComplications/UpNextWatchComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2322,7 +2157,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).watchkitapp.UpNextWatchComplications";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -2342,7 +2177,7 @@
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
 				CODE_SIGN_ENTITLEMENTS = UpNextWatchComplications/UpNextWatchComplications.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2352,7 +2187,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).watchkitapp.UpNextWatchComplications";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -2373,7 +2208,7 @@
 				CODE_SIGN_ENTITLEMENTS = PodcastShareExtension/PodcastShareExtension.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PodcastShareExtension/PodcastShareExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2386,7 +2221,7 @@
 				);
 				LM_SKIP_METADATA_EXTRACTION = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.2;
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).PodcastShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2406,7 +2241,7 @@
 				CODE_SIGN_ENTITLEMENTS = PodcastShareExtension/PodcastShareExtension.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "PodcastShareExtension/PodcastShareExtension-macOS.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 865;
+				CURRENT_PROJECT_VERSION = 1000;
 				DEAD_CODE_STRIPPING = YES;
 				DEVELOPMENT_TEAM = 46D3VYP253;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -2419,7 +2254,7 @@
 				);
 				LM_SKIP_METADATA_EXTRACTION = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.2;
-				MARKETING_VERSION = 2026.46;
+				MARKETING_VERSION = 2027.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER).PodcastShareExtension";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -2430,6 +2265,174 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
+		};
+		F11ADE2F363A3084F5F59A33 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1000;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
+				DEVELOPMENT_TEAM = 46D3VYP253;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				EXCLUDED_SOURCE_FILE_NAMES = TVAssets.xcassets;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Raul/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Up Next";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "To save exported clips to the library";
+				INFOPLIST_KEY_NSSiriUsageDescription = "To resume playback or create bookmarks";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				"INFOPLIST_KEY_UILaunchStoryboardName[sdk=appletv*]" = "";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 2027.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
+				PRODUCT_MODULE_NAME = UpNext;
+				PRODUCT_NAME = UpNext;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				REGISTER_APP_GROUPS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F1EC6717CB180C383B84B53B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1000;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
+				DEVELOPMENT_TEAM = 46D3VYP253;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				EXCLUDED_SOURCE_FILE_NAMES = TVAssets.xcassets;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Raul/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Up Next";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "To save exported clips to the library";
+				INFOPLIST_KEY_NSSiriUsageDescription = "To resume playback or create bookmarks";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				"INFOPLIST_KEY_UILaunchStoryboardName[sdk=appletv*]" = "";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 2027.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
+				PRODUCT_MODULE_NAME = UpNext;
+				PRODUCT_NAME = UpNext;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				REGISTER_APP_GROUPS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		F1F6210BE281CD6BE57C0F64 /* Screenshots */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Raul/Screenshots.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1000;
+				DEAD_CODE_STRIPPING = YES;
+				DEVELOPMENT_ASSET_PATHS = "\"Raul/Preview Content\"";
+				DEVELOPMENT_TEAM = 46D3VYP253;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				EXCLUDED_SOURCE_FILE_NAMES = TVAssets.xcassets;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Raul/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Up Next";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.entertainment";
+				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "To save exported clips to the library";
+				INFOPLIST_KEY_NSSiriUsageDescription = "To resume playback or create bookmarks";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				"INFOPLIST_KEY_UILaunchStoryboardName[sdk=appletv*]" = "";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 2027.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_IDENTIFIER)";
+				PRODUCT_MODULE_NAME = UpNext;
+				PRODUCT_NAME = UpNext;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				REGISTER_APP_GROUPS = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Screenshots;
 		};
 /* End XCBuildConfiguration section */
 
@@ -2450,16 +2453,6 @@
 				487F5C812D9D4F0D00056D08 /* Debug */,
 				5CD8E0534EEC77CDDEAFAB8E /* Screenshots */,
 				487F5C822D9D4F0D00056D08 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		F151F2E0534004D539A0E8D5 /* Build configuration list for PBXNativeTarget "UpNext" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				F1EC6717CB180C383B84B53B /* Debug */,
-				F1F6210BE281CD6BE57C0F64 /* Screenshots */,
-				F11ADE2F363A3084F5F59A33 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -2524,6 +2517,16 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		F151F2E0534004D539A0E8D5 /* Build configuration list for PBXNativeTarget "UpNext-iPhone" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F1EC6717CB180C383B84B53B /* Debug */,
+				F1F6210BE281CD6BE57C0F64 /* Screenshots */,
+				F11ADE2F363A3084F5F59A33 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -2574,27 +2577,12 @@
 			package = 4803081D2E5B7D6C0059DFA2 /* XCRemoteSwiftPackageReference "RichText" */;
 			productName = RichText;
 		};
-		F1F2B6C28A3085731D3F3CA1 /* RichText */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 4803081D2E5B7D6C0059DFA2 /* XCRemoteSwiftPackageReference "RichText" */;
-			productName = RichText;
-		};
 		4812C1033020000100000001 /* CloudKitSyncMonitor */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 4812C1043020000100000001 /* XCRemoteSwiftPackageReference "CloudKitSyncMonitor" */;
 			productName = CloudKitSyncMonitor;
 		};
-		F19A99E7C1C9CC68E3EB7E48 /* CloudKitSyncMonitor */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 4812C1043020000100000001 /* XCRemoteSwiftPackageReference "CloudKitSyncMonitor" */;
-			productName = CloudKitSyncMonitor;
-		};
 		485AEE7A30737DD300E5A889 /* ESADesignKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */;
-			productName = ESADesignKit;
-		};
-		F1F915653C808CEAAC9EE9CD /* ESADesignKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */;
 			productName = ESADesignKit;
@@ -2614,11 +2602,6 @@
 			package = 48C038ED2FF7806300343AF1 /* XCRemoteSwiftPackageReference "CloudDataPresence" */;
 			productName = CloudDataPresence;
 		};
-		F1943E6F19E08508D64B1A61 /* CloudDataPresence */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 48C038ED2FF7806300343AF1 /* XCRemoteSwiftPackageReference "CloudDataPresence" */;
-			productName = CloudDataPresence;
-		};
 		48C30C262E4B5B8200E51444 /* mp3ChapterReader */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 48CE1CF82FF2872400AD6067 /* XCRemoteSwiftPackageReference "mp3ChapterReader" */;
@@ -2628,6 +2611,26 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 48CE1CF82FF2872400AD6067 /* XCRemoteSwiftPackageReference "mp3ChapterReader" */;
 			productName = mp3ChapterReader;
+		};
+		F1943E6F19E08508D64B1A61 /* CloudDataPresence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 48C038ED2FF7806300343AF1 /* XCRemoteSwiftPackageReference "CloudDataPresence" */;
+			productName = CloudDataPresence;
+		};
+		F19A99E7C1C9CC68E3EB7E48 /* CloudKitSyncMonitor */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4812C1043020000100000001 /* XCRemoteSwiftPackageReference "CloudKitSyncMonitor" */;
+			productName = CloudKitSyncMonitor;
+		};
+		F1F2B6C28A3085731D3F3CA1 /* RichText */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 4803081D2E5B7D6C0059DFA2 /* XCRemoteSwiftPackageReference "RichText" */;
+			productName = RichText;
+		};
+		F1F915653C808CEAAC9EE9CD /* ESADesignKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */;
+			productName = ESADesignKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

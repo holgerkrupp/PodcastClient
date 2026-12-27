@@ -146,6 +146,10 @@ actor SharedImageRepository {
         return nil
     }
 
+    nonisolated private static func storedPixelSizes(serving maxPixelSize: CGFloat) -> [CGFloat] {
+        [maxPixelSize] + reusableSourcePixelSizes.filter { $0 > maxPixelSize }
+    }
+
     nonisolated static func cachedBlurredImage(for key: String) -> UIImage? {
         blurredMemoryCache.object(forKey: key as NSString)
     }
@@ -213,19 +217,11 @@ actor SharedImageRepository {
                 return image
             }
 
-            let loadResult = await self.imageData(for: url, profile: profile)
-            guard case .success(let data) = loadResult else { return nil }
-            guard let image = await Self.decode(data, maxPixelSize: maxPixelSize) else {
-                    await ArtworkRecoveryCoordinator.shared.recordFailure(
-                        Self.recoveryKey(for: url, profileID: profileID),
-                        failure: .invalidContent
-                    )
-                    if profile == nil {
-                        let request = URLRequest(url: url)
-                        URLCache.shared.removeCachedResponse(for: request)
-                    }
-                return nil
-            }
+            guard let (image, data) = await self.downloadedImage(
+                for: url,
+                maxPixelSize: maxPixelSize,
+                profile: profile
+            ) else { return nil }
 
             if let saveTo {
                 try? data.write(to: saveTo)
@@ -251,6 +247,77 @@ actor SharedImageRepository {
         let image = await task.value
         inFlightTasks[cacheKey] = nil
         return image
+    }
+
+    private func downloadedImage(
+        for url: URL,
+        maxPixelSize: CGFloat,
+        profile: PodcastAccessProfile?
+    ) async -> (image: UIImage, data: Data)? {
+        guard case .success(let data) = await imageData(for: url, profile: profile) else { return nil }
+        guard let image = await Self.decode(data, maxPixelSize: maxPixelSize) else {
+            await ArtworkRecoveryCoordinator.shared.recordFailure(
+                Self.recoveryKey(for: url, profileID: profile?.id),
+                failure: .invalidContent
+            )
+            if profile == nil {
+                URLCache.shared.removeCachedResponse(for: URLRequest(url: url))
+            }
+            return nil
+        }
+        return (image, data)
+    }
+
+    /// Makes sure a list row's cover, and its blurred background when
+    /// `blurRadius` is set, are on disk. The memory cache is left alone, so
+    /// filling a large library never evicts covers that are in use.
+    func storeRowArtworkOnDisk(
+        for url: URL,
+        coverPixelSize: CGFloat,
+        blurRadius: CGFloat?,
+        blurPixelSize: CGFloat,
+        profile: PodcastAccessProfile?
+    ) async {
+        guard url.isFileURL == false else { return }
+        let profile = Self.artworkProfile(profile)
+        let profileID = profile?.id
+        let cover = ArtworkDiskCache.Variant.image(maxPixelSize: coverPixelSize)
+
+        var hasCover = false
+        for size in Self.storedPixelSizes(serving: coverPixelSize) where hasCover == false {
+            hasCover = await ArtworkDiskCache.shared.contains(
+                url, variant: .image(maxPixelSize: size), profileID: profileID
+            )
+        }
+        var missingBlur: (radius: CGFloat, variant: ArtworkDiskCache.Variant)?
+        if let blurRadius {
+            let variant = ArtworkDiskCache.Variant.blurred(radius: blurRadius, maxPixelSize: blurPixelSize)
+            if await ArtworkDiskCache.shared.contains(url, variant: variant, profileID: profileID) == false {
+                missingBlur = (blurRadius, variant)
+            }
+        }
+        guard hasCover == false || missingBlur != nil else { return }
+
+        let image: UIImage?
+        if hasCover {
+            image = await Self.loadPersistedImage(for: url, maxPixelSize: coverPixelSize, profileID: profileID)
+        } else {
+            image = await downloadedImage(for: url, maxPixelSize: coverPixelSize, profile: profile)?.image
+            if let image {
+                await Self.persist(image, sourceURL: url, variant: cover, profileID: profileID)
+            }
+        }
+        guard let image, let missingBlur,
+              let blurred = await Self.blur(from: image, radius: missingBlur.radius, maxPixelSize: blurPixelSize) else {
+            return
+        }
+        await Self.persist(
+            blurred,
+            sourceURL: url,
+            variant: missingBlur.variant,
+            profileID: profileID,
+            isOpaque: Self.hasAlpha(image) == false
+        )
     }
 
     /// Uses a cache namespace that cannot be populated by the general-purpose decoder.
@@ -507,8 +574,7 @@ actor SharedImageRepository {
 
         // A larger stored variant (for example the 512 px row cover, or the
         // full-size one kept for downloaded episodes) serves smaller requests.
-        let sizes = [maxPixelSize] + reusableSourcePixelSizes.filter { $0 > maxPixelSize }
-        for size in sizes {
+        for size in storedPixelSizes(serving: maxPixelSize) {
             if let data = await ArtworkDiskCache.shared.cachedData(
                 for: url,
                 variant: .image(maxPixelSize: size),

@@ -319,13 +319,12 @@ struct PlayerPlaybackUtilitiesRow: View {
 
 private struct PlayerPlaybackSpeedControl: View {
     @Bindable private var player = Player.shared
-    @State private var showPlaybackSpeedSettings = false
     @State private var currentAudioSettings: PodcastSettings?
 
     var body: some View {
         playbackSpeedButton
-            .sheet(isPresented: $showPlaybackSpeedSettings) {
-                audioSpeedSettingsSheet
+            .sheet(item: $currentAudioSettings) { settings in
+                audioSpeedSettingsSheet(settings: settings)
             }
     }
 
@@ -333,7 +332,6 @@ private struct PlayerPlaybackSpeedControl: View {
         Button {
             PlayerOpeningPerformance.beginInteraction(.speedSheet)
             currentAudioSettings = player.audioSpeedSettingsModel()
-            showPlaybackSpeedSettings = true
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "gauge.with.dots.needle.50percent")
@@ -355,16 +353,14 @@ private struct PlayerPlaybackSpeedControl: View {
         player.playbackRate.formatted(.number.precision(.fractionLength(0...1))) + "x"
     }
 
-    private var audioSpeedSettingsSheet: some View {
+    private func audioSpeedSettingsSheet(settings: PodcastSettings) -> some View {
         NavigationStack {
             Form {
-                if let currentAudioSettings {
-                    AudioSpeedSettingsSection(
-                        settings: currentAudioSettings,
-                        scope: .currentPlayback,
-                        onChange: { player.applyAudioSpeedSettings(currentAudioSettings) }
-                    )
-                }
+                AudioSpeedSettingsSection(
+                    settings: settings,
+                    scope: .currentPlayback,
+                    onChange: { player.applyAudioSpeedSettings(settings) }
+                )
             }
             .navigationTitle("Audio & Speed")
 #if os(iOS)

@@ -657,6 +657,8 @@ class Player {
     private var transcriptPlaybackEligible = false
 #if !os(watchOS)
     private var currentAudioPlaybackProcessor: AudioPlaybackProcessor?
+    /// The item whose audio mix runs `currentAudioPlaybackProcessor`.
+    private weak var audioProcessedItem: AVPlayerItem?
 #endif
 
     var playbackRate: Float = 1.0 {
@@ -1107,6 +1109,11 @@ class Player {
     private var isFollowingRemoteSession = false
     private var remotePlaybackFollowRequested = false
     private var lastFollowedRemotePlaybackAt: Date?
+    /// Until then, playback that just started may still move to a position from
+    /// another device. Nil once the listener chose a position.
+    private var remoteCatchUpDeadline: Date?
+    private var playbackStartsAtChosenPosition = false
+    private var remoteSessionObserver: NSObjectProtocol?
     private var pendingPlaybackHandoffID: UUID?
     private var acceptedPlaybackHandoffIDs: [UUID] = []
     private var playbackContinuationPreparationGeneration: UInt64 = 0
@@ -1205,6 +1212,7 @@ class Player {
         addChangeSettingsObserver()
         addDownloadObserver()
         addArtworkConnectivityObserver()
+        observeRemotePlaybackSessions()
         installAdvertisementDetectionLifecycleObservers()
         Task{
             await waitForLibrary()
@@ -2147,6 +2155,7 @@ class Player {
         await flushSilenceGapTimeSaved()
 #if !os(watchOS)
         currentAudioPlaybackProcessor = nil
+        audioProcessedItem = nil
         item?.audioMix = nil
 #endif
     }
@@ -2168,10 +2177,9 @@ class Player {
         stopSilenceGapTimeSavedMeasurement()
         silenceGapReductionActive = false
         guard updateEngine, isPlaying else { return }
+        engine.adjustRateWhilePlaying(playbackRate)
         Task { [weak self] in
-            guard let self else { return }
-            await flushSilenceGapTimeSaved()
-            await engine.setRate(playbackRate)
+            await self?.flushSilenceGapTimeSaved()
         }
     }
 
@@ -2195,16 +2203,19 @@ class Player {
         silenceGapReductionActive = isActive
         guard isPlaying else { return }
 
-        let rate = isActive
-            ? AudioSilenceGapDetector.silenceReducedRate(for: playbackRate, level: silenceGapReductionLevel)
-            : playbackRate
+        // Speech follows the end of a pause, so nothing may delay this.
+        engine.adjustRateWhilePlaying(
+            isActive
+                ? AudioSilenceGapDetector.silenceReducedRate(for: playbackRate, level: silenceGapReductionLevel)
+                : playbackRate
+        )
 
-        Task { [weak self] in
-            guard let self else { return }
-            if isActive == false {
-                await flushSilenceGapTimeSaved()
+        // Pausing, stopping and changing episodes save the rest. Saving after
+        // every shortened pause would write to the library every few seconds.
+        if isActive == false, pendingSilenceGapTimeSavedSeconds >= 15 {
+            Task { [weak self] in
+                await self?.flushSilenceGapTimeSaved()
             }
-            await engine.setRate(rate)
         }
     }
 
@@ -2213,30 +2224,40 @@ class Player {
         shouldApply: () -> Bool = { true }
     ) async {
         guard shouldApply() else { return }
-        await resetPlaybackAudioProcessing(for: item)
-        guard shouldApply() else { return }
 #if !os(watchOS)
-        guard currentPlaybackSource != .liveRemote,
-              currentPlaybackUsesAlternateMedia == false,
-              currentPlaybackIsVideo == false,
-              reduceSilenceGapsEnabled || voiceEnhancementEnabled || equalizerPreset != .flat else {
+        let settings = AudioPlaybackProcessor.Settings(
+            reduceSilenceGapsEnabled: reduceSilenceGapsEnabled,
+            silenceGapReductionLevel: silenceGapReductionLevel,
+            voiceEnhancementEnabled: voiceEnhancementEnabled,
+            equalizerPreset: equalizerPreset
+        )
+        let shouldProcess = currentPlaybackSource != .liveRemote
+            && currentPlaybackUsesAlternateMedia == false
+            && currentPlaybackIsVideo == false
+            && settings.requiresProcessing
+
+        // Replacing the audio mix is audible, so adjust the installed one.
+        if shouldProcess, let currentAudioPlaybackProcessor, audioProcessedItem === item {
+            if reduceSilenceGapsEnabled == false { resetSilenceGapReduction() }
+            currentAudioPlaybackProcessor.update(settings: settings)
             return
         }
+#endif
+        // Return to normal speed first if this happens during a shortened pause.
+        resetSilenceGapReduction()
+        await resetPlaybackAudioProcessing(for: item)
+#if !os(watchOS)
+        guard shouldApply(), shouldProcess else { return }
 
         guard let audioTrack = try? await item.asset.loadTracks(withMediaType: .audio).first else {
             return
         }
         guard shouldApply() else { return }
 
-        let processor = AudioPlaybackProcessor(
-            reduceSilenceGapsEnabled: reduceSilenceGapsEnabled,
-            silenceGapReductionLevel: silenceGapReductionLevel,
-            voiceEnhancementEnabled: voiceEnhancementEnabled,
-            equalizerPreset: equalizerPreset
-        ) { [weak self] isReducing in
-            Task { @MainActor [weak self] in
-                self?.setSilenceGapReductionActive(isReducing)
-            }
+        let processor = AudioPlaybackProcessor(settings: settings) { [weak self, weak item] isReducing in
+            // Ignore a late report from an episode that is no longer playing.
+            guard let self, let item, audioProcessedItem === item else { return }
+            setSilenceGapReductionActive(isReducing)
         }
 
         guard let tap = processor.makeTap() else { return }
@@ -2246,8 +2267,9 @@ class Player {
 
         let audioMix = AVMutableAudioMix()
         audioMix.inputParameters = [parameters]
-        item.audioMix = audioMix
+        audioProcessedItem = item
         currentAudioPlaybackProcessor = processor
+        item.audioMix = audioMix
 #endif
     }
 
@@ -2816,6 +2838,7 @@ class Player {
             return
         }
         lastPublishedPlaybackSession = (episodeURL, position, isPlaying)
+        publishPlaybackBeacon(at: position)
         let now = Date()
         let previousHandledThrough = PlaybackSessionSyncPolicy.handledThrough
         PlaybackSessionSyncPolicy.handledThrough = now
@@ -2842,6 +2865,121 @@ class Player {
         }
         // A lost session is replaced by the next one, so no fallback is needed.
         try? await StoreSplitPortableWriteOutbox.shared.enqueue(.playbackSession(snapshot, now))
+    }
+
+    /// Hands the current position to iCloud without touching a database, so it
+    /// also works right before iOS suspends a paused player.
+    private func publishPlaybackBeacon(at position: Double) {
+        guard StoreDevelopmentConfiguration.splitStoresEnabled,
+              isPreviewingPlaybackContinuation == false,
+              currentPlaybackSource != .liveRemote,
+              currentPlaybackUsesAlternateMedia == false,
+              DeleteAllDataService.hasPendingLocalReset == false,
+              let episode = currentEpisode,
+              let episodeURL = currentEpisodeURL else { return }
+        let identity = episode.stableEpisodeIdentity
+        // An idle save repeats the session. A new date would make it look newer
+        // than what another device did in the meantime.
+        if let own = PlaybackSessionBeaconStore.own,
+           own.episodeKey == identity.key,
+           own.isPlaying == isPlaying,
+           abs(own.position - position) < 1 { return }
+        let seenThrough = [PlaybackSessionSyncPolicy.seenThrough, lastFollowedRemotePlaybackAt].compactMap { $0 }.max()
+        PlaybackSessionSyncPolicy.seenThrough = seenThrough
+        let accessKind = episode.podcast?.metaData?.accessKindRawValue
+        PlaybackSessionBeaconStore.publish(
+            PlaybackSessionBeacon(
+                resetGeneration: DeleteAllDataService.appliedGeneration,
+                feedURL: identity.feedURL,
+                episodeID: identity.episodeID,
+                episodeURL: episodeURL.absoluteString,
+                position: position,
+                isPlaying: isPlaying,
+                updatedAt: Date(),
+                knownThrough: seenThrough
+            ),
+            isPrivate: episodeURL.isLikelyPrivatePodcastURL
+                || episode.podcast?.feed?.isLikelyPrivatePodcastURL == true
+                || (accessKind != nil && accessKind != PodcastAccessKind.publicFeed.rawValue)
+        )
+    }
+
+    /// Every other device's last session, newest first.
+    private func remotePlaybackSessions() async -> [RemotePlaybackSession] {
+        let beacons = PlaybackSessionBeaconStore.others()
+        let deviceID = ListeningDeviceIdentity.current().id
+        guard let userState = ModelContainerManager.shared.preparedUserStateContainer else {
+            return PlaybackPositionPolicy.merged(rows: [:], beacons: beacons)
+        }
+        return await Task.detached(priority: .userInitiated) {
+            PlaybackPositionPolicy.merged(
+                rows: PlaybackSessionSyncPolicy.remoteSessions(in: userState, excludingDeviceID: deviceID),
+                beacons: beacons
+            )
+        }.value
+    }
+
+    /// The session of another device that `episode` should continue from.
+    /// Nil keeps `position`.
+    private func remoteContinuation(
+        for episode: Episode,
+        at position: Double,
+        in sessions: [RemotePlaybackSession]
+    ) -> RemotePlaybackSession? {
+        guard episode.metaData?.completionDate == nil else { return nil }
+        let key = episode.stableEpisodeIdentityKey
+        let own = PlaybackSessionBeaconStore.own.flatMap { $0.episodeKey == key ? $0.updatedAt : nil }
+        return PlaybackPositionPolicy.continuation(
+            from: sessions.filter {
+                $0.episodeKey == key
+                    && PlaybackSessionSyncPolicy.continuationPosition($0.position, duration: episode.duration) != nil
+            },
+            local: .init(
+                position: position,
+                updatedAt: own ?? episode.metaData?.lastPlayed ?? .distantPast,
+                knownThrough: [PlaybackSessionSyncPolicy.seenThrough, lastFollowedRemotePlaybackAt]
+                    .compactMap { $0 }.max()
+            )
+        )
+    }
+
+    private func noteRemoteSessionsConsidered(_ sessions: [RemotePlaybackSession], for episode: Episode) {
+        let key = episode.stableEpisodeIdentityKey
+        lastFollowedRemotePlaybackAt = (sessions.filter { $0.episodeKey == key }.map(\.updatedAt)
+            + [lastFollowedRemotePlaybackAt].compactMap { $0 }).max()
+    }
+
+    /// Playback can start before iCloud delivers what another device did last.
+    /// Moves on to that position shortly after the start, with the usual undo.
+    private func catchUpWithRemotePlaybackIfNeeded() async {
+        func isEligible() -> Bool {
+            isPlaying
+                && remoteCatchUpDeadline.map { $0 > .now } == true
+                && ordinaryEpisodeLoadRequest == nil
+                && isInSharedListeningSession == false
+                && currentPlaybackSource != .liveRemote
+                && currentPlaybackUsesAlternateMedia == false
+        }
+        guard isEligible(), let episode = currentEpisode else { return }
+        let action = localPlaybackActionGeneration
+        let sessions = await remotePlaybackSessions()
+        guard isEligible(),
+              action == localPlaybackActionGeneration,
+              currentEpisode === episode,
+              let session = remoteContinuation(for: episode, at: playPosition, in: sessions) else { return }
+        noteRemoteSessionsConsidered(sessions, for: episode)
+        await jumpTo(time: session.position)
+        await publishPlaybackSessionIfChanged()
+    }
+
+    private func observeRemotePlaybackSessions() {
+        remoteSessionObserver = NotificationCenter.default.addObserver(
+            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+            object: NSUbiquitousKeyValueStore.default,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in await self?.followRemotePlaybackSessionIfNeeded() }
+        }
     }
 
 #if os(iOS) || os(macOS) || os(visionOS)
@@ -2925,10 +3063,13 @@ class Player {
             remotePlaybackFollowRequested = true
             return
         }
-        guard StoreDevelopmentConfiguration.splitStoresEnabled,
-              let request = playbackContinuationRequest(),
-              let library = ModelContainerManager.shared.preparedContainer,
-              let userState = ModelContainerManager.shared.preparedUserStateContainer else { return }
+        guard StoreDevelopmentConfiguration.splitStoresEnabled else { return }
+        if isPlaying {
+            await catchUpWithRemotePlaybackIfNeeded()
+            return
+        }
+        guard let request = playbackContinuationRequest(),
+              let library = ModelContainerManager.shared.preparedContainer else { return }
         isFollowingRemoteSession = true
         defer {
             isFollowingRemoteSession = false
@@ -2938,22 +3079,35 @@ class Player {
             }
         }
 
-        let handledThrough = max(
+        let sessions = await remotePlaybackSessions()
+        guard let newest = sessions.first,
+              remotePlaybackFollowRequested == false,
+              isPlaybackContinuationRequestCurrent(request) else { return }
+
+        // The same episode is a question of position, not of which device was
+        // used last: pressing play here at an outdated position is newer, too.
+        if let episode = currentEpisode, episode.stableEpisodeIdentityKey == newest.episodeKey {
+            guard let session = remoteContinuation(for: episode, at: playPosition, in: sessions) else {
+                noteRemoteSessionsConsidered(sessions, for: episode)
+                return
+            }
+            if await preparePlaybackContinuation(
+                episodeID: episode.persistentModelID, position: session.position, request: request
+            ) {
+                noteRemoteSessionsConsidered(sessions, for: episode)
+            }
+            return
+        }
+
+        let session = newest
+        guard PlaybackSessionSyncPolicy.shouldFollow(session, handledThrough: max(
             PlaybackSessionSyncPolicy.handledThrough ?? .distantPast,
             lastFollowedRemotePlaybackAt ?? .distantPast
-        )
-        let deviceID = ListeningDeviceIdentity.current().id
-        let target = await Task.detached(priority: .userInitiated) { () -> (RemotePlaybackSession, PersistentIdentifier?)? in
-            guard let session = PlaybackSessionSyncPolicy.newestRemoteSession(in: userState, excludingDeviceID: deviceID),
-                  PlaybackSessionSyncPolicy.shouldFollow(session, handledThrough: handledThrough) else { return nil }
-            do {
-                let episodeID = try PlaybackSessionSyncPolicy.localEpisodeID(for: session, in: library)
-                return (session, episodeID)
-            } catch {
-                return nil
-            }
+        )) else { return }
+        let resolvedEpisodeID = await Task.detached(priority: .userInitiated) {
+            Result { try PlaybackSessionSyncPolicy.localEpisodeID(for: session, in: library) }
         }.value
-        guard let (session, episodeID) = target,
+        guard case .success(let episodeID) = resolvedEpisodeID,
               remotePlaybackFollowRequested == false,
               isPlaybackContinuationRequestCurrent(request),
               PlaybackSessionSyncPolicy.shouldFollow(session, handledThrough: PlaybackSessionSyncPolicy.handledThrough) else {
@@ -2974,7 +3128,13 @@ class Player {
             }
             return
         }
-        if await preparePlaybackContinuation(episodeID: episodeID, position: session.position, request: request) {
+        // The episode may have been played further here than on that device.
+        var position = session.position
+        if let episode: Episode = library.mainContext.existingModel(for: episodeID),
+           let localPosition = episode.metaData?.playPosition, localPosition > 0 {
+            position = remoteContinuation(for: episode, at: localPosition, in: sessions)?.position ?? localPosition
+        }
+        if await preparePlaybackContinuation(episodeID: episodeID, position: position, request: request) {
             lastFollowedRemotePlaybackAt = session.updatedAt
         }
     }
@@ -3099,6 +3259,7 @@ class Player {
         resetSilenceGapReduction(updateEngine: false)
 #if !os(watchOS)
         currentAudioPlaybackProcessor = nil
+        audioProcessedItem = nil
 #endif
         withdrawAdvertisementEvidence()
         ruleDerivedAdvertisementChapterIDs.removeAll()
@@ -3477,6 +3638,7 @@ class Player {
         await flushSilenceGapTimeSaved()
 #if !os(watchOS)
         currentAudioPlaybackProcessor = nil
+        audioProcessedItem = nil
 #endif
         lastProgressSaveDate = .distantPast
         isPreviewingPlaybackContinuation = false
@@ -3532,6 +3694,7 @@ class Player {
     ) async {
         if playbackOrigin == .restoration, playDirectly == false, pendingPlaybackHandoffID != nil { return }
         if playbackOrigin != .restoration { localPlaybackActionGeneration &+= 1 }
+        playbackStartsAtChosenPosition = time != nil
         pendingSiriMediaPlaybackSnapshot = nil
         playEpisodeRequestGeneration &+= 1
         let requestGeneration = playEpisodeRequestGeneration
@@ -3576,6 +3739,14 @@ class Player {
             ?? currentSkipProtectionOrigin()
         let fastSwitchUnloadSnapshot: EpisodeUnloadSnapshot?
         if let currentEpisodeURL, currentEpisodeURL != episodeURL {
+            // Credit shortened pauses to the episode they belong to, while its
+            // listening session is still the current one.
+            resetSilenceGapReduction()
+            let savedSeconds = pendingSilenceGapTimeSavedSeconds
+            pendingSilenceGapTimeSavedSeconds = 0
+            Task {
+                await playSessionTracker?.recordSilenceGapTimeSaved(savedSeconds, episodeURL: currentEpisodeURL)
+            }
             fastSwitchUnloadSnapshot = await snapshotCurrentEpisodeForFastSwitch(episodeURL: currentEpisodeURL)
         } else {
             fastSwitchUnloadSnapshot = nil
@@ -3741,7 +3912,7 @@ class Player {
             "playing episode \(episode.title) - playPosition \(String(describing: currentEpisode?.metaData?.playPosition)) maxPosition \(String(describing: currentEpisode?.metaData?.maxPlayposition)) snapshotPosition \(String(describing: snapshot?.playPosition))"
         )
         let inMemoryResumePosition = (previousEpisodeURL == episodeURL) ? playPosition : nil
-        let resumePosition = resolvedResumePosition(
+        var resumePosition = resolvedResumePosition(
             explicitTime: time,
             episodeDuration: currentEpisode?.duration,
             persistedPosition: cachedProgress?.playPosition ?? snapshot?.playPosition,
@@ -3755,6 +3926,14 @@ class Player {
             completionDate: episode.metaData?.completionDate,
             explicitlyReplayed: playDirectly && time == nil
         )
+        if playDirectly, time == nil, isInSharedListeningSession == false,
+           playback.usesAlternateMedia == false {
+            let sessions = PlaybackPositionPolicy.merged(rows: [:], beacons: PlaybackSessionBeaconStore.others())
+            if let session = remoteContinuation(for: episode, at: resumePosition, in: sessions) {
+                resumePosition = session.position
+                noteRemoteSessionsConsidered(sessions, for: episode)
+            }
+        }
         let targetStartTime = PlaybackTrimPolicy.initialPosition(
             resumePosition: resumePosition,
             introSkipSeconds: playbackTrim.introSkipSeconds,
@@ -4504,6 +4683,10 @@ class Player {
         reloadSkipDurations: Bool = true
     ) {
         isPreviewingPlaybackContinuation = false
+        if isPlaying == false {
+            remoteCatchUpDeadline = playbackStartsAtChosenPosition ? nil : Date.now.addingTimeInterval(60)
+            playbackStartsAtChosenPosition = false
+        }
         playbackHandoffRevision &+= 1
         unexpectedPauseReconciliationTask?.cancel()
         unexpectedPauseReconciliationTask = nil
@@ -4524,6 +4707,8 @@ class Player {
         updateNowPlayingInfo()
         Task { @MainActor in
             await PlayNextWidgetSync.publishPlaybackState()
+            // First, so an outdated position is not published as the newest one.
+            await catchUpWithRemotePlaybackIfNeeded()
             await publishPlaybackSessionIfChanged()
         }
         if reloadSkipDurations {
@@ -4575,6 +4760,7 @@ class Player {
         let pauseDuration = sanitizedPosition(engine.currentItemDuration())
         let pausedEpisode = currentPlaybackSource != .liveRemote && isPreviewingPlaybackContinuation == false
             ? currentEpisodeURL : nil
+        if pausedEpisode != nil { publishPlaybackBeacon(at: pausePosition) }
         let pauseSilenceGapTimeSaved = pendingSilenceGapTimeSavedSeconds
         if pausedEpisode != nil { pendingSilenceGapTimeSavedSeconds = 0 }
         if pauseDuration > 0,
@@ -4794,6 +4980,7 @@ class Player {
         guard currentPlaybackSource != .liveRemote else { return }
         localPlaybackActionGeneration &+= 1
         isPreviewingPlaybackContinuation = false
+        if isLoadingEpisodePosition == false { remoteCatchUpDeadline = nil }
         let safeTime = max(0, time)
         cancelChapterSleepTimerForManualSeekIfNeeded(to: safeTime)
         if protectLargeSeek,
@@ -5177,6 +5364,10 @@ class Player {
         if now.timeIntervalSince(lastProgressSaveDate) >= playbackPowerMode.progressSaveInterval {
             cacheCurrentPlaybackState()
             lastProgressSaveDate = now
+            // Covers a device that is still playing, or was closed while it did.
+            if PlaybackSessionBeaconStore.own.map({ now.timeIntervalSince($0.updatedAt) >= 120 }) ?? true {
+                publishPlaybackBeacon(at: sanitizedPosition(playPosition))
+            }
         }
     }
 
@@ -5540,6 +5731,7 @@ class Player {
         await flushSilenceGapTimeSaved()
 #if !os(watchOS)
         currentAudioPlaybackProcessor = nil
+        audioProcessedItem = nil
 #endif
         lastProgressSaveDate = .distantPast
 

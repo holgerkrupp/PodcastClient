@@ -256,6 +256,7 @@ struct UpcomingQueuePreview: View {
             forKey: PlaylistPreferenceKeys.selectedPlaylistID
         )
         navigation?.select(.queue)
+        navigation?.isPlayerPresented = false
     }
 
     private func makePlaylistActor(playlistID: UUID, container: ModelContainer) async -> PlaylistModelActor? {

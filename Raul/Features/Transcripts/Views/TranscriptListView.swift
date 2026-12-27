@@ -17,7 +17,13 @@ private struct TranscriptDisplayRow: Identifiable, Sendable {
     let endTime: TimeInterval?
 }
 
+extension EnvironmentValues {
+    /// Set where the transcript has no navigation bar for the match buttons.
+    @Entry var transcriptShowsInlineMatchButtons = false
+}
+
 struct TranscriptListView: View {
+    @Environment(\.transcriptShowsInlineMatchButtons) private var showsInlineMatchButtons
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
@@ -131,6 +137,12 @@ struct TranscriptListView: View {
 
                     TextField("Search transcript…", text: $searchText)
                         .textFieldStyle(.plain)
+
+                    if showsInlineMatchButtons, searchText.isEmpty == false, displayRows.isEmpty == false {
+                        HStack(spacing: 16) { matchButtons }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                    }
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -310,24 +322,29 @@ struct TranscriptListView: View {
             }
         }
         .toolbar {
-            if searchText.isEmpty == false, displayRows.isEmpty == false {
+            if showsInlineMatchButtons == false, searchText.isEmpty == false, displayRows.isEmpty == false {
                 ToolbarItemGroup(placement: .secondaryAction) {
-                    Button {
-                        moveSearchMatch(by: -1)
-                    } label: {
-                        Label("Previous match", systemImage: "chevron.up")
-                    }
-                    .accessibilityLabel("Previous transcript match")
-
-                    Button {
-                        moveSearchMatch(by: 1)
-                    } label: {
-                        Label("Next match", systemImage: "chevron.down")
-                    }
-                    .accessibilityLabel("Next transcript match")
+                    matchButtons
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var matchButtons: some View {
+        Button {
+            moveSearchMatch(by: -1)
+        } label: {
+            Label("Previous match", systemImage: "chevron.up")
+        }
+        .accessibilityLabel("Previous transcript match")
+
+        Button {
+            moveSearchMatch(by: 1)
+        } label: {
+            Label("Next match", systemImage: "chevron.down")
+        }
+        .accessibilityLabel("Next transcript match")
     }
 
     private func transcriptRow(_ row: TranscriptDisplayRow) -> some View {

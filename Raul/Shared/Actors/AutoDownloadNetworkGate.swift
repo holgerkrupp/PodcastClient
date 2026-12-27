@@ -20,7 +20,8 @@ enum AutoDownloadNetworkGate {
         }
     }
 
-    static func isOnWiFi() async -> Bool {
+    /// `allowsLowDataMode: false` also excludes Wi-Fi networks in Low Data Mode.
+    static func isOnWiFi(allowsLowDataMode: Bool = true) async -> Bool {
         await withCheckedContinuation { continuation in
             let monitor = NWPathMonitor()
             let queue = DispatchQueue(label: "AutoDownloadNetworkMonitor")
@@ -33,7 +34,8 @@ enum AutoDownloadNetworkGate {
                 let isWiFiLikeConnection = path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
                 monitor.cancel()
                 guard state.claim() else { return }
-                continuation.resume(returning: isConnected && isWiFiLikeConnection)
+                continuation.resume(returning: isConnected && isWiFiLikeConnection
+                    && (allowsLowDataMode || path.isConstrained == false))
             }
 
             monitor.start(queue: queue)

@@ -257,9 +257,10 @@ struct CoverImageView: View {
     private func cachedUIImage(for url: URL) -> UIImage? {
         // Keep body evaluation cheap. Disk-cache access and image decoding are
         // handled by SharedImageRepository from the asynchronous task below.
-        SharedImageRepository.cachedImage(
+        // A larger bitmap already decoded for another screen is just as good.
+        SharedImageRepository.reusableDecodedImage(
             for: url,
-            maxPixelSize: maxPixelSize,
+            atLeast: maxPixelSize,
             profileID: accessProfile?.id
         )
     }

@@ -1,171 +1,80 @@
 import Foundation
 
-final class SpokenWordEnhancer: @unchecked Sendable {
-    private struct ChannelState {
-        var highPassInput: Float = 0
-        var highPassOutput: Float = 0
-        var compressorEnvelope: Float = 0
-        var limiterGain: Float = 1
+/// Works out how much a voice should be turned up or down.
+///
+/// It sees one power value per block, averaged over all channels, and answers
+/// with one gain for all of them, so the stereo image never moves.
+struct SpokenWordLeveler {
+    private(set) var levelGainDecibels: Float = 0
+
+    private let blockDuration: Float
+    private var gatePower: Float = 0
+    private var speechPower = Self.power(Self.targetDecibels)
+    private var referenceDecibels = Self.targetDecibels
+    private var compressorPower: Float = 0
+
+    private static let targetDecibels: Float = -18
+    private static let gateRangeDecibels: Float = 20
+    private static let absoluteGateDecibels: Float = -60
+    private static let gainRangeDecibels: ClosedRange<Float> = -9...12
+    private static let compressorThresholdDecibels: Float = -16
+    private static let compressorKneeDecibels: Float = 8
+    private static let compressorRatio: Float = 2.5
+    /// Restores the average level the compressor takes away.
+    private static let makeupDecibels: Float = 1.5
+
+    init(blockDuration: Double) {
+        self.blockDuration = Float(blockDuration)
     }
 
-    private let sampleRate: Float
-    private let channelCount: Int
-    private let highPassCoefficient: Float
-    private let loudnessCoefficient: Float
-    private let compressorAttackCoefficient: Float
-    private let compressorReleaseCoefficient: Float
-    private let limiterReleaseCoefficient: Float
-    private let gainIncreaseCoefficient: Float
-    private let gainReductionCoefficient: Float
-    private var channelStates: [ChannelState]
+    mutating func gainDecibels(forBlockPower power: Float) -> Float {
+        gatePower += smoothing(0.05) * (power - gatePower)
 
-    private var measuredPower: Float
-    private(set) var currentGain: Float = 1
+        let gate = max(Self.absoluteGateDecibels, referenceDecibels - Self.gateRangeDecibels)
+        if Self.decibels(gatePower) > gate {
+            speechPower += smoothing(power < speechPower ? 0.25 : 0.4) * (power - speechPower)
+            let speech = Self.decibels(speechPower)
+            referenceDecibels += smoothing(speech > referenceDecibels ? 0.5 : 3) * (speech - referenceDecibels)
 
-    private static let targetLevelDecibels: Float = -18
-    private static let silenceGateDecibels: Float = -55
-    private static let maximumGainDecibels: Float = 12
-    private static let minimumGainDecibels: Float = -6
-    private static let compressorThresholdDecibels: Float = -12
-    private static let compressorRatio: Float = 2.25
-    private static let limiterCeilingDecibels: Float = -1
-
-    init(sampleRate: Double, channelCount: Int) {
-        self.sampleRate = Float(max(sampleRate, 8_000))
-        self.channelCount = max(channelCount, 1)
-        channelStates = Array(repeating: ChannelState(), count: self.channelCount)
-
-        let targetAmplitude = Self.amplitude(forDecibels: Self.targetLevelDecibels)
-        measuredPower = targetAmplitude * targetAmplitude
-
-        highPassCoefficient = Self.highPassCoefficient(
-            cutoff: 80,
-            sampleRate: self.sampleRate
-        )
-        loudnessCoefficient = Self.smoothingCoefficient(
-            duration: 0.4,
-            sampleRate: self.sampleRate,
-            channelCount: self.channelCount
-        )
-        compressorAttackCoefficient = Self.smoothingCoefficient(
-            duration: 0.025,
-            sampleRate: self.sampleRate,
-            channelCount: 1
-        )
-        compressorReleaseCoefficient = Self.smoothingCoefficient(
-            duration: 0.3,
-            sampleRate: self.sampleRate,
-            channelCount: 1
-        )
-        limiterReleaseCoefficient = Self.smoothingCoefficient(
-            duration: 0.1,
-            sampleRate: self.sampleRate,
-            channelCount: 1
-        )
-        gainIncreaseCoefficient = Self.smoothingCoefficient(
-            duration: 2.5,
-            sampleRate: self.sampleRate,
-            channelCount: self.channelCount
-        )
-        gainReductionCoefficient = Self.smoothingCoefficient(
-            duration: 0.35,
-            sampleRate: self.sampleRate,
-            channelCount: self.channelCount
-        )
-    }
-
-    func reset() {
-        channelStates = Array(repeating: ChannelState(), count: channelCount)
-        let targetAmplitude = Self.amplitude(forDecibels: Self.targetLevelDecibels)
-        measuredPower = targetAmplitude * targetAmplitude
-        currentGain = 1
-    }
-
-    func process(sample: Float, channel: Int) -> Float {
-        let channelIndex = min(max(channel, 0), channelStates.count - 1)
-        var state = channelStates[channelIndex]
-
-        let highPassed = highPassCoefficient * (
-            state.highPassOutput + sample - state.highPassInput
-        )
-        state.highPassInput = sample
-        state.highPassOutput = highPassed
-
-        let samplePower = highPassed * highPassed
-        measuredPower += loudnessCoefficient * (samplePower - measuredPower)
-
-        let measuredAmplitude = sqrt(max(measuredPower, 0.000_000_001))
-        if measuredAmplitude >= Self.amplitude(forDecibels: Self.silenceGateDecibels) {
-            let desiredGain = min(
-                Self.amplitude(forDecibels: Self.maximumGainDecibels),
-                max(
-                    Self.amplitude(forDecibels: Self.minimumGainDecibels),
-                    Self.amplitude(forDecibels: Self.targetLevelDecibels) / measuredAmplitude
-                )
+            let desired = min(
+                Self.gainRangeDecibels.upperBound,
+                max(Self.gainRangeDecibels.lowerBound, Self.targetDecibels - speech)
             )
-            let coefficient = desiredGain < currentGain
-                ? gainReductionCoefficient
-                : gainIncreaseCoefficient
-            currentGain += coefficient * (desiredGain - currentGain)
-        }
-
-        var output = highPassed * currentGain
-        let absoluteOutput = abs(output)
-        let envelopeCoefficient = absoluteOutput > state.compressorEnvelope
-            ? compressorAttackCoefficient
-            : compressorReleaseCoefficient
-        state.compressorEnvelope += envelopeCoefficient * (
-            absoluteOutput - state.compressorEnvelope
-        )
-
-        let compressorThreshold = Self.amplitude(
-            forDecibels: Self.compressorThresholdDecibels
-        )
-        if state.compressorEnvelope > compressorThreshold {
-            let envelopeDecibels = Self.decibels(forAmplitude: state.compressorEnvelope)
-            let compressedDecibels = Self.compressorThresholdDecibels
-                + (envelopeDecibels - Self.compressorThresholdDecibels)
-                / Self.compressorRatio
-            let gainReduction = Self.amplitude(
-                forDecibels: compressedDecibels - envelopeDecibels
-            )
-            output *= gainReduction
-        }
-
-        let limiterCeiling = Self.amplitude(forDecibels: Self.limiterCeilingDecibels)
-        let requiredLimiterGain = abs(output) > limiterCeiling
-            ? limiterCeiling / max(abs(output), 0.000_001)
-            : 1
-        if requiredLimiterGain < state.limiterGain {
-            state.limiterGain = requiredLimiterGain
+            // Follow a change of speaker quickly, but not the rhythm of a sentence.
+            let error = desired - levelGainDecibels
+            let timeConstant: Float = error < 0 ? 0.3 : (error > 5 ? 0.5 : 2)
+            levelGainDecibels += smoothing(timeConstant) * error
         } else {
-            state.limiterGain += limiterReleaseCoefficient * (1 - state.limiterGain)
+            // A pause: hold the gain instead of turning up the room noise, but
+            // slowly become willing to follow a much quieter recording.
+            referenceDecibels = max(Self.absoluteGateDecibels, referenceDecibels - blockDuration)
         }
-        output *= state.limiterGain
 
-        channelStates[channelIndex] = state
-        return min(limiterCeiling, max(-limiterCeiling, output))
+        let leveledPower = power * Self.power(levelGainDecibels)
+        compressorPower += smoothing(leveledPower > compressorPower ? 0.005 : 0.12)
+            * (leveledPower - compressorPower)
+        return levelGainDecibels + Self.makeupDecibels
+            - Self.compression(forLevel: Self.decibels(compressorPower))
     }
 
-    private static func amplitude(forDecibels decibels: Float) -> Float {
-        pow(10, decibels / 20)
+    private static func compression(forLevel level: Float) -> Float {
+        let over = level - compressorThresholdDecibels
+        let slope = 1 - 1 / compressorRatio
+        let halfKnee = compressorKneeDecibels / 2
+        if over <= -halfKnee { return 0 }
+        if over >= halfKnee { return slope * over }
+        return slope * (over + halfKnee) * (over + halfKnee) / (2 * compressorKneeDecibels)
     }
 
-    private static func decibels(forAmplitude amplitude: Float) -> Float {
-        20 * log10(max(amplitude, 0.000_001))
+    private func smoothing(_ timeConstant: Float) -> Float {
+        1 - exp(-blockDuration / timeConstant)
     }
 
-    private static func smoothingCoefficient(
-        duration: Float,
-        sampleRate: Float,
-        channelCount: Int
-    ) -> Float {
-        1 - exp(-1 / max(duration * sampleRate * Float(channelCount), 1))
+    private static func power(_ decibels: Float) -> Float {
+        pow(10, decibels / 10)
     }
 
-    private static func highPassCoefficient(cutoff: Float, sampleRate: Float) -> Float {
-        let timeConstant = 1 / (2 * Float.pi * cutoff)
-        let sampleDuration = 1 / sampleRate
-        return timeConstant / (timeConstant + sampleDuration)
+    private static func decibels(_ power: Float) -> Float {
+        10 * log10(max(power, 1e-12))
     }
 }

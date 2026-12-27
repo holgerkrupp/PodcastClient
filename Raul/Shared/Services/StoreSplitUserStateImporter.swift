@@ -1040,6 +1040,18 @@ actor StoreSplitUserStateImporter {
                     continue
                 }
 
+                // Read before the furthest point is merged below.
+                let local = PlaybackPositionPolicy.SavedState(
+                    position: metadata.playPosition ?? 0,
+                    furthest: metadata.maxPlayposition ?? 0,
+                    isPlayed: metadata.completionDate != nil
+                )
+                let remote = PlaybackPositionPolicy.SavedState(
+                    position: state.playPosition,
+                    furthest: state.maxPlayPosition,
+                    isPlayed: state.isPlayed
+                )
+
                 // Monotonic fields always merge upwards: the furthest point a
                 // user ever reached is not something a second device can undo.
                 setIfChanged(
@@ -1058,13 +1070,22 @@ actor StoreSplitUserStateImporter {
                 // applying it would roll the user back. Skip it and let the
                 // dual-write publish the local value instead.
                 guard isRemoteStateNewer(state, than: metadata) else {
+                    // Playback started here before this position had arrived.
+                    if PlaybackPositionPolicy.isProgress(remote, unknownTo: local) {
+                        setIfChanged(metadata, \.playPosition, state.playPosition)
+                    }
                     result.episodeStatesApplied += 1
                     continue
                 }
 
-                setIfChanged(metadata, \.playPosition, max(0, state.playPosition))
-                setIfChanged(metadata, \.stateUpdatedAt, state.updatedAt)
-                setIfChanged(metadata, \.lastPlayed, state.lastPlayedAt)
+                // Another device pressed play before it had received this
+                // position. Its date must not be adopted either: the local
+                // position is still to be published over it.
+                if PlaybackPositionPolicy.isProgress(local, unknownTo: remote) == false {
+                    setIfChanged(metadata, \.playPosition, max(0, state.playPosition))
+                    setIfChanged(metadata, \.stateUpdatedAt, state.updatedAt)
+                    setIfChanged(metadata, \.lastPlayed, state.lastPlayedAt)
+                }
                 setIfChanged(metadata, \.firstListenDate, state.firstPlayedAt)
                 setIfChanged(metadata, \.completionDate, state.completedAt)
                 setIfChanged(metadata, \.archivedAt, state.archivedAt)

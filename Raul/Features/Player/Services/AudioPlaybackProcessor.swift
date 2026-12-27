@@ -3,133 +3,65 @@ import AVFAudio
 import CoreAudio
 import Foundation
 import MediaToolbox
+import os
 
 #if !os(watchOS)
-private struct EqualizerBiquad {
-    let b0: Float
-    let b1: Float
-    let b2: Float
-    let a1: Float
-    let a2: Float
-
-    static func shelf(frequency: Double, gainDecibels: Double, sampleRate: Double, high: Bool) -> Self {
-        guard abs(gainDecibels) > 0.01 else { return .identity }
-        let a = pow(10, gainDecibels / 40)
-        let omega = 2 * Double.pi * frequency / max(sampleRate, 8_000)
-        let cosine = cos(omega)
-        let sine = sin(omega)
-        let alpha = sine / 2 * sqrt(2)
-        let beta = 2 * sqrt(a) * alpha
-        let raw: (Double, Double, Double, Double, Double, Double)
-        if high {
-            raw = (
-                a * ((a + 1) + (a - 1) * cosine + beta),
-                -2 * a * ((a - 1) + (a + 1) * cosine),
-                a * ((a + 1) + (a - 1) * cosine - beta),
-                (a + 1) - (a - 1) * cosine + beta,
-                2 * ((a - 1) - (a + 1) * cosine),
-                (a + 1) - (a - 1) * cosine - beta
-            )
-        } else {
-            raw = (
-                a * ((a + 1) - (a - 1) * cosine + beta),
-                2 * a * ((a - 1) - (a + 1) * cosine),
-                a * ((a + 1) - (a - 1) * cosine - beta),
-                (a + 1) + (a - 1) * cosine + beta,
-                -2 * ((a - 1) + (a + 1) * cosine),
-                (a + 1) + (a - 1) * cosine - beta
-            )
-        }
-        guard raw.3.isFinite, abs(raw.3) > 0.000_001 else { return .identity }
-        return Self(
-            b0: Float(raw.0 / raw.3), b1: Float(raw.1 / raw.3), b2: Float(raw.2 / raw.3),
-            a1: Float(raw.4 / raw.3), a2: Float(raw.5 / raw.3)
-        )
-    }
-
-    static let identity = Self(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0)
-}
-
-private struct EqualizerFilterState {
-    var x1: Float = 0
-    var x2: Float = 0
-    var y1: Float = 0
-    var y2: Float = 0
-
-    mutating func process(_ input: Float, coefficients: EqualizerBiquad) -> Float {
-        let output = coefficients.b0 * input + coefficients.b1 * x1 + coefficients.b2 * x2
-            - coefficients.a1 * y1 - coefficients.a2 * y2
-        x2 = x1
-        x1 = input
-        y2 = y1
-        y1 = output
-        return output
-    }
-}
-
-final class EqualizerDSP {
-    private let preset: EqualizerPreset
-    private var lowStates: [EqualizerFilterState]
-    private var highStates: [EqualizerFilterState]
-    private let low: EqualizerBiquad
-    private let high: EqualizerBiquad
-
-    init(preset: EqualizerPreset, sampleRate: Double, channelCount: Int) {
-        self.preset = preset
-        let channels = max(channelCount, 1)
-        lowStates = Array(repeating: EqualizerFilterState(), count: channels)
-        highStates = Array(repeating: EqualizerFilterState(), count: channels)
-        let gains: (Double, Double)
-        switch preset {
-        case .flat: gains = (0, 0)
-        case .speechClarity: gains = (-2.5, 2.5)
-        case .warm: gains = (2, -1)
-        case .bassCut: gains = (-6, 0)
-        }
-        low = .shelf(frequency: 140, gainDecibels: gains.0, sampleRate: sampleRate, high: false)
-        high = .shelf(frequency: 3_000, gainDecibels: gains.1, sampleRate: sampleRate, high: true)
-    }
-
-    func process(_ sample: Float, channel: Int) -> Float {
-        guard preset != .flat else { return sample }
-        let index = min(max(channel, 0), lowStates.count - 1)
-        let lowPassed = lowStates[index].process(sample, coefficients: low)
-        let equalized = highStates[index].process(lowPassed, coefficients: high)
-        let ceiling: Float = 0.891_250_9
-        return min(ceiling, max(-ceiling, equalized))
-    }
-}
-
+/// Runs voice enhancement, the equalizer and pause detection on the audio of
+/// one player item.
+///
+/// The tap's callbacks own all processing state: MediaToolbox never overlaps
+/// prepare, process and unprepare. Settings are the only thing other threads
+/// touch, behind a lock the audio thread tries but never waits for. That is
+/// what makes `@unchecked Sendable` safe here.
 final class AudioPlaybackProcessor: @unchecked Sendable {
+    struct Settings: Equatable, Sendable {
+        var reduceSilenceGapsEnabled: Bool
+        var silenceGapReductionLevel: SilenceGapReductionLevel
+        var voiceEnhancementEnabled: Bool
+        var equalizerPreset: EqualizerPreset = .flat
+
+        var requiresProcessing: Bool {
+            reduceSilenceGapsEnabled || voiceEnhancementEnabled || equalizerPreset != .flat
+        }
+
+        fileprivate var chainSettings: SpeechAudioChain.Settings {
+            .init(voiceEnhancementEnabled: voiceEnhancementEnabled, equalizerPreset: equalizerPreset)
+        }
+    }
+
 #if DEBUG
     var streamAudioProbe: StreamAudioProbe?
 #endif
-    var reduceSilenceGapsEnabled: Bool
-    let silenceGapReductionLevel: SilenceGapReductionLevel
-    var voiceEnhancementEnabled: Bool
-    let equalizerPreset: EqualizerPreset
-    var onSilenceReductionChanged: (@Sendable (Bool) -> Void)?
 
+    private let requestedSettings: OSAllocatedUnfairLock<Settings>
+    private let onSilenceReductionChanged: (@MainActor @Sendable (Bool) -> Void)?
+
+    // Owned by the tap callbacks.
+    private var settings: Settings
     private var detector: AudioSilenceGapDetector
-    private let stateQueue = DispatchQueue(label: "de.holgerkrupp.upnext.audio-playback-processor")
-    private var tap: MTAudioProcessingTap?
+    private var levelMeter: SilenceLevelMeter?
+    private var chain: SpeechAudioChain?
     private var processingFormat: AudioStreamBasicDescription?
-    private var spokenWordEnhancer: SpokenWordEnhancer?
-    private var equalizer: EqualizerDSP?
+    private var scratch: UnsafeMutableBufferPointer<Float>?
+    private var channelCount = 1
 
     init(
-        reduceSilenceGapsEnabled: Bool,
-        silenceGapReductionLevel: SilenceGapReductionLevel,
-        voiceEnhancementEnabled: Bool,
-        equalizerPreset: EqualizerPreset = .flat,
-        onSilenceReductionChanged: (@Sendable (Bool) -> Void)? = nil
+        settings: Settings,
+        onSilenceReductionChanged: (@MainActor @Sendable (Bool) -> Void)? = nil
     ) {
-        self.reduceSilenceGapsEnabled = reduceSilenceGapsEnabled
-        self.silenceGapReductionLevel = silenceGapReductionLevel
-        self.voiceEnhancementEnabled = voiceEnhancementEnabled
-        self.equalizerPreset = equalizerPreset
+        requestedSettings = OSAllocatedUnfairLock(initialState: settings)
+        self.settings = settings
         self.onSilenceReductionChanged = onSilenceReductionChanged
-        detector = AudioSilenceGapDetector(level: silenceGapReductionLevel)
+        detector = AudioSilenceGapDetector(level: settings.silenceGapReductionLevel)
+    }
+
+    deinit {
+        scratch?.deallocate()
+    }
+
+    /// Takes effect with the next audio buffer, without interrupting playback.
+    func update(settings: Settings) {
+        requestedSettings.withLock { $0 = settings }
     }
 
     func makeTap(useMixedOutput: Bool = false) -> MTAudioProcessingTap? {
@@ -162,116 +94,187 @@ final class AudioPlaybackProcessor: @unchecked Sendable {
             return nil
         }
 
-        tap = newTap
         return newTap
     }
 
-    fileprivate func prepare(processingFormat: AudioStreamBasicDescription) {
-        stateQueue.sync {
-            self.processingFormat = processingFormat
-            spokenWordEnhancer = voiceEnhancementEnabled
-                ? SpokenWordEnhancer(
-                    sampleRate: processingFormat.mSampleRate,
-                    channelCount: Int(processingFormat.mChannelsPerFrame)
-                )
-                : nil
-            equalizer = equalizerPreset == .flat ? nil : EqualizerDSP(
-                preset: equalizerPreset,
-                sampleRate: processingFormat.mSampleRate,
-                channelCount: Int(processingFormat.mChannelsPerFrame)
-            )
-            _ = detector.reset()
-        }
+    fileprivate func prepare(maxFrames: Int, processingFormat: AudioStreamBasicDescription) {
+        adoptRequestedSettings()
+        self.processingFormat = processingFormat
+        channelCount = max(Int(processingFormat.mChannelsPerFrame), 1)
+        chain = SpeechAudioChain(
+            settings: settings.chainSettings,
+            sampleRate: processingFormat.mSampleRate,
+            channelCount: channelCount
+        )
+        levelMeter = SilenceLevelMeter(
+            sampleRate: processingFormat.mSampleRate,
+            channelCount: channelCount
+        )
+        scratch?.deallocate()
+        scratch = .allocate(capacity: max(maxFrames, 1) * channelCount)
+        scratch?.initialize(repeating: 0)
+        endSilenceReduction()
     }
 
     fileprivate func unprepare() {
-        stateQueue.async { [weak self] in
-            guard let self else { return }
-            spokenWordEnhancer?.reset()
-            if let changed = detector.reset() {
-                notifySilenceReductionChanged(changed)
-            }
-        }
+        endSilenceReduction()
+        chain = nil
+        levelMeter = nil
+        scratch?.deallocate()
+        scratch = nil
     }
 
     fileprivate func process(
         numberFrames: CMItemCount,
         bufferList: UnsafeMutablePointer<AudioBufferList>,
-        timeRange: CMTimeRange
+        timeRange: CMTimeRange,
+        isDiscontinuous: Bool
     ) {
-        let sampleCount = Int(numberFrames)
-        let (format, enhancer, equalizer) = stateQueue.sync {
-            (processingFormat, spokenWordEnhancer, equalizer)
-        }
-        guard sampleCount > 0,
-              let format else { return }
-
-        var rmsAccumulator: Float = 0
-        var rmsSampleCount = 0
+        guard numberFrames > 0, let format = processingFormat else { return }
+        adoptRequestedSettings()
+        if isDiscontinuous { chain?.resetSignalHistory() }
 
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
-        var channelOffset = 0
-        for buffer in buffers {
-            guard let data = buffer.mData else { continue }
-            let byteCount = Int(buffer.mDataByteSize)
-            guard byteCount > 0 else { continue }
-            let channelsInBuffer = max(Int(buffer.mNumberChannels), 1)
-
-            let formatFlags = format.mFormatFlags
-            let isFloat = (formatFlags & kAudioFormatFlagIsFloat) != 0
-            let isSignedInteger = (formatFlags & kAudioFormatFlagIsSignedInteger) != 0
-
-            if isFloat, format.mBitsPerChannel == 32 {
-                let samples = data.bindMemory(to: Float.self, capacity: byteCount / MemoryLayout<Float>.size)
-                let count: Int = byteCount / MemoryLayout<Float>.size
-                for index in 0..<count {
-                    var sample: Float = samples[index]
-                    rmsAccumulator += sample * sample
-                    rmsSampleCount += 1
-                    let channel = channelOffset + Int(index % channelsInBuffer)
-                    if let equalizer { sample = equalizer.process(sample, channel: channel) }
-                    if let enhancer { sample = enhancer.process(sample: sample, channel: channel) }
-                    samples[index] = sample
-                }
-            } else if isSignedInteger, format.mBitsPerChannel == 16 {
-                let samples = data.bindMemory(to: Int16.self, capacity: byteCount / MemoryLayout<Int16>.size)
-                let count: Int = byteCount / MemoryLayout<Int16>.size
-                for index in 0..<count {
-                    let normalized: Float = Float(samples[index]) / Float(Int16.max)
-                    rmsAccumulator += normalized * normalized
-                    rmsSampleCount += 1
-                    let channel = channelOffset + Int(index % channelsInBuffer)
-                    var processed = normalized
-                    if let equalizer { processed = equalizer.process(processed, channel: channel) }
-                    if let enhancer { processed = enhancer.process(sample: processed, channel: channel) }
-                    samples[index] = Int16(max(Float(Int16.min), min(Float(Int16.max), processed * Float(Int16.max))))
-                }
-            }
-            channelOffset += channelsInBuffer
+        if format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32 {
+            process(
+                buffers, frameCount: Int(numberFrames), sampleType: Float.self,
+                load: { $0 }, store: { $0 }
+            )
+        } else if format.mFormatFlags & kAudioFormatFlagIsSignedInteger != 0, format.mBitsPerChannel == 16 {
+            process(
+                buffers, frameCount: Int(numberFrames), sampleType: Int16.self,
+                load: { Float($0) / 32_768 },
+                store: { Int16(max(-32_768, min(32_767, ($0 * 32_768).rounded()))) }
+            )
         }
 
 #if DEBUG
-        streamAudioProbe?.capture(bufferList, frames: sampleCount, format: format, timeRange: timeRange)
+        streamAudioProbe?.capture(bufferList, frames: Int(numberFrames), format: format, timeRange: timeRange)
 #endif
+    }
 
-        guard reduceSilenceGapsEnabled, rmsSampleCount > 0 else { return }
+    /// Gathers the tap's planar or interleaved samples into interleaved floats,
+    /// because leveling needs all channels of a frame at once.
+    @inline(__always)
+    private func process<Sample>(
+        _ buffers: UnsafeMutableAudioBufferListPointer,
+        frameCount: Int,
+        sampleType: Sample.Type,
+        load: (Sample) -> Float,
+        store: (Float) -> Sample
+    ) {
+        guard let scratch, let samples = scratch.baseAddress, let chain else { return }
+        let capacity = scratch.count / channelCount
+        let writesBack = settings.chainSettings.isBypassed == false
+        let wasReducingSilence = detector.isReducingSilence
 
-        let rms = sqrt(rmsAccumulator / Float(rmsSampleCount))
-        let decibels = rms > 0 ? (20 * log10(rms)) : -120
-        let duration = Double(numberFrames) / max(Double(format.mSampleRate), 1)
-
-        stateQueue.async { [weak self] in
-            guard let self,
-                  let changed = detector.observe(decibels: decibels, duration: duration) else {
-                return
+        var firstFrame = 0
+        while firstFrame < frameCount {
+            let count = min(capacity, frameCount - firstFrame)
+            samples.update(repeating: 0, count: count * channelCount)
+            forEachChannel(in: buffers, sampleType: sampleType, frameCount: frameCount) { source, stride, channel in
+                for frame in 0..<count {
+                    samples[frame * channelCount + channel] = load(source[(firstFrame + frame) * stride])
+                }
             }
-            notifySilenceReductionChanged(changed)
+
+            if settings.reduceSilenceGapsEnabled {
+                levelMeter?.measure(samples, frameCount: count) { decibels in
+                    _ = detector.observe(decibels: decibels, duration: AudioSilenceGapDetector.windowDuration)
+                }
+            }
+
+            if writesBack {
+                chain.process(samples, frameCount: count)
+                forEachChannel(in: buffers, sampleType: sampleType, frameCount: frameCount) { target, stride, channel in
+                    for frame in 0..<count {
+                        target[(firstFrame + frame) * stride] = store(samples[frame * channelCount + channel])
+                    }
+                }
+            }
+            firstFrame += count
+        }
+
+        if detector.isReducingSilence != wasReducingSilence {
+            notifySilenceReductionChanged(detector.isReducingSilence)
         }
     }
 
+    @inline(__always)
+    private func forEachChannel<Sample>(
+        in buffers: UnsafeMutableAudioBufferListPointer,
+        sampleType: Sample.Type,
+        frameCount: Int,
+        _ body: (UnsafeMutablePointer<Sample>, _ stride: Int, _ channel: Int) -> Void
+    ) {
+        var channel = 0
+        for buffer in buffers {
+            let stride = max(Int(buffer.mNumberChannels), 1)
+            defer { channel += stride }
+            guard let data = buffer.mData,
+                  Int(buffer.mDataByteSize) >= frameCount * stride * MemoryLayout<Sample>.stride else { continue }
+            let samples = data.assumingMemoryBound(to: sampleType)
+            for offset in 0..<stride where channel + offset < channelCount {
+                body(samples + offset, stride, channel + offset)
+            }
+        }
+    }
+
+    private func adoptRequestedSettings() {
+        guard let requested = requestedSettings.withLockIfAvailable({ $0 }), requested != settings else { return }
+        settings = requested
+        chain?.settings = requested.chainSettings
+        detector.level = requested.silenceGapReductionLevel
+        if requested.reduceSilenceGapsEnabled == false { endSilenceReduction() }
+    }
+
+    private func endSilenceReduction() {
+        if let changed = detector.reset() { notifySilenceReductionChanged(changed) }
+    }
+
+    /// The main queue, unlike separate tasks, guarantees that the start and end
+    /// of a pause arrive in order.
     private func notifySilenceReductionChanged(_ isReducing: Bool) {
-        DispatchQueue.main.async { [onSilenceReductionChanged] in
-            onSilenceReductionChanged?(isReducing)
+        guard let onSilenceReductionChanged else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { onSilenceReductionChanged(isReducing) }
+        }
+    }
+}
+
+/// Measures the level of short windows, ignoring low rumble that would hide pauses.
+private struct SilenceLevelMeter {
+    private let rumbleFilter: AudioBiquad
+    private let windowFrames: Int
+    private let channelCount: Int
+    private var states: [AudioBiquadState]
+    private var power: Float = 0
+    private var frames = 0
+
+    init(sampleRate: Double, channelCount: Int) {
+        rumbleFilter = .highPass(frequency: 120, sampleRate: sampleRate)
+        windowFrames = max(1, Int(sampleRate * AudioSilenceGapDetector.windowDuration))
+        self.channelCount = channelCount
+        states = Array(repeating: AudioBiquadState(), count: channelCount)
+    }
+
+    mutating func measure(
+        _ samples: UnsafeMutablePointer<Float>,
+        frameCount: Int,
+        onWindow: (_ decibels: Float) -> Void
+    ) {
+        for frame in 0..<frameCount {
+            for channel in 0..<channelCount {
+                let sample = samples[frame * channelCount + channel]
+                let filtered = Float(states[channel].process(Double(sample.isFinite ? sample : 0), rumbleFilter))
+                power += filtered * filtered
+            }
+            frames += 1
+            if frames == windowFrames {
+                onWindow(10 * log10(max(power / Float(windowFrames * channelCount), 1e-12)))
+                power = 0
+                frames = 0
+            }
         }
     }
 }
@@ -290,8 +293,8 @@ private let audioPlaybackProcessorFinalize: MTAudioProcessingTapFinalizeCallback
     Unmanaged<AudioPlaybackProcessor>.fromOpaque(storage).release()
 }
 
-private let audioPlaybackProcessorPrepare: MTAudioProcessingTapPrepareCallback = { tap, _, processingFormat in
-    processor(from: tap)?.prepare(processingFormat: processingFormat.pointee)
+private let audioPlaybackProcessorPrepare: MTAudioProcessingTapPrepareCallback = { tap, maxFrames, processingFormat in
+    processor(from: tap)?.prepare(maxFrames: maxFrames, processingFormat: processingFormat.pointee)
 }
 
 private let audioPlaybackProcessorUnprepare: MTAudioProcessingTapUnprepareCallback = { tap in
@@ -317,6 +320,11 @@ private let audioPlaybackProcessorProcess: MTAudioProcessingTapProcessCallback =
     }
 
     numberFramesOut.pointee = itemCount
-    processor(from: tap)?.process(numberFrames: itemCount, bufferList: bufferListInOut, timeRange: timeRange)
+    processor(from: tap)?.process(
+        numberFrames: itemCount,
+        bufferList: bufferListInOut,
+        timeRange: timeRange,
+        isDiscontinuous: flagsOut.pointee & MTAudioProcessingTapFlags(kMTAudioProcessingTapFlag_StartOfStream) != 0
+    )
 }
 #endif

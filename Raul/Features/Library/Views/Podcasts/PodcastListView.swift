@@ -1,6 +1,7 @@
 import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
+import ESADesignKit
 
 struct PodcastListView: View {
     enum LibraryScope: String, CaseIterable, Identifiable {
@@ -24,6 +25,8 @@ struct PodcastListView: View {
 
     @StateObject private var viewModel: PodcastListViewModel
     @Environment(\.openPodcastSettings) private var openSettings
+    @Environment(\.esaVisualStyle) private var visualStyle
+    @Environment(\.esaArtworkBlurLevel) private var artworkBlurLevel
     private let modelContainer: ModelContainer
     @State private var selectedScope: LibraryScope = .subscribed
     @State private var pendingDeletionIDs = Set<PersistentIdentifier>()
@@ -269,6 +272,12 @@ struct PodcastListView: View {
         .task {
             await refreshFeedHealth()
         }
+        .task(id: rowBlurRadius) {
+            await PodcastRowArtworkPreloader.preload(
+                modelContainer: modelContainer,
+                blurRadius: rowBlurRadius
+            )
+        }
         .onReceive(PodcastRefreshCoordinator.shared.progressPublisher) { progress in
             // Re-evaluate once when a Refresh All run finishes, not per feed.
             let finished = wasRefreshingAll && progress.isRefreshing == false
@@ -300,6 +309,11 @@ struct PodcastListView: View {
                 self.selectedCollectionID = nil
             }
         }
+    }
+
+    /// Only the Artwork design draws blurred covers behind the rows.
+    private var rowBlurRadius: CGFloat? {
+        visualStyle == .artwork ? artworkBlurLevel.rowBlurRadius : nil
     }
 
     /// Unchanged podcasts are skipped by revision, so repeated triggers are cheap.

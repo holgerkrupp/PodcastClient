@@ -8,6 +8,8 @@ struct RemotePlaybackSession: Sendable, Equatable {
     let updatedAt: Date
     var feedURL: String = ""
     var episodeID: String = ""
+    /// See `PlaybackSessionBeacon.knownThrough`. Synced rows do not carry it.
+    var knownThrough: Date?
 }
 
 enum PlaybackSessionSyncPolicy {
@@ -27,26 +29,38 @@ enum PlaybackSessionSyncPolicy {
         return session.updatedAt > handledThrough
     }
 
+    private static let seenThroughKey = "playbackSession.seenThrough"
+
+    /// The newest remote session taken into account when this device last
+    /// published. Falls back to that publish for installs from before this key.
+    @MainActor
+    static var seenThrough: Date? {
+        get { UserDefaults.standard.object(forKey: seenThroughKey) as? Date ?? handledThrough }
+        set { UserDefaults.standard.set(newValue, forKey: seenThroughKey) }
+    }
+
     /// Each device owns one row, so devices never compete for the same record.
-    static func newestRemoteSession(
+    static func remoteSessions(
         in container: ModelContainer,
         excludingDeviceID deviceID: String
-    ) -> RemotePlaybackSession? {
+    ) -> [String: RemotePlaybackSession] {
         let context = ModelContext(container)
         var descriptor = FetchDescriptor<PlaybackSessionSync>(
             predicate: #Predicate { $0.id != deviceID },
             sortBy: [SortDescriptor(\PlaybackSessionSync.updatedAt, order: .reverse), SortDescriptor(\PlaybackSessionSync.id)]
         )
-        descriptor.fetchLimit = 1
-        guard let row = try? context.fetch(descriptor).first else { return nil }
-        return RemotePlaybackSession(
-            episodeURL: row.episodeURL,
-            position: row.position,
-            isPlaying: row.isPlaying,
-            updatedAt: row.updatedAt,
-            feedURL: row.feedURL,
-            episodeID: row.episodeID
-        )
+        descriptor.fetchLimit = 20
+        let rows = (try? context.fetch(descriptor)) ?? []
+        return Dictionary(rows.map { row in
+            (row.id, RemotePlaybackSession(
+                episodeURL: row.episodeURL,
+                position: row.position,
+                isPlaying: row.isPlaying,
+                updatedAt: row.updatedAt,
+                feedURL: row.feedURL,
+                episodeID: row.episodeID
+            ))
+        }, uniquingKeysWith: { newer, _ in newer })
     }
 
 #if !os(tvOS)

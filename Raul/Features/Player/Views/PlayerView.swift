@@ -52,6 +52,10 @@ struct PlayerView: View {
     @State private var contentAvailability: PlayerContentAvailability?
     @State private var isTransportPinned = false
     @State private var showTranscriptSheet = false
+    @State private var expandedControlsHeight: CGFloat = 0
+    /// The player's size without the keyboard: typing must neither switch the
+    /// arrangement nor push the transport out of sight.
+    @State private var sizeWithoutKeyboard: CGSize?
     /// iPhone Duo vertical bar (closed display, inner landscape). While it is
     /// present the pinned transport moves into that strip (HIG, Vertical
     /// controls); elsewhere it pins horizontally to the top.
@@ -64,8 +68,9 @@ struct PlayerView: View {
     var onDismiss: (() -> Void)? = nil
 
     private var contentTab: PlayerContentTab {
-        // Transcript opens as a sheet and is never an inline tab; a value
-        // restored from an older version falls back to show notes.
+        // In the scrolling iPhone player the transcript opens as a sheet and is
+        // never an inline tab; a value stored by another layout falls back to
+        // show notes.
         let tab = PlayerContentTab(rawValue: contentTabRawValue) ?? .shownotes
         return tab == .transcript ? .shownotes : tab
     }
@@ -80,6 +85,19 @@ struct PlayerView: View {
                     return
                 }
                 guard newValue != contentTab else { return }
+                PlayerOpeningPerformance.beginInteraction(.contentTab)
+                contentTabRawValue = newValue.rawValue
+            }
+        )
+    }
+
+    /// iPad and Mac show the transcript inline: their content pane does not sit
+    /// inside another scroll view.
+    private var expandedContentTabSelection: Binding<PlayerContentTab> {
+        Binding(
+            get: { PlayerContentTab(rawValue: contentTabRawValue) ?? .shownotes },
+            set: { newValue in
+                guard newValue.rawValue != contentTabRawValue else { return }
                 PlayerOpeningPerformance.beginInteraction(.contentTab)
                 contentTabRawValue = newValue.rawValue
             }
@@ -113,10 +131,11 @@ struct PlayerView: View {
             // availability snapshot below and the shownotes/chapter tab views
             // through their own revisions, never the whole player (#520).
             GeometryReader { geometry in
+                let layoutSize = sizeWithoutKeyboard ?? geometry.size
                 Group {
                     switch PlayerLayoutPolicy.mode(
                         fullSize: fullSize,
-                        size: geometry.size,
+                        size: layoutSize,
                         horizontalSizeClass: horizontalSizeClass,
                         requestedExpandedLayout: usesExpandedLayout,
                         isPhone: PlatformSupport.isPhone
@@ -129,16 +148,27 @@ struct PlayerView: View {
                         expandedPlayer(
                             episode: episode,
                             in: geometry.size,
+                            showsArtwork: geometry.size.height > max(layoutSize.height - 100, 440),
                             arrangement: .horizontal
                         )
                     case .expandedVertical:
                         expandedPlayer(
                             episode: episode,
                             in: geometry.size,
+                            showsArtwork: geometry.size.height > layoutSize.height - 100,
                             arrangement: .vertical
                         )
                     }
                 }
+            }
+            .background {
+                Color.clear
+                    .onGeometryChange(for: CGSize.self) { proxy in
+                        proxy.size
+                    } action: { size in
+                        sizeWithoutKeyboard = size
+                    }
+                    .ignoresSafeArea(.keyboard)
             }
             .sheet(isPresented: $showTranscriptSheet) {
                 NavigationStack {
@@ -161,6 +191,7 @@ struct PlayerView: View {
                 if let screen = ScreenshotSession.shared.request?.scenario {
                     contentTabRawValue = screen.playerTab
                     showTranscriptSheet = screen.playerTab == PlayerContentTab.transcript.rawValue
+                        && (PlatformSupport.isPhone || horizontalSizeClass != .regular)
                 }
             }
 #endif
@@ -203,66 +234,113 @@ struct PlayerView: View {
         case vertical
     }
 
+    /// iPad and Mac: the controls never scroll with the content. Side by side
+    /// in a wide window, above the content in a tall one.
     @ViewBuilder
     private func expandedPlayer(
         episode: Episode,
         in size: CGSize,
+        showsArtwork: Bool,
         arrangement: ExpandedArrangement
     ) -> some View {
         Group {
             switch arrangement {
             case .horizontal:
+                let columnWidth = size.width * 0.42
                 HStack(spacing: 0) {
-                    playerContentPane(episode: episode)
+                    expandedControlsColumn(
+                        episode: episode,
+                        showsArtwork: showsArtwork,
+                        mediaHeight: min(columnWidth - 64, size.height * 0.42),
+                        availableHeight: size.height
+                    )
+                    .padding(.horizontal, 24)
+                    .frame(width: columnWidth, height: size.height)
+
+                    playerContentPane(episode: episode, onDismiss: onDismiss)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    Divider()
-
-                    // Keep the panes clear of a possible Duo division without
-                    // coupling the layout to a device-specific measurement.
-                    Color.clear
-                        .frame(width: size.width * 0.06)
-                        .accessibilityHidden(true)
-
-                    Divider()
-
-                    expandedPlayerControls(episode: episode, in: size)
                 }
             case .vertical:
                 VStack(spacing: 0) {
-                    playerContentPane(episode: episode)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // As tall as the controls, so none of them is cut off. Only
+                    // very large text or a short window makes them scroll.
+                    expandedControlsColumn(
+                        episode: episode,
+                        showsArtwork: showsArtwork,
+                        mediaHeight: min(size.width * 0.33, size.height * 0.24),
+                        availableHeight: size.height * 0.7
+                    )
+                    .padding(.horizontal, 24)
+                    .frame(height: min(expandedControlsHeight, size.height * 0.7))
+                    .overlay(alignment: .topTrailing) {
+                        if showsArtwork, let onDismiss {
+                            closeButton(action: onDismiss)
+                                .padding()
+                        }
+                    }
 
                     Divider()
 
-                    ScrollView {
-                        expandedPlayerControls(episode: episode, in: size)
-                            .padding(.top, 8)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: min(max(size.height * 0.44, 280), 480))
-                    .scrollBounceBehavior(.basedOnSize)
+                    // Without the artwork the corner belongs to the settings button.
+                    playerContentPane(episode: episode, onDismiss: showsArtwork ? nil : onDismiss)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
-        .safeAreaPadding()
+        // One continuous surface over the blurred artwork behind both parts.
+        .background(.regularMaterial, ignoresSafeAreaEdges: .all)
     }
 
-    private func expandedPlayerControls(episode: Episode, in size: CGSize) -> some View {
-        PlayerControllView(
-            mediaHeight: min(size.width, size.height) * 0.33,
-            showsInlineTranscript: false,
-            contentAvailability: contentAvailability
+    private func closeButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label("Close player", systemImage: "xmark")
+                .labelStyle(.iconOnly)
+        }
+        .buttonStyle(.glass(.clear))
+        .keyboardShortcut(.cancelAction)
+        .accessibilityLabel("Close player")
+    }
+
+    private func expandedControlsColumn(
+        episode: Episode,
+        showsArtwork: Bool,
+        mediaHeight: CGFloat,
+        availableHeight: CGFloat
+    ) -> some View {
+        let fits = expandedControlsHeight <= availableHeight
+        return ScrollView {
+            PlayerControllView(
+                mediaHeight: max(0, mediaHeight),
+                showsMedia: showsArtwork,
+                showsInlineTranscript: false,
+                contentAvailability: contentAvailability
+            )
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { proxy in
+                proxy.size.height
+            } action: { height in
+                expandedControlsHeight = height
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Playback controls for \(episode.title)")
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
+        .scrollBounceBehavior(.basedOnSize)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 30).onEnded { drag in
+                // Like pulling down the iPhone player. Off while the column scrolls.
+                guard fits, drag.translation.height > 120,
+                      drag.translation.height > abs(drag.translation.width) * 2 else { return }
+                onDismiss?()
+            }
         )
-        .frame(maxWidth: .infinity, alignment: .top)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Playback controls for \(episode.title)")
     }
 
-    private func playerContentPane(episode: Episode) -> some View {
-        return VStack(spacing: 0) {
+    private func playerContentPane(episode: Episode, onDismiss: (() -> Void)? = nil) -> some View {
+        VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Picker("Player content", selection: contentTabSelection) {
+                Picker("Player content", selection: expandedContentTabSelection) {
                     ForEach(PlayerContentTab.allCases) { tab in
                         Text(tab.title)
                             .tag(tab)
@@ -272,13 +350,15 @@ struct PlayerView: View {
                 .accessibilityLabel("Player content")
 
                 PlayerMoreActionsMenu(episode: episode)
+
+                if let onDismiss {
+                    closeButton(action: onDismiss)
+                }
             }
             .padding()
 
-            Divider()
-
             Group {
-                switch contentTab {
+                switch expandedContentTabSelection.wrappedValue {
                 case .shownotes:
                     ScrollView {
                         PlayerShownotesView(episode: episode)
@@ -286,18 +366,24 @@ struct PlayerView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 case .transcript:
-                    EmptyView()
+                    TranscriptPane(
+                        episode: episode,
+                        availability: contentAvailability,
+                        startFollowingPlayback: true
+                    )
+                    .environment(\.transcriptShowsInlineMatchButtons, true)
                 case .chapters:
                     PlayerChaptersTabContent(episode: episode)
                 case .upNext:
-                    UpcomingQueuePreview()
+                    ScrollView {
+                        UpcomingQueuePreview()
+                    }
                 }
             }
-            .id(contentTab)
+            .id(expandedContentTabSelection.wrappedValue)
             .onAppear { PlayerOpeningPerformance.interactionVisible(.contentTab) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(.regularMaterial)
 #if SCREENSHOT_MODE
         // This layout shows the tabs without scrolling.
         .onAppear { ScreenshotSession.shared.hasScrolled = true }
@@ -361,13 +447,8 @@ struct PlayerView: View {
             // Reserving room for it instead shifted and squeezed the row until
             // the clip and bookmark buttons overlapped the skip buttons.
             if let onDismiss, !isTransportPinned {
-                Button(action: onDismiss) {
-                    Label("Close player", systemImage: "xmark")
-                        .labelStyle(.iconOnly)
-                }
-                .buttonStyle(.glass(.clear))
-                .accessibilityLabel("Close player")
-                .padding()
+                closeButton(action: onDismiss)
+                    .padding()
             }
         }
         // A square cover should fit within a short landscape iPhone viewport.

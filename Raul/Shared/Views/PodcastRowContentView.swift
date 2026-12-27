@@ -161,6 +161,9 @@ struct PodcastRowContentView: View {
         case compact
     }
 
+    nonisolated static let coverPixelSize: CGFloat = 384
+    nonisolated static let blurPixelSize: CGFloat = 256
+
     let presentation: PodcastRowPresentation
     var density: Density = .comfortable
     var groupPosition: GroupedListRowPosition = .single
@@ -282,7 +285,7 @@ struct PodcastRowContentView: View {
                     CoverImageView(
                         imageURL: presentation.artworkURL,
                         accessProfileOverride: presentation.artworkAccessProfile,
-                        maxPixelSize: 384,
+                        maxPixelSize: Self.coverPixelSize,
                         loadDelay: .milliseconds(200),
                         cornerRadius: GroupedListRowStyle.artworkCornerRadius
                     )
@@ -364,7 +367,7 @@ struct PodcastRowContentView: View {
                                     imageURL: presentation.artworkURL,
                                     accessProfileOverride: presentation.artworkAccessProfile,
                                     radius: artworkBlurLevel.rowBlurRadius,
-                                    maxPixelSize: 256,
+                                    maxPixelSize: Self.blurPixelSize,
                                     loadDelay: .milliseconds(350)
                                 )
                                 .scaledToFill()
