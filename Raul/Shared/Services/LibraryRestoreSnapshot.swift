@@ -191,6 +191,14 @@ struct LibraryRestoreArrival: Equatable, Sendable {
     }
 }
 
+enum LibraryRestoreRetry {
+    /// Seconds until the finished import is applied again. A pass reads the
+    /// whole restored state, so repeated failures back off.
+    static func delay(afterAttempts attempts: Int) -> TimeInterval {
+        min(300, 30 * Double(max(1, attempts)))
+    }
+}
+
 enum LibraryRestoreFeedSelection {
     /// Playlist feeds that may load before the import is complete: subscribed
     /// here already, or known not to be a subscription at all.
@@ -240,6 +248,9 @@ struct LibraryRestoreProgress: Equatable, Sendable {
         /// iCloud delivered everything and it was applied: its records are now
         /// the truth, not another device's older totals.
         var hasFinishedImport = false
+        /// Every saved subscription was applied. Several records can name one
+        /// podcast, so the podcasts here are the total, not the record count.
+        var hasAllSubscriptions = false
     }
 
     var categories: [Category] = []
@@ -268,13 +279,15 @@ struct LibraryRestoreProgress: Equatable, Sendable {
             return expected == nil || total == 0 ? nil : total
         }
 
+        let podcastTotal = inputs.hasAllSubscriptions
+            ? inputs.podcasts
+            : total(known: inputs.podcasts, expected: expectation.subscriptions)
+
         let all = [
             Category(kind: .upNext, received: inputs.playableUpNext,
                      expected: total(known: inputs.savedUpNext, expected: expectation.upNext)),
-            Category(kind: .podcasts, received: inputs.podcasts,
-                     expected: total(known: inputs.podcasts, expected: expectation.subscriptions)),
-            Category(kind: .episodeLists, received: inputs.loadedPodcasts,
-                     expected: total(known: inputs.podcasts, expected: expectation.subscriptions)),
+            Category(kind: .podcasts, received: inputs.podcasts, expected: podcastTotal),
+            Category(kind: .episodeLists, received: inputs.loadedPodcasts, expected: podcastTotal),
             Category(kind: .playbackProgress, received: inputs.episodeStates,
                      expected: total(known: inputs.episodeStates, expected: expectation.episodeStates)),
             Category(kind: .listeningHistory, received: inputs.historyEntries,

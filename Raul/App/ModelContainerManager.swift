@@ -1184,6 +1184,12 @@ class ModelContainerManager: ObservableObject {
     /// Podcasts with episodes when the fetched state was last projected.
     private var bootstrapCloudProjectedPodcasts: Int?
     private var bootstrapCloudProjectedAt = Date.distantPast
+    /// Every subscription iCloud holds has been applied to the library.
+    private var bootstrapHasAppliedSubscriptions = false
+    /// The pass that applies the finished import, retried until it succeeds.
+    private var bootstrapApplyAttempts = 0
+    /// Launch starts the first pass itself.
+    private var bootstrapApplyRetryAt = Date.now.addingTimeInterval(LibraryRestoreRetry.delay(afterAttempts: 0))
     private static let bootstrapCloudMaximumAttempts = 5
     private static let bootstrapWatchInterval: Duration = .seconds(3)
     /// Without new rows for this long, the import counts as stalled.
@@ -4333,6 +4339,11 @@ class ModelContainerManager: ObservableObject {
             LibraryRestoreTimings.reached(.fullImportFinished)
             // From here on UserState itself is complete.
             bootstrapCloudState = nil
+            // The import event starts the applying pass itself; the watch only
+            // repeats it when that one could not run or finish.
+            bootstrapApplyAttempts = 0
+            bootstrapApplyRetryAt = .now.addingTimeInterval(LibraryRestoreRetry.delay(afterAttempts: 0))
+            watchInitialRestoreIfNeeded()
         }
         bootstrapICloudAvailable = nil
         refreshLibraryBootstrap()
@@ -4390,7 +4401,8 @@ class ModelContainerManager: ObservableObject {
         progress.historyEntries = bootstrapArrival.historyEntries
         let isRestoredFromCloudState = hasRestoredCloudState
         progress.hasFinishedImport = UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey)
-        if bootstrapCloudState != nil {
+        progress.hasAllSubscriptions = bootstrapHasAppliedSubscriptions
+        if bootstrapCloudState != nil || isRestoredFromCloudState {
             // iCloud's own totals beat what another device last reported.
             progress.expectation.upNext = bootstrapCloudActiveUpNext
             progress.expectation.subscriptions = bootstrapCloudActiveSubscriptions
@@ -4400,7 +4412,10 @@ class ModelContainerManager: ObservableObject {
             }
         }
         inputs.isICloudAvailable = bootstrapICloudAvailable ?? true
+        // Restored from the direct read: the import still has to be applied, so
+        // the restore stays pending, but the user has nothing to wait for.
         inputs.hasImportedUserState = UserDefaults.standard.bool(forKey: Self.bootstrapImportedKey)
+            && isRestoredFromCloudState == false
         inputs.hasRestoredCloudState = isRestoredFromCloudState
         inputs.didImportFail = bootstrapImportFailed
         inputs.isOffline = LibraryRestoreMonitor.shared.isOffline
@@ -4450,7 +4465,7 @@ class ModelContainerManager: ObservableObject {
         }
         LibraryBootstrapMonitor.shared.update(
             progress: .derive(progress),
-            isImportComplete: progress.hasFinishedImport || bootstrapCloudState != nil
+            isImportComplete: progress.hasFinishedImport || bootstrapCloudState != nil || isRestoredFromCloudState
         )
         LibraryBootstrapMonitor.shared.update(inputs)
     }
@@ -4473,10 +4488,20 @@ class ModelContainerManager: ObservableObject {
     }
 
     /// The directly fetched records are complete and have been projected once.
-    /// Core Data's import keeps running in the background after that.
+    /// Core Data's import keeps running in the background after that, and its
+    /// records are applied once it is done.
     private var hasRestoredCloudState: Bool {
-        isAwaitingFirstCloudImport && bootstrapCloudState != nil
+        LibraryBootstrapMonitor.shared.isInitialRestorePending
+            && UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey) == false
+            && bootstrapICloudAvailable != false
             && bootstrapHasCloudEpisodeStates && bootstrapCloudProjectedPodcasts != nil
+    }
+
+    /// The first import is complete but has not been applied to the library.
+    private var isFirstImportUnapplied: Bool {
+        LibraryBootstrapMonitor.shared.isInitialRestorePending
+            && UserDefaults.standard.bool(forKey: Self.bootstrapImportedKey)
+            && UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey) == false
     }
 
     private var isReceivingFirstCloudImport: Bool {
@@ -4511,8 +4536,25 @@ class ModelContainerManager: ObservableObject {
     /// pending; there is nothing to wait for then.
     private var isWatchingInitialRestore: Bool {
         LibraryBootstrapMonitor.shared.isInitialRestorePending
-            && LibraryBootstrapMonitor.shared.phase.isRestoring
+            && (LibraryBootstrapMonitor.shared.phase.isRestoring || isFirstImportUnapplied)
             && UserDefaults.standard.bool(forKey: Self.bootstrapReconciledKey) == false
+    }
+
+    /// The applying pass steps aside for an iCloud upload, another pass or the
+    /// background. Nothing else would start it again while the app stays open.
+    private func retryApplyingFirstImportIfNeeded() async {
+        guard isFirstImportUnapplied, userStateImportTask == nil,
+              Date.now >= bootstrapApplyRetryAt else { return }
+        bootstrapApplyAttempts += 1
+        await reconcileInitialRestoreIfNeeded()
+        guard isFirstImportUnapplied else { return }
+        bootstrapApplyRetryAt = .now.addingTimeInterval(
+            LibraryRestoreRetry.delay(afterAttempts: bootstrapApplyAttempts)
+        )
+        CrashBreadcrumbs.shared.record(
+            "initial_restore_apply_retry_pending",
+            details: "attempt=\(bootstrapApplyAttempts),reason=\(pendingSplitStoreWorkReason ?? "none")"
+        )
     }
 
     private func noteArrivingUserState() async {
@@ -4534,6 +4576,7 @@ class ModelContainerManager: ObservableObject {
             bootstrapDidLoadFeedsAfterStall = false
             refreshLibraryBootstrap()
         }
+        await retryApplyingFirstImportIfNeeded()
         guard isAwaitingFirstCloudImport else { return }
         startCloudStateFetchIfNeeded()
         if bootstrapCloudState != nil {
@@ -4657,6 +4700,7 @@ class ModelContainerManager: ObservableObject {
         if await projectArrivingMembership() {
             bootstrapCloudProjectedPodcasts = loaded
             bootstrapCloudProjectedAt = .now
+            bootstrapHasAppliedSubscriptions = true
             refreshLibraryBootstrap()
         }
     }
@@ -5309,6 +5353,8 @@ class ModelContainerManager: ObservableObject {
         // cursor saved halfway through it would hide every older record that
         // arrives later, so such a pass must not leave one behind.
         let startedDuringFirstImport = isAwaitingFirstCloudImport
+        // Listening while a new device restores must not hold the restore back.
+        let continuesDuringPlayback = isFirstImportUnapplied
         defer {
             if startedDuringFirstImport { StoreSplitImportCursorStore.reset() }
         }
@@ -5369,6 +5415,7 @@ class ModelContainerManager: ObservableObject {
                         episodeStateProjectionRecencyCutoff: StoreDevelopmentConfiguration
                             .episodeStateProjectionRecencyCutoff,
                         subscriptionCreationCutoff: subscriptionCreationCutoff,
+                        continuesDuringPlayback: continuesDuringPlayback,
                         changedStreams: changedStreams
                     )
                 }

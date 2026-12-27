@@ -36,6 +36,20 @@ final class LibraryRestoreProgressTests: XCTestCase {
         XCTAssertEqual(progress.fraction, 1)
     }
 
+    func testProgressCompletesWhenTwoRecordsNameOnePodcast() {
+        var inputs = LibraryRestoreProgress.Inputs()
+        inputs.expectation = .init(subscriptions: 58)
+        inputs.podcasts = 57
+        inputs.loadedPodcasts = 57
+        XCTAssertLessThan(LibraryRestoreProgress.derive(inputs).fraction ?? 1, 1)
+        inputs.hasAllSubscriptions = true
+        XCTAssertEqual(LibraryRestoreProgress.derive(inputs).fraction, 1)
+    }
+
+    func testApplyingTheImportIsRetriedWithIncreasingDelays() {
+        XCTAssertEqual([0, 1, 2, 50].map(LibraryRestoreRetry.delay), [30, 30, 60, 300])
+    }
+
     func testProgressIsUnknownWithoutAnyReportedTotal() {
         var inputs = LibraryRestoreProgress.Inputs()
         inputs.podcasts = 3
@@ -155,6 +169,36 @@ final class LibraryRestoreProgressTests: XCTestCase {
         result = await ModelContainerManager.applyArrivingMembership(library: library, userState: userState)
         XCTAssertEqual(result.failed, 0)
         XCTAssertEqual(try ModelContext(library).fetch(FetchDescriptor<Podcast>()).count, 2)
+    }
+
+    @MainActor
+    func testUnreadableRecordsDoNotBlockTheRestore() async throws {
+        let library = try ModelContainerManager.makeLegacyContainer(isStoredInMemoryOnly: true)
+        let userState = try ModelContainerManager.makeUserStateContainer(isStoredInMemoryOnly: true)
+        let playlistID = UUID().uuidString
+        userState.mainContext.insert(SubscriptionSync(feedURL: "https://example.com/feed.xml"))
+        // The same podcast, saved by another device with a different spelling.
+        userState.mainContext.insert(SubscriptionSync(feedURL: "http://example.com/feed.xml/"))
+        userState.mainContext.insert(PodcastPreferenceSync(feedURL: ""))
+        for (id, title) in [("not-a-uuid", "Broken"), (playlistID, "Good")] {
+            userState.mainContext.insert(PlaylistSync(
+                id: id, title: title, symbolName: "list.bullet", sortIndex: 1, kindRawValue: "manual"
+            ))
+        }
+        try userState.mainContext.save()
+
+        let result = await StoreSplitUserStateImporter.apply(
+            legacyContainer: library, userStateContainer: userState,
+            projectListeningHistoryToLegacy: false,
+            changedStreams: [.subscriptions, .playlists, .playlistEntries, .preferences],
+            cursorSuiteName: nil, preparesPlaylistMembership: false
+        )
+        XCTAssertEqual(result.failed, 0)
+        let context = ModelContext(library)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<Podcast>()).count, 1)
+        let titles = try context.fetch(FetchDescriptor<Playlist>()).map(\.title)
+        XCTAssertTrue(titles.contains("Good"))
+        XCTAssertFalse(titles.contains("Broken"))
     }
 
     func testResettingCursorsMakesOlderRecordsEligibleAgain() throws {

@@ -743,7 +743,7 @@ actor StoreSplitUserStateImporter {
         let settings: PodcastSettings
         if let feedKey = record.feedURL {
             guard let feedURL = URL(string: feedKey) else {
-                result.failed += 1
+                CrashBreadcrumbs.shared.record("store_split_import_unreadable_preference_skipped")
                 return true
             }
             guard let podcast = feedURL.podcastFeedComparisonKeys.compactMap({
@@ -1223,7 +1223,9 @@ actor StoreSplitUserStateImporter {
                 }
 
                 guard let playlistID = UUID(uuidString: record.id) else {
-                    result.failed += 1
+                    // No later pass can read it either. Counting it as a
+                    // failure would keep every other record from being applied.
+                    CrashBreadcrumbs.shared.record("store_split_import_unreadable_playlist_skipped")
                     continue
                 }
                 let playlist = localPlaylists[record.id]

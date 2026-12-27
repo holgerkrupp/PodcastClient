@@ -89,7 +89,12 @@ with cache data.
   projects them additively. They are never written to UserState, which would export duplicates.
   The restore settles once they are applied and feeds are loaded; Core Data's import continues
   and stays authoritative, and also brings bookmarks, preferences and listening history. If the
-  query fails, the restore falls back to the arriving rows below. Deleting the old records from
+  query fails, the restore falls back to the arriving rows below. A restore that finished this way
+  settles without waiting for the import; the restore stays pending until the import's own pass has
+  been applied. That pass steps aside for uploads and the background, so the restore watch repeats
+  it (30 s, backing off to 5 min) while the app is open, and playback does not interrupt it.
+  Podcasts are counted by what was applied, because several records can name one podcast. A record
+  that can never be read is skipped and does not hold back the others. Deleting the old records from
   the zone remains a separate, unscheduled decision.
 - Second-device restore (Dec 2026): Core Data reports the first CloudKit import only when it is
   complete, which can take many minutes. While it runs, `ModelContainerManager` counts the rows
