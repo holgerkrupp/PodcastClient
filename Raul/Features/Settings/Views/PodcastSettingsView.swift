@@ -3522,17 +3522,16 @@ private struct AppIconPreview: View {
             .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
     }
 
-    @ViewBuilder
-    private var previewImage: some View {
+    private var previewImage: Image {
 #if canImport(UIKit)
         if let image = UIImage(
             named: icon.previewAssetName,
             in: .main,
             compatibleWith: previewTraitCollection
         ) {
-            Image(uiImage: image)
+            return Image(uiImage: image)
         } else {
-            Image(icon.previewAssetName)
+            return Image(icon.previewAssetName)
         }
 #else
         Image(icon.previewAssetName)
