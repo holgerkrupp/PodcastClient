@@ -35,6 +35,15 @@ actor BackgroundFeedRefreshStateStore {
         load()[identity(for: feed)].map { ($0.lastAttempt, $0.lastSuccessfulCheck) }
     }
 
+    /// One read for ranking a whole library, instead of an actor hop per feed.
+    func states(for feeds: [URL]) -> [URL: (lastAttempt: Date?, lastSuccessfulCheck: Date?)] {
+        let entries = load()
+        return feeds.reduce(into: [:]) { result, feed in
+            guard let entry = entries[identity(for: feed)] else { return }
+            result[feed] = (entry.lastAttempt, entry.lastSuccessfulCheck)
+        }
+    }
+
     func recordAttempt(for feed: URL, at date: Date = Date()) {
         var entries = load()
         var entry = entries[identity(for: feed)] ?? Entry()
@@ -924,6 +933,8 @@ actor SubscriptionManager:NSObject{
 
     enum FeedRefreshReason {
         case foregroundQuiet
+        /// Repeated while the app stays open, until every feed had its daily check.
+        case foregroundCatchUp
         case appRefresh
         case processing
     }
@@ -1008,6 +1019,18 @@ actor SubscriptionManager:NSObject{
                     minimumRuntimeRemainingBeforeStartingFeed: 2,
                     notifyNewEpisodes: true
                 )
+            case .foregroundCatchUp:
+                // No background grant to respect here, so slow or large feeds
+                // that never finish within 7 seconds get a realistic chance.
+                return .init(
+                    maxPodcastsPerRun: 20,
+                    maxConcurrentPodcastUpdates: 1,
+                    maxRuntime: 45,
+                    candidateSelectionBudget: 4,
+                    perPodcastRuntimeLimit: 20,
+                    minimumRuntimeRemainingBeforeStartingFeed: 2,
+                    notifyNewEpisodes: true
+                )
             case .appRefresh:
                 return .init(
                     maxPodcastsPerRun: 20,
@@ -1075,7 +1098,7 @@ actor SubscriptionManager:NSObject{
         var candidates: [BackgroundFeedRefreshCandidate] = []
         let selectionDeadline = startedAt.addingTimeInterval(policy.candidateSelectionBudget)
 
-        for ranked in podcastsPrioritizedForBackgroundRefresh(now: startedAt, policy: policy) {
+        for ranked in await podcastsPrioritizedForBackgroundRefresh(now: startedAt) {
             if candidates.count >= policy.maxPodcastsPerRun {
                 break
             }
@@ -1631,10 +1654,46 @@ actor SubscriptionManager:NSObject{
         return attemptedCount
     }
 
+    /// Whether another catch-up pass would still find a feed that missed its
+    /// daily check and may be contacted now.
+    func hasFeedsDueForDailyCheck(now: Date = Date()) async -> Bool {
+        fetchData()
+        for due in await podcastsDueForDailyCheck(now: now) {
+            guard Task.isCancelled == false else { return false }
+            if await isBackgroundFeedCheckEligible(due.podcast.metaData, feed: due.feed, now: now) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Feeds that missed their daily check, longest-waiting attempt first, so
+    /// a feed that keeps failing moves to the back instead of blocking others.
+    private func podcastsDueForDailyCheck(now: Date) async -> [(podcast: Podcast, feed: URL)] {
+        let states = await BackgroundFeedRefreshStateStore.shared.states(for: podcasts.compactMap(\.feed))
+        return podcasts
+            .compactMap { podcast -> (podcast: Podcast, feed: URL, lastAttempt: Date)? in
+                guard podcast.metaData?.isSubscribed != false, let feed = podcast.feed else { return nil }
+                let state = states[feed]
+                // Manual refreshes only update the podcast metadata.
+                let lastSuccess = [state?.lastSuccessfulCheck, podcast.metaData?.lastSuccessfulFeedCheckAt]
+                    .compactMap(\.self).max()
+                let lastAttempt = [state?.lastAttempt, podcast.metaData?.feedUpdateCheckDate]
+                    .compactMap(\.self).max()
+                guard PodcastBackgroundRefreshPriority.isDailyCheckDue(
+                    lastSuccess: lastSuccess,
+                    lastAttempt: lastAttempt,
+                    now: now
+                ) else { return nil }
+                return (podcast, feed, lastAttempt ?? .distantPast)
+            }
+            .sorted { $0.lastAttempt < $1.lastAttempt }
+            .map { ($0.podcast, $0.feed) }
+    }
+
     private func podcastsPrioritizedForBackgroundRefresh(
-        now: Date,
-        policy: BackgroundFeedRefreshPolicy
-    ) -> [(podcast: Podcast, forceParse: Bool)] {
+        now: Date
+    ) async -> [(podcast: Podcast, forceParse: Bool)] {
         let liveFeatureEnabled = showLivePodcastsEnabled()
         let rankedPodcasts = podcasts
             .filter { $0.metaData?.isSubscribed != false }
@@ -1671,21 +1730,19 @@ actor SubscriptionManager:NSObject{
                         || (entry.window.map { now >= $0.refreshStart } ?? false)
                 )
             }
-        // Reserve a small slice for the oldest feeds, while checking
-        // eligibility lazily under the selection budget. This keeps release
-        // urgency from starving overdue subscriptions across short grants.
-        let reservedCount = max(1, policy.maxPodcastsPerRun / 5)
-        let oldest = ranked.sorted { lhs, rhs in
-            let lhsCheck = lhs.podcast.metaData?.feedUpdateCheckDate ?? .distantPast
-            let rhsCheck = rhs.podcast.metaData?.feedUpdateCheckDate ?? .distantPast
-            if lhsCheck != rhsCheck { return lhsCheck < rhsCheck }
-            return (lhs.podcast.metaData?.lastRefresh ?? .distantPast)
-                < (rhs.podcast.metaData?.lastRefresh ?? .distantPast)
-        }
-        let reservedIDs = Set(oldest.prefix(reservedCount).compactMap { $0.podcast.feed?.absoluteString })
-        let reserved = oldest.filter { reservedIDs.contains($0.podcast.feed?.absoluteString ?? "") }
-        let remaining = ranked.filter { reservedIDs.contains($0.podcast.feed?.absoluteString ?? "") == false }
-        return reserved + remaining
+        // Every other slot goes to a feed that missed its daily check, so
+        // release urgency cannot starve the rest of the library, and a large
+        // backlog cannot starve expected releases.
+        let dueIDs = await podcastsDueForDailyCheck(now: now).map(\.podcast.persistentModelID)
+        let rankedByID = Dictionary(
+            ranked.map { ($0.podcast.persistentModelID, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let dueSet = Set(dueIDs)
+        return PodcastBackgroundRefreshPriority.alternating(
+            dueIDs.compactMap { rankedByID[$0] },
+            ranked.filter { dueSet.contains($0.podcast.persistentModelID) == false }
+        )
     }
 
     private func isBackgroundFeedCheckEligible(_ metadata: PodcastMetaData?, feed: URL, now: Date) async -> Bool {
@@ -2060,7 +2117,7 @@ actor SubscriptionManager:NSObject{
 
     private func refreshHistoryTrigger(for reason: FeedRefreshReason) -> RefreshHistoryTrigger {
         switch reason {
-        case .foregroundQuiet:
+        case .foregroundQuiet, .foregroundCatchUp:
             .backgroundForegroundQuiet
         case .appRefresh:
             .backgroundAppRefresh
@@ -3080,6 +3137,28 @@ struct PodcastBackgroundRefreshPriority {
     /// least daily" floor regardless of whether the feed is modelled.
     static let dailyStalenessInterval: TimeInterval = 24 * 60 * 60
     static let postReleaseRetryInterval: TimeInterval = 30 * 60
+    /// Due a little before a full day, so the check itself lands within 24 hours.
+    static let dailyCheckInterval: TimeInterval = 20 * 60 * 60
+    /// A due feed whose last attempt failed or timed out waits this long before
+    /// it claims another daily slot. Its normal ranking still applies.
+    static let dailyCheckRetryInterval: TimeInterval = 4 * 60 * 60
+
+    static func isDailyCheckDue(lastSuccess: Date?, lastAttempt: Date?, now: Date) -> Bool {
+        if let lastSuccess, now.timeIntervalSince(lastSuccess) < dailyCheckInterval { return false }
+        if let lastAttempt, now.timeIntervalSince(lastAttempt) < dailyCheckRetryInterval { return false }
+        return true
+    }
+
+    /// Takes from both lists in turn, starting with the first.
+    static func alternating<Element>(_ first: [Element], _ second: [Element]) -> [Element] {
+        var result: [Element] = []
+        result.reserveCapacity(first.count + second.count)
+        for index in 0..<max(first.count, second.count) {
+            if index < first.count { result.append(first[index]) }
+            if index < second.count { result.append(second[index]) }
+        }
+        return result
+    }
 
     /// Priority tiers, highest first.
     enum Tier: Int {

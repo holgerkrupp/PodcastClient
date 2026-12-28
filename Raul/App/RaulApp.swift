@@ -1342,10 +1342,13 @@ struct RaulApp: App {
             await PlayNextWidgetSync.refresh(using: container)
             await CloudSyncProgressReferenceStore.publish(modelContainer: container)
 
-            // Keep one coalesced catch-up alive while the app stays active,
-            // then retry if CloudKit export, library backfill, or another
-            // refresh blocks it. Feed refresh itself is playback-limited.
-            for attempt in 0..<10 {
+            // Keep one coalesced catch-up alive while the app stays active:
+            // repeat passes until every feed had its daily check, and retry if
+            // CloudKit export, library backfill, or another refresh blocks it.
+            // Feed refresh itself is playback-limited.
+            var blockedAttempts = 0
+            var passes = 0
+            while blockedAttempts < 10, passes < 40 {
                 guard Task.isCancelled == false,
                       isAppActiveForForegroundWork else { return }
 
@@ -1355,11 +1358,18 @@ struct RaulApp: App {
                     && refreshAlreadyRunning == false
                 if canRefresh {
                     CrashBreadcrumbs.shared.record("foreground_feed_refresh_scheduled")
-                    await SubscriptionManager(modelContainer: container).bgupdateFeeds(reason: .foregroundQuiet)
-                    await MainActor.run {
-                        deferredForegroundFeedRefreshTask = nil
+                    passes += 1
+                    let manager = SubscriptionManager(modelContainer: container)
+                    await manager.bgupdateFeeds(reason: .foregroundCatchUp)
+                    // Each pass removes the feeds it attempted from the due
+                    // list, so this ends once the backlog is worked off.
+                    guard await manager.hasFeedsDueForDailyCheck() else { break }
+                    do {
+                        try await Task.sleep(for: .seconds(Player.hasActivePlaybackInProcess ? 30 : 10))
+                    } catch {
+                        return
                     }
-                    return
+                    continue
                 }
 
                 let skipReason: String
@@ -1370,11 +1380,12 @@ struct RaulApp: App {
                 } else {
                     skipReason = "already_running"
                 }
+                blockedAttempts += 1
                 CrashBreadcrumbs.shared.record(
                     "foreground_feed_refresh_skipped",
-                    details: "reason=\(skipReason),attempt=\(attempt + 1)"
+                    details: "reason=\(skipReason),attempt=\(blockedAttempts)"
                 )
-                guard attempt < 9 else { break }
+                guard blockedAttempts < 10 else { break }
                 do {
                     try await Task.sleep(for: .seconds(30))
                 } catch {
