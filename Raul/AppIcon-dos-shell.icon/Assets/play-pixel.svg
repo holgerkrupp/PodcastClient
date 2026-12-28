@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg width="100%" height="100%" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">
+  <g>
+    <rect x="160" y="160" width="64" height="64"/>
+    <rect x="224" y="160" width="64" height="64"/>
+    <rect x="160" y="224" width="64" height="64"/>
+    <rect x="224" y="224" width="64" height="64"/>
+    <rect x="288" y="224" width="64" height="64"/>
+    <rect x="160" y="288" width="64" height="64"/>
+    <rect x="224" y="288" width="64" height="64"/>
+    <rect x="288" y="288" width="64" height="64"/>
+    <rect x="352" y="288" width="64" height="64"/>
+    <rect x="160" y="352" width="64" height="64"/>
+    <rect x="224" y="352" width="64" height="64"/>
+    <rect x="288" y="352" width="64" height="64"/>
+    <rect x="352" y="352" width="64" height="64"/>
+    <rect x="416" y="352" width="64" height="64"/>
+    <rect x="160" y="416" width="64" height="64"/>
+    <rect x="224" y="416" width="64" height="64"/>
+    <rect x="288" y="416" width="64" height="64"/>
+    <rect x="352" y="416" width="64" height="64"/>
+    <rect x="416" y="416" width="64" height="64"/>
+    <rect x="480" y="416" width="64" height="64"/>
+    <rect x="160" y="480" width="64" height="64"/>
+    <rect x="224" y="480" width="64" height="64"/>
+    <rect x="288" y="480" width="64" height="64"/>
+    <rect x="352" y="480" width="64" height="64"/>
+    <rect x="416" y="480" width="64" height="64"/>
+    <rect x="480" y="480" width="64" height="64"/>
+    <rect x="544" y="480" width="64" height="64"/>
+    <rect x="608" y="480" width="64" height="64"/>
+    <rect x="672" y="480" width="64" height="64"/>
+    <rect x="736" y="480" width="64" height="64"/>
+    <rect x="800" y="480" width="64" height="64"/>
+    <rect x="160" y="544" width="64" height="64"/>
+    <rect x="224" y="544" width="64" height="64"/>
+    <rect x="288" y="544" width="64" height="64"/>
+    <rect x="352" y="544" width="64" height="64"/>
+    <rect x="416" y="544" width="64" height="64"/>
+    <rect x="480" y="544" width="64" height="64"/>
+    <rect x="160" y="608" width="64" height="64"/>
+    <rect x="224" y="608" width="64" height="64"/>
+    <rect x="288" y="608" width="64" height="64"/>
+    <rect x="352" y="608" width="64" height="64"/>
+    <rect x="416" y="608" width="64" height="64"/>
+    <rect x="160" y="672" width="64" height="64"/>
+    <rect x="224" y="672" width="64" height="64"/>
+    <rect x="288" y="672" width="64" height="64"/>
+    <rect x="352" y="672" width="64" height="64"/>
+    <rect x="160" y="736" width="64" height="64"/>
+    <rect x="224" y="736" width="64" height="64"/>
+    <rect x="288" y="736" width="64" height="64"/>
+    <rect x="160" y="800" width="64" height="64"/>
+    <rect x="224" y="800" width="64" height="64"/>
+  </g>
+</svg>

@@ -1,0 +1,6 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" shape-rendering="geometricPrecision">
+  <g fill="none" stroke="#AE29BC" stroke-width="10" opacity="0.82">
+    <path d="M0 700L170 520L270 630L420 420L560 640L720 480L1024 710"/>
+    <path d="M170 520L240 700M420 420L500 700M720 480L790 700"/>
+  </g>
+</svg>

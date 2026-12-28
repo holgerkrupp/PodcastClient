@@ -41,27 +41,27 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
     var summary: String {
         switch self {
         case .playback:
-            "Speed, audio, skip behavior, and player controls"
+            String(localized: "Speed, audio, skip behavior, and player controls")
         case .podcasts:
-            "Queue defaults, episode handling, overrides, and live episodes"
+            String(localized: "Queue defaults, episode handling, overrides, and live episodes")
         case .playlists:
-            "Create and delete playlists, and set their downloads and icons"
+            String(localized: "Create and delete playlists, and set their downloads and icons")
         case .transcriptions:
-            "On-device transcripts and stored text"
+            String(localized: "On-device transcripts and stored text")
         case .appearance:
-            "Choose how Up Next looks on this device"
+            String(localized: "Choose how Up Next looks on this device")
         case .integrations:
-            "Shortcuts, automations, and external services"
+            String(localized: "Shortcuts, automations, and external services")
         case .privacy:
-            "Control tracking protection for network requests"
+            String(localized: "Control tracking protection for network requests")
         case .dataAndStorage:
-            "iCloud sync, sideloading, downloads, and maintenance"
+            String(localized: "iCloud sync, sideloading, downloads, and maintenance")
 #if DEBUG
         case .refreshHistory:
             "Latest refreshes, triggers, and feed results"
 #endif
         case .helpAndAbout:
-            "Guides, onboarding, version, and credits"
+            String(localized: "Guides, onboarding, version, and credits")
         }
     }
 
@@ -359,11 +359,11 @@ struct PodcastSettingsView: View {
             Button("Retry") { retrySettingsSave() }
             Button(role: .cancel) { settingsSaveError = nil }
         } message: {
-            Text(settingsSaveError ?? "Please try again.")
+            Text(settingsSaveError ?? String(localized: "Please try again."))
         }
         .alert("Unable to Enable Sideloading", isPresented: $showSideloadingAlert) {
         } message: {
-            Text(sideloadingAlertMessage ?? "Please try again.")
+            Text(sideloadingAlertMessage ?? String(localized: "Please try again."))
         }
         .onDisappear {
             applyAutomaticDownloadPolicyIfNeededOnClose()
@@ -404,13 +404,15 @@ struct PodcastSettingsView: View {
         }
         .alert("Unable to Change App Icon", isPresented: $showAppIconError) {
         } message: {
-            Text(appIconErrorMessage ?? "Please try again.")
+            Text(appIconErrorMessage ?? String(localized: "Please try again."))
         }
     }
 
     @ViewBuilder
     private var settingsContent: some View {
-        if let effectiveSettings, let globalSettings {
+        if destination == .help {
+            SettingsHelpView()
+        } else if let effectiveSettings, let globalSettings {
             if destination == .suggestedChapterRule {
                 suggestedChapterRuleSettings(effectiveSettings: effectiveSettings)
             } else if destination == .playback {
@@ -586,14 +588,14 @@ struct PodcastSettingsView: View {
                     source: resolvedSettingsSource,
                     readOnlyMessage: isPodcastCustomSettingsActive || podcast == nil
                         ? nil
-                        : "These chapter rules currently come from the global defaults. Open this podcast's full settings to enable custom settings.",
+                        : String(localized: "These chapter rules currently come from the global defaults. Open this podcast's full settings to enable custom settings."),
                     onChange: saveAndNotify
                 )
             } label: {
                 SettingsNavigationRow(
-                    title: "Chapter Skip Rules",
+                    title: String(localized: "Chapter Skip Rules"),
                     summary: settings.autoSkipKeywords.settingsSummary,
-                    detail: "Manage rules that automatically skip matching chapters.",
+                    detail: String(localized: "Manage rules that automatically skip matching chapters."),
                     systemImage: "text.line.first.and.arrowtriangle.forward",
                     source: podcast == nil ? nil : resolvedSettingsSource
                 )
@@ -892,9 +894,9 @@ struct PodcastSettingsView: View {
                 VisualDesignSettingsView()
             } label: {
                 SettingsNavigationRow(
-                    title: "Design",
+                    title: String(localized: "Design"),
                     summary: UpNextVisualDesignPreference.displayName(for: ESAVisualStyle(rawValue: visualStyleRawValue) ?? .artwork),
-                    detail: "Choose how podcast artwork and colors appear across Up Next.",
+                    detail: String(localized: "Choose how podcast artwork and colors appear across Up Next."),
                     systemImage: "circle.lefthalf.filled"
                 )
             }
@@ -921,11 +923,11 @@ struct PodcastSettingsView: View {
                 )
             } label: {
                 SettingsNavigationRow(
-                    title: "App Icon",
-                    summary: AlternateAppIcon(id: selectedAppIconID)?.title ?? "Classic",
+                    title: String(localized: "App Icon"),
+                    summary: AlternateAppIcon(id: selectedAppIconID)?.title ?? String(localized: "Classic"),
                     detail: supportsAlternateAppIcons
-                        ? "Choose the Home Screen icon used for Up Next on this device."
-                        : "This device does not support alternate app icons.",
+                        ? String(localized: "Choose the Home Screen icon used for Up Next on this device.")
+                        : String(localized: "This device does not support alternate app icons."),
                     systemImage: "app"
                 )
             }
@@ -948,9 +950,9 @@ struct PodcastSettingsView: View {
                     VisualDesignSettingsView()
                 } label: {
                     SettingsNavigationRow(
-                        title: "Design",
+                        title: String(localized: "Design"),
                         summary: UpNextVisualDesignPreference.displayName(for: ESAVisualStyle(rawValue: visualStyleRawValue) ?? .artwork),
-                        detail: "Choose how podcast artwork and colors appear across Up Next.",
+                        detail: String(localized: "Choose how podcast artwork and colors appear across Up Next."),
                         systemImage: "circle.lefthalf.filled"
                     )
                 }
@@ -1087,7 +1089,7 @@ struct PodcastSettingsView: View {
                 selection: playlistSelectionBinding(for: settings)
             ) {
                 if manualPlaylists.isEmpty {
-                    Text(Playlist.defaultQueueDisplayName).tag("")
+                    Text(Playlist.localizedQueueName).tag("")
                 }
                 ForEach(manualPlaylists) { playlist in
                     Text(playlist.displayTitle).tag(playlist.id.uuidString)
@@ -1129,9 +1131,9 @@ struct PodcastSettingsView: View {
                 )
             } label: {
                 SettingsNavigationRow(
-                    title: "Chapter Skip Rules",
+                    title: String(localized: "Chapter Skip Rules"),
                     summary: settings.autoSkipKeywords.settingsSummary,
-                    detail: "Manage the app-wide rules that automatically skip matching chapters.",
+                    detail: String(localized: "Manage the app-wide rules that automatically skip matching chapters."),
                     systemImage: "text.line.first.and.arrowtriangle.forward"
                 )
             }
@@ -1274,9 +1276,9 @@ struct PodcastSettingsView: View {
                 }
             } label: {
                 SettingsNavigationRow(
-                    title: "On-Device Transcriptions",
+                    title: String(localized: "On-Device Transcriptions"),
                     summary: settings.transcriptionSummary,
-                    detail: "Manage automatic on-device transcription, installed speech models, and recent transcription history.",
+                    detail: String(localized: "Manage automatic on-device transcription, installed speech models, and recent transcription history."),
                     systemImage: "waveform.and.mic"
                 )
             }
@@ -1418,7 +1420,7 @@ struct PodcastSettingsView: View {
                 selection: playlistSelectionBinding(for: settings)
             ) {
                 if manualPlaylists.isEmpty {
-                    Text(Playlist.defaultQueueDisplayName).tag("")
+                    Text(Playlist.localizedQueueName).tag("")
                 }
                 ForEach(manualPlaylists) { playlist in
                     Text(playlist.displayTitle).tag(playlist.id.uuidString)
@@ -1542,16 +1544,16 @@ struct PodcastSettingsView: View {
                     settingsID: settings.persistentModelID,
                     isEditable: isPodcastCustomSettingsActive,
                     source: resolvedSettingsSource,
-                    readOnlyMessage: isPodcastCustomSettingsActive ? nil : "These chapter rules currently come from the global defaults. Switch this podcast to Custom to edit them just for this show.",
+                    readOnlyMessage: isPodcastCustomSettingsActive ? nil : String(localized: "These chapter rules currently come from the global defaults. Switch this podcast to Custom to edit them just for this show."),
                     onChange: saveAndNotify
                 )
             } label: {
                 SettingsNavigationRow(
-                    title: "Chapter Skip Rules",
+                    title: String(localized: "Chapter Skip Rules"),
                     summary: settings.autoSkipKeywords.settingsSummary,
                     detail: isPodcastCustomSettingsActive
-                        ? "Manage the chapter rules for this podcast."
-                        : "Showing the global chapter rules currently applied to this podcast.",
+                        ? String(localized: "Manage the chapter rules for this podcast.")
+                        : String(localized: "Showing the global chapter rules currently applied to this podcast."),
                     systemImage: "text.line.first.and.arrowtriangle.forward",
                     source: resolvedSettingsSource
                 )
@@ -1821,9 +1823,9 @@ struct PodcastSettingsView: View {
                     openSettings(.global)
                 } label: {
                     SettingsNavigationRow(
-                        title: "Open Global Settings",
-                        summary: "App controls, transcriptions, notifications, storage, and podcast override management.",
-                        detail: "Use the global settings screen for anything that should affect the whole app instead of just this one podcast.",
+                        title: String(localized: "Open Global Settings"),
+                        summary: String(localized: "App controls, transcriptions, notifications, storage, and podcast override management."),
+                        detail: String(localized: "Use the global settings screen for anything that should affect the whole app instead of just this one podcast."),
                         systemImage: "globe"
                     )
                 }
@@ -1846,9 +1848,9 @@ struct PodcastSettingsView: View {
 
     private var globalSettingsShortcutRow: some View {
         SettingsNavigationRow(
-            title: "Open Global Settings",
-            summary: "App controls, transcriptions, notifications, storage, and podcast override management.",
-            detail: "Use the global settings screen for anything that should affect the whole app instead of just this one podcast.",
+            title: String(localized: "Open Global Settings"),
+            summary: String(localized: "App controls, transcriptions, notifications, storage, and podcast override management."),
+            detail: String(localized: "Use the global settings screen for anything that should affect the whole app instead of just this one podcast."),
             systemImage: "globe"
         )
     }
@@ -1859,9 +1861,9 @@ struct PodcastSettingsView: View {
                 PodcastOverridesManagementView(modelContainer: context.container)
             } label: {
                 SettingsNavigationRow(
-                    title: "Podcast Overrides",
-                    summary: "\(podcastsUsingCustomSettings.count) custom, \(podcastsUsingGlobalSettings.count) following global defaults",
-                    detail: "See which podcasts have their own settings and enable custom settings for more shows.",
+                    title: String(localized: "Podcast Overrides"),
+                    summary: String(localized: "\(podcastsUsingCustomSettings.count) custom, \(podcastsUsingGlobalSettings.count) following global defaults"),
+                    detail: String(localized: "See which podcasts have their own settings and enable custom settings for more shows."),
                     systemImage: "music.note.list"
                 )
             }
@@ -1876,8 +1878,8 @@ struct PodcastSettingsView: View {
             } label: {
                 SettingsNavigationRow(
                     title: "gpodder.net Sync",
-                    summary: "Optional sync with other podcast apps",
-                    detail: "Share public subscriptions and playback progress with a gpodder.net-compatible server.",
+                    summary: String(localized: "Optional sync with other podcast apps"),
+                    detail: String(localized: "Share public subscriptions and playback progress with a gpodder.net-compatible server."),
                     systemImage: "arrow.triangle.2.circlepath"
                 )
             }
@@ -1925,9 +1927,9 @@ struct PodcastSettingsView: View {
 #endif
             } label: {
                 SettingsNavigationRow(
-                    title: "Notifications",
-                    summary: "Open iOS Settings",
-                    detail: "Jump straight to the system Settings app to manage notification permissions and delivery.",
+                    title: String(localized: "Notifications"),
+                    summary: String(localized: "Open iOS Settings"),
+                    detail: String(localized: "Jump straight to the system Settings app to manage notification permissions and delivery."),
                     systemImage: "bell.badge"
                 )
             }
@@ -1937,9 +1939,9 @@ struct PodcastSettingsView: View {
                 SiriShortcutsGuideView()
             } label: {
                 SettingsNavigationRow(
-                    title: "Siri & Shortcuts",
-                    summary: "Voice commands and automation actions",
-                    detail: "See the podcast controls and automation actions currently available in Up Next.",
+                    title: String(localized: "Siri & Shortcuts"),
+                    summary: String(localized: "Voice commands and automation actions"),
+                    detail: String(localized: "See the podcast controls and automation actions currently available in Up Next."),
                     systemImage: "waveform.and.mic"
                 )
             }
@@ -1948,9 +1950,9 @@ struct PodcastSettingsView: View {
                 PremiumPodcastAccountsView()
             } label: {
                 SettingsNavigationRow(
-                    title: "Premium Podcasts",
-                    summary: "Private RSS and connected accounts",
-                    detail: "Manage private-feed access and see which providers support account linking.",
+                    title: String(localized: "Premium Podcasts"),
+                    summary: String(localized: "Private RSS and connected accounts"),
+                    detail: String(localized: "Manage private-feed access and see which providers support account linking."),
                     systemImage: "lock.shield"
                 )
             }
@@ -1968,9 +1970,9 @@ struct PodcastSettingsView: View {
                         && StoreDevelopmentConfiguration.legacyCloudSyncEnabled
                         && StoreDevelopmentConfiguration.userStateCloudSyncEnabled
                         && StoreDevelopmentConfiguration.legacyCloudMirrorQuarantined == false
-                        ? "Legacy sync recovery available"
-                        : "Database status and progress",
-                    detail: "Review per-store sync status and capture a local support report.",
+                        ? String(localized: "Legacy sync recovery available")
+                        : String(localized: "Database status and progress"),
+                    detail: String(localized: "Review per-store sync status and capture a local support report."),
                     systemImage: "icloud"
                 )
             }
@@ -1979,9 +1981,9 @@ struct PodcastSettingsView: View {
                 StorageManagementView(modelContainer: context.container)
             } label: {
                 SettingsNavigationRow(
-                    title: "Storage Management",
-                    summary: "Downloaded files and local cache",
-                    detail: "Review what is stored on device and clean up space when needed.",
+                    title: String(localized: "Storage Management"),
+                    summary: String(localized: "Downloaded files and local cache"),
+                    detail: String(localized: "Review what is stored on device and clean up space when needed."),
                     systemImage: "externaldrive"
                 )
             }
@@ -1991,9 +1993,9 @@ struct PodcastSettingsView: View {
                 rebuildAnalytics()
             } label: {
                 SettingsNavigationRow(
-                    title: isRebuildingAnalytics ? "Rebuilding Analytics" : "Rebuild Analytics",
-                    summary: "Listening history summaries",
-                    detail: "Recalculate hourly listening stats and period summaries from recorded play sessions.",
+                    title: isRebuildingAnalytics ? String(localized: "Rebuilding Analytics") : String(localized: "Rebuild Analytics"),
+                    summary: String(localized: "Listening history summaries"),
+                    detail: String(localized: "Recalculate hourly listening stats and period summaries from recorded play sessions."),
                     systemImage: "arrow.clockwise.circle"
                 )
             }
@@ -2064,9 +2066,9 @@ struct PodcastSettingsView: View {
                 showDeleteAllDataConfirmation = true
             } label: {
                 SettingsNavigationRow(
-                    title: "Delete All Up Next Data…",
-                    summary: "Clear this device and synced data",
-                    detail: "Optionally save a restorable backup first.",
+                    title: String(localized: "Delete All Up Next Data…"),
+                    summary: String(localized: "Clear this device and synced data"),
+                    detail: String(localized: "Optionally save a restorable backup first."),
                     systemImage: "trash"
                 )
             }
@@ -2106,7 +2108,7 @@ struct PodcastSettingsView: View {
             Button("Delete Without a Backup", role: .destructive) { deleteAllUpNextData() }
             Button(role: .cancel) { }
         } message: {
-            Text(backupExportError ?? "Choose another location or try again.")
+            Text(backupExportError ?? String(localized: "Choose another location or try again."))
         }
         .alert("Delete All Data", isPresented: Binding(
             get: { deleteAllDataError != nil },
@@ -2115,7 +2117,7 @@ struct PodcastSettingsView: View {
             Button("Retry", role: .destructive) { deleteAllUpNextData() }
             Button("OK", role: .cancel) { deleteAllDataError = nil }
         } message: {
-            Text(deleteAllDataError ?? "Try again when storage is available.")
+            Text(deleteAllDataError ?? String(localized: "Try again when storage is available."))
         }
         .alert("Restore Up Next Backup?", isPresented: $showRestoreConfirmation) {
             Button("Restore Backup", role: .destructive) { scheduleRestoreBackup() }
@@ -2127,16 +2129,16 @@ struct PodcastSettingsView: View {
             Button("Choose Another Backup", role: .cancel) { isImportingRestore = true }
             Button("OK", role: .cancel) { }
         } message: {
-            Text(restoreBackupError ?? "No data was changed.")
+            Text(restoreBackupError ?? String(localized: "No data was changed."))
         }
     }
 
     private var restoreConfirmationMessage: String {
-        guard let stagedRestoreBackup else { return "Choose a valid Up Next backup." }
+        guard let stagedRestoreBackup else { return String(localized: "Choose a valid Up Next backup.") }
         let date = stagedRestoreBackup.manifest.createdAt.formatted(date: .abbreviated, time: .shortened)
         let includes = stagedRestoreBackup.manifest.includes.joined(separator: ", ")
         let excludes = stagedRestoreBackup.manifest.excludes.joined(separator: ", ")
-        return "Backup created \(date). It includes \(includes). It excludes \(excludes). Up Next will preserve a rollback copy, then replace the two database stores the next time the app starts. Close and reopen Up Next after confirming."
+        return String(localized: "Backup created \(date). It includes \(includes). It excludes \(excludes). Up Next will preserve a rollback copy, then replace the two database stores the next time the app starts. Close and reopen Up Next after confirming.")
     }
 
     private var shouldShowDeleteAllDataRetry: Bool {
@@ -2149,7 +2151,7 @@ struct PodcastSettingsView: View {
         switch result {
         case .success(let url):
             guard let groupURL = ModelContainerManager.sharedContainerURL else {
-                restoreBackupError = "Up Next couldn’t access the backup or its local storage. No data was changed."
+                restoreBackupError = String(localized: "Up Next couldn’t access the backup or its local storage. No data was changed.")
                 showRestoreBackupError = true
                 return
             }
@@ -2172,14 +2174,14 @@ struct PodcastSettingsView: View {
                 } catch {
                     isValidatingRestore = false
                     restoreBackupError = (error as? RestorableLibraryBackupError)?.localizedDescription
-                        ?? "The backup could not be read or checked. No data was changed."
+                        ?? String(localized: "The backup could not be read or checked. No data was changed.")
                     showRestoreBackupError = true
                 }
                 if didAccess { url.stopAccessingSecurityScopedResource() }
             }
         case .failure(let error):
             if (error as? CocoaError)?.code != .userCancelled {
-                restoreBackupError = "The selected backup could not be opened. No data was changed."
+                restoreBackupError = String(localized: "The selected backup could not be opened. No data was changed.")
                 showRestoreBackupError = true
             }
         }
@@ -2188,7 +2190,7 @@ struct PodcastSettingsView: View {
     private func scheduleRestoreBackup() {
         guard let stagedRestoreBackup else { return }
         RestorableLibraryBackupArchive.scheduleRestore(stagedRestoreBackup)
-        restoreScheduledMessage = "Backup validated and scheduled. Close and reopen Up Next to restore it. A safety copy of the current databases will be kept in the App Group container."
+        restoreScheduledMessage = String(localized: "Backup validated and scheduled. Close and reopen Up Next to restore it. A safety copy of the current databases will be kept in the App Group container.")
         self.stagedRestoreBackup = nil
     }
 
@@ -2202,7 +2204,7 @@ struct PodcastSettingsView: View {
     private func prepareFullBackup() {
         guard let sharedURL = ModelContainerManager.sharedStoreURL,
               let userStateURL = ModelContainerManager.userStateStoreURL else {
-            backupExportError = "Up Next could not access its database stores. Nothing was deleted."
+            backupExportError = String(localized: "Up Next could not access its database stores. Nothing was deleted.")
             showBackupExportError = true
             return
         }
@@ -2222,7 +2224,7 @@ struct PodcastSettingsView: View {
             } catch {
                 isPreparingBackup = false
                 backupExportError = (error as? RestorableLibraryBackupError)?.localizedDescription
-                    ?? "The backup could not be prepared. No data was changed."
+                    ?? String(localized: "The backup could not be prepared. No data was changed.")
                 showBackupExportError = true
             }
         }
@@ -2238,7 +2240,7 @@ struct PodcastSettingsView: View {
             if (error as? CocoaError)?.code == .userCancelled {
                 showDeleteAllDataConfirmation = true
             } else {
-                backupExportError = "The backup could not be saved. Choose another location or try again."
+                backupExportError = String(localized: "The backup could not be saved. Choose another location or try again.")
                 showBackupExportError = true
             }
         }
@@ -2272,7 +2274,7 @@ struct PodcastSettingsView: View {
                 deleteAllDataResult = DeleteAllDataResult(
                     localDataCleared: true,
                     iCloudDeletionPending: false,
-                    message: "The iCloud reset has been exported. Other devices will apply it when they reconnect."
+                    message: String(localized: "The iCloud reset has been exported. Other devices will apply it when they reconnect.")
                 )
             }
             isRetryingDeleteSync = false
@@ -2348,9 +2350,9 @@ struct PodcastSettingsView: View {
                 showOnboarding = true
             } label: {
                 SettingsNavigationRow(
-                    title: "Onboarding",
-                    summary: "Subscriptions, Inbox, and playlists",
-                    detail: "Replay the first-run guide for the app's main listening workflow.",
+                    title: String(localized: "Onboarding"),
+                    summary: String(localized: "Subscriptions, Inbox, and playlists"),
+                    detail: String(localized: "Replay the first-run guide for the app's main listening workflow."),
                     systemImage: "sparkles"
                 )
             }
@@ -2360,9 +2362,9 @@ struct PodcastSettingsView: View {
                 SettingsHelpView()
             } label: {
                 SettingsNavigationRow(
-                    title: "Using Up Next",
-                    summary: "Search practical guides to playback, podcasts, transcripts, and more",
-                    detail: "Browse the offline guide to app workflows, controls, settings, and troubleshooting.",
+                    title: String(localized: "Using Up Next"),
+                    summary: String(localized: "Search practical guides to playback, podcasts, transcripts, and more"),
+                    detail: String(localized: "Browse the offline guide to app workflows, controls, settings, and troubleshooting."),
                     systemImage: "questionmark.circle"
                 )
             }
@@ -2721,7 +2723,7 @@ struct PodcastSettingsView: View {
         Task {
             await ModelContainerManager.shared.rebuildAllAnalytics()
             isRebuildingAnalytics = false
-            rebuildAnalyticsStatusMessage = "Analytics rebuilt."
+            rebuildAnalyticsStatusMessage = String(localized: "Analytics rebuilt.")
         }
     }
 
@@ -2849,7 +2851,7 @@ private struct PodcastAccessSettingsSection: View {
     var body: some View {
         Section("Premium access") {
             HStack {
-                Label(descriptor?.displayName ?? "Private podcast", systemImage: "lock.shield.fill")
+                Label(descriptor?.displayName ?? String(localized: "Private podcast"), systemImage: "lock.shield.fill")
                 Spacer()
                 Text(stateLabel)
                     .font(.caption.weight(.semibold))
@@ -3070,7 +3072,7 @@ struct PodcastAccessEditorView: View {
         case .privateURL:
             guard let url = URL(string: privateURL.trimmingCharacters(in: .whitespacesAndNewlines)),
                   url.isLikelyPrivatePodcastURL else {
-                errorMessage = "Enter a valid private RSS URL."
+                errorMessage = String(localized: "Enter a valid private RSS URL.")
                 isSaving = false
                 return
             }
@@ -3304,66 +3306,19 @@ private struct PremiumPodcastAccountsView: View {
     }
 }
 
- struct AlternateAppIcon: Identifiable, Hashable {
-    let id: String
-    let iconName: String?
-    let title: String
-    let systemImage: String
-    let previewColors: [Color]
+private enum AppIconPreviewAppearance: String, CaseIterable, Identifiable {
+    case automatic
+    case light
+    case dark
 
-    /// Generated by Scripts/generate-icon-previews.sh, one imageset per .icon bundle in
-    /// Raul. The iconPreviews namespace matters: a plain "AppIcon-blue" would resolve to
-    /// the app icon asset instead, and UIImage raises "Need an imageRef" on those.
-    var previewAssetName: String { "iconPreviews/\(iconName ?? "AppIcon")" }
+    var id: Self { self }
 
-    static let primaryID = "primary"
-
-    static let allCases: [AlternateAppIcon] = [
-        AlternateAppIcon(id: primaryID, iconName: nil, title: "6 Colors", systemImage: "app", previewColors: [.green, .yellow]),
-        AlternateAppIcon(id: "AppIcon-green", iconName: "AppIcon-green", title: "Green", systemImage: "circle.fill", previewColors: [.green, .mint]),
-        AlternateAppIcon(id: "AppIcon-yellow", iconName: "AppIcon-yellow", title: "Yellow", systemImage: "circle.fill", previewColors: [.green, .yellow]),
-        AlternateAppIcon(id: "AppIcon-orange", iconName: "AppIcon-orange", title: "Orange", systemImage: "circle.fill", previewColors: [.green, .orange]),
-        AlternateAppIcon(id: "AppIcon-red", iconName: "AppIcon-red", title: "Red", systemImage: "circle.fill", previewColors: [.orange, .red]),
-        AlternateAppIcon(id: "AppIcon-purple", iconName: "AppIcon-purple", title: "Purple", systemImage: "circle.fill", previewColors: [.blue, .purple]),
-        AlternateAppIcon(id: "AppIcon-blue", iconName: "AppIcon-blue", title: "Blue", systemImage: "circle.fill", previewColors: [.cyan, .blue]),
-        AlternateAppIcon(id: "AppIcon-pride", iconName: "AppIcon-pride", title: "Pride", systemImage: "circle.fill", previewColors: [.red, .orange, .yellow, .green, .blue, .purple]),
-        AlternateAppIcon(
-            id: "AppIcon-trans",
-            iconName: "AppIcon-trans",
-            title: "Trans",
-            systemImage: "circle.fill",
-            previewColors: [
-                Color(.displayP3, red: 0.3608, green: 0.8118, blue: 0.9804, opacity: 1), // Pastel Light Blue
-                Color(.displayP3, red: 0.9608, green: 0.6627, blue: 0.7216, opacity: 1), // Pastel Pink
-                Color.white,                                                            // White
-                Color(.displayP3, red: 0.9608, green: 0.6627, blue: 0.7216, opacity: 1), // Pastel Pink
-                Color(.displayP3, red: 0.3608, green: 0.8118, blue: 0.9804, opacity: 1)  // Pastel Light Blue
-            ]
-        ),
-        AlternateAppIcon(id: "AppIcon-progress", iconName: "AppIcon-progress", title: "Progress", systemImage: "circle.fill", previewColors: [.red, .orange, .yellow, .green, .blue, .purple])
-
-    ]
-
-    @MainActor
-    static var currentIdentifier: String {
-#if canImport(UIKit)
-        UIApplication.shared.alternateIconName ?? primaryID
-#else
-        primaryID
-#endif
-    }
-
-    init?(id: String) {
-        guard let icon = Self.allCases.first(where: { $0.id == id }) else { return nil }
-        self = icon
-    }
-
-    private init(id: String, iconName: String?, title: String, systemImage: String, previewColors: [Color]) {
-        self.id = id
-        self.iconName = iconName
-        self.title = title
-        self.systemImage = systemImage
-        self.previewColors = previewColors
+    var title: String {
+        switch self {
+        case .automatic: String(localized: "Automatic")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
+        }
     }
 }
 
@@ -3373,33 +3328,236 @@ private struct AppIconSelectionView: View {
     let isChangingAppIcon: Bool
     let onSelect: (String) -> Void
 
-    private let columns = [
-        GridItem(.adaptive(minimum: 112, maximum: 150), spacing: 16)
-    ]
+    @AppStorage(AlternateAppIcon.favoritesStorageKey) private var favoriteIDsRaw = ""
+    @State private var searchText = ""
+    @State private var previewAppearance: AppIconPreviewAppearance = .automatic
+
+    private var favoriteIDs: Set<String> {
+        Set(favoriteIDsRaw.split(separator: ",").map(String.init))
+    }
+
+    private var favoriteIcons: [AlternateAppIcon] {
+        AlternateAppIcon.allCases.filter { favoriteIDs.contains($0.id) }
+    }
+
+    private var searchResults: [AlternateAppIcon] {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.isEmpty == false else { return [] }
+        return AlternateAppIcon.allCases.filter {
+            $0.searchableText.localizedCaseInsensitiveContains(query)
+        }
+    }
+
+    private var selectedIcon: AlternateAppIcon? {
+        AlternateAppIcon(id: selectedAppIconID)
+    }
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(AlternateAppIcon.allCases) { icon in
-                    AppIconSelectionTile(
-                        icon: icon,
-                        isSelected: icon.id == selectedAppIconID,
-                        isChanging: isChangingAppIcon && icon.id == selectedAppIconID
-                    ) {
-                        guard icon.id != selectedAppIconID else { return }
-                        selectedAppIconID = icon.id
-                        onSelect(icon.id)
+            LazyVStack(alignment: .leading, spacing: 28) {
+                if let selectedIcon {
+                    HStack(spacing: 14) {
+                        AppIconPreview(icon: selectedIcon, appearance: previewAppearance)
+                            .frame(width: 92, height: 92)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Current app icon", systemImage: "checkmark.circle.fill")
+                                .font(.headline)
+                                .foregroundStyle(Color.accentColor)
+                            Text(selectedIcon.title)
+                                .font(.title3.weight(.semibold))
+                            Text("Selected on this device")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Current app icon, \(selectedIcon.title)")
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Preview appearance")
+                        .font(.headline)
+
+                    Picker("Preview appearance", selection: $previewAppearance) {
+                        ForEach(AppIconPreviewAppearance.allCases) { appearance in
+                            Text(appearance.title).tag(appearance)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityHint("Changes only the icon previews, not the selected app icon or system appearance.")
+                }
+                .frame(maxWidth: 420, alignment: .leading)
+
+                if searchText.isEmpty == false {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Search Results", systemImage: "magnifyingglass")
+                            .font(.title3.weight(.semibold))
+
+                        if searchResults.isEmpty {
+                            ContentUnavailableView.search(text: searchText)
+                        } else {
+                            AppIconSelectionGrid(
+                                icons: searchResults,
+                                selectedAppIconID: $selectedAppIconID,
+                                previewAppearance: previewAppearance,
+                                isChangingAppIcon: isChangingAppIcon,
+                                favoriteIDs: favoriteIDs,
+                                onSelect: onSelect,
+                                onToggleFavorite: toggleFavorite
+                            )
+                        }
+                    }
+                } else {
+                    if favoriteIcons.isEmpty == false {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Label("Favorites", systemImage: "star.fill")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(Color.accentColor)
+
+                            AppIconSelectionGrid(
+                                icons: favoriteIcons,
+                                selectedAppIconID: $selectedAppIconID,
+                                previewAppearance: previewAppearance,
+                                isChangingAppIcon: isChangingAppIcon,
+                                favoriteIDs: favoriteIDs,
+                                onSelect: onSelect,
+                                onToggleFavorite: toggleFavorite
+                            )
+                        }
+                    }
+
+                    ForEach(AppIconCategory.allCases) { category in
+                        AppIconCategorySection(
+                            category: category,
+                            selectedAppIconID: $selectedAppIconID,
+                            previewAppearance: previewAppearance,
+                            isChangingAppIcon: isChangingAppIcon,
+                            favoriteIDs: favoriteIDs,
+                            onSelect: onSelect,
+                            onToggleFavorite: toggleFavorite
+                        )
                     }
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            .padding(.top, 18)
+            .padding(.bottom, 28)
         }
         .navigationTitle("App Icon")
         .platformInlineNavigationTitle()
-        .background(Color.secondary.opacity(0.06))
+        .searchable(text: $searchText, prompt: "Search app icons")
         .task {
             selectedAppIconID = AlternateAppIcon.currentIdentifier
+        }
+    }
+
+    private func toggleFavorite(_ iconID: String) {
+        var ids = favoriteIDs
+        if ids.insert(iconID).inserted == false {
+            ids.remove(iconID)
+        }
+        favoriteIDsRaw = ids.sorted().joined(separator: ",")
+    }
+}
+
+private struct AppIconCategorySection: View {
+    let category: AppIconCategory
+    @Binding var selectedAppIconID: String
+    let previewAppearance: AppIconPreviewAppearance
+    let isChangingAppIcon: Bool
+    let favoriteIDs: Set<String>
+    let onSelect: (String) -> Void
+    let onToggleFavorite: (String) -> Void
+
+    @State private var collapsedSubcategoryIDs: Set<String> = []
+
+    private var icons: [AlternateAppIcon] {
+        AlternateAppIcon.allCases.filter { $0.category == category }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label(category.title, systemImage: category.systemImage)
+                .font(.title3.weight(.semibold))
+
+            if category == .seasons || category == .neonRetro || category == .retroComputing {
+                ForEach(AppIconSubcategory.allCases.filter { $0.category == category }) { subcategory in
+                    let subcategoryIcons = icons.filter { $0.subcategory == subcategory }
+                    if subcategoryIcons.isEmpty == false {
+                        DisclosureGroup(
+                            isExpanded: Binding(
+                                get: { collapsedSubcategoryIDs.contains(subcategory.id) == false },
+                                set: { isExpanded in
+                                    if isExpanded {
+                                        collapsedSubcategoryIDs.remove(subcategory.id)
+                                    } else {
+                                        collapsedSubcategoryIDs.insert(subcategory.id)
+                                    }
+                                }
+                            )
+                        ) {
+                            AppIconSelectionGrid(
+                                icons: subcategoryIcons,
+                                selectedAppIconID: $selectedAppIconID,
+                                previewAppearance: previewAppearance,
+                                isChangingAppIcon: isChangingAppIcon,
+                                favoriteIDs: favoriteIDs,
+                                onSelect: onSelect,
+                                onToggleFavorite: onToggleFavorite
+                            )
+                            .padding(.top, 8)
+                        } label: {
+                            Label(subcategory.title, systemImage: subcategory.systemImage)
+                                .font(.headline)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } else if icons.isEmpty == false {
+                AppIconSelectionGrid(
+                    icons: icons,
+                    selectedAppIconID: $selectedAppIconID,
+                    previewAppearance: previewAppearance,
+                    isChangingAppIcon: isChangingAppIcon,
+                    favoriteIDs: favoriteIDs,
+                    onSelect: onSelect,
+                    onToggleFavorite: onToggleFavorite
+                )
+            }
+        }
+    }
+}
+
+private struct AppIconSelectionGrid: View {
+    let icons: [AlternateAppIcon]
+    @Binding var selectedAppIconID: String
+    let previewAppearance: AppIconPreviewAppearance
+    let isChangingAppIcon: Bool
+    let favoriteIDs: Set<String>
+    let onSelect: (String) -> Void
+    let onToggleFavorite: (String) -> Void
+
+    private let columns = [
+        GridItem(.adaptive(minimum: 112, maximum: 170), spacing: 16)
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
+            ForEach(icons) { icon in
+                AppIconSelectionTile(
+                    icon: icon,
+                    isSelected: icon.id == selectedAppIconID,
+                    isChanging: isChangingAppIcon && icon.id == selectedAppIconID,
+                    previewAppearance: previewAppearance,
+                    isFavorite: favoriteIDs.contains(icon.id),
+                    onToggleFavorite: { onToggleFavorite(icon.id) }
+                ) {
+                    guard icon.id != selectedAppIconID else { return }
+                    selectedAppIconID = icon.id
+                    onSelect(icon.id)
+                }
+            }
         }
     }
 }
@@ -3408,86 +3566,111 @@ private struct AppIconSelectionTile: View {
     let icon: AlternateAppIcon
     let isSelected: Bool
     let isChanging: Bool
+    let previewAppearance: AppIconPreviewAppearance
+    let isFavorite: Bool
+    let onToggleFavorite: () -> Void
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 10) {
-                ZStack(alignment: .topTrailing) {
-                    AppIconPreview(icon: icon)
-                        .frame(width: 82, height: 82)
+        HStack(alignment: .top, spacing: 4) {
+            Button(action: action) {
+                VStack(spacing: 8) {
+                    ZStack(alignment: .topTrailing) {
+                        AppIconPreview(icon: icon, appearance: previewAppearance)
+                            .frame(width: 82, height: 82)
 
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.title3)
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, Color.accentColor)
-                            .background(Circle().fill(Color.primary.opacity(0.12)))
-                            .offset(x: 5, y: -5)
-                    }
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.title3)
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Color.accentColor)
+                                .background(Circle().fill(Color.primary.opacity(0.12)))
+                                .offset(x: 5, y: -5)
+                        }
 
-                    if isChanging {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(.black.opacity(0.25))
-                        ProgressView()
-                            .tint(.white)
+                        if isChanging {
+                            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                .fill(.black.opacity(0.25))
+                            ProgressView()
+                                .tint(.white)
+                        }
                     }
+                    .frame(width: 82, height: 82)
+
+                    Text(icon.title)
+                        .font(.subheadline.weight(isSelected ? .semibold : .regular))
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(width: 82, height: 82)
-
-                Text(icon.title)
-                    .font(.subheadline.weight(isSelected ? .semibold : .regular))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .padding(.horizontal, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.secondary.opacity(0.12))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(isSelected ? Color.accentColor : Color.primary.opacity(0.08), lineWidth: isSelected ? 2 : 1)
-            )
+            .buttonStyle(.plain)
+            .accessibilityLabel(icon.title)
+            .accessibilityValue(isSelected ? String(localized: "Selected") : String(localized: "Not selected"))
+            .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+
+            Button(action: onToggleFavorite) {
+                Image(systemName: isFavorite ? "star.fill" : "star")
+                    .foregroundStyle(isFavorite ? Color.accentColor : .secondary)
+                    .frame(width: 28, height: 28)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(isFavorite ? String(localized: "Remove \(icon.title) from Favorites") : String(localized: "Add \(icon.title) to Favorites"))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(icon.title)
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .frame(maxWidth: .infinity, alignment: .top)
     }
 }
 
 private struct AppIconPreview: View {
     let icon: AlternateAppIcon
+    let appearance: AppIconPreviewAppearance
+
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Image(icon.previewAssetName)
+        previewImage
             .resizable()
             .scaledToFill()
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
     }
 
-    private var fallbackPreview: some View {
-        ZStack {
-            LinearGradient(
-                colors: icon.previewColors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+    @ViewBuilder
+    private var previewImage: some View {
+#if canImport(UIKit)
+        if let image = UIImage(
+            named: icon.previewAssetName,
+            in: .main,
+            compatibleWith: previewTraitCollection
+        ) {
+            Image(uiImage: image)
+        } else {
+            Image(icon.previewAssetName)
+        }
+#else
+        Image(icon.previewAssetName)
+#endif
+    }
 
-            Image(systemName: "play.fill")
-                .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 2)
+#if canImport(UIKit)
+    private var previewTraitCollection: UITraitCollection? {
+        switch appearance {
+        case .automatic:
+            UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+        case .light:
+            UITraitCollection(userInterfaceStyle: .light)
+        case .dark:
+            UITraitCollection(userInterfaceStyle: .dark)
         }
     }
+#endif
 }
 
 #if canImport(UIKit)
@@ -3757,30 +3940,30 @@ private struct SettingsShortcutsIntegrationView: View {
             }
 
             AutomationRecipeView(
-                title: "Refresh Podcasts When an Alarm Stops",
+                title: String(localized: "Refresh Podcasts When an Alarm Stops"),
                 systemImage: "alarm",
-                summary: "Use this when you want fresh episodes waiting after your morning alarm.",
+                summary: String(localized: "Use this when you want fresh episodes waiting after your morning alarm."),
                 steps: [
-                    "Open Shortcuts and switch to Automation.",
-                    "Create a new Personal Automation.",
-                    "Choose Alarm, then select Goes Off and the alarm you use.",
-                    "Add the Up Next action Refresh podcasts.",
-                    "Turn off Ask Before Running if you want this to happen quietly."
+                    String(localized: "Open Shortcuts and switch to Automation."),
+                    String(localized: "Create a new Personal Automation."),
+                    String(localized: "Choose Alarm, then select Goes Off and the alarm you use."),
+                    String(localized: "Add the Up Next action Refresh podcasts."),
+                    String(localized: "Turn off Ask Before Running if you want this to happen quietly.")
                 ]
             )
 
             AutomationRecipeView(
-                title: "Create Last Month’s Share Image",
+                title: String(localized: "Create Last Month’s Share Image"),
                 systemImage: "calendar.badge.plus",
-                summary: "Run this on the first day of each month to create an image for the previous month.",
+                summary: String(localized: "Run this on the first day of each month to create an image for the previous month."),
                 steps: [
-                    "Open Shortcuts and switch to Automation.",
-                    "Create a new Personal Automation.",
-                    "Choose Time of Day, set it to monthly, and select day 1.",
-                    "Add the Up Next action Generate Podcast Share Image.",
-                    "Set Period to Month and When to Previous Period.",
-                    "Set Background to Automatic for Period.",
-                    "Choose the design and aspect ratio you want, then add Save File, Save to Photo Album, or Share."
+                    String(localized: "Open Shortcuts and switch to Automation."),
+                    String(localized: "Create a new Personal Automation."),
+                    String(localized: "Choose Time of Day, set it to monthly, and select day 1."),
+                    String(localized: "Add the Up Next action Generate Podcast Share Image."),
+                    String(localized: "Set Period to Month and When to Previous Period."),
+                    String(localized: "Set Background to Automatic for Period."),
+                    String(localized: "Choose the design and aspect ratio you want, then add Save File, Save to Photo Album, or Share.")
                 ]
             )
 
@@ -4450,7 +4633,7 @@ private struct PodcastOverridesManagementView: View {
                         } label: {
                             PodcastSettingsPodcastRow(
                                 podcast: podcast,
-                                detail: "Open podcast-specific settings"
+                                detail: String(localized: "Open podcast-specific settings")
                             )
                         }
                     }
@@ -4682,35 +4865,38 @@ private extension PodcastSettings {
     }
 
     var autoDownloadSummary: String {
-        guard autoDownload else { return "Auto-download off" }
+        guard autoDownload else { return String(localized: "Auto-download off") }
 
         let count = max(autoDownloadEpisodeCount, 1)
-        let episodeLabel = count == 1 ? "episode" : "episodes"
-        let backCatalogSuffix = autoDownloadIncludesArchivedEpisodes ? ", incl. back catalog" : ", inbox/history only"
-        return "\(autoDownloadSelection.settingsLabel), \(count) \(episodeLabel), \(autoDownloadNetworkMode.settingsLabel)\(backCatalogSuffix)"
+        let episodes = String(localized: "\(count) episodes")
+        let scope = autoDownloadIncludesArchivedEpisodes
+            ? String(localized: "incl. back catalog")
+            : String(localized: "inbox/history only")
+        return [autoDownloadSelection.settingsLabel, episodes, autoDownloadNetworkMode.settingsLabel, scope]
+            .joined(separator: ", ")
     }
 
     var appControlsSummary: String {
-        let playback = getContinuousPlay ? "Continuous play on" : "Continuous play off"
-        let sliders = enableInAppSlider || enableLockscreenSlider ? "scrubbing available" : "scrubbing off"
-        let protection = enableSkipProtection ? "skip protection on" : "skip protection off"
+        let playback = getContinuousPlay ? String(localized: "Continuous play on") : String(localized: "Continuous play off")
+        let sliders = enableInAppSlider || enableLockscreenSlider ? String(localized: "scrubbing available") : String(localized: "scrubbing off")
+        let protection = enableSkipProtection ? String(localized: "skip protection on") : String(localized: "skip protection off")
         return "\(playback) • \(sliders) • \(protection)"
     }
 
     var transcriptionSummary: String {
         guard enableTranscriptions else {
-            return "Transcriptions off"
+            return String(localized: "Transcriptions off")
         }
 
         guard enableAutomaticOnDeviceTranscriptions else {
-            return "Automatic local fallback off"
+            return String(localized: "Automatic local fallback off")
         }
 
         if limitAutomaticOnDeviceTranscriptionsToCharging {
-            return "Automatic fallback only while charging"
+            return String(localized: "Automatic fallback only while charging")
         }
 
-        return "Automatic local fallback on"
+        return String(localized: "Automatic local fallback on")
     }
 
     var archiveFileRetentionDaysClamped: Int {
@@ -4718,10 +4904,7 @@ private extension PodcastSettings {
     }
 
     var archiveRetentionSummary: String {
-        if archiveFileRetentionDaysClamped == 1 {
-            return "1 day"
-        }
-        return "\(archiveFileRetentionDaysClamped) days"
+        return String(localized: "\(archiveFileRetentionDaysClamped) days")
     }
 
     var introSkipSecondsClamped: Int {
@@ -4795,13 +4978,13 @@ private extension Operator {
     var matchPreviewLabel: String {
         switch self {
         case .Is:
-            "is exactly"
+            String(localized: "is exactly")
         case .Contains:
-            "contains"
+            String(localized: "contains")
         case .StartsWith:
-            "starts with"
+            String(localized: "starts with")
         case .EndsWith:
-            "ends with"
+            String(localized: "ends with")
         }
     }
 }
@@ -4816,12 +4999,12 @@ private extension skipKey {
     }
 
     var previewDescription: String {
-        let visibleKeyword = hasKeyword ? "\"\(trimmedKeyword)\"" : "a keyword"
-        return "Skip chapters when the title \(keyOperator.matchPreviewLabel) \(visibleKeyword)."
+        let visibleKeyword = hasKeyword ? "\"\(trimmedKeyword)\"" : String(localized: "a keyword")
+        return String(localized: "Skip chapters when the title \(keyOperator.matchPreviewLabel) \(visibleKeyword).")
     }
 
     var ruleDescription: String {
-        let visibleKeyword = hasKeyword ? trimmedKeyword : "Empty keyword"
+        let visibleKeyword = hasKeyword ? trimmedKeyword : String(localized: "Empty keyword")
         return "\(keyOperator.settingsLabel): \(visibleKeyword)"
     }
 }
@@ -4849,11 +5032,9 @@ private extension Array where Element == skipKey {
 
         switch validRuleCount {
         case 0:
-            return "No rules"
-        case 1:
-            return "1 rule"
+            return String(localized: "No rules")
         default:
-            return "\(validRuleCount) rules"
+            return String(localized: "\(validRuleCount) rules")
         }
     }
 }

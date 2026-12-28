@@ -1,0 +1,20 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" shape-rendering="geometricPrecision">
+  <defs>
+    <linearGradient id="sunset" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF58A"/>
+      <stop offset="0.52" stop-color="#FF8C29"/>
+      <stop offset="1" stop-color="#FF008C"/>
+    </linearGradient>
+    <clipPath id="sunset-disc"><circle cx="512" cy="500" r="265"/></clipPath>
+  </defs>
+  <g clip-path="url(#sunset-disc)">
+    <rect x="240" y="220" width="544" height="560" fill="url(#sunset)"/>
+    <g fill="#100329" opacity="0.88">
+      <rect x="220" y="420" width="584" height="18"/>
+      <rect x="220" y="464" width="584" height="24"/>
+      <rect x="220" y="520" width="584" height="32"/>
+      <rect x="220" y="592" width="584" height="42"/>
+      <rect x="220" y="684" width="584" height="54"/>
+    </g>
+  </g>
+</svg>

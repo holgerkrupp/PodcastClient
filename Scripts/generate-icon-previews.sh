@@ -22,7 +22,8 @@
 #   1. Drop AppIcon-foo.icon into Raul. It is a synchronized folder, so that is all the
 #      target membership it needs.
 #   2. Add it to ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES in the project.
-#   3. Add an AlternateAppIcon entry (title, colors) in PodcastSettingsView.swift.
+#   3. Add the matching entry to Scripts/app-icon-catalog.json and the runtime
+#      AppIconCatalog.swift metadata used by the picker.
 # The preview image is generated for you.
 #
 # Extraction reads composited renditions out of a compiled Assets.car through CoreUI, a
@@ -42,7 +43,7 @@ ICONS_DIR="$ROOT/Raul"
 PRIMARY_NAME="AppIcon"
 PREVIEWS="$ROOT/Raul/Assets.xcassets/iconPreviews"
 PROJECT="$ROOT/Up Next.xcodeproj/project.pbxproj"
-SETTINGS_VIEW="$ROOT/Raul/Features/Settings/Views/PodcastSettingsView.swift"
+CATALOG="$ROOT/Scripts/app-icon-catalog.json"
 
 PREVIEW_SIZE=384
 
@@ -85,8 +86,9 @@ for name in "${ICONS[@]}"; do
     if ! grep -q "ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = .*$name" "$PROJECT"; then
         echo "warning: $name is missing from ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES; it cannot be selected"
     fi
-    if ! grep -q "\"$name\"" "$SETTINGS_VIEW"; then
-        echo "warning: $name has no AlternateAppIcon entry in PodcastSettingsView.swift; it will not appear in Settings"
+    catalogID="${name#AppIcon-}"
+    if ! jq -e --arg id "$catalogID" 'map(select(.id == $id)) | length == 1' "$CATALOG" >/dev/null; then
+        echo "warning: $name has no entry in Scripts/app-icon-catalog.json; it will not appear in Settings"
     fi
 done
 
@@ -117,7 +119,13 @@ done
 
 note "generating previews for: ${PENDING[*]}"
 
-WORK="$(mktemp -d)"
+# Keep actool output and the temporary extractor outside the repository. The imagesets written
+# below are the intentional runtime preview resources; intermediate build products never are.
+TEMP_PARENT="${TMPDIR:-/tmp}"
+case "$TEMP_PARENT" in
+    "$ROOT"|"$ROOT"/*) TEMP_PARENT="/tmp" ;;
+esac
+WORK="$(mktemp -d "$TEMP_PARENT/upnext-icon-previews.XXXXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 # --- 3. Composite the pending icons, then pull the renditions back out --------------------
@@ -132,7 +140,7 @@ env -u SDKROOT -u PLATFORM_NAME xcrun actool "${ICON_ARGS[@]}" \
     --include-all-app-icons \
     --output-partial-info-plist "$WORK/partial.plist" \
     --target-device iphone \
-    --minimum-deployment-target 18.0 \
+    --minimum-deployment-target 26.0 \
     --platform iphoneos \
     --output-format human-readable-text >/dev/null \
     || fail "actool could not compile the icon bundles"
