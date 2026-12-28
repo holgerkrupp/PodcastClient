@@ -178,17 +178,17 @@ struct DownloadControllView: View {
 
     private var removalHint: String {
         guard let url = episode.url else {
-            return "Removes only this episode's downloaded media from this device"
+            return String(localized: "Removes only this episode's downloaded media from this device")
         }
         switch EpisodeDownloadPresentationStore.shared.entry(for: url).removalOutcome {
         case .activePlayback:
-            return "Stop playback before removing this download"
+            return String(localized: "Stop playback before removing this download")
         case .protectedImported:
-            return "Imported media is protected"
+            return String(localized: "Imported media is protected")
         case .failed:
-            return "Removing the download failed"
+            return String(localized: "Removing the download failed")
         default:
-            return "Removes only this episode's downloaded media from this device"
+            return String(localized: "Removes only this episode's downloaded media from this device")
         }
     }
 
@@ -238,15 +238,15 @@ struct DownloadProgressView: View {
             inlineProgress
         } else if let error = item.errorMessage {
             retryButton(
-                label: "Download failed",
+                label: String(localized: "Download failed"),
                 systemImage: "arrow.clockwise.circle",
                 accessibilityValue: error
             )
         } else if item.isStalled {
             retryButton(
-                label: "Download stalled",
+                label: String(localized: "Download stalled"),
                 systemImage: "arrow.clockwise.circle",
-                accessibilityValue: "No progress. Retry available."
+                accessibilityValue: String(localized: "No progress. Retry available.")
             )
         } else if !item.isFinished {
             Button {

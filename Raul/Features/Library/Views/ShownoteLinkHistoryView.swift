@@ -175,7 +175,7 @@ struct ShownoteLinkHistoryView: View {
                 Image(systemName: "waveform")
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text(entry.sourceEpisodeTitle.isEmpty ? "Episode no longer in the library" : entry.sourceEpisodeTitle)
+                Text(entry.sourceEpisodeTitle.isEmpty ? String(localized: "Episode no longer in the library") : entry.sourceEpisodeTitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -204,8 +204,8 @@ struct ShownoteLinkHistoryView: View {
     }
 
     private func sectionTitle(for date: Date, calendar: Calendar) -> String {
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return String(localized: "Today") }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday") }
         return date.formatted(date: .abbreviated, time: .omitted)
     }
 }

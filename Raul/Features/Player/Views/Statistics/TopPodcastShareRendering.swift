@@ -736,12 +736,12 @@ private struct TopPodcastShareCard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
 
                 LazyVGrid(columns: statisticsGridColumns, alignment: .leading, spacing: 18) {
-                    wrappedStat(label: "Top Podcast", value: stats.topPodcastName)
-                    wrappedStat(label: "Top Podcast Time", value: stats.topPodcastListeningTime)
-                    wrappedStat(label: "Podcasts", value: formattedCount(stats.podcastCount))
-                    wrappedStat(label: "Sessions", value: formattedCount(stats.listeningSessionCount))
-                    wrappedStat(label: "Busiest Day", value: stats.busiestDayLabel)
-                    wrappedStat(label: "Busiest Hour", value: stats.busiestHourLabel)
+                    wrappedStat(label: String(localized: "Top Podcast"), value: stats.topPodcastName)
+                    wrappedStat(label: String(localized: "Top Podcast Time"), value: stats.topPodcastListeningTime)
+                    wrappedStat(label: String(localized: "Podcasts"), value: formattedCount(stats.podcastCount))
+                    wrappedStat(label: String(localized: "Sessions"), value: formattedCount(stats.listeningSessionCount))
+                    wrappedStat(label: String(localized: "Busiest Day"), value: stats.busiestDayLabel)
+                    wrappedStat(label: String(localized: "Busiest Hour"), value: stats.busiestHourLabel)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
@@ -751,12 +751,12 @@ private struct TopPodcastShareCard: View {
                 statisticsHero
 
                 LazyVGrid(columns: statisticsGridColumns, alignment: .leading, spacing: scaled(18, minimum: 8)) {
-                    wrappedStat(label: "Top Podcast", value: stats.topPodcastName)
-                    wrappedStat(label: "Top Podcast Time", value: stats.topPodcastListeningTime)
-                    wrappedStat(label: "Podcasts", value: formattedCount(stats.podcastCount))
-                    wrappedStat(label: "Sessions", value: formattedCount(stats.listeningSessionCount))
-                    wrappedStat(label: "Busiest Day", value: stats.busiestDayLabel)
-                    wrappedStat(label: "Busiest Hour", value: stats.busiestHourLabel)
+                    wrappedStat(label: String(localized: "Top Podcast"), value: stats.topPodcastName)
+                    wrappedStat(label: String(localized: "Top Podcast Time"), value: stats.topPodcastListeningTime)
+                    wrappedStat(label: String(localized: "Podcasts"), value: formattedCount(stats.podcastCount))
+                    wrappedStat(label: String(localized: "Sessions"), value: formattedCount(stats.listeningSessionCount))
+                    wrappedStat(label: String(localized: "Busiest Day"), value: stats.busiestDayLabel)
+                    wrappedStat(label: String(localized: "Busiest Hour"), value: stats.busiestHourLabel)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -961,7 +961,7 @@ private struct TopPodcastShareCard: View {
         formatter.maximumFractionDigits = hours < 10 ? 1 : 0
 
         let formattedHours = formatter.string(from: NSNumber(value: hours)) ?? String(format: "%.0f", hours)
-        return "\(formattedHours) hours of total listening time in Up Next"
+        return String(localized: "\(formattedHours) hours of total listening time in Up Next")
     }
 
     private func podiumHeight(for rank: Int) -> CGFloat {
@@ -1385,7 +1385,7 @@ private struct PodcastSharePieChart: View {
                 PodcastSharePieSegment(
                     id: -1,
                     item: nil,
-                    title: "Other",
+                    title: String(localized: "Other"),
                     seconds: otherSeconds,
                     startAngle: startAngle,
                     endAngle: 270,

@@ -63,7 +63,7 @@ struct QueueFilterBar: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     filterButton(
-                        "All",
+                        String(localized: "All"),
                         systemImage: "line.3.horizontal.decrease.circle",
                         isSelected: filterState.isFiltering == false
                     ) {
@@ -71,7 +71,7 @@ struct QueueFilterBar: View {
                     }
 
                     filterButton(
-                        "In Progress",
+                        String(localized: "In Progress"),
                         systemImage: "play.circle",
                         isSelected: filterState.inProgress
                     ) {
@@ -79,7 +79,7 @@ struct QueueFilterBar: View {
                     }
 
                     filterButton(
-                        "Short",
+                        String(localized: "Short"),
                         systemImage: "timer",
                         isSelected: filterState.isShortSelected
                     ) {
@@ -92,7 +92,7 @@ struct QueueFilterBar: View {
                     }
 
                     filterButton(
-                        "Downloaded",
+                        String(localized: "Downloaded"),
                         systemImage: "arrow.down.circle",
                         isSelected: filterState.downloadedOnly
                     ) {
@@ -127,9 +127,9 @@ struct QueueFilterBar: View {
     private var summaryAccessibilityLabel: String {
         let count = filteredProjection.count
         if let duration = QueueProjectionFormatting.duration(filteredProjection.knownRemainingDuration) {
-            return "\(count) episodes, \(duration) remaining"
+            return String(localized: "\(count) episodes, \(duration) remaining")
         }
-        return "\(count) episodes"
+        return String(localized: "\(count) episodes")
     }
 
     private var moreFiltersMenu: some View {
@@ -141,7 +141,7 @@ struct QueueFilterBar: View {
                     Button {
                         filterState.podcastTitle = nil
                     } label: {
-                        filterChoiceLabel("All podcasts", isSelected: filterState.podcastTitle == nil)
+                        filterChoiceLabel(String(localized: "All podcasts"), isSelected: filterState.podcastTitle == nil)
                     }
                     ForEach(podcastTitles, id: \.self) { title in
                         Button {
@@ -158,7 +158,7 @@ struct QueueFilterBar: View {
                     Button {
                         filterState.category = nil
                     } label: {
-                        filterChoiceLabel("All categories", isSelected: filterState.category == nil)
+                        filterChoiceLabel(String(localized: "All categories"), isSelected: filterState.category == nil)
                     }
                     ForEach(categories, id: \.self) { category in
                         Button {
@@ -197,7 +197,7 @@ struct QueueFilterBar: View {
     @ViewBuilder
     private var durationMenu: some View {
         Menu("Duration") {
-            durationChoice("Any duration", minimum: nil, maximum: nil)
+            durationChoice(String(localized: "Any duration"), minimum: nil, maximum: nil)
             durationChoice("Under 15 minutes", minimum: nil, maximum: 15)
             durationChoice("Under 30 minutes", minimum: nil, maximum: 30)
             durationChoice("Under 60 minutes", minimum: nil, maximum: 60)

@@ -62,7 +62,7 @@ struct ChapterRowView: View {
     }
 
     private var title: String {
-        timelineSegment?.title ?? chapter?.displayTitle ?? "Chapter"
+        timelineSegment?.title ?? chapter?.displayTitle ?? String(localized: "Chapter")
     }
 
     private var start: Double {

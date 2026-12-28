@@ -981,7 +981,7 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
                 await MainActor.run {
                     item.isDownloading = false
                     item.isPaused = false
-                    item.errorMessage = "The podcast server requires authorization (HTTP \(statusCode ?? 401)). Sign in again, then retry."
+                    item.errorMessage = String(localized: "The podcast server requires authorization (HTTP \(statusCode ?? 401)). Sign in again, then retry.")
                 }
             }
             downloads[url] = nil
@@ -997,8 +997,8 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
             await MainActor.run {
                 item.isDownloading = false
                 item.isPaused = false
-                item.errorMessage = statusCode.map { "The podcast server returned HTTP \($0)." }
-                    ?? error?.localizedDescription ?? "The download stopped unexpectedly."
+                item.errorMessage = statusCode.map { String(localized: "The podcast server returned HTTP \($0).") }
+                    ?? error?.localizedDescription ?? String(localized: "The download stopped unexpectedly.")
             }
         }
         await cleanUp(
@@ -1088,8 +1088,8 @@ actor DownloadManager: NSObject, URLSessionDownloadDelegate {
             && fileError.code == NSFileWriteOutOfSpaceError)
             || (underlying?.domain == NSPOSIXErrorDomain && underlying?.code == 28)
         let message = isOutOfSpace
-            ? "Not enough storage to save this episode. Free some space and retry."
-            : "The downloaded file could not be saved. Check available storage and retry."
+            ? String(localized: "Not enough storage to save this episode. Free some space and retry.")
+            : String(localized: "The downloaded file could not be saved. Check available storage and retry.")
         if let item = downloads[url] {
             await MainActor.run {
                 item.isDownloading = false

@@ -34,8 +34,8 @@ struct AllEpisodesListView: View {
     
     private var navigationTitleText: String {
         switch filterMode {
-        case .all: return "All Episodes"
-        case .onlyPlayed: return "Recently Played"
+        case .all: return String(localized: "All Episodes")
+        case .onlyPlayed: return String(localized: "Recently Played")
         }
     }
     
@@ -79,23 +79,8 @@ struct AllEpisodesListView: View {
                 Task { await fetchEpisodes(searchText: searchText) }
             }
         }
-        .toolbar {
-
-            ToolbarItem(placement: .secondaryAction) {
-                Button(role: .destructive) {
-                    Task { await deleteFiles() }
-                } label: {
-                    Label("Delete Files", systemImage: "trash")
-                   
-                }
-                
-            }
-        }
-        
     }
 
-
-    
     // MARK: - Fetching Episodes
     
     private func fetchEpisodes(searchText: String = "") async {
@@ -155,18 +140,6 @@ struct AllEpisodesListView: View {
         Task { await fetchEpisodes(searchText: searchText) }
     }
     
-    
-    private func deleteFiles() async {
-        let urls = episodes
-            .filter { $0.source != .sideLoaded }
-            .compactMap(\.localFile)
-
-        await Task.detached(priority: .utility) {
-            for url in urls {
-                try? FileManager.default.removeItem(at: url)
-            }
-        }.value
-    }
     
     func onlyPlayed() -> some View {
         Self(filterMode: .onlyPlayed)

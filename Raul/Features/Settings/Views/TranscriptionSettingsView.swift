@@ -281,7 +281,7 @@ struct TranscriptionSettingsView: View {
             Button("Retry") { retrySettingsSave() }
             Button(role: .cancel) { settingsSaveError = nil }
         } message: {
-            Text(settingsSaveError ?? "Please try again.")
+            Text(settingsSaveError ?? String(localized: "Please try again."))
         }
         .onAppear {
             CrashBreadcrumbs.shared.record("transcription_settings_on_appear")

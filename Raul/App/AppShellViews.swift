@@ -10,7 +10,11 @@ struct CompactAppShell: View {
     @Binding var search: String
 
     var body: some View {
-        compactTabView.platformPlayerAccessory(isVisible: player.currentEpisode != nil)
+        compactTabView
+            .platformPlayerAccessory(isVisible: player.currentEpisode != nil)
+            .onChange(of: navigation.selectedSection, initial: true) {
+                navigation.moveSelectionIntoCompactTabs()
+            }
     }
 
     private var compactTabView: some View {
@@ -51,6 +55,23 @@ struct CompactAppShell: View {
     }
 }
 
+extension EnvironmentValues {
+    /// True in the sidebar layout, where Queue must not repeat the button.
+    @Entry var isSettingsButtonInSidebar = false
+}
+
+struct SettingsToolbarButton: View {
+    @Environment(\.openPodcastSettings) private var openSettings
+
+    var body: some View {
+        Button("Settings", systemImage: "gearshape") {
+            openSettings()
+        }
+        .accessibilityHint("Open settings")
+        .accessibilityInputLabels([Text("Settings"), Text("Open settings")])
+    }
+}
+
 struct SidebarAppShell: View {
     @Bindable var navigation: AppNavigationModel
     let inboxCount: Int
@@ -65,7 +86,7 @@ struct SidebarAppShell: View {
             VStack(spacing: 0) {
                 List(selection: sidebarSelection) {
                     ForEach(AppSectionGroup.allCases) { group in
-                        Section(group.rawValue) {
+                        Section(group.title) {
                             ForEach(sections(in: group)) { section in
                                 sidebarRow(for: section)
                             }
@@ -77,7 +98,15 @@ struct SidebarAppShell: View {
 
                 PersistentMiniPlayer()
             }
-            .navigationTitle("Up Next")
+            .navigationTitle(Text(verbatim: "Up Next"))
+#if !os(macOS)
+            // Reachable from every section. The Mac has it in the app menu.
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    SettingsToolbarButton()
+                }
+            }
+#endif
             .navigationSplitViewColumnWidth(
                 min: 180,
                 ideal: 230,
@@ -90,6 +119,7 @@ struct SidebarAppShell: View {
                 search: $search
             )
         }
+        .environment(\.isSettingsButtonInSidebar, true)
         // Keep the browsing column compact enough to be a navigator on Duo,
         // iPad, and Mac. The system can still collapse it whenever the usable
         // region is too narrow (including around an active fold).
@@ -121,32 +151,9 @@ struct SidebarAppShell: View {
     }
 
     private func sidebarRow(for section: AppSection) -> some View {
-        AppSidebarRow(section: section, badge: section == .inbox ? inboxCount : nil)
+        Label(section.title, systemImage: section.symbolName)
+            .badge(section == .inbox ? inboxCount : 0)
             .tag(section)
-    }
-}
-
-private struct AppSidebarRow: View {
-    let section: AppSection
-    let badge: Int?
-
-    var body: some View {
-        HStack {
-            Label(section.sidebarTitle, systemImage: section.symbolName)
-            Spacer()
-            if let badge, badge > 0 {
-                Text(badge, format: .number)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .contentShape(Rectangle())
-        .accessibilityLabel(accessibilityLabel)
-    }
-
-    private var accessibilityLabel: String {
-        guard let badge, badge > 0 else { return section.sidebarTitle }
-        return "\(section.sidebarTitle), \(badge) items"
     }
 }
 
@@ -169,6 +176,13 @@ struct AppSectionHost: View {
                         RequestedEpisodeDestination(url: url)
                     case .podcast(let feedURL):
                         RequestedPodcastDestination(feedURL: feedURL)
+                    case .section(let section):
+                        AppSectionDestinationView(
+                            section: section,
+                            requestedPlaylistEpisodeURL: $navigation.requestedPlaylistEpisodeURL,
+                            requestedPlaylistID: $navigation.requestedPlaylistID,
+                            search: $search
+                        )
                     }
                 }
         }

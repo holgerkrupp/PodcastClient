@@ -28,7 +28,7 @@ struct PodcastCategoryView: View {
                         ContentUnavailableView(
                             "Categories Unavailable",
                             systemImage: "square.grid.2x2",
-                            description: Text(viewModel.errorMessage ?? "Couldn’t load podcast categories.")
+                            description: Text(viewModel.errorMessage ?? String(localized: "Couldn’t load podcast categories."))
                         )
                         Button("Retry") { viewModel.loadIfNeeded(forceReload: true) }
                             .buttonStyle(.borderedProminent)
@@ -125,7 +125,7 @@ private struct PodcastCategoryViewLeaf: View {
                     ContentUnavailableView(
                         "No Podcasts Found",
                         systemImage: "dot.radiowaves.left.and.right",
-                        description: Text(viewModel.errorMessage ?? "The chart is empty or unavailable right now.")
+                        description: Text(viewModel.errorMessage ?? String(localized: "The chart is empty or unavailable right now."))
                     )
                     Button("Retry") { viewModel.loadPodcastsForSelectedGenre(forceReload: true) }
                         .buttonStyle(.borderedProminent)
@@ -147,7 +147,7 @@ private struct PodcastCategoryViewLeaf: View {
                 .listStyle(.plain)
             }
         }
-        .navigationTitle(viewModel.selectedGenre?.name ?? "Podcasts")
+        .navigationTitle(viewModel.selectedGenre?.name ?? String(localized: "Podcasts"))
         .onAppear {
             viewModel.loadPodcastsForSelectedGenre()
         }
@@ -184,11 +184,11 @@ final class CategoryPodcastViewModel: ObservableObject {
         if let title {
             return title
         } else if isRoot {
-            return "Categories"
+            return String(localized: "Categories")
         } else if let selectedGenre {
             return selectedGenre.name
         } else {
-            return "Podcasts"
+            return String(localized: "Podcasts")
         }
     }
 
@@ -211,7 +211,7 @@ final class CategoryPodcastViewModel: ObservableObject {
             self.genres = fetched
             self.isLoading = false
             if fetched.isEmpty {
-                self.errorMessage = "Couldn’t load podcast categories. Check your connection and try again."
+                self.errorMessage = String(localized: "Couldn’t load podcast categories. Check your connection and try again.")
             }
         }
     }
@@ -232,7 +232,7 @@ final class CategoryPodcastViewModel: ObservableObject {
             self.isLoading = false
             if fetched.isEmpty {
                 self.didLoadPodcasts = false
-                self.errorMessage = "Couldn’t load this chart or it has no results. Check your connection and try again."
+                self.errorMessage = String(localized: "Couldn’t load this chart or it has no results. Check your connection and try again.")
             }
         }
     }

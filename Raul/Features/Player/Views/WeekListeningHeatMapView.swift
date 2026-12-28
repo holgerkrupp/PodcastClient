@@ -253,13 +253,13 @@ struct WeekListeningHeatMapView: View {
         }
 
         guard let strongest, strongest.seconds > 0 else {
-            return "No listening activity in this range."
+            return String(localized: "No listening activity in this range.")
         }
 
         let dayName = Calendar.current.weekdaySymbols[strongest.weekday]
         let hourLabel = String(format: "%02d:00", strongest.hour)
         let durationLabel = Duration.seconds(strongest.seconds).formatted(.units(width: .wide))
-        return "Most listening: \(dayName) at \(hourLabel), about \(durationLabel)."
+        return String(localized: "Most listening: \(dayName) at \(hourLabel), about \(durationLabel).")
     }
 }
 

@@ -92,6 +92,7 @@ struct MacMenuBarLabel: View {
 }
 
 struct MacMenuBarPlayerView: View {
+    let openSettings: () -> Void
     @AppStorage(MacMenuBarPlayerPreferenceKeys.isEnabled)
     private var isMenuBarPlayerEnabled = true
     @State private var hasLoadedPlayerContent = false
@@ -100,6 +101,7 @@ struct MacMenuBarPlayerView: View {
         Group {
             if hasLoadedPlayerContent {
                 MacMenuBarPlayerContent(
+                    openSettings: openSettings,
                     hideMenuBarPlayer: {
                         isMenuBarPlayerEnabled = false
                     }
@@ -123,6 +125,7 @@ private struct MacMenuBarPlayerContent: View {
     @Environment(\.openWindow) private var openWindow
     @State private var playerSnapshot = MacMenuBarPlayerSnapshot.empty
 
+    let openSettings: () -> Void
     let hideMenuBarPlayer: () -> Void
 
     var body: some View {
@@ -145,6 +148,7 @@ private struct MacMenuBarPlayerContent: View {
                 Spacer()
 
                 MacMenuBarActionsMenu(
+                    openSettings: openSettings,
                     hideMenuBarPlayer: hideMenuBarPlayer,
                     snapshot: playerSnapshot
                 )
@@ -231,16 +235,12 @@ private struct MacMenuBarPlayerSnapshot: Equatable, Sendable {
 }
 
 private struct MacMenuBarActionsMenu: View {
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.dismiss) private var dismiss
     @State private var bookmarkError: String?
 
+    let openSettings: () -> Void
     let hideMenuBarPlayer: () -> Void
     let snapshot: MacMenuBarPlayerSnapshot
-
-    private let playbackSpeeds: [Float] = [
-        0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0
-    ]
 
     var body: some View {
         Menu {
@@ -276,14 +276,14 @@ private struct MacMenuBarActionsMenu: View {
             .disabled(snapshot.hasChapters == false)
 
             Menu("Playback Speed", systemImage: "speedometer") {
-                ForEach(playbackSpeeds, id: \.self) { speed in
+                ForEach(PlaybackSpeedPreset.all, id: \.self) { speed in
                     Button {
                         Player.shared.playbackRate = speed
                     } label: {
                         if isSelected(speed) {
-                            Label(speedLabel(speed), systemImage: "checkmark")
+                            Label(PlaybackSpeedPreset.label(speed), systemImage: "checkmark")
                         } else {
-                            Text(speedLabel(speed))
+                            Text(PlaybackSpeedPreset.label(speed))
                         }
                     }
                 }
@@ -292,9 +292,7 @@ private struct MacMenuBarActionsMenu: View {
 
             Divider()
 
-            Button("Settings…", systemImage: "gearshape") {
-                openWindow(id: SettingsWindowRequest.sceneID)
-            }
+            Button("Settings…", systemImage: "gearshape", action: openSettings)
 
             Button("Hide Menu Bar Player", systemImage: "menubar.dock.rectangle") {
                 // Close the popover before changing MenuBarExtra insertion.
@@ -325,10 +323,6 @@ private struct MacMenuBarActionsMenu: View {
     private func isSelected(_ speed: Float) -> Bool {
         abs(snapshot.playbackRate - speed) < 0.01
     }
-
-    private func speedLabel(_ speed: Float) -> String {
-        speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
-    }
 }
 
 private struct MacCompactPlayerView: View {
@@ -347,7 +341,7 @@ private struct MacCompactPlayerView: View {
                         )
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(episode.title ?? "Episode")
+                            Text(episode.title ?? String(localized: "Episode"))
                                 .font(.headline)
                                 .lineLimit(2)
 
@@ -482,7 +476,7 @@ private struct MacSelectedPlaylistView: View {
                     }
                 } label: {
                     Label(
-                        selectedPlaylist?.displayTitle ?? Playlist.defaultQueueDisplayName,
+                        selectedPlaylist?.displayTitle ?? Playlist.localizedQueueName,
                         systemImage: selectedPlaylist?.displaySymbolName
                             ?? Playlist.defaultQueueSymbolName
                     )
@@ -617,79 +611,5 @@ struct MacEpisodeArtworkView: View {
         }
     }
 
-}
-
-struct AppCommands: Commands {
-    @Environment(\.openWindow) private var openWindow
-    @FocusedValue(\.appNavigationModel) private var navigation
-    @Binding var settingsRequest: SettingsWindowRequest
-    let isPlayerReady: Bool
-
-    var body: some Commands {
-        CommandGroup(replacing: .appSettings) {
-            Button("Settings…") {
-                settingsRequest = .global
-                openWindow(id: SettingsWindowRequest.sceneID)
-            }
-            .keyboardShortcut(",", modifiers: .command)
-        }
-
-        CommandMenu("Navigate") {
-            sectionButton(.queue, key: "1")
-            sectionButton(.inbox, key: "2")
-            sectionButton(.library, key: "3")
-            sectionButton(.search, key: "4")
-            Divider()
-            sectionButton(.downloads, key: "5")
-            sectionButton(.bookmarks, key: "6")
-            sectionButton(.history, key: "7")
-        }
-
-        CommandMenu("Playback") {
-            Button("Open Player") {
-                openWindow(id: AppWindowID.player)
-            }
-            .keyboardShortcut("p", modifiers: [.command, .shift])
-            .disabled(isPlayerReady == false)
-
-            Divider()
-
-            Button("Play/Pause") {
-                guard isPlayerReady else { return }
-                if Player.shared.isPlaying {
-                    Player.shared.pause()
-                } else {
-                    Player.shared.play()
-                }
-            }
-            // Keep bare Space available to text fields and search. Cmd-P is
-            // explicit, discoverable in the Playback menu, and does not steal
-            // ordinary text input from the focused control.
-            .keyboardShortcut("p", modifiers: .command)
-            .disabled(isPlayerReady == false)
-
-            Button("Skip Back") {
-                guard isPlayerReady else { return }
-                Player.shared.skipback()
-            }
-            .keyboardShortcut(.leftArrow, modifiers: [.command])
-            .disabled(isPlayerReady == false)
-
-            Button("Skip Forward") {
-                guard isPlayerReady else { return }
-                Player.shared.skipforward()
-            }
-            .keyboardShortcut(.rightArrow, modifiers: [.command])
-            .disabled(isPlayerReady == false)
-        }
-    }
-
-    private func sectionButton(_ section: AppSection, key: KeyEquivalent) -> some View {
-        Button(section.sidebarTitle) {
-            navigation?.select(section)
-        }
-        .keyboardShortcut(key, modifiers: .command)
-        .disabled(navigation == nil)
-    }
 }
 #endif

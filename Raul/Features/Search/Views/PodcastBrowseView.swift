@@ -150,7 +150,7 @@ final class PodcastBrowseViewModel: ObservableObject {
         guard isLoading == false else { return false }
         errorMessage = nil
         guard canonicalFeedAllowsMaterialization else {
-            errorMessage = "Review the replacement feed before adding its episodes to your library."
+            errorMessage = String(localized: "Review the replacement feed before adding its episodes to your library.")
             return false
         }
         do {
@@ -163,7 +163,7 @@ final class PodcastBrowseViewModel: ObservableObject {
             // confirm the committed local queue before reporting success.
             let queue = try PlaylistModelActor(modelContainer: modelContainer)
             guard try await queue.containsEpisodeURL(episode.episodeURL) else {
-                errorMessage = "Could not confirm this episode in Up Next."
+                errorMessage = String(localized: "Could not confirm this episode in Up Next.")
                 return false
             }
             errorMessage = nil
@@ -184,7 +184,7 @@ final class PodcastBrowseViewModel: ObservableObject {
             let episodeURL = try await prepareEpisodeForAction(episode)
             await Player.shared.playEpisode(episodeURL, playDirectly: true)
             guard Player.shared.currentEpisodeURL == episodeURL else {
-                errorMessage = "Could not start this episode."
+                errorMessage = String(localized: "Could not start this episode.")
                 return false
             }
             return true
@@ -207,11 +207,11 @@ final class PodcastBrowseViewModel: ObservableObject {
         if subscriptionMatch != nil {
             if isSubscribed { return true }
             requiresConfirmedReplacement = true
-            errorMessage = "A saved podcast may match this catalogue. Review its feed URL before subscribing again."
+            errorMessage = String(localized: "A saved podcast may match this catalogue. Review its feed URL before subscribing again.")
             return false
         }
         guard podcastFeed.url != nil else {
-            errorMessage = "This podcast does not expose a feed URL."
+            errorMessage = String(localized: "This podcast does not expose a feed URL.")
             return false
         }
         isSubscribing = true
@@ -228,9 +228,9 @@ final class PodcastBrowseViewModel: ObservableObject {
             podcastFeed.existing = true
             isSubscribed = true
             errorMessage = if podcastFeed.importNeedsRetry {
-                "Subscribed — episode import needs retry. You can retry it from Podcast Detail."
+                String(localized: "Subscribed — episode import needs retry. You can retry it from Podcast Detail.")
             } else if podcastFeed.isImportingEpisodes {
-                "Subscribed — importing episodes."
+                String(localized: "Subscribed — importing episodes.")
             } else {
                 nil
             }
@@ -271,13 +271,13 @@ final class PodcastBrowseViewModel: ObservableObject {
 
     private func loadPage(from url: URL?, isInitialLoad: Bool) async {
         guard let url else {
-            errorMessage = "This podcast does not expose a feed URL."
+            errorMessage = String(localized: "This podcast does not expose a feed URL.")
             return
         }
 
         guard isLoading == false, isLoadingMore == false else { return }
         guard episodePager.hasVisited(url) == false else {
-            errorMessage = "This feed links to a page that has already been loaded."
+            errorMessage = String(localized: "This feed links to a page that has already been loaded.")
             return
         }
         if isInitialLoad { isLoading = true } else { isLoadingMore = true }
@@ -452,12 +452,12 @@ final class PodcastBrowseViewModel: ObservableObject {
             guard generation == requestGeneration, Task.isCancelled == false else { return }
             requiresConfirmedReplacement = true
             isSubscribed = false
-            errorMessage = "This catalogue may use a different feed. Review the replacement before changing your saved podcast."
+            errorMessage = String(localized: "This catalogue may use a different feed. Review the replacement before changing your saved podcast.")
         } catch is CancellationError {
             // Leaving discovery must not produce a warning or alter identity.
         } catch {
             guard generation == requestGeneration, Task.isCancelled == false else { return }
-            errorMessage = "The catalogue is available, but its episodes could not be added to your saved podcast yet. Try refreshing again."
+            errorMessage = String(localized: "The catalogue is available, but its episodes could not be added to your saved podcast yet. Try refreshing again.")
         }
     }
 
@@ -634,7 +634,7 @@ struct PodcastBrowseView: View {
         }
         .listStyle(.plain)
         .padding(.top, 0)
-        .navigationTitle(viewModel.podcastFeed.title ?? "Browse Episodes")
+        .navigationTitle(viewModel.podcastFeed.title ?? String(localized: "Browse Episodes"))
         .task {
             await viewModel.loadInitialPageIfNeeded()
         }
@@ -705,7 +705,7 @@ private struct PodcastBrowseHeaderView: View {
         return PodcastRowPresentation(
             identity: identity,
             feedURL: feed.url,
-            title: feed.title ?? "Untitled Podcast",
+            title: feed.title ?? String(localized: "Untitled Podcast"),
             author: feed.artist,
             summary: feed.description,
             artworkURL: feed.artworkURL,
@@ -726,7 +726,7 @@ private struct PodcastBrowseHeaderView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(feed.title ?? "Untitled Podcast")
+                    Text(feed.title ?? String(localized: "Untitled Podcast"))
                         .font(.title3.weight(.semibold))
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
@@ -823,7 +823,7 @@ private struct PodcastBrowseHeaderView: View {
                     if let optionalTags = feed.optionalTags {
                         PodcastNamespaceMetadataView(
                             optionalTags: optionalTags,
-                            title: "Podcast Metadata",
+                            title: String(localized: "Podcast Metadata"),
                             hidesRenderableValueBlocks: true,
                             showsLiveMetadata: showsLiveMetadata
                         )
@@ -910,15 +910,15 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
     }
 
     private var publishText: String {
-        episode.publishDate?.formatted(date: .abbreviated, time: .omitted) ?? "Unknown Date"
+        episode.publishDate?.formatted(date: .abbreviated, time: .omitted) ?? String(localized: "Unknown Date")
     }
 
     private var episodeTypeBadgeText: String? {
         switch episode.type {
         case .trailer:
-            return "Trailer"
+            return String(localized: "Trailer")
         case .bonus:
-            return "Bonus"
+            return String(localized: "Bonus")
         case .full, .unknown, nil:
             return nil
         }
@@ -968,13 +968,13 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
     private func queueAccessibilityLabel(for position: Playlist.Position) -> String {
         switch queueFeedback {
         case .pending(let feedbackPosition) where feedbackPosition == position:
-            return "Adding episode to \(position == .front ? "Up Next" : "the end")"
+            return position == .front ? String(localized: "Adding episode to Up Next") : String(localized: "Adding episode to the end")
         case .confirmed(let feedbackPosition) where feedbackPosition == position:
-            return position == .front ? "Added to Up Next" : "Added to the end"
+            return position == .front ? String(localized: "Added to Up Next") : String(localized: "Added to the end")
         case .failed(let feedbackPosition) where feedbackPosition == position:
-            return "Could not add episode"
+            return String(localized: "Could not add episode")
         default:
-            return position == .front ? "Add to Up Next" : "Add to End"
+            return position == .front ? String(localized: "Add to Up Next") : String(localized: "Add to End")
         }
     }
 
@@ -1017,7 +1017,7 @@ private struct PodcastBrowseEpisodeRowView: View, @preconcurrency Equatable {
 
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(alignment: .top) {
-                                Text(podcastFeed.title ?? "Untitled Podcast")
+                                Text(podcastFeed.title ?? String(localized: "Untitled Podcast"))
                                     .font(.caption)
                                     .esaForeground(.secondary)
                                     .lineLimit(2)
@@ -1236,16 +1236,27 @@ private struct PodcastBrowseEpisodeDetailView: View {
     }
 
     var body: some View {
+        GeometryReader { proxy in
+            detailContent(headerArtworkSide: DetailHeaderLayout.artworkSide(in: proxy.size))
+        }
+        .ESAFullBackground(image: episode.imageURL ?? podcastFeed.artworkURL)
+        .navigationTitle(episode.title)
+        .platformInlineNavigationTitle()
+    }
+
+    /// - Parameter headerArtworkSide: Cover size for wide screens, or `nil` to
+    ///   open with the full-width cover hero.
+    private func detailContent(headerArtworkSide: CGFloat?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: headerArtworkSide == nil ? 16 : 24) {
                     CoverImageView(imageURL: episode.imageURL ?? podcastFeed.artworkURL)
-                        .frame(width: 104, height: 104)
+                        .frame(width: headerArtworkSide ?? 104, height: headerArtworkSide ?? 104)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(podcastFeed.title ?? "Untitled Podcast")
+                        Text(podcastFeed.title ?? String(localized: "Untitled Podcast"))
                             .font(.subheadline)
                             .esaForeground(.secondary)
                         Text(episode.title)
@@ -1404,7 +1415,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                 )
                 PodcastNamespaceMetadataView(
                     optionalTags: optionalTags,
-                    title: "Episode Metadata",
+                    title: String(localized: "Episode Metadata"),
                     hidesRenderableValueBlocks: true
                 )
 
@@ -1426,7 +1437,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
                                 Text(chapterStartText(chapter["start"]))
                                     .font(.caption.monospacedDigit())
                                     .esaForeground(.secondary)
-                                Text(chapter["title"] as? String ?? "Chapter")
+                                Text(chapter["title"] as? String ?? String(localized: "Chapter"))
                             }
                         }
                     }
@@ -1485,16 +1496,19 @@ private struct PodcastBrowseEpisodeDetailView: View {
 
                 ForEach(episode.deeplinks, id: \.self) { link in
                     Link(destination: link) {
-                        Label(link.host ?? "Open Episode Link", systemImage: "arrow.up.right.square")
+                        Label(link.host ?? String(localized: "Open Episode Link"), systemImage: "arrow.up.right.square")
                     }
                 }
             }
             .padding()
+            .frame(maxWidth: headerArtworkSide == nil ? nil : 960)
+            .frame(maxWidth: .infinity)
         }
-        .coverHero(image: .url(episode.imageURL ?? podcastFeed.artworkURL), title: episode.title)
-        .ESAFullBackground(image: episode.imageURL ?? podcastFeed.artworkURL)
-        .navigationTitle(episode.title)
-        .platformInlineNavigationTitle()
+        .coverHero(
+            image: .url(episode.imageURL ?? podcastFeed.artworkURL),
+            title: episode.title,
+            enabled: headerArtworkSide == nil
+        )
     }
 
     private func queue(_ position: Playlist.Position) {
@@ -1505,8 +1519,8 @@ private struct PodcastBrowseEpisodeDetailView: View {
             let succeeded = await queueAction(position)
             if succeeded == false {
                 actionError = position == .front
-                    ? "Could not add this episode to Up Next."
-                    : "Could not add this episode to the end of the playlist."
+                    ? String(localized: "Could not add this episode to Up Next.")
+                    : String(localized: "Could not add this episode to the end of the playlist.")
             } else {
                 await refreshMaterializedEpisode()
             }
@@ -1544,13 +1558,13 @@ private struct PodcastBrowseEpisodeDetailView: View {
     private func queueAccessibilityLabel(for position: Playlist.Position) -> String {
         switch queueFeedback {
         case .pending(let feedbackPosition) where feedbackPosition == position:
-            return "Adding episode to \(position == .front ? "Up Next" : "the end")"
+            return position == .front ? String(localized: "Adding episode to Up Next") : String(localized: "Adding episode to the end")
         case .confirmed(let feedbackPosition) where feedbackPosition == position:
-            return position == .front ? "Added to Up Next" : "Added to the end"
+            return position == .front ? String(localized: "Added to Up Next") : String(localized: "Added to the end")
         case .failed(let feedbackPosition) where feedbackPosition == position:
-            return "Could not add episode"
+            return String(localized: "Could not add episode")
         default:
-            return position == .front ? "Add to Up Next" : "Add to End"
+            return position == .front ? String(localized: "Add to Up Next") : String(localized: "Add to End")
         }
     }
 
@@ -1560,7 +1574,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
         Task {
             let succeeded = await playAction()
             if succeeded == false {
-                actionError = "Could not start this episode."
+                actionError = String(localized: "Could not start this episode.")
             } else {
                 await refreshMaterializedEpisode()
             }
@@ -1605,7 +1619,7 @@ private struct PodcastBrowseEpisodeDetailView: View {
             isSubscribing = false
             isSubscribed = succeeded
             if succeeded == false {
-                actionError = "Could not subscribe to this podcast."
+                actionError = String(localized: "Could not subscribe to this podcast.")
             }
         }
     }
@@ -1623,6 +1637,6 @@ private enum PodcastBrowseEpisodeActionError: LocalizedError {
     case episodeUnavailable
 
     var errorDescription: String? {
-        "This episode is no longer available."
+        String(localized: "This episode is no longer available.")
     }
 }

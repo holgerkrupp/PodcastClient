@@ -41,7 +41,7 @@ struct PodcastCollectionFilterMenu: View {
             }
         } label: {
             Label(
-                selection.flatMap { snapshot.definition(for: $0) }?.name ?? "All Podcasts",
+                selection.flatMap { snapshot.definition(for: $0) }?.name ?? String(localized: "All Podcasts"),
                 systemImage: selection.flatMap { snapshot.definition(for: $0) }?.symbolName ?? "books.vertical"
             )
         }
@@ -101,6 +101,11 @@ struct PodcastCollectionManagementView: View {
         }
         .navigationTitle("Collections")
         .toolbar {
+#if os(iOS)
+            ToolbarItem(placement: .primaryAction) {
+                EditButton()
+            }
+#endif
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     showsNewCollection = true
@@ -109,11 +114,6 @@ struct PodcastCollectionManagementView: View {
                 }
                 .accessibilityHint("Creates an empty podcast collection")
             }
-#if os(iOS)
-            ToolbarItem(placement: .secondaryAction) {
-                EditButton()
-            }
-#endif
         }
         .sheet(isPresented: $showsNewCollection) {
             NavigationStack {
@@ -220,7 +220,7 @@ struct PodcastCollectionEditorView: View {
                 Text("Tap a podcast to add it to this collection or remove it.")
             }
         }
-        .navigationTitle(collection?.name ?? "Collection")
+        .navigationTitle(collection?.name ?? String(localized: "Collection"))
         .searchable(text: $searchText, prompt: "Search Podcasts")
         .task {
             guard let collection else { return }

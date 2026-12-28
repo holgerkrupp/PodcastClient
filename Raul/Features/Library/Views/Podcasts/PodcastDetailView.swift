@@ -50,6 +50,7 @@ struct PodcastDetailView: View {
     @State private var isFilteringEpisodes = false
     @State private var subscriptionErrorMessage: String?
     @State private var archiveActionMessage: String?
+    @State private var archiveActionFailed = false
     @State private var subscriptionOperation: SubscriptionOperationState = .idle
     @State private var confirmedSubscriptionState: Bool?
     @Environment(\.modelContext) private var modelContext
@@ -123,9 +124,9 @@ struct PodcastDetailView: View {
     private var subscriptionAccessibilityLabel: String {
         switch subscriptionOperation {
         case .committing(let targetState):
-            return targetState ? "Subscribing" : "Unsubscribing"
+            return targetState ? String(localized: "Subscribing") : String(localized: "Unsubscribing")
         case .idle:
-            return displayedIsSubscribed ? "Subscribed" : "Subscribe"
+            return displayedIsSubscribed ? String(localized: "Subscribed") : String(localized: "Subscribe")
         }
     }
 
@@ -170,11 +171,14 @@ struct PodcastDetailView: View {
         .accessibilityHint("Searches every locally available transcript in this podcast")
     }
 
-    private var headerActionControls: some View {
+    private func headerActionControls(includesWebsite: Bool) -> some View {
         FlowRows(spacing: 10) {
             subscriptionControls
             if hasSearchableTranscripts {
                 transcriptSearchControl
+            }
+            if includesWebsite {
+                websiteButton
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,7 +259,7 @@ struct PodcastDetailView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 ProgressView()
-                Text(refreshProgressMessage ?? "Refreshing podcast")
+                Text(refreshProgressMessage ?? String(localized: "Refreshing podcast"))
                     .font(.caption.weight(.semibold))
                     .lineLimit(2)
                 Spacer()
@@ -285,50 +289,345 @@ struct PodcastDetailView: View {
     
   
     var body: some View {
+        GeometryReader { proxy in
+            detailList(headerArtworkSide: DetailHeaderLayout.artworkSide(in: proxy.size))
+        }
+        .ESAFullBackground(image: podcast.imageURL)
+        .navigationTitle(podcast.title)
+        .platformInlineNavigationTitle()
+        .searchable(text: $searchText)
+        .task {
+            SystemPressureGate.shared.noteUserInteraction()
+            applyEpisodeFilters()
+            // The filter pass reports episode existence from the same
+            // relationship read; wait for it before deciding on an initial
+            // feed import. On failure `podcastHasEpisodes` stays true.
+            await episodeFilterTask?.value
+            await refreshEpisodesIfNeeded()
+        }
+        .onAppear {
+            if subscriptionOperation == .idle {
+                confirmedSubscriptionState = podcast.isSubscribed
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .episodeArchiveStateDidChange)) { notification in
+            guard let episodeURL = notification.object as? URL,
+                  podcast.episodes?.contains(where: { $0.url == episodeURL }) == true else {
+                return
+            }
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            applyEpisodeFilters()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastFeedImportDidCommit)) { notification in
+            guard PodcastDetailRecoveryPolicy.matchesImport(
+                podcastID: podcast.persistentModelID,
+                feedURL: podcast.feed,
+                importedPodcastID: notification.userInfo?["podcastID"] as? PersistentIdentifier,
+                importedFeedURL: notification.object as? URL
+            ) else { return }
+            applyEpisodeFilters()
+        }
+        .task(id: podcast.stablePodcastIdentityKey) {
+            let service = TranscriptSearchActor(modelContainer: modelContext.container)
+            do {
+                let available = try await service
+                    .hasSearchableTranscripts(in: .podcast(podcast.stablePodcastIdentityKey))
+                guard Task.isCancelled == false else { return }
+                hasSearchableTranscripts = available
+            } catch {
+                // Keep the last known availability; a failed read is not
+                // proof that the podcast has no transcripts.
+            }
+        }
+        .onChange(of: searchText) { _, _ in
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            debounceEpisodeFilters()
+        }
+        .onChange(of: searchInTitle) { _, _ in
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            applyEpisodeFilters()
+        }
+        .onChange(of: searchInAuthor) { _, _ in
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            applyEpisodeFilters()
+        }
+        .onChange(of: searchInDescription) { _, _ in
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            applyEpisodeFilters()
+        }
+        .onChange(of: searchInTranscript) { _, _ in
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            debounceEpisodeFilters()
+        }
+        .onChange(of: hidePlayedAndArchived) { _, _ in
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            applyEpisodeFilters()
+        }
+        .onChange(of: sortOptionRawValue) { _, _ in
+            filteredEpisodeDisplayLimit = Self.episodePageSize
+            applyEpisodeFilters()
+        }
+        .onChange(of: podcast.isSubscribed) { _, newValue in
+            guard subscriptionOperation == .idle else { return }
+            confirmedSubscriptionState = newValue
+        }
+        .onDisappear {
+            episodeFilterTask?.cancel()
+        }
+        .navigationDestination(isPresented: $showPodroll) {
+            PodcastPodrollView(
+                podcastTitle: podcast.title,
+                items: podrollItems
+            )
+        }
+        .sheet(isPresented: $showTranscriptSearch) {
+            NavigationStack {
+                TranscriptSearchView(
+                    scope: .podcast(podcast.stablePodcastIdentityKey),
+                    title: String(localized: "Search \(podcast.title)"),
+                    emptyDescription: String(localized: "Search every locally available transcript in this podcast.")
+                )
+            }
+        }
+        .sheet(isPresented: $showFeedRepair) {
+            FeedURLRepairSheet(
+                podcastID: podcast.persistentModelID,
+                currentURL: podcast.feed,
+                modelContainer: modelContext.container
+            ) {
+                applyEpisodeFilters()
+            }
+        }
+        .sheet(isPresented: $showFeedInformation) {
+            PodcastFeedInformationSheet(
+                podcastID: podcast.persistentModelID,
+                modelContainer: modelContext.container,
+                refreshFeed: {
+                    await refreshEpisodes()
+                }
+            )
+        }
+        .sheet(isPresented: $showAuthenticationEditor) {
+            PodcastAccessEditorView(podcast: podcast) {
+                // The editor runs the credential repair refresh itself and
+                // calls back again when the full catalogue has been imported.
+                errorMessage = nil
+                filteredEpisodeDisplayLimit = Self.episodePageSize
+                applyEpisodeFilters()
+            }
+        }
+#if DEBUG
+        .navigationDestination(isPresented: $showDebugMetadata) {
+            PodcastDebugMetadataView(podcast: podcast)
+        }
+#endif
+        .refreshable {
+            await refreshEpisodes()
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task {
+                        await refreshEpisodes()
+                    }
+                } label: {
+                    if isLoading {
+                        CircularProgressView(value: max(refreshProgress, 0.02), total: 1.0)
+                    } else {
+                        Label(
+                            needsEpisodeImportRetry ? "Retry import" : "Refresh Podcast",
+                            systemImage: "arrow.clockwise"
+                        )
+                        .labelStyle(.iconOnly)
+                    }
+                }
+                .disabled(displayedIsSubscribed == false || isLoading)
+                .accessibilityLabel(
+                    isLoading
+                        ? "Refreshing podcast"
+                        : (needsEpisodeImportRetry ? "Retry episode import" : "Refresh Podcast")
+                )
+                .accessibilityHint(
+                    needsEpisodeImportRetry
+                        ? "Retries importing episodes for this podcast"
+                        : "Downloads the latest episodes from this podcast feed"
+                )
+                .accessibilityInputLabels([Text("Refresh Podcast"), Text("Update podcast"), Text("Retry import")])
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                managePodcastMenu
+            }
+        }
+        .alert("Live notification", isPresented: isLiveNotificationPresented) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(liveNotificationMessage ?? "")
+        }
+    }
+
+    /// One menu in this order: episode list, settings, feed, then the actions
+    /// that change the whole podcast.
+    private var managePodcastMenu: some View {
+        Menu {
+            Section {
+                Picker("Sort By", systemImage: "arrow.up.arrow.down", selection: $sortOptionRawValue) {
+                    ForEach(EpisodeSortOption.allCases) { option in
+                        Text(option.label).tag(option.rawValue)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityHint("Sort the episodes in this podcast")
+
+                Toggle("Hide Played & Archived", systemImage: "eye.slash", isOn: $hidePlayedAndArchived)
+            }
+
+            Section {
+                Button("Quick Settings", systemImage: "slider.horizontal.3") {
+                    openSettings(.playback(for: podcast))
+                }
+                Button("All Podcast Settings", systemImage: "gearshape") {
+                    openSettings(.podcast(podcast))
+                }
+            }
+
+            Section {
+                if let attention = authenticationAttention {
+                    Button {
+                        showAuthenticationEditor = true
+                    } label: {
+                        Label(attention.actionTitle, systemImage: "key.fill")
+                    }
+                }
+
+                Button("Feed Information", systemImage: "info.circle") {
+                    showFeedInformation = true
+                }
+
+                if availableAlternativeFeeds.isEmpty == false {
+                    Menu("Alternative Feeds", systemImage: "dot.radiowaves.left.and.right") {
+                        ForEach(availableAlternativeFeeds) { alternativeFeed in
+                            Button(alternativeFeed.displayTitle) {
+                                Task { await switchToAlternativeFeed(alternativeFeed) }
+                            }
+                        }
+                    }
+                    .disabled(isLoading || isSwitchingAlternativeFeed)
+                }
+
+                Button("Repair Feed URL", systemImage: "wrench.and.screwdriver") {
+                    showFeedRepair = true
+                }
+                .disabled(isLoading)
+            }
+
+            Section {
+                Button("Archive All Episodes", systemImage: "archivebox") {
+                    Task { await archiveAllEpisodes() }
+                }
+
+                if displayedIsSubscribed {
+                    Button("Unsubscribe", systemImage: "bell.slash", role: .destructive) {
+                        Task { await toggleSubscriptionStatus() }
+                    }
+                    .disabled(subscriptionOperation != .idle)
+                }
+            }
+
+#if DEBUG
+            Section {
+                Button("Podcast debug metadata", systemImage: "ladybug") {
+                    showDebugMetadata = true
+                }
+            }
+#endif
+        } label: {
+            Label("Manage Podcast", systemImage: "ellipsis")
+        }
+    }
+
+    @ViewBuilder
+    private var websiteButton: some View {
+        if let podcastLink = podcast.link {
+            Link(destination: podcastLink) {
+                Label("Open podcast website", systemImage: "safari")
+                    .labelStyle(.iconOnly)
+                    .episodeActionIconContent()
+            }
+            .buttonStyle(.glass(.clear))
+            .accessibilityLabel("Open podcast website")
+        }
+    }
+
+    /// - Parameter headerArtworkSide: Cover size for the wide header, or `nil`
+    ///   to open with the full-width cover hero.
+    private func detailList(headerArtworkSide: CGFloat?) -> some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top, spacing: 14) {
-                        CoverImageView(podcast: podcast)
-                            .frame(width: 72, height: 72)
-                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .accessibilityHidden(true)
-
-                        VStack(alignment: .leading, spacing: 5) {
+                    if let headerArtworkSide {
+                        WideDetailHeader(artworkSide: headerArtworkSide) {
+                            CoverImageView(podcast: podcast, cornerRadius: 14)
+                        } details: {
                             Text(podcast.title)
-                                .font(.title3.weight(.semibold))
+                                .font(.largeTitle.bold())
                                 .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
 
                             if let author = podcast.author, author.isEmpty == false {
                                 Text(author)
-                                    .font(.subheadline)
+                                    .font(.title3)
                                     .esaForeground(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
                             }
 
                             if let summary = identityPresentation.summary {
                                 Text(summary)
-                                    .font(.caption)
-                                    .esaForeground(.secondary)
-                                    .lineLimit(3)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                    .font(.body)
+                                    .lineLimit(5)
                             }
 
                             let metadataChips = PodcastDetailMetadataChipsView(podcast: podcast)
                             if metadataChips.hasContent {
                                 metadataChips
                             }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                        if let podcastLink = podcast.link {
-                            Link(destination: podcastLink) {
-                                Label("Open podcast website", systemImage: "safari")
-                                    .labelStyle(.iconOnly)
-                                    .episodeActionIconContent()
+                            headerActionControls(includesWebsite: true)
+                        }
+                    } else {
+                        HStack(alignment: .top, spacing: 14) {
+                            CoverImageView(podcast: podcast)
+                                .frame(width: 72, height: 72)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .accessibilityHidden(true)
+
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(podcast.title)
+                                    .font(.title3.weight(.semibold))
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                if let author = podcast.author, author.isEmpty == false {
+                                    Text(author)
+                                        .font(.subheadline)
+                                        .esaForeground(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+
+                                if let summary = identityPresentation.summary {
+                                    Text(summary)
+                                        .font(.caption)
+                                        .esaForeground(.secondary)
+                                        .lineLimit(3)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+
+                                let metadataChips = PodcastDetailMetadataChipsView(podcast: podcast)
+                                if metadataChips.hasContent {
+                                    metadataChips
+                                }
                             }
-                            .buttonStyle(.glass(.clear))
-                            .accessibilityLabel("Open podcast website")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            websiteButton
                         }
                     }
 
@@ -359,7 +658,7 @@ struct PodcastDetailView: View {
                     if let archiveActionMessage {
                         Label(archiveActionMessage, systemImage: "archivebox")
                             .font(.footnote)
-                            .foregroundStyle(archiveActionMessage.hasPrefix("Could not") ? .red : .secondary)
+                            .foregroundStyle(archiveActionFailed ? .red : .secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -370,7 +669,9 @@ struct PodcastDetailView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    headerActionControls
+                    if headerArtworkSide == nil {
+                        headerActionControls(includesWebsite: false)
+                    }
 
                     if showLivePodcasts && (currentLiveItem != nil || (nextLiveItem != nil && liveItemNotificationsEnabled)) {
                         PodcastLiveItemControlsView(
@@ -520,275 +821,16 @@ struct PodcastDetailView: View {
                 }
             }
             .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
         .coverHero(
             image: .url(podcast.imageURL),
             title: podcast.title,
+            enabled: headerArtworkSide == nil,
             material: artworkBlurLevel.detailMaterial
         )
-        .ESAFullBackground(image: podcast.imageURL)
+        .scrollContentBackground(.hidden)
         .listStyle(.plain)
-        .padding(.top, 0)
-        .navigationTitle(podcast.title)
-        .platformInlineNavigationTitle()
-        .searchable(text: $searchText)
-        .task {
-            SystemPressureGate.shared.noteUserInteraction()
-            applyEpisodeFilters()
-            // The filter pass reports episode existence from the same
-            // relationship read; wait for it before deciding on an initial
-            // feed import. On failure `podcastHasEpisodes` stays true.
-            await episodeFilterTask?.value
-            await refreshEpisodesIfNeeded()
-        }
-        .onAppear {
-            if subscriptionOperation == .idle {
-                confirmedSubscriptionState = podcast.isSubscribed
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .episodeArchiveStateDidChange)) { notification in
-            guard let episodeURL = notification.object as? URL,
-                  podcast.episodes?.contains(where: { $0.url == episodeURL }) == true else {
-                return
-            }
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            applyEpisodeFilters()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .podcastFeedImportDidCommit)) { notification in
-            guard PodcastDetailRecoveryPolicy.matchesImport(
-                podcastID: podcast.persistentModelID,
-                feedURL: podcast.feed,
-                importedPodcastID: notification.userInfo?["podcastID"] as? PersistentIdentifier,
-                importedFeedURL: notification.object as? URL
-            ) else { return }
-            applyEpisodeFilters()
-        }
-        .task(id: podcast.stablePodcastIdentityKey) {
-            let service = TranscriptSearchActor(modelContainer: modelContext.container)
-            do {
-                let available = try await service
-                    .hasSearchableTranscripts(in: .podcast(podcast.stablePodcastIdentityKey))
-                guard Task.isCancelled == false else { return }
-                hasSearchableTranscripts = available
-            } catch {
-                // Keep the last known availability; a failed read is not
-                // proof that the podcast has no transcripts.
-            }
-        }
-        .onChange(of: searchText) { _, _ in
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            debounceEpisodeFilters()
-        }
-        .onChange(of: searchInTitle) { _, _ in
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            applyEpisodeFilters()
-        }
-        .onChange(of: searchInAuthor) { _, _ in
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            applyEpisodeFilters()
-        }
-        .onChange(of: searchInDescription) { _, _ in
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            applyEpisodeFilters()
-        }
-        .onChange(of: searchInTranscript) { _, _ in
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            debounceEpisodeFilters()
-        }
-        .onChange(of: hidePlayedAndArchived) { _, _ in
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            applyEpisodeFilters()
-        }
-        .onChange(of: sortOptionRawValue) { _, _ in
-            filteredEpisodeDisplayLimit = Self.episodePageSize
-            applyEpisodeFilters()
-        }
-        .onChange(of: podcast.isSubscribed) { _, newValue in
-            guard subscriptionOperation == .idle else { return }
-            confirmedSubscriptionState = newValue
-        }
-        .onDisappear {
-            episodeFilterTask?.cancel()
-        }
-        .navigationDestination(isPresented: $showPodroll) {
-            PodcastPodrollView(
-                podcastTitle: podcast.title,
-                items: podrollItems
-            )
-        }
-        .sheet(isPresented: $showTranscriptSearch) {
-            NavigationStack {
-                TranscriptSearchView(
-                    scope: .podcast(podcast.stablePodcastIdentityKey),
-                    title: "Search \(podcast.title)",
-                    emptyDescription: "Search every locally available transcript in this podcast."
-                )
-            }
-        }
-        .sheet(isPresented: $showFeedRepair) {
-            FeedURLRepairSheet(
-                podcastID: podcast.persistentModelID,
-                currentURL: podcast.feed,
-                modelContainer: modelContext.container
-            ) {
-                applyEpisodeFilters()
-            }
-        }
-        .sheet(isPresented: $showFeedInformation) {
-            PodcastFeedInformationSheet(
-                podcastID: podcast.persistentModelID,
-                modelContainer: modelContext.container,
-                refreshFeed: {
-                    await refreshEpisodes()
-                }
-            )
-        }
-        .sheet(isPresented: $showAuthenticationEditor) {
-            PodcastAccessEditorView(podcast: podcast) {
-                // The editor runs the credential repair refresh itself and
-                // calls back again when the full catalogue has been imported.
-                errorMessage = nil
-                filteredEpisodeDisplayLimit = Self.episodePageSize
-                applyEpisodeFilters()
-            }
-        }
-#if DEBUG
-        .navigationDestination(isPresented: $showDebugMetadata) {
-            PodcastDebugMetadataView(podcast: podcast)
-        }
-#endif
-        .refreshable {
-            await refreshEpisodes()
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .secondaryAction) {
-                Picker("Sort by", selection: Binding(
-                    get: { sortOptionRawValue },
-                    set: { sortOptionRawValue = $0 }
-                )) {
-                    ForEach(EpisodeSortOption.allCases) { option in
-                        Text(option.label).tag(option.rawValue)
-                    }
-                }
-                .accessibilityHint("Sort the episodes in this podcast")
-
-                Toggle(isOn: $hidePlayedAndArchived) {
-                    Label("Hide Played & Archived", systemImage: "eye.slash")
-                }
-
-                Menu {
-                    if availableAlternativeFeeds.isEmpty == false {
-                        Section("Alternative Feeds") {
-                            ForEach(availableAlternativeFeeds) { alternativeFeed in
-                                Button {
-                                    Task {
-                                        await switchToAlternativeFeed(alternativeFeed)
-                                    }
-                                } label: {
-                                    Label(alternativeFeed.displayTitle, systemImage: "dot.radiowaves.left.and.right")
-                                }
-                                .disabled(isLoading || isSwitchingAlternativeFeed)
-                            }
-                        }
-                    }
-
-                    if displayedIsSubscribed {
-                        Button(role: .destructive) {
-                            Task { await toggleSubscriptionStatus() }
-                        } label: {
-                            Label("Unsubscribe", systemImage: "bell.slash")
-                        }
-                        .disabled(subscriptionOperation != .idle)
-                    }
-
-                    Button {
-                        openSettings(.playback(for: podcast))
-                    } label: {
-                        Label("Quick Settings", systemImage: "slider.horizontal.3")
-                    }
-
-                    Button {
-                        openSettings(.podcast(podcast))
-                    } label: {
-                        Label("Podcast Settings", systemImage: "gear")
-                    }
-
-                    if let attention = authenticationAttention {
-                        Button {
-                            showAuthenticationEditor = true
-                        } label: {
-                            Label(attention.actionTitle, systemImage: "key.fill")
-                        }
-                    }
-
-                    Button {
-                        showFeedRepair = true
-                    } label: {
-                        Label("Repair Feed URL", systemImage: "wrench.and.screwdriver")
-                    }
-                    .disabled(isLoading)
-
-                    Button {
-                        showFeedInformation = true
-                    } label: {
-                        Label("Feed Information", systemImage: "info.circle")
-                    }
-
-                    Button {
-                        Task { await archiveAllEpisodes() }
-                    } label: {
-                        Label("Archive all episodes", systemImage: "archivebox")
-                    }
-
-#if DEBUG
-                    Button {
-                        showDebugMetadata = true
-                    } label: {
-                        Label("Podcast debug metadata", systemImage: "ladybug")
-                    }
-#endif
-                } label: {
-                    Label("Manage podcast", systemImage: "ellipsis")
-                        .labelStyle(.iconOnly)
-                }
-                .accessibilityLabel("Manage podcast")
-            }
-
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task {
-                        await refreshEpisodes()
-                    }
-                } label: {
-                    if isLoading {
-                        CircularProgressView(value: max(refreshProgress, 0.02), total: 1.0)
-                    } else {
-                        Label(
-                            needsEpisodeImportRetry ? "Retry import" : "Refresh Podcast",
-                            systemImage: "arrow.clockwise"
-                        )
-                        .labelStyle(.iconOnly)
-                    }
-                }
-                .disabled(displayedIsSubscribed == false || isLoading)
-                .accessibilityLabel(
-                    isLoading
-                        ? "Refreshing podcast"
-                        : (needsEpisodeImportRetry ? "Retry episode import" : "Refresh Podcast")
-                )
-                .accessibilityHint(
-                    needsEpisodeImportRetry
-                        ? "Retries importing episodes for this podcast"
-                        : "Downloads the latest episodes from this podcast feed"
-                )
-                .accessibilityInputLabels([Text("Refresh Podcast"), Text("Update podcast"), Text("Retry import")])
-            }
-        }
-        .alert("Live notification", isPresented: isLiveNotificationPresented) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(liveNotificationMessage ?? "")
-        }
     }
 
     @MainActor
@@ -796,10 +838,12 @@ struct PodcastDetailView: View {
         do {
             try await PodcastModelActor(modelContainer: modelContext.container)
                 .archiveEpisodes(of: podcast.persistentModelID)
-            archiveActionMessage = "Episodes archived"
+            archiveActionFailed = false
+            archiveActionMessage = String(localized: "Episodes archived")
         } catch {
             AppDiagnostics.log("Podcast archive action failed (\(String(describing: type(of: error))))")
-            archiveActionMessage = "Could not archive all episodes"
+            archiveActionFailed = true
+            archiveActionMessage = String(localized: "Could not archive all episodes")
         }
     }
 
@@ -825,7 +869,7 @@ struct PodcastDetailView: View {
             filteredEpisodes.append(contentsOf: page)
             filteredEpisodeDisplayLimit = newLimit
         } catch {
-            errorMessage = "Failed to load more episodes: \(error.localizedDescription)"
+            errorMessage = String(localized: "Failed to load more episodes: \(error.localizedDescription)")
         }
     }
 
@@ -881,7 +925,7 @@ struct PodcastDetailView: View {
                 filteredEpisodeDisplayLimit = Self.episodePageSize
             } catch {
                 guard isCurrent else { return }
-                errorMessage = "Failed to load episodes: \(error.localizedDescription)"
+                errorMessage = String(localized: "Failed to load episodes: \(error.localizedDescription)")
             }
         }
     }
@@ -907,7 +951,7 @@ struct PodcastDetailView: View {
 
         isLoading = true
         refreshProgress = 0
-        refreshProgressMessage = "Preparing refresh"
+        refreshProgressMessage = String(localized: "Preparing refresh")
         errorMessage = nil
         if let feed = podcast.feed{
             do {
@@ -1084,15 +1128,15 @@ struct PodcastDetailView: View {
                 confirmedSubscriptionState = result.isSubscribed
                 subscriptionOperation = .idle
                 AccessibilityNotification.Announcement(
-                    result.isSubscribed ? "Subscribed" : "Unsubscribed"
+                    result.isSubscribed ? "Subscribed" : String(localized: "Unsubscribed")
                 ).post()
             }
         } catch {
             await MainActor.run {
-                subscriptionErrorMessage = "Could not update subscription: \(error.localizedDescription)"
+                subscriptionErrorMessage = String(localized: "Could not update subscription: \(error.localizedDescription)")
                 subscriptionOperation = .idle
                 AccessibilityNotification.Announcement(
-                    "Could not update subscription. Try again."
+                    String(localized: "Could not update subscription. Try again.")
                 ).post()
             }
         }
@@ -1105,7 +1149,7 @@ struct PodcastDetailView: View {
                 isSwitchingAlternativeFeed = true
                 isLoading = true
                 refreshProgress = 0
-                refreshProgressMessage = "Switching feed"
+                refreshProgressMessage = String(localized: "Switching feed")
                 errorMessage = nil
             }
 
@@ -1123,7 +1167,7 @@ struct PodcastDetailView: View {
             }
         } catch {
             await MainActor.run {
-                errorMessage = "Failed to switch feed: \(error.localizedDescription)"
+                errorMessage = String(localized: "Failed to switch feed: \(error.localizedDescription)")
             }
         }
 
@@ -1153,7 +1197,7 @@ struct PodcastDetailView: View {
                     liveItemID: liveItem.id
                 ),
                 title: podcast.title,
-                body: "\(liveItem.title) starts now.",
+                body: String(localized: "\(liveItem.title) starts now."),
                 date: start,
                 userInfo: [
                     "podcastFeed": podcast.feed?.absoluteString ?? "",
@@ -1162,7 +1206,7 @@ struct PodcastDetailView: View {
                 ]
             )
             await MainActor.run {
-                liveNotificationMessage = "Notification scheduled for \(start.formatted(date: .abbreviated, time: .shortened))."
+                liveNotificationMessage = String(localized: "Notification scheduled for \(start.formatted(date: .abbreviated, time: .shortened)).")
             }
         } catch {
             await MainActor.run {
@@ -1278,7 +1322,7 @@ struct FeedURLRepairSheet: View {
         NavigationStack {
             Form {
                 Section("Current feed") {
-                    Text(currentURL?.redactedPodcastURLString ?? "No feed URL")
+                    Text(currentURL?.redactedPodcastURLString ?? String(localized: "No feed URL"))
                         .font(.footnote)
                         .textSelection(.enabled)
                 }
@@ -1426,7 +1470,7 @@ private struct PodcastDetailMetadataSections: View {
             .padding()
         PodcastNamespaceMetadataView(
             optionalTags: podcast.optionalTags,
-            title: "Podcast Metadata",
+            title: String(localized: "Podcast Metadata"),
             hidesRenderableValueBlocks: true,
             showsLiveMetadata: showsLiveMetadata
         )

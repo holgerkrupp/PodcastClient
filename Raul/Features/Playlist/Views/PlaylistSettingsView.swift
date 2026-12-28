@@ -75,7 +75,7 @@ struct PlaylistSettingsView: View {
             Section("Name") {
                 if isDefaultQueue {
                     LabeledContent("Name") {
-                        Text(Playlist.defaultQueueDisplayName)
+                        Text(Playlist.localizedQueueName)
                             .foregroundStyle(.secondary)
                     }
 
@@ -399,13 +399,13 @@ struct PlaylistSettingsView: View {
     }
 
     private var smartRuleSummary: String {
-        guard let filter = playlist.smartFilter else { return "No rules configured" }
-        if filter.usesUnsupportedRuleTreeVersion { return "Rules from a newer version are unavailable" }
+        guard let filter = playlist.smartFilter else { return String(localized: "No rules configured") }
+        if filter.usesUnsupportedRuleTreeVersion { return String(localized: "Rules from a newer version are unavailable") }
         if let root = filter.rootGroup {
-            return "\(root.children.count) top-level rule\(root.children.count == 1 ? "" : "s") · nested Boolean groups"
+            return String(localized: "\(root.children.count) top-level rules in nested groups")
         }
         let count = filter.rules.count
-        return count == 0 ? "No rules configured" : "\(count) flat rule\(count == 1 ? "" : "s")"
+        return count == 0 ? String(localized: "No rules configured") : String(localized: "\(count) rules")
     }
 
     private func commitSmartFilter(_ updatedFilter: SmartPlaylistFilter) -> Bool {

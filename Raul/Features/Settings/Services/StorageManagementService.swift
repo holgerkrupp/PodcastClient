@@ -11,11 +11,11 @@ enum StorageFileRoot: String, CaseIterable, Identifiable, Hashable, Sendable {
     var title: String {
         switch self {
         case .caches:
-            "Cache Files"
+            String(localized: "Cache Files")
         case .documents:
-            "Documents"
+            String(localized: "Documents")
         case .shared:
-            "Shared Files"
+            String(localized: "Shared Files")
         }
     }
 
@@ -57,21 +57,21 @@ enum StorageDatabaseCategory: String, CaseIterable, Identifiable, Hashable, Send
     var title: String {
         switch self {
         case .podcasts:
-            "Podcasts"
+            String(localized: "Podcasts")
         case .episodes:
-            "Episodes"
+            String(localized: "Episodes")
         case .transcriptLines:
-            "Transcript Lines"
+            String(localized: "Transcript Lines")
         case .chapters:
-            "Chapters"
+            String(localized: "Chapters")
         case .bookmarks:
-            "Bookmarks"
+            String(localized: "Bookmarks")
         case .transcriptionRecords:
-            "Transcription Records"
+            String(localized: "Transcription Records")
         case .playlists:
-            "Playlists"
+            String(localized: "Playlists")
         case .listeningHistory:
-            "Listening History"
+            String(localized: "Listening History")
         }
     }
 }
@@ -121,11 +121,11 @@ enum StorageFileKind: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     var title: String {
         switch self {
-        case .media: "Media"
-        case .transcript: "Transcripts"
-        case .artwork: "Artwork"
-        case .cache: "Cache"
-        case .other: "Other"
+        case .media: String(localized: "Media")
+        case .transcript: String(localized: "Transcripts")
+        case .artwork: String(localized: "Artwork")
+        case .cache: String(localized: "Cache")
+        case .other: String(localized: "Other")
         }
     }
 
@@ -320,7 +320,7 @@ actor StorageManagementService {
         }
 
         func podcastKey(for podcast: Podcast) -> (id: String, title: String) {
-            let title = Self.cleanedTitle(podcast.title, fallback: podcast.feed?.host ?? "Untitled Podcast")
+            let title = Self.cleanedTitle(podcast.title, fallback: podcast.feed?.host ?? String(localized: "Untitled Podcast"))
             let id = podcast.feed?.absoluteString ?? "podcast:\(title)"
             return (id, title)
         }
@@ -418,7 +418,7 @@ actor StorageManagementService {
                         + (Double(processedEpisodeCount) / Double(totalEpisodeCount) * 0.46)
                     await reportProgress(
                         fraction,
-                        "Analyzing \(min(processedEpisodeCount, totalEpisodeCount)) of \(totalEpisodeCount) episodes…"
+                        String(localized: "Analyzing \(min(processedEpisodeCount, totalEpisodeCount)) of \(totalEpisodeCount) episodes…")
                     )
                 }
             }
@@ -431,7 +431,7 @@ actor StorageManagementService {
                     + (Double(processedEpisodeCount) / Double(totalEpisodeCount) * 0.46)
                 await reportProgress(
                     fraction,
-                    "Analyzing \(min(processedPodcastCount, totalPodcastCount)) of \(totalPodcastCount) podcasts…"
+                    String(localized: "Analyzing \(min(processedPodcastCount, totalPodcastCount)) of \(totalPodcastCount) podcasts…")
                 )
             }
         }
@@ -465,7 +465,7 @@ actor StorageManagementService {
                 let fraction = 0.66 + (Double(processedSecondaryRecordCount) / Double(totalSecondaryRecordCount) * 0.12)
                 await reportProgress(
                     fraction,
-                    "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…"
+                    String(localized: "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…")
                 )
             }
         }
@@ -491,7 +491,7 @@ actor StorageManagementService {
                 let fraction = 0.66 + (Double(processedSecondaryRecordCount) / Double(totalSecondaryRecordCount) * 0.12)
                 await reportProgress(
                     fraction,
-                    "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…"
+                    String(localized: "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…")
                 )
             }
         }
@@ -516,7 +516,7 @@ actor StorageManagementService {
                 let fraction = 0.66 + (Double(processedSecondaryRecordCount) / Double(totalSecondaryRecordCount) * 0.12)
                 await reportProgress(
                     fraction,
-                    "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…"
+                    String(localized: "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…")
                 )
             }
         }
@@ -535,7 +535,7 @@ actor StorageManagementService {
                 let fraction = 0.66 + (Double(processedSecondaryRecordCount) / Double(totalSecondaryRecordCount) * 0.12)
                 await reportProgress(
                     fraction,
-                    "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…"
+                    String(localized: "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…")
                 )
             }
         }
@@ -554,7 +554,7 @@ actor StorageManagementService {
                 let fraction = 0.66 + (Double(processedSecondaryRecordCount) / Double(totalSecondaryRecordCount) * 0.12)
                 await reportProgress(
                     fraction,
-                    "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…"
+                    String(localized: "Processing \(min(processedSecondaryRecordCount, totalSecondaryRecordCount)) of \(totalSecondaryRecordCount) secondary records…")
                 )
             }
         }
@@ -574,7 +574,7 @@ actor StorageManagementService {
         ) { fractionCompleted in
             await reportProgress(
                 0.86 + (fractionCompleted * 0.10),
-                "Scanning stored files…"
+                String(localized: "Scanning stored files…")
             )
         }
         let fileBytes = files.reduce(into: Int64(0)) { partialResult, file in
@@ -749,7 +749,7 @@ actor StorageManagementService {
         var archived: [ArchivedCleanupCandidate] = []
 
         for podcast in podcasts {
-            let title = cleanedTitle(podcast.title, fallback: podcast.feed?.host ?? "Untitled Podcast")
+            let title = cleanedTitle(podcast.title, fallback: podcast.feed?.host ?? String(localized: "Untitled Podcast"))
             let podcastID = podcast.feed?.absoluteString ?? "podcast:\(title)"
             let feed = podcast.feed
             for episode in podcast.episodes ?? [] {

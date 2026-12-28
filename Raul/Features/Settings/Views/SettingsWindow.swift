@@ -5,6 +5,7 @@ enum SettingsDestination: String, Codable, Hashable {
     case main
     case playback
     case suggestedChapterRule
+    case help
 }
 
 struct SettingsWindowRequest: Codable, Hashable, Identifiable {
@@ -15,6 +16,7 @@ struct SettingsWindowRequest: Codable, Hashable, Identifiable {
     var chapterRuleSuggestion: ChapterSkipRuleSuggestion?
 
     static let global = SettingsWindowRequest(podcastID: nil)
+    static let help = SettingsWindowRequest(podcastID: nil, destination: .help)
 
     var id: String {
         let scope = podcastID.map { String(describing: $0) } ?? "global"
@@ -136,23 +138,6 @@ struct SettingsWindowContent: View {
         return nil
     }
 }
-
-#if os(macOS) || targetEnvironment(macCatalyst)
-struct PodcastSettingsCommands: Commands {
-    @Environment(\.openWindow) private var openWindow
-    @Binding var settingsRequest: SettingsWindowRequest
-
-    var body: some Commands {
-        CommandGroup(replacing: .appSettings) {
-            Button("Settings…") {
-                settingsRequest = .global
-                openWindow(id: SettingsWindowRequest.sceneID)
-            }
-            .keyboardShortcut(",", modifiers: .command)
-        }
-    }
-}
-#endif
 
 private struct SettingsPresentationHost: ViewModifier {
 #if os(macOS) || targetEnvironment(macCatalyst)

@@ -92,7 +92,7 @@ struct IPodDatabase {
         }
         guard sections.contains(where: { $0.type == 1 }),
               sections.contains(where: { $0.type == 2 || $0.type == 3 }) else {
-            throw IPodFormatError.unsupported("The iPod database has no track list or playlists.")
+            throw IPodFormatError.unsupported(String(localized: "The iPod database has no track list or playlists."))
         }
     }
 

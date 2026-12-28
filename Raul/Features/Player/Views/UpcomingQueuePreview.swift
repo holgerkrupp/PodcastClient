@@ -281,7 +281,7 @@ struct UpcomingQueuePreview: View {
             guard let playlistID = player.playbackQueuePlaylistID else {
                 snapshot = UpcomingQueueSnapshot(
                     playlistID: nil,
-                    playlistTitle: Playlist.defaultQueueDisplayName,
+                    playlistTitle: Playlist.localizedQueueName,
                     isSmartPlaylist: false,
                     currentEpisodeURL: currentEpisodeURL,
                     upcoming: [],

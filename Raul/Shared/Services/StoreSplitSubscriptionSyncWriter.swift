@@ -7,7 +7,7 @@ enum PodcastFeedSwitchError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .feedAlreadyExists:
-            return "Another podcast already uses this feed URL."
+            return String(localized: "Another podcast already uses this feed URL.")
         }
     }
 }
@@ -21,13 +21,13 @@ enum PodcastSubscriptionMutationError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingPodcast:
-            return "This podcast no longer has a usable feed and cannot change subscription state."
+            return String(localized: "This podcast no longer has a usable feed and cannot change subscription state.")
         case .authoritativeStoreUnavailable:
-            return "Subscription storage is temporarily unavailable. Please try again."
+            return String(localized: "Subscription storage is temporarily unavailable. Please try again.")
         case .legacyProjectionFailed:
-            return "The subscription was not fully applied to the library. Please try again."
+            return String(localized: "The subscription was not fully applied to the library. Please try again.")
         case .supersededByNewerState:
-            return "A newer subscription change was received. Refresh the podcast state and try again."
+            return String(localized: "A newer subscription change was received. Refresh the podcast state and try again.")
         }
     }
 }
@@ -190,9 +190,9 @@ actor StoreSplitSubscriptionSyncWriter {
         var errorDescription: String? {
             switch self {
             case .fetchFailed:
-                return "The subscription could not be read from local sync storage."
+                return String(localized: "The subscription could not be read from local sync storage.")
             case .saveFailed:
-                return "The subscription could not be saved locally."
+                return String(localized: "The subscription could not be saved locally.")
             }
         }
     }

@@ -45,21 +45,25 @@ struct DownloadedEpisodesView: View {
         .listStyle(.plain)
         .navigationTitle("Downloads")
         .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Picker("Sort", selection: Binding(get: { sortRaw }, set: { sortRaw = $0 })) {
+                    Picker("Sort By", systemImage: "arrow.up.arrow.down", selection: $sortRaw) {
                         Text("Newest First").tag(Sort.newestFirst.rawValue)
                         Text("Title A–Z").tag(Sort.titleAZ.rawValue)
                     }
-                    Button("Rescan") {
+                    .pickerStyle(.menu)
+
+                    Button("Rescan Files", systemImage: "arrow.clockwise") {
                         filesManager.rescanDownloadedFiles()
                         Task { await refreshDownloadedEpisodes() }
                     }
-                    Button(role: .destructive) {
+
+                    Divider()
+
+                    Button("Delete Played Downloads", systemImage: "trash", role: .destructive) {
                         Task { await deletePlayedEpisodes() }
-                    } label: {
-                        Label("Delete Played", systemImage: "trash.fill")
                     }
+                    .disabled(downloadedEpisodes.isEmpty)
                 } label: {
                     Label("More", systemImage: "ellipsis")
                 }

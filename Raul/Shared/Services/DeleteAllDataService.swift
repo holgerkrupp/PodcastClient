@@ -16,9 +16,9 @@ enum DeleteAllDataServiceError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .storesUnavailable:
-            "Up Next could not open its data stores. Nothing was deleted. Try again when storage is available."
+            String(localized: "Up Next could not open its data stores. Nothing was deleted. Try again when storage is available.")
         case .localCleanupFailed:
-            "Some Up Next data could not be cleared. The reset will retry when you open the app again."
+            String(localized: "Some Up Next data could not be cleared. The reset will retry when you open the app again.")
         }
     }
 }

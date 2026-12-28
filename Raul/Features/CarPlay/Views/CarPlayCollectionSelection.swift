@@ -13,7 +13,7 @@ final class CarPlayCollectionSelection {
     init(modelContainer: ModelContainer, interfaceController: CPInterfaceController) {
         self.modelContainer = modelContainer
         self.interfaceController = interfaceController
-        self.template = CPListTemplate(title: "Collections", sections: [])
+        self.template = CPListTemplate(title: String(localized: "Collections"), sections: [])
         setupTemplate()
     }
 
@@ -21,15 +21,15 @@ final class CarPlayCollectionSelection {
         let workspace = PodcastCollectionWorkspace.shared
         var items: [CPListItem] = [
             makeItem(
-                title: "All Podcasts",
-                detail: "Every subscribed podcast",
+                title: String(localized: "All Podcasts"),
+                detail: String(localized: "Every subscribed podcast"),
                 collectionID: nil
             )
         ]
         items.append(contentsOf: workspace.snapshot.activeDefinitions.prefix(max(1, CPListTemplate.maximumItemCount - 1)).map { collection in
             makeItem(
                 title: collection.name,
-                detail: "\(workspace.snapshot.membershipKeys(for: collection.id).count) podcasts",
+                detail: String(localized: "\(workspace.snapshot.membershipKeys(for: collection.id).count) podcasts"),
                 collectionID: collection.id
             )
         })
@@ -70,7 +70,7 @@ private final class CarPlayCollectionPodcastList {
         self.collectionID = collectionID
         let title = collectionID
             .flatMap { PodcastCollectionWorkspace.shared.snapshot.definition(for: $0) }?.name
-            ?? "All Podcasts"
+            ?? String(localized: "All Podcasts")
         self.template = CPListTemplate(title: title, sections: [])
         setupTemplate()
     }
@@ -99,11 +99,11 @@ private final class CarPlayCollectionPodcastList {
             return item
         }
         if items.isEmpty {
-            template.emptyViewTitleVariants = ["No Podcasts"]
+            template.emptyViewTitleVariants = [String(localized: "No Podcasts")]
             template.emptyViewSubtitleVariants = [
                 collectionID == nil
-                    ? "Subscribe to podcasts on iPhone."
-                    : "Assign podcasts to this collection on iPhone."
+                    ? String(localized: "Subscribe to podcasts on iPhone.")
+                    : String(localized: "Assign podcasts to this collection on iPhone.")
             ]
             template.updateSections([])
         } else {

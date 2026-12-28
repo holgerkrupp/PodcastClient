@@ -74,7 +74,7 @@ struct PlayerChapterView: View {
                                 VStack{
                                     Text(player.currentChapterSegment?.title
                                          ?? player.currentChapter?.displayTitle
-                                         ?? "unknown current Chapter")
+                                         ?? String(localized: "Chapter"))
                                         .esaForeground(.primary)
                                         .minimumScaleFactor(0.5)
                                     if let end = player.currentChapterSegment?.end {

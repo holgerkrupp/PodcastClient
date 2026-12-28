@@ -24,22 +24,22 @@ enum IPodModel: String, CaseIterable, Codable, Sendable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .firstToFourthGeneration: "iPod (1st–4th generation)"
-        case .photo: "iPod photo"
-        case .mini: "iPod mini"
-        case .video: "iPod (5th generation, video)"
-        case .classic: "iPod classic"
-        case .nano1: "iPod nano (1st generation)"
-        case .nano2: "iPod nano (2nd generation)"
-        case .nano3: "iPod nano (3rd generation)"
-        case .nano4: "iPod nano (4th generation)"
-        case .nano5: "iPod nano (5th generation)"
-        case .nano6: "iPod nano (6th generation)"
-        case .nano7: "iPod nano (7th generation)"
-        case .shuffle1: "iPod shuffle (1st generation)"
-        case .shuffle2: "iPod shuffle (2nd generation)"
-        case .shuffle3: "iPod shuffle (3rd generation)"
-        case .shuffle4: "iPod shuffle (4th generation)"
+        case .firstToFourthGeneration: String(localized: "iPod (1st–4th generation)")
+        case .photo: String(localized: "iPod photo")
+        case .mini: String(localized: "iPod mini")
+        case .video: String(localized: "iPod (5th generation, video)")
+        case .classic: String(localized: "iPod classic")
+        case .nano1: String(localized: "iPod nano (1st generation)")
+        case .nano2: String(localized: "iPod nano (2nd generation)")
+        case .nano3: String(localized: "iPod nano (3rd generation)")
+        case .nano4: String(localized: "iPod nano (4th generation)")
+        case .nano5: String(localized: "iPod nano (5th generation)")
+        case .nano6: String(localized: "iPod nano (6th generation)")
+        case .nano7: String(localized: "iPod nano (7th generation)")
+        case .shuffle1: String(localized: "iPod shuffle (1st generation)")
+        case .shuffle2: String(localized: "iPod shuffle (2nd generation)")
+        case .shuffle3: String(localized: "iPod shuffle (3rd generation)")
+        case .shuffle4: String(localized: "iPod shuffle (4th generation)")
         }
     }
 

@@ -323,7 +323,7 @@ struct TranscriptListView: View {
         }
         .toolbar {
             if showsInlineMatchButtons == false, searchText.isEmpty == false, displayRows.isEmpty == false {
-                ToolbarItemGroup(placement: .secondaryAction) {
+                ToolbarItemGroup(placement: .primaryAction) {
                     matchButtons
                 }
             }
@@ -335,14 +335,14 @@ struct TranscriptListView: View {
         Button {
             moveSearchMatch(by: -1)
         } label: {
-            Label("Previous match", systemImage: "chevron.up")
+            Label("Previous Match", systemImage: "chevron.up")
         }
         .accessibilityLabel("Previous transcript match")
 
         Button {
             moveSearchMatch(by: 1)
         } label: {
-            Label("Next match", systemImage: "chevron.down")
+            Label("Next Match", systemImage: "chevron.down")
         }
         .accessibilityLabel("Next transcript match")
     }

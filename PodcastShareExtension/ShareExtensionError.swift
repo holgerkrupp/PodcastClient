@@ -9,13 +9,13 @@ enum ShareExtensionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingExtensionContext:
-            return "The shared item could not be accessed."
+            return String(localized: "The shared item could not be accessed.")
         case .noURL:
-            return "No URL was shared."
+            return String(localized: "No URL was shared.")
         case .appGroupUnavailable:
-            return "The shared episode could not be saved."
+            return String(localized: "The shared episode could not be saved.")
         case .resetInProgress:
-            return "Up Next is clearing its data. Try sharing this item again after the reset finishes."
+            return String(localized: "Up Next is clearing its data. Try sharing this item again after the reset finishes.")
         }
     }
 }

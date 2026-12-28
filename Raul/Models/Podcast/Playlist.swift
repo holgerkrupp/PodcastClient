@@ -48,6 +48,8 @@ enum PlaylistPreferenceKeys {
 struct PlaylistSymbolOption: Identifiable, Hashable, Sendable {
     let symbolName: String
     let title: String
+    /// Marks a former choice that is no longer part of the curated list.
+    var isCurrentSelection = false
 
     var id: String { symbolName }
 }
@@ -59,9 +61,9 @@ enum SmartPlaylistMatchMode: String, Codable, CaseIterable, Hashable, Sendable {
     var displayName: String {
         switch self {
         case .all:
-            return "Match all filters"
+            return String(localized: "Match all filters")
         case .any:
-            return "Match any filter"
+            return String(localized: "Match any filter")
         }
     }
 }
@@ -90,31 +92,31 @@ enum SmartPlaylistField: String, Codable, CaseIterable, Hashable, Sendable {
     var displayName: String {
         switch self {
         case .episodeTitle:
-            return "Episode title"
+            return String(localized: "Episode title")
         case .podcastTitle:
-            return "Podcast name"
+            return String(localized: "Podcast name")
         case .podcastFeed:
-            return "Podcast feed URL"
+            return String(localized: "Podcast feed URL")
         case .personName:
-            return "Person"
+            return String(localized: "Person")
         case .author:
-            return "Author"
+            return String(localized: "Author")
         case .description:
-            return "Description"
+            return String(localized: "Description")
         case .metadata:
-            return "Metadata"
-        case .downloaded: return "Downloaded"
-        case .language: return "Podcast language"
-        case .duration: return "Length (minutes)"
-        case .published: return "Published"
-        case .status: return "Listening status"
-        case .archived: return "Archived"
-        case .savedForLater: return "Saved for Later"
-        case .favorite: return "Favorite"
-        case .episodeType: return "Episode type"
-        case .source: return "Source"
-        case .category: return "Podcast category"
-        case .collection: return "Personal collection"
+            return String(localized: "Metadata")
+        case .downloaded: return String(localized: "Downloaded")
+        case .language: return String(localized: "Podcast language")
+        case .duration: return String(localized: "Length (minutes)")
+        case .published: return String(localized: "Published")
+        case .status: return String(localized: "Listening status")
+        case .archived: return String(localized: "Archived")
+        case .savedForLater: return String(localized: "Saved for Later")
+        case .favorite: return String(localized: "Favorite")
+        case .episodeType: return String(localized: "Episode type")
+        case .source: return String(localized: "Source")
+        case .category: return String(localized: "Podcast category")
+        case .collection: return String(localized: "Personal collection")
         }
     }
 }
@@ -131,16 +133,16 @@ enum SmartPlaylistComparator: String, Codable, CaseIterable, Hashable, Sendable 
     var displayName: String {
         switch self {
         case .contains:
-            return "Contains"
+            return String(localized: "Contains")
         case .equals:
-            return "Is exactly"
+            return String(localized: "Is exactly")
         case .startsWith:
-            return "Starts with"
+            return String(localized: "Starts with")
         case .endsWith:
-            return "Ends with"
-        case .lessThan: return "Less than"
-        case .greaterThan: return "At least"
-        case .withinLastDays: return "Within last days"
+            return String(localized: "Ends with")
+        case .lessThan: return String(localized: "Less than")
+        case .greaterThan: return String(localized: "At least")
+        case .withinLastDays: return String(localized: "Within last days")
         }
     }
 }
@@ -157,20 +159,20 @@ enum SmartPlaylistSortOption: String, Codable, CaseIterable, Hashable, Sendable 
 
     var displayName: String {
         switch self {
-        case .newestFirst: return "Newest first"
-        case .oldestFirst: return "Oldest first"
-        case .shortestFirst: return "Shortest first"
-        case .longestFirst: return "Longest first"
-        case .recentlyAdded: return "Recently added"
+        case .newestFirst: return String(localized: "Newest first")
+        case .oldestFirst: return String(localized: "Oldest first")
+        case .shortestFirst: return String(localized: "Shortest first")
+        case .longestFirst: return String(localized: "Longest first")
+        case .recentlyAdded: return String(localized: "Recently added")
         }
     }
 
     var requiredMetadataDescription: String {
         switch self {
         case .newestFirst, .oldestFirst, .recentlyAdded:
-            return "Episodes without a reliable date stay after dated episodes."
+            return String(localized: "Episodes without a reliable date stay after dated episodes.")
         case .shortestFirst, .longestFirst:
-            return "Episodes without a duration stay after episodes with a duration."
+            return String(localized: "Episodes without a duration stay after episodes with a duration.")
         }
     }
 }
@@ -185,8 +187,8 @@ enum SmartPlaylistUnknownMetadataPolicy: String, Codable, CaseIterable, Hashable
 
     var displayName: String {
         switch self {
-        case .last: return "Keep unknown metadata last"
-        case .exclude: return "Exclude unknown metadata"
+        case .last: return String(localized: "Keep unknown metadata last")
+        case .exclude: return String(localized: "Exclude unknown metadata")
         }
     }
 }
@@ -342,7 +344,7 @@ enum SmartPlaylistRuleTreeValidationError: LocalizedError, Equatable, Sendable {
     }
 
     var errorDescription: String? {
-        "The smart playlist rules are incomplete or unsupported."
+        String(localized: "The smart playlist rules are incomplete or unsupported.")
     }
 }
 
@@ -677,50 +679,52 @@ class Playlist {
     /// `UpNextMembershipSeed`. Its header keeps the default-queue title, so
     /// released clients alias it to their own queue.
     static let upNextMembershipID = "475C5B77-7861-4BC5-85CF-7247DC943DBA"
+    /// Stored and compared as is, so it stays untranslated. Show `localizedQueueName` instead.
     static let defaultQueueDisplayName = "Up Next"
+    static var localizedQueueName: String { String(localized: "Up Next") }
     static let defaultManualSymbolName = "list.bullet"
     static let defaultQueueSymbolName = "calendar.day.timeline.leading"
     static let smartPlaylistSymbolName = "line.3.horizontal.decrease.circle"
     /// One curated palette for manual and smart playlists. These are display
     /// choices, not a validation list for already-saved playlist symbols.
     static let symbolOptions: [PlaylistSymbolOption] = [
-        PlaylistSymbolOption(symbolName: "list.bullet", title: "List"),
-        PlaylistSymbolOption(symbolName: "calendar.day.timeline.leading", title: "Queue"),
-        PlaylistSymbolOption(symbolName: "line.3.horizontal.decrease.circle", title: "Smart"),
-        PlaylistSymbolOption(symbolName: "music.note.list", title: "Mix"),
-        PlaylistSymbolOption(symbolName: "star", title: "Favorites"),
-        PlaylistSymbolOption(symbolName: "arrow.down.circle.fill", title: "Downloaded"),
-        PlaylistSymbolOption(symbolName: "checkmark.circle.fill", title: "Finished"),
-        PlaylistSymbolOption(symbolName: "play.circle.fill", title: "Continue"),
-        PlaylistSymbolOption(symbolName: "clock", title: "Later"),
-        PlaylistSymbolOption(symbolName: "calendar.badge.clock", title: "Recent"),
-        PlaylistSymbolOption(symbolName: "timer", title: "Short"),
-        PlaylistSymbolOption(symbolName: "sun.max", title: "Morning"),
-        PlaylistSymbolOption(symbolName: "moon", title: "Night"),
-        PlaylistSymbolOption(symbolName: "car", title: "Commute"),
-        PlaylistSymbolOption(symbolName: "airplane", title: "Travel"),
-        PlaylistSymbolOption(symbolName: "briefcase", title: "Work"),
-        PlaylistSymbolOption(symbolName: "newspaper", title: "News"),
-        PlaylistSymbolOption(symbolName: "building.columns", title: "Politics"),
-        PlaylistSymbolOption(symbolName: "chart.line.uptrend.xyaxis", title: "Business"),
-        PlaylistSymbolOption(symbolName: "macbook.and.iphone", title: "Tech"),
-        PlaylistSymbolOption(symbolName: "atom", title: "Science"),
-        PlaylistSymbolOption(symbolName: "text.book.closed.fill", title: "Learning"),
-        PlaylistSymbolOption(symbolName: "books.vertical", title: "History"),
-        PlaylistSymbolOption(symbolName: "cross.case", title: "Health"),
-        PlaylistSymbolOption(symbolName: "soccerball", title: "Sports"),
-        PlaylistSymbolOption(symbolName: "gamecontroller", title: "Games"),
-        PlaylistSymbolOption(symbolName: "film", title: "TV & Film"),
-        PlaylistSymbolOption(symbolName: "book.closed", title: "Books"),
-        PlaylistSymbolOption(symbolName: "face.smiling", title: "Comedy"),
-        PlaylistSymbolOption(symbolName: "music.note", title: "Music"),
-        PlaylistSymbolOption(symbolName: "paintpalette", title: "Arts"),
-        PlaylistSymbolOption(symbolName: "magnifyingglass", title: "True Crime"),
-        PlaylistSymbolOption(symbolName: "fork.knife", title: "Food"),
-        PlaylistSymbolOption(symbolName: "leaf", title: "Nature"),
-        PlaylistSymbolOption(symbolName: "person.3", title: "Family"),
-        PlaylistSymbolOption(symbolName: "person.2", title: "Society"),
-        PlaylistSymbolOption(symbolName: "globe", title: "Languages")
+        PlaylistSymbolOption(symbolName: "list.bullet", title: String(localized: "List")),
+        PlaylistSymbolOption(symbolName: "calendar.day.timeline.leading", title: String(localized: "Queue")),
+        PlaylistSymbolOption(symbolName: "line.3.horizontal.decrease.circle", title: String(localized: "Smart")),
+        PlaylistSymbolOption(symbolName: "music.note.list", title: String(localized: "Mix")),
+        PlaylistSymbolOption(symbolName: "star", title: String(localized: "Favorites")),
+        PlaylistSymbolOption(symbolName: "arrow.down.circle.fill", title: String(localized: "Downloaded")),
+        PlaylistSymbolOption(symbolName: "checkmark.circle.fill", title: String(localized: "Finished")),
+        PlaylistSymbolOption(symbolName: "play.circle.fill", title: String(localized: "Continue")),
+        PlaylistSymbolOption(symbolName: "clock", title: String(localized: "Later")),
+        PlaylistSymbolOption(symbolName: "calendar.badge.clock", title: String(localized: "Recent")),
+        PlaylistSymbolOption(symbolName: "timer", title: String(localized: "Short")),
+        PlaylistSymbolOption(symbolName: "sun.max", title: String(localized: "Morning")),
+        PlaylistSymbolOption(symbolName: "moon", title: String(localized: "Night")),
+        PlaylistSymbolOption(symbolName: "car", title: String(localized: "Commute")),
+        PlaylistSymbolOption(symbolName: "airplane", title: String(localized: "Travel")),
+        PlaylistSymbolOption(symbolName: "briefcase", title: String(localized: "Work")),
+        PlaylistSymbolOption(symbolName: "newspaper", title: String(localized: "News")),
+        PlaylistSymbolOption(symbolName: "building.columns", title: String(localized: "Politics")),
+        PlaylistSymbolOption(symbolName: "chart.line.uptrend.xyaxis", title: String(localized: "Business")),
+        PlaylistSymbolOption(symbolName: "macbook.and.iphone", title: String(localized: "Tech")),
+        PlaylistSymbolOption(symbolName: "atom", title: String(localized: "Science")),
+        PlaylistSymbolOption(symbolName: "text.book.closed.fill", title: String(localized: "Learning")),
+        PlaylistSymbolOption(symbolName: "books.vertical", title: String(localized: "History")),
+        PlaylistSymbolOption(symbolName: "cross.case", title: String(localized: "Health")),
+        PlaylistSymbolOption(symbolName: "soccerball", title: String(localized: "Sports")),
+        PlaylistSymbolOption(symbolName: "gamecontroller", title: String(localized: "Games")),
+        PlaylistSymbolOption(symbolName: "film", title: String(localized: "TV & Film")),
+        PlaylistSymbolOption(symbolName: "book.closed", title: String(localized: "Books")),
+        PlaylistSymbolOption(symbolName: "face.smiling", title: String(localized: "Comedy")),
+        PlaylistSymbolOption(symbolName: "music.note", title: String(localized: "Music")),
+        PlaylistSymbolOption(symbolName: "paintpalette", title: String(localized: "Arts")),
+        PlaylistSymbolOption(symbolName: "magnifyingglass", title: String(localized: "True Crime")),
+        PlaylistSymbolOption(symbolName: "fork.knife", title: String(localized: "Food")),
+        PlaylistSymbolOption(symbolName: "leaf", title: String(localized: "Nature")),
+        PlaylistSymbolOption(symbolName: "person.3", title: String(localized: "Family")),
+        PlaylistSymbolOption(symbolName: "person.2", title: String(localized: "Society")),
+        PlaylistSymbolOption(symbolName: "globe", title: String(localized: "Languages"))
     ]
 
     /// Keep a former catalog choice visible and selected without rewriting it.
@@ -730,7 +734,7 @@ class Playlist {
               !symbolOptions.contains(where: { $0.symbolName == selection }) else {
             return symbolOptions
         }
-        return [PlaylistSymbolOption(symbolName: selection, title: "Current")] + symbolOptions
+        return [PlaylistSymbolOption(symbolName: selection, title: String(localized: "Current"), isCurrentSelection: true)] + symbolOptions
     }
 
     var title: String = ""
@@ -808,7 +812,7 @@ class Playlist {
     }
 
     var displayTitle: String {
-        title == Self.defaultQueueTitle ? Self.defaultQueueDisplayName : title
+        title == Self.defaultQueueTitle ? Self.localizedQueueName : title
     }
 
     var displaySymbolName: String {
@@ -1023,7 +1027,7 @@ class Playlist {
 
     static func normalizedPlaylistName(_ raw: String?, existing: [Playlist]) -> String {
         let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseName = trimmed.isEmpty ? "Playlist" : trimmed
+        let baseName = trimmed.isEmpty ? String(localized: "Playlist") : trimmed
         let existingNames = Set(existing.map { $0.displayTitle.lowercased() })
 
         if existingNames.contains(baseName.lowercased()) == false {

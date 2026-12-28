@@ -462,19 +462,19 @@ private struct PlayerSleepTimerControl: View {
 
     private var sleepTimerAccessibilityValue: String {
         if player.isStopAfterChapterEnabled {
-            let title = player.stopAfterChapterTitle ?? "current chapter"
+            let title = player.stopAfterChapterTitle ?? String(localized: "current chapter")
             let countdown = Duration.seconds(player.remainingTime ?? 0).formatted(.units(width: .wide))
-            return "Stop at end of \(title), in \(countdown)"
+            return String(localized: "Stop at end of \(title), in \(countdown)")
         }
         if let remaining = player.remainingTime {
             return Duration.seconds(remaining).formatted(.units(width: .wide))
         }
 
         if player.stopAfterEpisode {
-            return "Stop after this episode"
+            return String(localized: "Stop after this episode")
         }
 
-        return "Off"
+        return String(localized: "Off")
     }
 }
 
@@ -599,7 +599,7 @@ private struct SleepTimerChapterRow: View {
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(option.isCurrent ? "\(option.title), current chapter" : option.title)
+        .accessibilityLabel(option.isCurrent ? String(localized: "\(option.title), current chapter") : option.title)
         .accessibilityValue(isSelected ? "Selected" : "Starts at \(Duration.seconds(option.start).formatted(.units(width: .wide)))")
         .accessibilityHint("Stops playback at the end of this chapter")
     }

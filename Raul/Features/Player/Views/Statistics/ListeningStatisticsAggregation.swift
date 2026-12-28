@@ -213,12 +213,12 @@ struct ListeningStatisticsSnapshot: Equatable, Sendable {
 
     var accessibilitySummary: String {
         let time = totalSeconds >= 3_600
-            ? "\(Int(totalSeconds / 3_600)) hours"
-            : "\(Int(totalSeconds / 60)) minutes"
+            ? String(localized: "\(Int(totalSeconds / 3_600)) hours")
+            : String(localized: "\(Int(totalSeconds / 60)) minutes")
         let podcastSummary = podcasts.isEmpty
-            ? "No podcast breakdown is available."
-            : "Top podcast is \(podcasts[0].podcastName)."
-        return "\(time) listened across \(sessionCount) recorded sessions. \(podcastSummary)"
+            ? String(localized: "No podcast breakdown is available.")
+            : String(localized: "Top podcast is \(podcasts[0].podcastName).")
+        return String(localized: "\(time) listened across \(sessionCount) recorded sessions. \(podcastSummary)")
     }
 }
 
@@ -293,13 +293,13 @@ enum ListeningStatisticsAggregator {
             selectedSilenceSaved += contribution.silenceSaved
             selectedPlaybackSaved += contribution.playbackSaved
 
-            let podcastKey = session.feedURL.isEmpty ? (session.podcastName ?? "Unknown Podcast") : session.feedURL
-            let podcastName = session.podcastName?.isEmpty == false ? session.podcastName! : "Unknown Podcast"
+            let podcastKey = session.feedURL.isEmpty ? (session.podcastName ?? String(localized: "Unknown Podcast")) : session.feedURL
+            let podcastName = session.podcastName?.isEmpty == false ? session.podcastName! : String(localized: "Unknown Podcast")
             podcastTotals[podcastKey, default: (session.feedURL.isEmpty ? nil : session.feedURL, podcastName, 0)].seconds += contribution.seconds
 
             let deviceName = session.sourceDeviceName?.isEmpty == false
                 ? session.sourceDeviceName!
-                : (session.deviceModel ?? "Unknown device")
+                : (session.deviceModel ?? String(localized: "Unknown device"))
             deviceTotals[session.sourceDeviceID, default: (deviceName, 0)].seconds += contribution.seconds
 
             addBucketsAndPatterns(
@@ -331,10 +331,10 @@ enum ListeningStatisticsAggregator {
                     hasUnattributedHistoricalData = true
                 } else {
                     let key = baseline.feedURL
-                    let name = baseline.podcastName?.isEmpty == false ? baseline.podcastName! : "Unknown Podcast"
+                    let name = baseline.podcastName?.isEmpty == false ? baseline.podcastName! : String(localized: "Unknown Podcast")
                     podcastTotals[key, default: (baseline.feedURL, name, 0)].seconds += seconds
                 }
-                deviceTotals[ListeningDeviceIdentity.legacySharedID, default: ("Migrated history", 0)].seconds += seconds
+                deviceTotals[ListeningDeviceIdentity.legacySharedID, default: (String(localized: "Migrated history"), 0)].seconds += seconds
             }
         }
 

@@ -22,7 +22,7 @@ struct PlaylistView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.openPodcastSettings) private var openSettings
+    @Environment(\.isSettingsButtonInSidebar) private var isSettingsButtonInSidebar
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #if os(visionOS)
     @Environment(\.openWindow) private var openWindow
@@ -135,16 +135,15 @@ struct PlaylistView: View {
             }
 #endif
 
-            ToolbarItem(placement: .primaryAction) {
-                Button(action: {
-                    openSettings()
-                }) {
-                    Label("Settings", systemImage: "gear")
+#if !os(macOS)
+            // The sidebar layout has the button in its sidebar and the Mac has
+            // Settings in the app menu.
+            if isSettingsButtonInSidebar == false {
+                ToolbarItem(placement: .primaryAction) {
+                    SettingsToolbarButton()
                 }
-                .accessibilityLabel("Settings")
-                .accessibilityHint("Open settings")
-                .accessibilityInputLabels([Text("Settings"), Text("Open settings")])
             }
+#endif
         }
         .sheet(isPresented: $showCreatePlaylistSheet) {
             NewPlaylistSheet { draft in
@@ -181,7 +180,7 @@ struct PlaylistView: View {
 
     private var playlistPicker: some View {
         PlaylistTitleMenu(
-            currentTitle: selectedPlaylist?.displayTitle ?? Playlist.defaultQueueDisplayName,
+            currentTitle: selectedPlaylist?.displayTitle ?? Playlist.localizedQueueName,
             currentSymbolName: selectedPlaylist?.displaySymbolName ?? Playlist.defaultQueueSymbolName,
             playlists: visiblePlaylists,
             selectedPlaylistID: selectedPlaylist?.id,
@@ -643,14 +642,14 @@ private struct ManualPlaylistPageView: View {
                 )
                 switch try await actor.smartShuffle() {
                 case .reordered(let entryCount):
-                    smartShuffleMessage = "Smart Shuffle reordered \(entryCount) episodes."
+                    smartShuffleMessage = String(localized: "Smart Shuffle reordered \(entryCount) episodes.")
                 case .alreadyBalanced:
-                    smartShuffleMessage = "This playlist is already balanced across podcasts."
+                    smartShuffleMessage = String(localized: "This playlist is already balanced across podcasts.")
                 case .unavailable:
-                    smartShuffleMessage = "Add at least two episodes to use Smart Shuffle."
+                    smartShuffleMessage = String(localized: "Add at least two episodes to use Smart Shuffle.")
                 }
             } catch {
-                smartShuffleMessage = "Smart Shuffle couldn’t update this playlist: \(error.localizedDescription)"
+                smartShuffleMessage = String(localized: "Smart Shuffle couldn’t update this playlist: \(error.localizedDescription)")
             }
         }
     }

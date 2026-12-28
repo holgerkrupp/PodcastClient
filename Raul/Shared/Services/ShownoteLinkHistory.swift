@@ -19,7 +19,7 @@ enum ShownoteLinkHistoryRetention: Int, CaseIterable, Codable, Identifiable, Sen
         case .sevenDays: "7 days"
         case .thirtyDays: "30 days"
         case .ninetyDays: "90 days"
-        case .off: "Off"
+        case .off: String(localized: "Off")
         }
     }
 

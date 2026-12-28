@@ -764,6 +764,7 @@ struct RaulApp: App {
     @State private var foregroundScheduleSnapshotTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var phase
 #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
     @NSApplicationDelegateAdaptor(MacAppDelegate.self)
     private var macAppDelegate
 
@@ -845,12 +846,9 @@ struct RaulApp: App {
 #if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
         .commands {
 #if os(iOS) && !targetEnvironment(macCatalyst)
-            IOSAppCommands()
+            AppCommands()
 #else
-            AppCommands(
-                settingsRequest: $settingsRequest,
-                isPlayerReady: modelContainerManager.preparedContainer != nil
-            )
+            AppCommands(settingsRequest: $settingsRequest)
 #endif
         }
 #endif
@@ -1196,7 +1194,10 @@ struct RaulApp: App {
 
         MenuBarExtra(isInserted: isMacMenuBarPlayerInserted) {
             if let container = modelContainerManager.preparedContainer {
-                MacMenuBarPlayerView()
+                MacMenuBarPlayerView(openSettings: {
+                    settingsRequest = .global
+                    openWindow(id: SettingsWindowRequest.sceneID)
+                })
                     .modelContainer(container)
                     .environment(downloadedFilesManager)
                     .accentColor(.accent)
@@ -1228,6 +1229,8 @@ struct RaulApp: App {
         .defaultSize(width: 820, height: 680)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
+        // Settings belongs in the app menu, not also in the Window menu.
+        .commandsRemoved()
 #elseif targetEnvironment(macCatalyst)
         WindowGroup("Now Playing", id: AppWindowID.player) {
             if let container = modelContainerManager.preparedContainer {

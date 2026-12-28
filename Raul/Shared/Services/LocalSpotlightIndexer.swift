@@ -39,7 +39,7 @@ private actor LocalSpotlightQueryActor {
                 title: podcast.title,
                 keywords: ["podcast", "subscription"],
                 destination: destination,
-                description: "Podcast in your library"
+                description: String(localized: "Podcast in your library")
             ))
         }
 
@@ -57,7 +57,7 @@ private actor LocalSpotlightQueryActor {
                 title: episode.title,
                 keywords: ["podcast", "episode", podcast.title],
                 destination: destination,
-                description: "Downloaded episode from \(podcast.title)"
+                description: String(localized: "Downloaded episode from \(podcast.title)")
             ))
         }
         return result

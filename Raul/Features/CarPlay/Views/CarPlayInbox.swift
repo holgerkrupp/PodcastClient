@@ -22,7 +22,7 @@ class CarPlayInbox {
     private var refreshProgressCancellable: AnyCancellable?
     private var refreshTask: Task<Void, Never>?
     private var artworkTask: Task<Void, Never>?
-    private lazy var refreshButton: CPBarButton = CPBarButton(title: "Refresh") { [weak self] _ in
+    private lazy var refreshButton: CPBarButton = CPBarButton(title: String(localized: "Refresh")) { [weak self] _ in
         Task { @MainActor [weak self] in
             await self?.requestRefresh()
         }
@@ -37,9 +37,9 @@ class CarPlayInbox {
         let container = playlistActor.modelContainer
         self.episodeActor = EpisodeActor(modelContainer: container)
         self.modelContext = ModelContext(container)
-        self.template = CPListTemplate(title: "Inbox", sections: [])
-        self.template.emptyViewTitleVariants = ["Your Inbox is empty"]
-        self.template.emptyViewSubtitleVariants = ["New episodes will appear here."]
+        self.template = CPListTemplate(title: String(localized: "Inbox"), sections: [])
+        self.template.emptyViewTitleVariants = [String(localized: "Your Inbox is empty")]
+        self.template.emptyViewSubtitleVariants = [String(localized: "New episodes will appear here.")]
         self.template.trailingNavigationBarButtons = [refreshButton]
         observeChanges()
         observeRefreshProgress()
@@ -94,7 +94,7 @@ class CarPlayInbox {
 
     private func updateRefreshButton() {
         refreshButton.isEnabled = refreshProgress.isRefreshing == false
-        refreshButton.title = refreshProgress.isRefreshing ? "Refreshing…" : "Refresh"
+        refreshButton.title = refreshProgress.isRefreshing ? String(localized: "Refreshing…") : String(localized: "Refresh")
     }
 
     private func requestRefresh() async {
@@ -114,14 +114,14 @@ class CarPlayInbox {
 
     private func presentRefreshError() {
         guard isInvalidated == false else { return }
-        let retry = CPAlertAction(title: "Retry", style: .default) { [weak self] _ in
+        let retry = CPAlertAction(title: String(localized: "Retry"), style: .default) { [weak self] _ in
             Task { @MainActor [weak self] in
                 await self?.requestRefresh()
             }
         }
-        let cancel = CPAlertAction(title: "Cancel", style: .cancel) { _ in }
+        let cancel = CPAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in }
         let alert = CPAlertTemplate(
-            titleVariants: ["Refresh unavailable"],
+            titleVariants: [String(localized: "Refresh unavailable")],
             actions: [retry, cancel]
         )
         interfaceController.presentTemplate(alert, animated: true, completion: nil)
@@ -164,7 +164,7 @@ class CarPlayInbox {
         var visibleItems = items
         if needsMoreRow {
             visibleItems.append(CPListItem(
-                text: "Open Inbox on iPhone to see more",
+                text: String(localized: "Open Inbox on iPhone to see more"),
                 detailText: nil,
                 image: nil
             ))
@@ -204,7 +204,7 @@ class CarPlayInbox {
         let interfaceController = self.interfaceController
         let refreshTemplate = self.scheduleRefresh
 
-        let playNext = CPAlertAction(title: "Play Next", style: .default) { _ in
+        let playNext = CPAlertAction(title: String(localized: "Play Next"), style: .default) { _ in
             Task {
                 if let url = episode.url {
                     try? await playlistActor.insert(episodeURL: url, after: Player.shared.currentEpisodeURL)
@@ -213,7 +213,7 @@ class CarPlayInbox {
                 interfaceController.dismissTemplate(animated: true, completion: nil)
             }
         }
-        let playLast = CPAlertAction(title: "Play Last", style: .default) { _ in
+        let playLast = CPAlertAction(title: String(localized: "Play Last"), style: .default) { _ in
             Task {
                 if let url = episode.url {
                     try? await playlistActor.add(episodeURL: url, to: .end)
@@ -222,14 +222,14 @@ class CarPlayInbox {
                 interfaceController.dismissTemplate(animated: true, completion: nil)
             }
         }
-        let removeFromInbox = CPAlertAction(title: "Remove from Inbox", style: .destructive) { _ in
+        let removeFromInbox = CPAlertAction(title: String(localized: "Remove from Inbox"), style: .destructive) { _ in
             Task {
                 await episodeActor.removeFromInbox(episode.url)
                 refreshTemplate()
                 interfaceController.dismissTemplate(animated: true, completion: nil)
             }
         }
-        let cancel = CPAlertAction(title: "Cancel", style: .cancel) { _ in
+        let cancel = CPAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
             interfaceController.dismissTemplate(animated: true, completion: nil)
         }
         let sheet = CPActionSheetTemplate(

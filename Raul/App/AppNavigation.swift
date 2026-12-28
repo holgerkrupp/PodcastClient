@@ -12,24 +12,18 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
 
     var id: String { rawValue }
 
+    /// Sections with a tab of their own in the compact layout.
     static let compactSections: [AppSection] = [.queue, .inbox, .library, .search]
 
     var title: String {
         switch self {
-        case .queue: "Queue"
-        case .inbox: "Inbox"
-        case .library: "Library"
-        case .search: "Add"
-        case .downloads: "Downloads"
-        case .bookmarks: "Bookmarks"
-        case .history: "Listening History"
-        }
-    }
-
-    var sidebarTitle: String {
-        switch self {
-        case .search: "Search"
-        default: title
+        case .queue: String(localized: "Queue")
+        case .inbox: String(localized: "Inbox")
+        case .library: String(localized: "Library")
+        case .search: String(localized: "Search")
+        case .downloads: String(localized: "Downloads")
+        case .bookmarks: String(localized: "Bookmarks")
+        case .history: String(localized: "Listening History")
         }
     }
 
@@ -58,11 +52,19 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
 }
 
 enum AppSectionGroup: String, CaseIterable, Identifiable {
-    case listen = "Listen"
-    case library = "Library"
-    case discover = "Discover"
+    case listen
+    case library
+    case discover
 
     var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .listen: String(localized: "Listen")
+        case .library: String(localized: "Library")
+        case .discover: String(localized: "Discover")
+        }
+    }
 }
 
 /// Shared geometry contract for the app shell and the iOS player host.
@@ -117,6 +119,8 @@ struct AdaptiveAppLayout: Equatable {
 enum AppRoute: Hashable {
     case episode(URL)
     case podcast(URL)
+    /// A sidebar section that the compact layout shows inside Library.
+    case section(AppSection)
 }
 
 @Observable
@@ -130,6 +134,7 @@ final class AppNavigationModel {
     /// keep the filter they are showing.
     var requestedPlaylistID: String?
     var isPlayerPresented = false
+    var bookmarkCommandError: String?
 
     private var paths: [AppSection: NavigationPath] = [:]
 
@@ -160,6 +165,15 @@ final class AppNavigationModel {
     func openPlaylistEpisode(_ url: URL, playlistID: String? = nil) {
         selectQueue(playlistID: playlistID)
         requestedPlaylistEpisodeURL = url
+    }
+
+    /// The compact tab bar has no tab for Downloads, Bookmarks or Listening
+    /// History. Show them in Library instead of leaving no tab selected.
+    func moveSelectionIntoCompactTabs() {
+        let section = selectedSection
+        guard AppSection.compactSections.contains(section) == false else { return }
+        selectedSection = .library
+        paths[.library, default: NavigationPath()].append(AppRoute.section(section))
     }
 
     func resetPath(for section: AppSection) {
@@ -350,12 +364,14 @@ private struct IOSPlayerPresentationHost: ViewModifier {
                 // iPad: the player owns the whole window, so its content and
                 // controls fit next to each other.
                 playerActionContent
+                    .bookmarkCommandErrorAlert(navigation, inPlayer: false)
                     .fullScreenCover(isPresented: $navigation.isPlayerPresented) {
                         PlayerView(
                             fullSize: true,
                             onDismiss: { navigation.isPlayerPresented = false }
                         )
                         .environment(\.userGuideNavigation, navigation)
+                        .bookmarkCommandErrorAlert(navigation, inPlayer: true)
                     }
             } else if layout.playerPresentation == .contextPanel {
                 playerActionContent
@@ -407,75 +423,6 @@ extension FocusedValues {
     var appNavigationModel: AppNavigationModel? {
         get { self[AppNavigationFocusedValueKey.self] }
         set { self[AppNavigationFocusedValueKey.self] = newValue }
-    }
-}
-#endif
-
-#if os(iOS) && !targetEnvironment(macCatalyst)
-/// Hardware-keyboard commands for iPad stay scene-scoped through focused
-/// values. Settings routes back to the presenting scene instead of opening
-/// the legacy Settings window group.
-struct IOSAppCommands: Commands {
-    @FocusedValue(\.appNavigationModel) private var navigation
-    @FocusedValue(\.openPodcastSettingsAction) private var openSettings
-
-    var body: some Commands {
-        if PlatformSupport.isPhone == false {
-            CommandGroup(replacing: .appSettings) {
-                Button("Settings…") {
-                    openSettings?(.global)
-                }
-                .keyboardShortcut(",", modifiers: .command)
-            }
-
-            CommandMenu("Navigate") {
-                sectionButton(.queue, key: "1")
-                sectionButton(.inbox, key: "2")
-                sectionButton(.library, key: "3")
-                sectionButton(.search, key: "4")
-            }
-
-            CommandMenu("Playback") {
-                // The shared `Player` flag is observed by every window, so
-                // the command targets the focused scene instead.
-                Button("Open Player") {
-                    navigation?.isPlayerPresented = true
-                }
-                .keyboardShortcut("p", modifiers: [.command, .shift])
-                .disabled(navigation == nil)
-
-                Button("Play/Pause") {
-                    if Player.shared.isPlaying {
-                        Player.shared.pause()
-                    } else {
-                        Player.shared.play()
-                    }
-                }
-                .keyboardShortcut("p", modifiers: .command)
-                .disabled(Player.shared.currentEpisode == nil)
-
-                Button("Skip Back") {
-                    Player.shared.skipback()
-                }
-                .keyboardShortcut(.leftArrow, modifiers: [.command])
-                .disabled(Player.shared.currentEpisode == nil)
-
-                Button("Skip Forward") {
-                    Player.shared.skipforward()
-                }
-                .keyboardShortcut(.rightArrow, modifiers: [.command])
-                .disabled(Player.shared.currentEpisode == nil)
-            }
-        }
-    }
-
-    private func sectionButton(_ section: AppSection, key: KeyEquivalent) -> some View {
-        Button(section.sidebarTitle) {
-            navigation?.select(section)
-            navigation?.isPlayerPresented = false
-        }
-        .keyboardShortcut(key, modifiers: .command)
-        .disabled(navigation == nil)
     }
 }
 #endif

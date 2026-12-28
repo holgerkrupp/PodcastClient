@@ -37,7 +37,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         self.nowPlaying = nowPlaying
 
         let loadingTemplate = CPListTemplate(title: "Up Next", sections: [])
-        loadingTemplate.emptyViewTitleVariants = ["Loading"]
+        loadingTemplate.emptyViewTitleVariants = [String(localized: "Loading")]
         if Player.shared.currentEpisode != nil {
             let nowPlayingItem = CPListItem(text: String(localized: "Now Playing"), detailText: nil)
             nowPlayingItem.handler = { _, completion in
@@ -97,7 +97,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
             let slowLoadNotice = Task { @MainActor in
                 try? await Task.sleep(for: .seconds(10))
                 guard Task.isCancelled == false else { return }
-                loadingTemplate.emptyViewSubtitleVariants = ["Still loading. Playback controls stay available."]
+                loadingTemplate.emptyViewSubtitleVariants = [String(localized: "Still loading. Playback controls stay available.")]
                 CarPlayDiagnostics.recordTransition("carplay_container_slow", details: "waitedS=10")
             }
             let prepareStartedAt = ContinuousClock.now
@@ -113,8 +113,8 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
             guard let container = containerManager.preparedContainer,
                   let playlistActor = try? PlaylistModelActor(modelContainer: container) else {
                 CarPlayDiagnostics.recordTransition("carplay_container_failed", details: "prepareMs=\(prepareMs)")
-                loadingTemplate.emptyViewTitleVariants = ["Unable to load Up Next"]
-                let message = containerManager.initializationError ?? "Open Up Next on iPhone and try again."
+                loadingTemplate.emptyViewTitleVariants = [String(localized: "Unable to load Up Next")]
+                let message = containerManager.initializationError ?? String(localized: "Open Up Next on iPhone and try again.")
                 loadingTemplate.emptyViewSubtitleVariants = [message]
                 if let nowPlayingItems = loadingTemplate.sections.first?.items, nowPlayingItems.isEmpty == false {
                     let errorItem = CPListItem(text: String(localized: "Unable to load Up Next"), detailText: message)

@@ -285,29 +285,29 @@ actor SubscriptionManager:NSObject{
         }
 
         if let progress {
-            await progress(SubscriptionProgressUpdate(0.05, "Opening OPML file"))
+            await progress(SubscriptionProgressUpdate(0.05, String(localized: "Opening OPML file")))
         }
 
         if let data = try? Data(contentsOf: url){
             if let progress {
-                await progress(SubscriptionProgressUpdate(0.2, "Reading subscriptions"))
+                await progress(SubscriptionProgressUpdate(0.2, String(localized: "Reading subscriptions")))
             }
             fetchData()
             if let progress {
-                await progress(SubscriptionProgressUpdate(0.35, "Parsing OPML"))
+                await progress(SubscriptionProgressUpdate(0.35, String(localized: "Parsing OPML")))
             }
             if parseOPMLData(data) || parseSanitizedOPMLData(data) {
                 let feeds = opmlParser.podcastFeeds
                 if feeds.isEmpty == false {
                     if let progress {
-                        await progress(SubscriptionProgressUpdate(0.65, "Comparing with library"))
+                        await progress(SubscriptionProgressUpdate(0.65, String(localized: "Comparing with library")))
                     }
                     newPodcasts = feeds
                     for index in newPodcasts.indices {
                         newPodcasts[index].existing = podcasts.contains { newPodcasts[index].matchesExistingPodcast($0) }
                     }
                     if let progress {
-                        await progress(SubscriptionProgressUpdate(0.8, "Preparing import preview"))
+                        await progress(SubscriptionProgressUpdate(0.8, String(localized: "Preparing import preview")))
                     }
                     
                 }
@@ -354,11 +354,11 @@ actor SubscriptionManager:NSObject{
         var localizedDescription:String{
             switch self {
             case .existing:
-                "Podcast already subscribed to"
+                String(localized: "Podcast already subscribed to")
             case .parsing:
-                "Could not parse feed"
+                String(localized: "Could not parse feed")
             case .loadfeed:
-                "Could not load feed"
+                String(localized: "Could not load feed")
             }
         }
         
@@ -422,7 +422,7 @@ actor SubscriptionManager:NSObject{
 
         if subscribe, feedWasValidated == false {
             if let progress {
-                await progress(SubscriptionProgressUpdate(0.02, "Checking podcast feed"))
+                await progress(SubscriptionProgressUpdate(0.02, String(localized: "Checking podcast feed")))
             }
             // A real feed GET and parse is authoritative. HEAD support is
             // optional and does not affect whether the feed can be subscribed.
@@ -526,7 +526,7 @@ actor SubscriptionManager:NSObject{
                 await progress(
                     SubscriptionProgressUpdate(
                         0.08,
-                        subscribe ? "Preparing subscription" : "Preparing podcast"
+                        subscribe ? String(localized: "Preparing subscription") : String(localized: "Preparing podcast")
                     )
                 )
             }
@@ -558,7 +558,7 @@ actor SubscriptionManager:NSObject{
                         podcastFeed: podcastFeed
                     )
                     if let progress {
-                        await progress(SubscriptionProgressUpdate(1, "Subscribed — importing episodes"))
+                        await progress(SubscriptionProgressUpdate(1, String(localized: "Subscribed — importing episodes")))
                     }
                 } else {
                     let worker = PodcastModelActor(modelContainer: modelContainer)
@@ -822,14 +822,14 @@ actor SubscriptionManager:NSObject{
             } catch {
                 let message: String
                 if case PodcastFeedResolverError.authenticationRequired = error {
-                    message = "This feed requires authentication."
+                    message = String(localized: "This feed requires authentication.")
                 } else if case PodcastFeedResolverError.bearerAuthenticationRequired = error {
-                    message = "This feed requires a bearer token."
+                    message = String(localized: "This feed requires a bearer token.")
                 } else if case PodcastParserError.couldNotLoad(_, let statusCode, _) = error,
                           statusCode == 401 || statusCode == 403 {
-                    message = "This feed requires authentication."
+                    message = String(localized: "This feed requires authentication.")
                 } else {
-                    message = "Could not validate this feed."
+                    message = String(localized: "Could not validate this feed.")
                 }
                 await MainActor.run {
                     feed.added = false
@@ -841,7 +841,7 @@ actor SubscriptionManager:NSObject{
                 let completed = index + 1
                 await progress(SubscriptionProgressUpdate(
                     Double(completed) / Double(total),
-                    "Subscribing \(completed) of \(newPodcasts.count)"
+                    String(localized: "Subscribing \(completed) of \(newPodcasts.count)")
                 ))
             }
         }
@@ -849,7 +849,7 @@ actor SubscriptionManager:NSObject{
         if let progress {
             await progress(SubscriptionProgressUpdate(
                 1,
-                "\(subscribed) subscribed, \(alreadyPresent) already present, \(rejected) could not validate, \(pendingImports) imports pending"
+                String(localized: "\(subscribed) subscribed, \(alreadyPresent) already present, \(rejected) could not validate, \(pendingImports) imports pending")
             ))
         }
     }
@@ -2313,31 +2313,31 @@ struct PodcastReleasePredictor {
         func label(calendar: Calendar = .autoupdatingCurrent) -> String {
             switch self {
             case .daily:
-                return "Daily"
+                return String(localized: "Daily")
             case .weekly(let weekday):
-                return "Weekly on \(Self.fullWeekdayName(for: weekday))s"
+                return String(localized: "Weekly on \(Self.fullWeekdayName(for: weekday))")
             case .weekdays(let weekdays):
                 return Self.sortedWeekdays(weekdays, calendar: calendar)
                     .map(Self.shortWeekdayName(for:))
                     .joined(separator: ", ")
             case .interval(let days):
-                if days <= 1 { return "Daily" }
+                if days <= 1 { return String(localized: "Daily") }
                 if days.isMultiple(of: 7) {
                     let weeks = max(1, days / 7)
-                    return weeks == 1 ? "Weekly" : "Every \(weeks) weeks"
+                    return weeks == 1 ? String(localized: "Weekly") : String(localized: "Every \(weeks) weeks")
                 }
-                return "Every \(days) days"
+                return String(localized: "Every \(days) days")
             case .frequent:
-                return "Several times a day"
+                return String(localized: "Several times a day")
             case .irregular(let days):
-                if days <= 1 { return "Irregular, about daily" }
+                if days <= 1 { return String(localized: "Irregular, about daily") }
                 if days.isMultiple(of: 7) {
                     let weeks = max(1, days / 7)
                     return weeks == 1
-                        ? "Irregular, about weekly"
-                        : "Irregular, about every \(weeks) weeks"
+                        ? String(localized: "Irregular, about weekly")
+                        : String(localized: "Irregular, about every \(weeks) weeks")
                 }
-                return "Irregular, about every \(days) days"
+                return String(localized: "Irregular, about every \(days) days")
             }
         }
 
@@ -2375,29 +2375,16 @@ struct PodcastReleasePredictor {
         }
 
         private static func fullWeekdayName(for weekday: Int) -> String {
-            switch weekday {
-            case 1: "Sunday"
-            case 2: "Monday"
-            case 3: "Tuesday"
-            case 4: "Wednesday"
-            case 5: "Thursday"
-            case 6: "Friday"
-            case 7: "Saturday"
-            default: "Unknown"
-            }
+            weekdayName(weekday, in: Calendar.autoupdatingCurrent.weekdaySymbols)
         }
 
         private static func shortWeekdayName(for weekday: Int) -> String {
-            switch weekday {
-            case 1: "Sun"
-            case 2: "Mon"
-            case 3: "Tue"
-            case 4: "Wed"
-            case 5: "Thu"
-            case 6: "Fri"
-            case 7: "Sat"
-            default: "?"
-            }
+            weekdayName(weekday, in: Calendar.autoupdatingCurrent.shortWeekdaySymbols)
+        }
+
+        /// Calendar weekdays are 1-based and always start on Sunday.
+        private static func weekdayName(_ weekday: Int, in symbols: [String]) -> String {
+            symbols.indices.contains(weekday - 1) ? symbols[weekday - 1] : "?"
         }
     }
 

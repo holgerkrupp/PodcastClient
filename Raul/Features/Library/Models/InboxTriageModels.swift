@@ -10,10 +10,10 @@ enum InboxGrouping: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .none: "None"
+        case .none: String(localized: "None")
         case .podcast: "Podcast"
-        case .day: "Day"
-        case .week: "Week"
+        case .day: String(localized: "Day")
+        case .week: String(localized: "Week")
         }
     }
 }
@@ -59,7 +59,7 @@ extension InboxEpisodeProjection {
         calendar: Calendar = .autoupdatingCurrent
     ) -> [InboxEpisodeGroup] {
         guard grouping != .none else {
-            return [InboxEpisodeGroup(id: "all", title: "All Episodes", episodes: episodes)]
+            return [InboxEpisodeGroup(id: "all", title: String(localized: "All Episodes"), episodes: episodes)]
         }
 
         struct Bucket {
@@ -104,12 +104,12 @@ extension InboxEpisodeProjection {
         calendar: Calendar
     ) -> (id: String, title: String, sortDate: Date) {
         guard let date = episode.publishedAt else {
-            return ("unknown", "Date unavailable", .distantPast)
+            return ("unknown", String(localized: "Date unavailable"), .distantPast)
         }
 
         switch grouping {
         case .none:
-            return ("all", "All Episodes", date)
+            return ("all", String(localized: "All Episodes"), date)
         case .podcast:
             return ("podcast:\(episode.podcastKey)", episode.podcastTitle, date)
         case .day:
@@ -143,9 +143,9 @@ enum InboxCleanupPolicy: Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .never: "Never"
-        case let .olderThanDays(days): "Older than \(days) days"
-        case let .keepLatestPerPodcast(count): "Keep latest \(count) per podcast"
+        case .never: String(localized: "Never")
+        case let .olderThanDays(days): String(localized: "Older than \(days) days")
+        case let .keepLatestPerPodcast(count): String(localized: "Keep latest \(count) per podcast")
         }
     }
 

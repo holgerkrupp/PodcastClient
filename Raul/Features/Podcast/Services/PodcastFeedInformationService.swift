@@ -73,7 +73,7 @@ struct PodcastFeedInformationSheet: View {
                     ContentUnavailableView(
                         "Feed Information Unavailable",
                         systemImage: "info.circle",
-                        description: Text(errorMessage ?? "This podcast is no longer available locally.")
+                        description: Text(errorMessage ?? String(localized: "This podcast is no longer available locally."))
                     )
                 }
             }
@@ -82,7 +82,7 @@ struct PodcastFeedInformationSheet: View {
             .navigationBarTitleDisplayMode(.inline)
 #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -108,7 +108,7 @@ struct PodcastFeedInformationSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                SectionCard(title: "Feed activity", systemImage: "antenna.radiowaves.left.and.right") {
+                SectionCard(title: String(localized: "Feed activity"), systemImage: "antenna.radiowaves.left.and.right") {
                     if let endpoint = snapshot.local.storedEndpoint {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Stored endpoint")
@@ -120,33 +120,33 @@ struct PodcastFeedInformationSheet: View {
                         }
                     }
                     FeedInformationDateRow(
-                        title: "Latest local episode",
+                        title: String(localized: "Latest local episode"),
                         date: snapshot.local.latestLocalEpisodeDate,
-                        placeholder: "No dated episode stored",
-                        detail: "Before search, sort, and played or archived filters"
+                        placeholder: String(localized: "No dated episode stored"),
+                        detail: String(localized: "Before search, sort, and played or archived filters")
                     )
                     FeedInformationDateRow(
-                        title: "Publisher update",
+                        title: String(localized: "Publisher update"),
                         date: snapshot.local.publisherLastBuildDate,
-                        placeholder: "Not provided",
-                        detail: "Publisher-reported RSS lastBuildDate"
+                        placeholder: String(localized: "Not provided"),
+                        detail: String(localized: "Publisher-reported RSS lastBuildDate")
                     )
                     FeedInformationDateRow(
-                        title: "Last parsed feed",
+                        title: String(localized: "Last parsed feed"),
                         date: snapshot.local.lastParsedFeedDate,
-                        placeholder: "Not parsed yet",
-                        detail: "Last successful feed import"
+                        placeholder: String(localized: "Not parsed yet"),
+                        detail: String(localized: "Last successful feed import")
                     )
                     FeedInformationDateRow(
-                        title: "Last successful refresh",
+                        title: String(localized: "Last successful refresh"),
                         date: snapshot.local.lastSuccessfulCheckDate,
-                        placeholder: "No successful check yet",
-                        detail: "Includes unchanged and HTTP 304 checks"
+                        placeholder: String(localized: "No successful check yet"),
+                        detail: String(localized: "Includes unchanged and HTTP 304 checks")
                     )
                     FeedInformationDateRow(
-                        title: "Last attempted check",
+                        title: String(localized: "Last attempted check"),
                         date: snapshot.local.lastCheckAttemptDate,
-                        placeholder: "No check recorded",
+                        placeholder: String(localized: "No check recorded"),
                         detail: nil
                     )
                     if let outcome = snapshot.local.refreshOutcome {
@@ -170,11 +170,11 @@ struct PodcastFeedInformationSheet: View {
                 }
 
                 if snapshot.local.lastFailureDate != nil || snapshot.local.lastFailureMessage != nil {
-                    SectionCard(title: "Last failed attempt", systemImage: "exclamationmark.triangle") {
+                    SectionCard(title: String(localized: "Last failed attempt"), systemImage: "exclamationmark.triangle") {
                         FeedInformationDateRow(
-                            title: "Failed at",
+                            title: String(localized: "Failed at"),
                             date: snapshot.local.lastFailureDate,
-                            placeholder: "Not recorded",
+                            placeholder: String(localized: "Not recorded"),
                             detail: nil
                         )
                         if let statusCode = snapshot.local.lastFailureStatusCode {
@@ -195,12 +195,12 @@ struct PodcastFeedInformationSheet: View {
                     }
                 }
 
-                SectionCard(title: "Release prediction", systemImage: "calendar.badge.clock") {
+                SectionCard(title: String(localized: "Release prediction"), systemImage: "calendar.badge.clock") {
                     if let prediction = snapshot.prediction {
                         FeedInformationDateRow(
-                            title: "Next predicted release",
+                            title: String(localized: "Next predicted release"),
                             date: prediction.releaseDate,
-                            placeholder: "Unavailable",
+                            placeholder: String(localized: "Unavailable"),
                             detail: nil
                         )
                         LabeledContent("Release cadence", value: prediction.cadenceLabel)
@@ -209,9 +209,7 @@ struct PodcastFeedInformationSheet: View {
                             value: confidenceLabel(for: prediction.reliability)
                         )
                         Text(
-                            "\(prediction.reliability.accurateReleaseCount) of "
-                                + "\(prediction.reliability.evaluatedReleaseCount) evaluated releases "
-                                + "were within the prediction tolerance."
+                            "\(prediction.reliability.accurateReleaseCount) of \(prediction.reliability.evaluatedReleaseCount) evaluated releases were within the prediction tolerance."
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -222,30 +220,30 @@ struct PodcastFeedInformationSheet: View {
                     }
 
                     FeedInformationDateRow(
-                        title: "Planned targeted refresh starts",
+                        title: String(localized: "Planned targeted refresh starts"),
                         date: snapshot.prediction?.refreshWindow.refreshStart
                             ?? snapshot.local.nextPredictedRefreshStartDate,
-                        placeholder: "Not eligible",
+                        placeholder: String(localized: "Not eligible"),
                         detail: nil
                     )
                     FeedInformationDateRow(
-                        title: "Planned targeted refresh ends",
+                        title: String(localized: "Planned targeted refresh ends"),
                         date: snapshot.prediction?.refreshWindow.refreshEnd
                             ?? snapshot.local.nextPredictedRefreshEndDate,
-                        placeholder: "Not eligible",
+                        placeholder: String(localized: "Not eligible"),
                         detail: nil
                     )
                     LabeledContent(
                         "Targeted refresh eligibility",
                         value: snapshot.prediction?.targetedRefreshEligible == true
-                            ? "Eligible"
-                            : "Not eligible"
+                            ? String(localized: "Eligible")
+                            : String(localized: "Not eligible")
                     )
                     FeedInformationDateRow(
-                        title: "Prediction updated",
+                        title: String(localized: "Prediction updated"),
                         date: snapshot.prediction?.predictionUpdatedAt
                             ?? snapshot.local.predictionUpdatedAt,
-                        placeholder: "Not cached",
+                        placeholder: String(localized: "Not cached"),
                         detail: nil
                     )
                 }
@@ -273,21 +271,21 @@ struct PodcastFeedInformationSheet: View {
     private func confidenceLabel(for reliability: PodcastReleasePredictor.Reliability) -> String {
         switch reliability.status {
         case .highConfidence:
-            return "High confidence"
+            return String(localized: "High confidence")
         case .insufficientHistory:
-            return "Insufficient history"
+            return String(localized: "Insufficient history")
         case .lowAccuracy:
-            return "Low historical accuracy"
+            return String(localized: "Low historical accuracy")
         case .unstableCadence:
-            return "Unstable cadence"
+            return String(localized: "Unstable cadence")
         case .unstableTimeOfDay:
-            return "Unstable release time"
+            return String(localized: "Unstable release time")
         case .missedRelease:
-            return "Missed release"
+            return String(localized: "Missed release")
         case .changedSchedule:
-            return "Schedule changed"
+            return String(localized: "Schedule changed")
         case .ambiguousTimeZone:
-            return "Ambiguous time zone"
+            return String(localized: "Ambiguous time zone")
         }
     }
 
@@ -300,7 +298,7 @@ struct PodcastFeedInformationSheet: View {
         guard Task.isCancelled == false else { return }
         snapshot = loaded
         if loaded == nil {
-            errorMessage = "Feed information could not be read from the local library."
+            errorMessage = String(localized: "Feed information could not be read from the local library.")
         }
         isLoading = false
     }

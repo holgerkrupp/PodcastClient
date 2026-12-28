@@ -32,7 +32,7 @@ struct NamespaceDisplayItem: Identifiable {
     }
 
     var accessibilityLabel: String {
-        links.isEmpty ? displayText : "\(displayText), opens link"
+        links.isEmpty ? displayText : String(localized: "\(displayText), opens link")
     }
 }
 
@@ -74,10 +74,10 @@ private struct PodcastValueBlockView: View {
             .joined(separator: " • ")
 
         if let suggested = block.suggested, suggested.isEmpty == false {
-            return method.isEmpty ? "Suggested \(suggested)" : "\(method) • Suggested \(suggested)"
+            return method.isEmpty ? String(localized: "Suggested \(suggested)") : String(localized: "\(method) • Suggested \(suggested)")
         }
 
-        return method.isEmpty ? "Streaming value split" : method
+        return method.isEmpty ? String(localized: "Streaming value split") : method
     }
 
     var body: some View {
@@ -252,7 +252,7 @@ private struct ParsedPodcastValueRecipient {
     var name: String {
         let trimmed = node.attributes["name"]?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let trimmed, trimmed.isEmpty == false else {
-            return "Recipient \(index + 1)"
+            return String(localized: "Recipient \(index + 1)")
         }
         return trimmed
     }
@@ -288,13 +288,13 @@ private struct PodcastValueRecipient: Identifiable {
     }
 
     var legendText: String {
-        let feeText = isFee ? " Fee" : ""
+        let feeText = isFee ? String(localized: " Fee") : ""
         return "\(name)\(feeText) \(percentageText)"
     }
 
     var accessibilityText: String {
         let feeText = isFee ? " fee" : ""
-        return "\(name)\(feeText), \(percentageText) of value split"
+        return String(localized: "\(name)\(feeText), \(percentageText) of value split")
     }
 
     private var percentageText: String {
@@ -304,7 +304,7 @@ private struct PodcastValueRecipient: Identifiable {
 
 struct PodcastNamespaceMetadataView: View {
     let optionalTags: PodcastNamespaceOptionalTags?
-    var title: String = "Metadata"
+    var title: String = String(localized: "Metadata")
     var hidesRenderableValueBlocks: Bool = false
     var showsLiveMetadata: Bool = true
     @State private var showDetails = false
@@ -741,8 +741,8 @@ private enum NamespaceMetadataMapper {
         switch localKey {
         case "episode":
             return joinedValues([
-                labeledValue("Episode", node.attributes["number"] ?? node.value),
-                labeledValue("Season", node.attributes["season"])
+                labeledValue(String(localized: "Episode"), node.attributes["number"] ?? node.value),
+                labeledValue(String(localized: "Season"), node.attributes["season"])
                 
                 ,
                 humanizedValue(node.attributes["display"] ?? node.attributes["type"])
@@ -750,7 +750,7 @@ private enum NamespaceMetadataMapper {
             ])
         case "season":
             return joinedValues([
-                labeledValue("Season", node.value ?? node.attributes["number"]),
+                labeledValue(String(localized: "Season"), node.value ?? node.attributes["number"]),
                 node.attributes["name"]
             ])
         case "license":
@@ -770,7 +770,7 @@ private enum NamespaceMetadataMapper {
         case "trailer":
             return joinedValues([
                 node.value,
-                labeledValue("Season", node.attributes["season"]),
+                labeledValue(String(localized: "Season"), node.attributes["season"]),
                 node.attributes["pubdate"].flatMap(shortDateText)
             ])
         case "soundbite":
@@ -806,10 +806,10 @@ private enum NamespaceMetadataMapper {
                 unsupportedPlaybackNotice(for: node)
             ])
         case "image", "images":
-            return mediaTypeText(node.attributes["type"]) ?? "Artwork"
+            return mediaTypeText(node.attributes["type"]) ?? String(localized: "Artwork")
         case "podroll":
             let count = max(node.children.count, 1)
-            return count == 1 ? "Recommended show" : "\(count) recommended shows"
+            return count == 1 ? String(localized: "Recommended show") : String(localized: "\(count) recommended shows")
         default:
             break
         }
@@ -849,7 +849,7 @@ private enum NamespaceMetadataMapper {
 
     static func unsupportedPlaybackNotice(for node: NamespaceNode) -> String? {
         guard containsUnsupportedOggVorbisMedia(node) else { return nil }
-        return "Ogg Vorbis is not supported"
+        return String(localized: "Ogg Vorbis is not supported")
     }
 
     private static func containsUnsupportedOggVorbisMedia(_ node: NamespaceNode) -> Bool {
@@ -905,45 +905,45 @@ private enum NamespaceMetadataMapper {
     static func compactTitle(for qualifiedTag: String) -> String {
         switch localTagName(from: qualifiedTag) {
         case "episode":
-            return "Episode"
+            return String(localized: "Episode")
         case "season":
-            return "Season"
+            return String(localized: "Season")
         case "chat":
-            return "Chat"
+            return String(localized: "Chat")
         case "contentLink":
-            return "Notes"
+            return String(localized: "Notes")
         case "source":
-            return "Source"
+            return String(localized: "Source")
         case "remoteItem":
-            return "Related"
+            return String(localized: "Related")
         case "podroll":
-            return "Podroll"
+            return String(localized: "Podroll")
         case "alternateEnclosure":
-            return "Alternate Audio"
+            return String(localized: "Alternate Audio")
         case "soundbite":
-            return "Soundbite"
+            return String(localized: "Soundbite")
         case "trailer":
-            return "Trailer"
+            return String(localized: "Trailer")
         case "liveItem":
-            return "Live"
+            return String(localized: "Live")
         case "image", "images":
-            return "Artwork"
+            return String(localized: "Artwork")
         case "value":
-            return "Value"
+            return String(localized: "Value")
         case "valueRecipient":
-            return "Recipient"
+            return String(localized: "Recipient")
         case "valueTimeSplit":
-            return "Split"
+            return String(localized: "Split")
         case "block", "podping", "updateFrequency":
-            return "Feed"
+            return String(localized: "Feed")
         case "medium":
-            return "Medium"
+            return String(localized: "Medium")
         case "license", "integrity", "txt":
-            return "Policy"
+            return String(localized: "Policy")
         case "location":
-            return "Location"
+            return String(localized: "Location")
         case "publisher":
-            return "Publisher"
+            return String(localized: "Publisher")
         default:
             return humanizedTagName(from: qualifiedTag)
         }
@@ -955,7 +955,7 @@ private enum NamespaceMetadataMapper {
             .replacingOccurrences(of: "([a-z0-9])([A-Z])", with: "$1 $2", options: .regularExpression)
             .replacingOccurrences(of: "_", with: " ")
             .replacingOccurrences(of: "-", with: " ")
-        guard withSpaces.isEmpty == false else { return "Metadata" }
+        guard withSpaces.isEmpty == false else { return String(localized: "Metadata") }
         return withSpaces.prefix(1).uppercased() + withSpaces.dropFirst()
     }
 
@@ -1026,17 +1026,17 @@ private enum NamespaceMetadataMapper {
         case "href", "url", "uri":
             return ""
         case "feedguid":
-            return "Feed"
+            return String(localized: "Feed")
         case "itemguid":
-            return "Item"
+            return String(localized: "Item")
         case "accountid":
-            return "Account"
+            return String(localized: "Account")
         case "starttime":
-            return "Start"
+            return String(localized: "Start")
         case "endtime":
-            return "End"
+            return String(localized: "End")
         case "remotepercentage":
-            return "Split"
+            return String(localized: "Split")
         default:
             return humanizedTagName(from: key)
         }
@@ -1120,7 +1120,7 @@ private enum NamespaceMetadataMapper {
         }
         switch value {
         case "yes", "true", "1":
-            return "Yes"
+            return String(localized: "Yes")
         case "no", "false", "0":
             return "No"
         default:
@@ -1321,7 +1321,7 @@ private extension PodcastNamespaceOptionalTags {
                 PodcastValueSplitView(optionalTags: NamespacePreviewData.fallbackOnly, funding: NamespacePreviewData.previewFunding)
                 PodcastNamespaceMetadataView(
                     optionalTags: NamespacePreviewData.fallbackOnly,
-                    title: "Podcast Metadata",
+                    title: String(localized: "Podcast Metadata"),
                     hidesRenderableValueBlocks: true
                 )
             }

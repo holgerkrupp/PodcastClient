@@ -207,7 +207,7 @@ struct PlayerChapterControlSlot: View {
             PlayerOpeningPerformance.beginInteraction(.settingsSheet)
             onOpenPlaybackSettings()
         } label: {
-            Label("Playback Settings", systemImage: "gear")
+            Label("Playback Settings", systemImage: "gearshape")
                 .labelStyle(.iconOnly)
         }
         .buttonStyle(.plain)
@@ -336,12 +336,12 @@ private struct PlayerTranscriptToggleSlot: View {
     private var accessibilityHint: String {
         if showsTranscriptOverHero {
             return showTranscripts
-                ? "Removes the transcript panel from the artwork"
-                : "Shows the transcript panel over the artwork"
+                ? String(localized: "Removes the transcript panel from the artwork")
+                : String(localized: "Shows the transcript panel over the artwork")
         }
         return showTranscripts
-            ? "Removes the transcript panel below the artwork"
-            : "Shows the transcript panel below the artwork"
+            ? String(localized: "Removes the transcript panel below the artwork")
+            : String(localized: "Shows the transcript panel below the artwork")
     }
 }
 

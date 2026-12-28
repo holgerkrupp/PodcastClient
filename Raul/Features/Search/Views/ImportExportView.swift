@@ -36,9 +36,9 @@ struct ImportExportView: View {
             icon: "apple.logo",
             tint: .pink,
             steps: [
-                "Install the included Apple Podcasts to OPML shortcut.",
-                "Run it from Shortcuts to create an OPML file.",
-                "Return here and tap Import OPML."
+                String(localized: "Install the included Apple Podcasts to OPML shortcut."),
+                String(localized: "Run it from Shortcuts to create an OPML file."),
+                String(localized: "Return here and tap Import OPML.")
             ],
             showsShortcutLink: true
         ),
@@ -47,9 +47,9 @@ struct ImportExportView: View {
             icon: "square.stack.3d.up.fill",
             tint: .purple,
             steps: [
-                "Open Castro Settings.",
-                "Go to User Data.",
-                "Tap Export Subscriptions and save the OPML file."
+                String(localized: "Open Castro Settings."),
+                String(localized: "Go to User Data."),
+                String(localized: "Tap Export Subscriptions and save the OPML file.")
             ]
         ),
         TransferGuide(
@@ -57,9 +57,9 @@ struct ImportExportView: View {
             icon: "cloud.fill",
             tint: .orange,
             steps: [
-                "Open Overcast Settings.",
-                "Tap Export OPML.",
-                "Save the file, then import it here."
+                String(localized: "Open Overcast Settings."),
+                String(localized: "Tap Export OPML."),
+                String(localized: "Save the file, then import it here.")
             ]
         ),
         TransferGuide(
@@ -67,9 +67,9 @@ struct ImportExportView: View {
             icon: "p.circle.fill",
             tint: .red,
             steps: [
-                "Open Profile.",
-                "Open Settings.",
-                "Choose Import & Export OPML, then export your subscriptions."
+                String(localized: "Open Profile."),
+                String(localized: "Open Settings."),
+                String(localized: "Choose Import & Export OPML, then export your subscriptions.")
             ]
         )
     ]
@@ -107,7 +107,7 @@ struct ImportExportView: View {
                         showsImportPreview = true
                     } label: {
                         actionCard(
-                            title: "Review OPML Import",
+                            title: String(localized: "Review OPML Import"),
                             subtitle: importPreviewSubtitle,
                             icon: "list.bullet.rectangle.portrait.fill",
                             tint: .green,
@@ -126,8 +126,8 @@ struct ImportExportView: View {
                     importing = true
                 } label: {
                     actionCard(
-                        title: isImportingOPML ? "Importing OPML" : "Import OPML",
-                        subtitle: isImportingOPML ? (importProgress?.message ?? "Preparing import preview...") : "Choose an OPML or XML file and preview what is new.",
+                        title: isImportingOPML ? String(localized: "Importing OPML") : String(localized: "Import OPML"),
+                        subtitle: isImportingOPML ? (importProgress?.message ?? String(localized: "Preparing import preview...")) : String(localized: "Choose an OPML or XML file and preview what is new."),
                         icon: isImportingOPML ? "hourglass" : "square.and.arrow.down.on.square.fill",
                         tint: .cyan,
                         trailingIcon: isImportingOPML ? "clock" : "chevron.right"
@@ -150,7 +150,7 @@ struct ImportExportView: View {
                                 isCheckingImportedFeeds = false
                                 isSubscribing = false
                                 importErrorMessage = nil
-                                importProgress = SubscriptionProgressUpdate(0, "Preparing OPML import")
+                                importProgress = SubscriptionProgressUpdate(0, String(localized: "Preparing OPML import"))
                                 newPodcasts = []
                             }
                             let imported = await Task.detached(priority: .utility) {
@@ -163,14 +163,14 @@ struct ImportExportView: View {
                             await MainActor.run {
                                 newPodcasts = imported
                                 showsImportPreview = imported.isEmpty == false
-                                importProgress = SubscriptionProgressUpdate(0.82, imported.isEmpty ? "No subscriptions found" : "Checking feed availability")
+                                importProgress = SubscriptionProgressUpdate(0.82, imported.isEmpty ? String(localized: "No subscriptions found") : String(localized: "Checking feed availability"))
                             }
                             await validateImportedFeeds(imported)
                             await MainActor.run {
                                 isImportingOPML = false
                                 importProgress = imported.isEmpty
                                     ? nil
-                                    : SubscriptionProgressUpdate(1, "Import preview ready")
+                                    : SubscriptionProgressUpdate(1, String(localized: "Import preview ready"))
                             }
                         }
                     case .failure(let error):
@@ -185,8 +185,8 @@ struct ImportExportView: View {
                 if let fileURL {
                     ShareLink(item: fileURL, preview: SharePreview("Podcasts.opml")) {
                         actionCard(
-                            title: "Export OPML",
-                            subtitle: "Share your current podcast subscriptions.",
+                            title: String(localized: "Export OPML"),
+                            subtitle: String(localized: "Share your current podcast subscriptions."),
                             icon: "square.and.arrow.up.fill",
                             tint: .indigo,
                             trailingIcon: "square.and.arrow.up"
@@ -198,8 +198,8 @@ struct ImportExportView: View {
                     .listRowInsets(.init(top: 4, leading: 14, bottom: 4, trailing: 14))
                 } else {
                     actionCard(
-                        title: isPreparingExport ? "Preparing Export" : "Export OPML",
-                        subtitle: isPreparingExport ? "Generating Podcasts.opml..." : "Create a shareable OPML file from your subscriptions.",
+                        title: isPreparingExport ? String(localized: "Preparing Export") : String(localized: "Export OPML"),
+                        subtitle: isPreparingExport ? String(localized: "Generating Podcasts.opml...") : String(localized: "Create a shareable OPML file from your subscriptions."),
                         icon: isPreparingExport ? "hourglass" : "square.and.arrow.up.fill",
                         tint: .indigo,
                         trailingIcon: isPreparingExport ? "clock" : "arrow.clockwise"
@@ -272,9 +272,9 @@ struct ImportExportView: View {
             if !newPodcasts.isEmpty {
                 Section {
                     HStack(spacing: 10) {
-                        previewStat(title: "New", count: pendingPodcasts.count, tint: .green)
-                        previewStat(title: "Existing", count: existingPodcasts.count, tint: .orange)
-                        previewStat(title: "Unavailable", count: unavailablePodcasts.count, tint: .red)
+                        previewStat(title: String(localized: "New"), count: pendingPodcasts.count, tint: .green)
+                        previewStat(title: String(localized: "Existing"), count: existingPodcasts.count, tint: .orange)
+                        previewStat(title: String(localized: "Unavailable"), count: unavailablePodcasts.count, tint: .red)
                     }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -343,8 +343,8 @@ struct ImportExportView: View {
             }
 
             HStack(spacing: 10) {
-                previewStat(title: "New", count: pendingPodcasts.count, tint: .green)
-                previewStat(title: "Existing", count: existingPodcasts.count, tint: .orange)
+                previewStat(title: String(localized: "New"), count: pendingPodcasts.count, tint: .green)
+                previewStat(title: String(localized: "Existing"), count: existingPodcasts.count, tint: .orange)
             }
         }
         .padding(16)
@@ -500,10 +500,10 @@ struct ImportExportView: View {
 
     private var importPreviewSubtitle: String {
         if unavailablePodcasts.isEmpty == false {
-            return "\(subscribablePendingPodcasts.count) ready, \(unavailablePodcasts.count) unavailable, \(existingPodcasts.count) already in your library."
+            return String(localized: "\(subscribablePendingPodcasts.count) ready, \(unavailablePodcasts.count) unavailable, \(existingPodcasts.count) already in your library.")
         }
 
-        return "\(pendingPodcasts.count) new, \(existingPodcasts.count) already in your library."
+        return String(localized: "\(pendingPodcasts.count) new, \(existingPodcasts.count) already in your library.")
     }
 
     private var importProgressCard: some View {
@@ -518,7 +518,7 @@ struct ImportExportView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(tint)
                 }
-                Text(importProgress?.message ?? "Preparing subscription")
+                Text(importProgress?.message ?? String(localized: "Preparing subscription"))
                     .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(progress, format: .percent.precision(.fractionLength(0)))
@@ -566,7 +566,7 @@ struct ImportExportView: View {
         Task {
             await MainActor.run {
                 isSubscribing = true
-                importProgress = SubscriptionProgressUpdate(0, "Preparing subscription")
+                importProgress = SubscriptionProgressUpdate(0, String(localized: "Preparing subscription"))
             }
             await Task.detached(priority: .utility) {
                 await SubscriptionManager(modelContainer: modelContainer).subscribe(all: toSubscribe) { update in
@@ -587,7 +587,7 @@ struct ImportExportView: View {
 
         await MainActor.run {
             isCheckingImportedFeeds = true
-            importProgress = SubscriptionProgressUpdate(0.84, "Checking 0 of \(feedsToCheck.count) feeds")
+            importProgress = SubscriptionProgressUpdate(0.84, String(localized: "Checking 0 of \(feedsToCheck.count) feeds"))
         }
 
         let maximumConcurrentChecks = 8
@@ -618,7 +618,7 @@ struct ImportExportView: View {
                     feed.existing = allPodcasts.contains { $0.isSubscribed && feed.matchesExistingPodcast($0) }
                     importProgress = SubscriptionProgressUpdate(
                         fraction,
-                        "Checking \(completed) of \(feedsToCheck.count) feeds"
+                        String(localized: "Checking \(completed) of \(feedsToCheck.count) feeds")
                     )
                 }
                 addNextFeedCheck(to: &group)
@@ -713,9 +713,9 @@ private struct OPMLImportPreviewView: View {
         List {
             Section {
                 HStack(spacing: 10) {
-                    previewStat(title: "New", count: pendingPodcasts.count, tint: .green)
-                    previewStat(title: "Existing", count: existingPodcasts.count, tint: .orange)
-                    previewStat(title: "Unavailable", count: unavailablePodcasts.count, tint: .red)
+                    previewStat(title: String(localized: "New"), count: pendingPodcasts.count, tint: .green)
+                    previewStat(title: String(localized: "Existing"), count: existingPodcasts.count, tint: .orange)
+                    previewStat(title: String(localized: "Unavailable"), count: unavailablePodcasts.count, tint: .red)
                 }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)

@@ -68,11 +68,11 @@ struct BookmarkListView: View {
     
     private var navigationTitleText: String {
         if let episode = episode {
-            return "Bookmarks for \(episode.title)"
+            return String(localized: "Bookmarks for \(episode.title)")
         } else if let podcast = podcast {
-            return "Bookmarks in \(podcast.title)"
+            return String(localized: "Bookmarks in \(podcast.title)")
         } else {
-            return "All Bookmarks"
+            return String(localized: "All Bookmarks")
         }
     }
 
@@ -149,17 +149,17 @@ struct BookmarkListView: View {
                 .navigationTitle(navigationTitleText)
                 .searchable(text: $searchText, prompt: "Search bookmarks")
                 .toolbar {
-                    ToolbarItem(placement: .secondaryAction) {
+                    ToolbarItem(placement: .primaryAction) {
                         Menu {
-                            Picker("Sort", selection: $sortRaw) {
+                            Picker("Sort Bookmarks", selection: $sortRaw) {
                                 ForEach(Sort.allCases) { option in
                                     Text(option.title).tag(option.rawValue)
                                 }
                             }
+                            .pickerStyle(.inline)
                         } label: {
-                            Label("Sort bookmarks", systemImage: "arrow.up.arrow.down")
+                            Label("Sort Bookmarks", systemImage: "arrow.up.arrow.down")
                         }
-                        .accessibilityLabel("Sort bookmarks")
                     }
                 }
                 .onChange(of: searchText) { _, _ in

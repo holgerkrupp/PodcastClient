@@ -61,7 +61,7 @@ struct SubscribeToPodcastView: View {
                             feedURL: newPodcastFeed.url,
                             title: newPodcastFeed.title
                                 ?? newPodcastFeed.url?.absoluteString
-                                ?? "New Podcast",
+                                ?? String(localized: "New Podcast"),
                             author: newPodcastFeed.artist,
                             summary: newPodcastFeed.description,
                             artworkURL: newPodcastFeed.artworkURL,
@@ -175,7 +175,7 @@ struct SubscribeToPodcastView: View {
 
             PodcastTrailerButton(
                 trailers: podcastTrailers,
-                podcastTitle: newPodcastFeed.title ?? "New Podcast",
+                podcastTitle: newPodcastFeed.title ?? String(localized: "New Podcast"),
                 artworkURL: newPodcastFeed.artworkURL
             )
         }
@@ -215,7 +215,7 @@ struct PodcastTrailerButton: View {
     }
 
     private func trailerButtonTitle(for trailer: PodcastTrailer) -> String {
-        trailer.season == nil ? "Trailer" : trailer.displayTitle
+        trailer.season == nil ? String(localized: "Trailer") : trailer.displayTitle
     }
 
     private func play(_ trailer: PodcastTrailer) {

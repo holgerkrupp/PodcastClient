@@ -855,7 +855,7 @@
 				4803081D2E5B7D6C0059DFA2 /* XCRemoteSwiftPackageReference "RichText" */,
 				48CE1CF82FF2872400AD6067 /* XCRemoteSwiftPackageReference "mp3ChapterReader" */,
 				48C038ED2FF7806300343AF1 /* XCRemoteSwiftPackageReference "CloudDataPresence" */,
-				485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */,
+				485AEE7930737DD300E5A889 /* XCRemoteSwiftPackageReference "ESADesignKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 487F5C702D9D4F0C00056D08 /* Products */;
@@ -2553,13 +2553,6 @@
 		};
 /* End XCConfigurationList section */
 
-/* Begin XCLocalSwiftPackageReference section */
-		485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ../ESADesignKit;
-		};
-/* End XCLocalSwiftPackageReference section */
-
 /* Begin XCRemoteSwiftPackageReference section */
 		4803081D2E5B7D6C0059DFA2 /* XCRemoteSwiftPackageReference "RichText" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -2593,6 +2586,14 @@
 				kind = branch;
 			};
 		};
+		485AEE7930737DD300E5A889 /* XCRemoteSwiftPackageReference "ESADesignKit" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/holgerkrupp/ESADesignKit";
+			requirement = {
+				branch = main;
+				kind = branch;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -2608,17 +2609,17 @@
 		};
 		485AEE7A30737DD300E5A889 /* ESADesignKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */;
+			package = 485AEE7930737DD300E5A889 /* XCRemoteSwiftPackageReference "ESADesignKit" */;
 			productName = ESADesignKit;
 		};
 		485AEE7C30737E0900E5A889 /* ESADesignKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */;
+			package = 485AEE7930737DD300E5A889 /* XCRemoteSwiftPackageReference "ESADesignKit" */;
 			productName = ESADesignKit;
 		};
 		486AEE7C30737E0900E5A88A /* ESADesignKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */;
+			package = 485AEE7930737DD300E5A889 /* XCRemoteSwiftPackageReference "ESADesignKit" */;
 			productName = ESADesignKit;
 		};
 		48C038EE2FF7806300343AF1 /* CloudDataPresence */ = {
@@ -2653,7 +2654,7 @@
 		};
 		F1F915653C808CEAAC9EE9CD /* ESADesignKit */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 485AEE7930737DD300E5A889 /* XCLocalSwiftPackageReference "../ESADesignKit" */;
+			package = 485AEE7930737DD300E5A889 /* XCRemoteSwiftPackageReference "ESADesignKit" */;
 			productName = ESADesignKit;
 		};
 /* End XCSwiftPackageProductDependency section */

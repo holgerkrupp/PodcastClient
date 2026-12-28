@@ -296,7 +296,7 @@ struct ShareExtensionView: View {
 
     private var destinationTitle: String {
         guard let id = viewModel.selectedPlaylistID,
-              let playlist = viewModel.playlists.first(where: { $0.id == id }) else { return "Inbox" }
+              let playlist = viewModel.playlists.first(where: { $0.id == id }) else { return String(localized: "Inbox") }
         return playlist.title
     }
 }

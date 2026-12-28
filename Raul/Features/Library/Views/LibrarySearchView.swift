@@ -29,40 +29,25 @@ struct LibrarySearchView: View {
             .onDisappear { model.cancel() }
             .task { await refreshTranscriptSearchAvailability() }
             .toolbar {
-                ToolbarItemGroup(placement: .secondaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Picker("Podcast Scope", selection: $scope) {
+                        Picker("Podcast Filter", selection: $scope) {
                             ForEach(LibrarySearchScope.allCases) { scope in
                                 Text(scope.title).tag(scope)
                             }
                         }
-                    } label: {
-                        Label(
-                            "Podcast Scope",
-                            systemImage: scope == .unsubscribed ? "pause.circle" : "line.3.horizontal.decrease.circle"
-                        )
-                    }
-                    .accessibilityLabel("Podcast Scope")
+                        .pickerStyle(.inline)
 
-                    Menu {
-                        Toggle("Titles", isOn: $filters.titles)
-                        Toggle("Authors", isOn: $filters.authors)
-                        Toggle("Descriptions", isOn: $filters.descriptions)
-                        Toggle("Episodes", isOn: $filters.episodes)
-                        Toggle("Transcripts", isOn: $filters.transcripts)
-                            .disabled(filters.episodes == false)
-                    } label: {
-                        Label("Search filters", systemImage: "slider.horizontal.3")
-                    }
-                    .accessibilityLabel("Search filters")
-
-                    if hasSearchableTranscripts {
-                        NavigationLink {
-                            TranscriptSearchView()
-                        } label: {
-                            Label("Transcript Search", systemImage: "text.magnifyingglass")
+                        Section("Search In") {
+                            Toggle("Titles", isOn: $filters.titles)
+                            Toggle("Authors", isOn: $filters.authors)
+                            Toggle("Descriptions", isOn: $filters.descriptions)
+                            Toggle("Episodes", isOn: $filters.episodes)
+                            Toggle("Transcripts", isOn: $filters.transcripts)
+                                .disabled(filters.episodes == false)
                         }
-                        .accessibilityLabel("Search Transcripts")
+                    } label: {
+                        Label("Search Filters", systemImage: "line.3.horizontal.decrease")
                     }
                 }
             }

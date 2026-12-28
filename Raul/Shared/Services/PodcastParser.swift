@@ -13,11 +13,11 @@ enum PodcastParserError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notAPodcastFeed:
-            return "This XML document does not look like a podcast feed."
+            return String(localized: "This XML document does not look like a podcast feed.")
         case .couldNotLoad(let url, let statusCode, _):
-            return "Could not load \(url.redactedPodcastURLString). HTTP status \(statusCode)."
+            return String(localized: "Could not load \(url.redactedPodcastURLString). HTTP status \(statusCode).")
         case .xmlParserError(let error, let line, let column):
-            return "XML parser failed at line \(line), column \(column): \(error.localizedDescription)"
+            return String(localized: "XML parser failed at line \(line), column \(column): \(error.localizedDescription)")
         }
     }
 }

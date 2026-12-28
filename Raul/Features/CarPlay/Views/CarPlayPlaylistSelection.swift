@@ -24,7 +24,7 @@ final class CarPlayPlaylistSelection {
         self.modelContainer = modelContainer
         self.selectedPlaylistID = selectedPlaylistID
         self.onSelect = onSelect
-        self.template = CPListTemplate(title: "Playlists", sections: [])
+        self.template = CPListTemplate(title: String(localized: "Playlists"), sections: [])
         setupTemplate()
     }
 
@@ -56,7 +56,7 @@ final class CarPlayPlaylistSelection {
         }
 
         if items.isEmpty {
-            template.emptyViewTitleVariants = ["No playlists"]
+            template.emptyViewTitleVariants = [String(localized: "No playlists")]
             template.emptyViewSubtitleVariants = ["Create playlists on iPhone to select them here."]
             template.updateSections([])
             return

@@ -111,7 +111,7 @@ enum TranscriptSearchError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidQuery:
-            return "Enter a word or phrase to search transcripts."
+            return String(localized: "Enter a word or phrase to search transcripts.")
         }
     }
 }

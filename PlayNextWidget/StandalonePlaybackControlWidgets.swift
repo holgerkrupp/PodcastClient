@@ -55,7 +55,7 @@ struct UpNextSkipForwardWidget: Widget {
                 entry: entry,
                 intent: WidgetSkipForwardIntent(),
                 systemImage: entry.snapshot?.skipForwardSymbol ?? "30.arrow.trianglehead.clockwise",
-                label: "Skip forward \(entry.snapshot?.skipForwardSeconds ?? 30) seconds"
+                label: String(localized: "Skip forward \(entry.snapshot?.skipForwardSeconds ?? 30) seconds")
             )
         }
         .configurationDisplayName("Skip Forward")
@@ -76,7 +76,7 @@ struct UpNextSkipBackWidget: Widget {
                 entry: entry,
                 intent: WidgetSkipBackIntent(),
                 systemImage: entry.snapshot?.skipBackSymbol ?? "15.arrow.trianglehead.counterclockwise",
-                label: "Skip back \(entry.snapshot?.skipBackSeconds ?? 15) seconds"
+                label: String(localized: "Skip back \(entry.snapshot?.skipBackSeconds ?? 15) seconds")
             )
         }
         .configurationDisplayName("Skip Back")
@@ -97,7 +97,7 @@ struct UpNextPlayPauseWidget: Widget {
                 entry: entry,
                 intent: WidgetPlayPauseIntent(),
                 systemImage: entry.snapshot?.isPlaying == true ? "pause.fill" : "play.fill",
-                label: entry.snapshot?.isPlaying == true ? "Pause playback" : "Play or resume playback"
+                label: entry.snapshot?.isPlaying == true ? String(localized: "Pause playback") : String(localized: "Play or resume playback")
             )
         }
         .configurationDisplayName("Play or Pause")

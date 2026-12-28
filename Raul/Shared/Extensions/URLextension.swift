@@ -65,24 +65,24 @@ struct URLstatus: Sendable {
 
     var displayMessage: String {
         guard let statusCode else {
-            return "Could not check feed"
+            return String(localized: "Could not check feed")
         }
 
         switch availability {
         case .authenticationRequired:
-            return "Feed requires authentication (\(statusCode))"
+            return String(localized: "Feed requires authentication (\(statusCode))")
         case .definitivelyAbsent where statusCode == 404:
-            return "Feed not found (404)"
+            return String(localized: "Feed not found (404)")
         case .definitivelyAbsent where statusCode == 410:
-            return "Feed gone (410)"
+            return String(localized: "Feed gone (410)")
         case .definitivelyAbsent where statusCode == 451:
-            return "Feed unavailable (451)"
+            return String(localized: "Feed unavailable (451)")
         case .temporarilyUnavailable:
-            return statusCode == 429 ? "Feed is rate limited (429)" : "Server error (\(statusCode))"
+            return statusCode == 429 ? String(localized: "Feed is rate limited (429)") : String(localized: "Server error (\(statusCode))")
         case .headUnsupported:
-            return "Feed server does not support HEAD"
+            return String(localized: "Feed server does not support HEAD")
         case .reachable, .definitivelyAbsent, .unknown:
-            return "HTTP \(statusCode)"
+            return String(localized: "HTTP \(statusCode)")
         }
     }
 }

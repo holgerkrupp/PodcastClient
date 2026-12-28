@@ -43,9 +43,9 @@ struct PlaylistSymbolGridPicker: View {
                 }
                 .buttonStyle(.plain)
                 .contentShape(Rectangle())
-                .accessibilityLabel(option.title == "Current"
-                                    ? "Current playlist icon, \(option.symbolName)"
-                                    : "Playlist icon \(option.title)")
+                .accessibilityLabel(option.isCurrentSelection
+                                    ? String(localized: "Current playlist icon")
+                                    : String(localized: "Playlist icon \(option.title)"))
                 .accessibilityAddTraits(selection == option.symbolName ? .isSelected : [])
                 .accessibilityIdentifier("playlistIcon.\(option.symbolName)")
             }

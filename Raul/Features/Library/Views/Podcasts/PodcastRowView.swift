@@ -101,18 +101,18 @@ struct PodcastRowView: View {
             metadata: metadata,
             now: now
         ) {
-            return ("FEED UNAVAILABLE", unavailable.detail)
+            return (String(localized: "FEED UNAVAILABLE"), unavailable.detail)
         }
         if metadata.isSubscribed, let likelyCancelled, likelyCancelled.kind == .likelyCancelled {
-            return ("POSSIBLY CANCELLED", likelyCancelled.detail)
+            return (String(localized: "POSSIBLY CANCELLED"), likelyCancelled.detail)
         }
 
         guard metadata.lastFeedFailureDate != nil else { return nil }
         let statusCode = metadata.lastFeedFailureStatusCode
         if statusCode == 404 || statusCode == 410 || statusCode == 451 {
-            return ("FEED UNAVAILABLE", feedIssueDescription(from: metadata) ?? "The podcast feed is unavailable.")
+            return (String(localized: "FEED UNAVAILABLE"), feedIssueDescription(from: metadata) ?? String(localized: "The podcast feed is unavailable."))
         }
-        return ("FEED ISSUE", feedIssueDescription(from: metadata) ?? "The podcast feed could not be refreshed.")
+        return (String(localized: "FEED ISSUE"), feedIssueDescription(from: metadata) ?? String(localized: "The podcast feed could not be refreshed."))
     }
 
     private static func accessProfile(from metadata: PodcastMetaData?, feedURL: URL?) -> PodcastAccessProfile? {
@@ -138,8 +138,8 @@ struct PodcastRowView: View {
         guard let metadata, metadata.lastFeedFailureDate != nil else { return nil }
         let reason = metadata.feedFailureStatusDescription
             ?? metadata.lastFeedFailureMessage
-            ?? "The podcast feed could not be refreshed."
-        return "Podcast feed issue: \(reason)"
+            ?? String(localized: "The podcast feed could not be refreshed.")
+        return String(localized: "Podcast feed issue: \(reason)")
     }
 }
 

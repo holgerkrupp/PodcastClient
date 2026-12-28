@@ -111,7 +111,7 @@ struct InboxListView: View {
                 id: key,
                 title: episode.title,
                 podcastKey: episode.podcast?.stablePodcastIdentityKey ?? "sideloaded",
-                podcastTitle: episode.displayPodcastTitle ?? "Sideloaded",
+                podcastTitle: episode.displayPodcastTitle ?? String(localized: "Sideloaded"),
                 publishedAt: episode.publishDate,
                 remainingDuration: max(0, episode.displayRemainingTime ?? episode.duration ?? 0),
                 isSavedForLater: episode.metaData?.isSavedForLater == true,
@@ -161,7 +161,7 @@ struct InboxListView: View {
     private var selectedPlaylistTitle: String {
         guard let id = UUID(uuidString: UserDefaults.standard.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID) ?? ""),
               let playlist = playlists.first(where: { $0.id == id }) else {
-            return Playlist.defaultQueueDisplayName
+            return Playlist.localizedQueueName
         }
         return playlist.title
     }
@@ -311,131 +311,37 @@ struct InboxListView: View {
                 Button {
                     showReleaseCalendar = true
                 } label: {
-                    Label("Release prediction", systemImage: "calendar")
+                    Label("Release Calendar", systemImage: "calendar")
                 }
                 .accessibilityHint("Shows predicted release dates for subscribed podcasts")
             }
 #endif
-            ToolbarItem(placement: .primaryAction) {
-                Button(action: {
-                    Task {
-                        await refreshEpisodes()
-                        await loadEpisodes()
-                    }
-                }) {
-                    if refreshProgress.isRefreshing {
-                        if refreshProgress.total != 0 {
-                            CircularProgressView(
-                                value: Double(refreshProgress.completed),
-                                total: Double(refreshProgress.total)
-                            )
-                        } else {
-                            ProgressView()
-                        }
-                    }else{
-                        Label("Refresh Inbox", systemImage: "arrow.clockwise")
-                    }
-                }
-                .disabled(refreshProgress.isRefreshing)
-                .accessibilityLabel(refreshProgress.isRefreshing ? "Refreshing inbox" : "Refresh Inbox")
-                .accessibilityHint("Fetches new episodes and reloads your inbox")
-                .accessibilityInputLabels([Text("Refresh Inbox"), Text("Update inbox")])
-            }
-
-            if !episodes.isEmpty {
+            if isSelecting {
                 ToolbarItem(placement: .primaryAction) {
-                    if isSelecting {
-                        Menu {
-                            Button {
-                                Task { await performTriage(.save, on: selectedEpisodes) }
-                            } label: {
-                                Label("Save for Later", systemImage: "bookmark")
-                            }
-                            .disabled(selectedCount == 0 || isPerformingTriage)
-
-                            Button {
-                                Task { await performTriage(.queue, on: selectedEpisodes) }
-                            } label: {
-                                Label("Add to \(selectedPlaylistTitle)", systemImage: "text.line.last.and.arrowtriangle.forward")
-                            }
-                            .disabled(selectedCount == 0 || isPerformingTriage)
-
-                            Button {
-                                Task { await performTriage(.playNext, on: selectedEpisodes) }
-                            } label: {
-                                Label("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward")
-                            }
-                            .disabled(selectedCount == 0 || isPerformingTriage)
-
-                            Button {
-                                Task { await performTriage(.playLast, on: selectedEpisodes) }
-                            } label: {
-                                Label("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward")
-                            }
-                            .disabled(selectedCount == 0 || isPerformingTriage)
-
-                            Button {
-                                Task { await performTriage(.markPlayed, on: selectedEpisodes) }
-                            } label: {
-                                Label("Mark Played", systemImage: "checkmark.circle")
-                            }
-                            .disabled(selectedCount == 0 || isPerformingTriage)
-
-                            Divider()
-
-                            Button(role: .destructive) {
-                                Task { await performTriage(.dismiss, on: selectedEpisodes) }
-                            } label: {
-                                Label("Dismiss from Inbox", systemImage: "tray.and.arrow.up")
-                            }
-                            .disabled(selectedCount == 0 || isPerformingTriage)
-                        } label: {
-                            Label(
-                                selectedCount == 0 ? "Actions" : "Actions (\(selectedCount))",
-                                systemImage: "ellipsis.circle"
-                            )
-                        }
-                        .disabled(selectedCount == 0 || isPerformingTriage)
-                        Button("Select All", systemImage: "checkmark.circle") {
-                            selectedEpisodeKeys = Set(episodeByStableIdentity.keys)
-#if !os(macOS)
-                            editMode = .active
-#endif
-                            isSelecting = true
-                        }
-                    } else {
-#if os(macOS)
-                        Button("Select", systemImage: "checkmark.circle") {
-                            isSelecting = true
-                        }
-                        .disabled(isPerformingTriage)
-#else
-                        EditButton()
-                            .disabled(isPerformingTriage)
-#endif
+                    Button("Select All", systemImage: "checklist.checked") {
+                        selectedEpisodeKeys = Set(episodeByStableIdentity.keys)
                     }
+                    .disabled(isPerformingTriage)
                 }
-
-                ToolbarItem(placement: .secondaryAction) {
-                    Menu {
-                        Menu("Group by", systemImage: "rectangle.3.group") {
-                            Picker("Group by", selection: $grouping) {
-                                ForEach(InboxGrouping.allCases) { option in
-                                    Text(option.title).tag(option)
-                                }
-                            }
-                        }
-                        Button("Inbox cleanup", systemImage: "line.3.horizontal.decrease.circle") {
-                            showCleanupSettings = true
-                        }
-                        Divider()
-                        Button("Clear inbox", systemImage: "tray.and.arrow.up", role: .destructive) {
-                            showClearInboxConfirmation = true
-                        }
-                    } label: {
-                        Label("Inbox options", systemImage: "ellipsis.circle")
+                ToolbarItem(placement: .primaryAction) {
+                    selectionActionsMenu
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: endSelection)
+                        .disabled(isPerformingTriage)
+                }
+            } else {
+                ToolbarItem(placement: .primaryAction) {
+                    refreshButton
+                }
+                if episodes.isEmpty == false {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Select", systemImage: "checkmark.circle", action: beginSelection)
+                            .disabled(isPerformingTriage)
                     }
-                    .disabled(isClearingInbox || isPerformingTriage)
+                    ToolbarItem(placement: .primaryAction) {
+                        optionsMenu
+                    }
                 }
             }
         }
@@ -458,8 +364,8 @@ struct InboxListView: View {
                 .accessibilityElement(children: .contain)
             }
         }
-        .confirmationDialog("Clear inbox?", isPresented: $showClearInboxConfirmation, titleVisibility: .visible) {
-            Button("Clear inbox", role: .destructive) {
+        .confirmationDialog("Clear Inbox?", isPresented: $showClearInboxConfirmation, titleVisibility: .visible) {
+            Button("Clear Inbox", role: .destructive) {
                 Task {
                     await clearInbox()
                     await loadEpisodes()
@@ -501,6 +407,112 @@ struct InboxListView: View {
                 DebugReleaseCalendarView(podcasts: podcasts)
             }
         }
+#endif
+    }
+
+    private var refreshButton: some View {
+        Button {
+            Task {
+                await refreshEpisodes()
+                await loadEpisodes()
+            }
+        } label: {
+            if refreshProgress.isRefreshing {
+                if refreshProgress.total != 0 {
+                    CircularProgressView(
+                        value: Double(refreshProgress.completed),
+                        total: Double(refreshProgress.total)
+                    )
+                } else {
+                    ProgressView()
+                }
+            } else {
+                Label("Refresh Inbox", systemImage: "arrow.clockwise")
+            }
+        }
+        .disabled(refreshProgress.isRefreshing)
+        .accessibilityLabel(refreshProgress.isRefreshing ? "Refreshing inbox" : "Refresh Inbox")
+        .accessibilityHint("Fetches new episodes and reloads your inbox")
+        .accessibilityInputLabels([Text("Refresh Inbox"), Text("Update inbox")])
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Picker("Group By", systemImage: "rectangle.3.group", selection: $grouping) {
+                ForEach(InboxGrouping.allCases) { option in
+                    Text(option.title).tag(option)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Button("Inbox Cleanup", systemImage: "line.3.horizontal.decrease.circle") {
+                showCleanupSettings = true
+            }
+
+            Divider()
+
+            Button("Clear Inbox", systemImage: "tray.and.arrow.up", role: .destructive) {
+                showClearInboxConfirmation = true
+            }
+        } label: {
+            Label("Inbox Options", systemImage: "ellipsis")
+        }
+        .disabled(isClearingInbox || isPerformingTriage)
+    }
+
+    /// Batch actions for the selected rows. The menu as a whole is disabled
+    /// without a selection, so its items need no checks of their own.
+    private var selectionActionsMenu: some View {
+        Menu {
+            Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                triageSelection(.playNext)
+            }
+            Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") {
+                triageSelection(.playLast)
+            }
+            Button("Add to \(selectedPlaylistTitle)", systemImage: "text.badge.plus") {
+                triageSelection(.queue)
+            }
+
+            Divider()
+
+            Button("Save for Later", systemImage: "bookmark") {
+                triageSelection(.save)
+            }
+            Button("Mark Played", systemImage: "checkmark.circle") {
+                triageSelection(.markPlayed)
+            }
+
+            Divider()
+
+            Button("Dismiss from Inbox", systemImage: "tray.and.arrow.up", role: .destructive) {
+                triageSelection(.dismiss)
+            }
+        } label: {
+            Label(
+                selectedCount == 0 ? "Actions" : "Actions (\(selectedCount))",
+                systemImage: "ellipsis"
+            )
+        }
+        .disabled(selectedCount == 0 || isPerformingTriage)
+    }
+
+    private func triageSelection(_ action: InboxTriageAction) {
+        Task { await performTriage(action, on: selectedEpisodes) }
+    }
+
+    private func beginSelection() {
+        isSelecting = true
+#if !os(macOS)
+        editMode = .active
+#endif
+    }
+
+    private func endSelection() {
+        selectedEpisodeKeys.removeAll()
+        isSelecting = false
+#if !os(macOS)
+        editMode = .inactive
 #endif
     }
 
@@ -630,7 +642,7 @@ struct InboxListView: View {
             fillMissingDurations()
         } catch {
             guard generation == loadGeneration else { return }
-            errorMessage = "Failed to load episodes: \(error.localizedDescription)"
+            errorMessage = String(localized: "Failed to load episodes: \(error.localizedDescription)")
             hasLoaded = true
         }
     }
@@ -670,7 +682,7 @@ struct InboxListView: View {
                     resultSavedForLater: resultSaved,
                     resultFavorite: resultFavorite
                 )],
-                message: resultSaved != previousSaved ? "Saved for Later updated" : "Favorite updated"
+                message: resultSaved != previousSaved ? String(localized: "Saved for Later updated") : String(localized: "Favorite updated")
             )
         }
         await loadEpisodes()
@@ -702,21 +714,21 @@ struct InboxListView: View {
                 await actor.setTriageFlags(episodeURLs: urls, savedForLater: true)
                 undoTriage = InboxTriageUndo(
                     changes: changes,
-                    message: "Saved \(episodes.count) episodes for later"
+                    message: String(localized: "Saved \(episodes.count) episodes for later")
                 )
             case .favorite:
                 let changes = triageChanges(for: episodes, resultFavorite: true)
                 await actor.setTriageFlags(episodeURLs: urls, favorite: true)
                 undoTriage = InboxTriageUndo(
                     changes: changes,
-                    message: "Favorited \(episodes.count) episodes"
+                    message: String(localized: "Favorited \(episodes.count) episodes")
                 )
             case .dismiss:
                 let changes = triageChanges(for: episodes, resultInbox: false)
                 try await actor.removeEpisodesFromInbox(episodeURLs: urls)
                 undoTriage = InboxTriageUndo(
                     changes: changes,
-                    message: "Dismissed \(episodes.count) episodes"
+                    message: String(localized: "Dismissed \(episodes.count) episodes")
                 )
             case .markPlayed:
                 await actor.markEpisodesAsPlayed(urls)
@@ -736,7 +748,7 @@ struct InboxListView: View {
                     }
                 }
                 if failures > 0 {
-                    errorMessage = "Added \(episodes.count - failures) episode\(episodes.count - failures == 1 ? "" : "s"). \(failures) could not be queued."
+                    errorMessage = String(localized: "Added to the playlist: \(episodes.count - failures). Could not be added: \(failures).")
                 }
                 undoTriage = nil
             case .playNext, .playLast:
@@ -765,19 +777,15 @@ struct InboxListView: View {
                 }
                 if failures > 0 {
                     let succeeded = episodes.count - failures
-                    errorMessage = "Queued \(succeeded) episodes. \(failures) could not be added."
+                    errorMessage = String(localized: "Added to the playlist: \(succeeded). Could not be added: \(failures).")
                 }
                 undoTriage = nil
             }
         } catch {
-            errorMessage = "Could not update the selected episodes. Your existing Inbox state was kept where the operation did not finish."
+            errorMessage = String(localized: "Could not update the selected episodes. Your existing Inbox state was kept where the operation did not finish.")
         }
 
-        selectedEpisodeKeys.removeAll()
-        isSelecting = false
-#if !os(macOS)
-        editMode = .inactive
-#endif
+        endSelection()
         await loadEpisodes()
     }
 
@@ -815,7 +823,7 @@ struct InboxListView: View {
             _ = try await actor.appendIfAbsent(episodeURL: url)
             await loadEpisodes()
         } catch {
-            errorMessage = "Could not add the episode to the selected playlist."
+            errorMessage = String(localized: "Could not add the episode to the selected playlist.")
         }
     }
 
@@ -830,7 +838,7 @@ struct InboxListView: View {
             ).count
         } catch {
             cleanupPreviewCount = 0
-            errorMessage = "Could not preview Inbox cleanup."
+            errorMessage = String(localized: "Could not preview Inbox cleanup.")
         }
     }
 
@@ -858,12 +866,12 @@ struct InboxListView: View {
             try await actor.removeEpisodesFromInbox(episodeURLs: urls)
             undoTriage = InboxTriageUndo(
                 changes: changes,
-                message: "Dismissed \(urls.count) safe cleanup candidate\(urls.count == 1 ? "" : "s")"
+                message: String(localized: "Dismissed \(urls.count) episodes")
             )
             showCleanupSettings = false
             await loadEpisodes()
         } catch {
-            errorMessage = "Could not apply Inbox cleanup. No episodes were deleted."
+            errorMessage = String(localized: "Could not apply Inbox cleanup. No episodes were deleted.")
         }
     }
     
@@ -874,7 +882,7 @@ struct InboxListView: View {
         do {
             try await episodeActor.removeEpisodesFromInbox(episodeURLs: episodeURLs)
         } catch {
-            errorMessage = "Failed to clear inbox: \(error.localizedDescription)"
+            errorMessage = String(localized: "Failed to clear inbox: \(error.localizedDescription)")
         }
         isClearingInbox = false
     }
@@ -988,12 +996,12 @@ private struct InboxCleanupEditor: View {
                     }
                 }
             }
-            .navigationTitle("Inbox cleanup")
+            .navigationTitle("Inbox Cleanup")
 #if !os(macOS)
             .navigationBarTitleDisplayMode(.inline)
 #endif
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
             }
@@ -1009,7 +1017,7 @@ struct TriageEpisodeListView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var episodes: [Episode] = []
 
-    private var title: String { savedForLater ? "Saved for Later" : "Favorites" }
+    private var title: String { savedForLater ? String(localized: "Saved for Later") : String(localized: "Favorites") }
 
     var body: some View {
         Group {

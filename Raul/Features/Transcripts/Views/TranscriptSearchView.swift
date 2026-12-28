@@ -21,8 +21,8 @@ struct TranscriptSearchView: View {
 
     init(
         scope: TranscriptSearchScope = .library,
-        title: String = "Transcript Search",
-        emptyDescription: String = "Search every transcript available on this device."
+        title: String = String(localized: "Transcript Search"),
+        emptyDescription: String = String(localized: "Search every transcript available on this device.")
     ) {
         self.scope = scope
         self.title = title

@@ -124,7 +124,7 @@ struct QueueProjection: Equatable, Sendable {
 
     init(
         playlistID: UUID? = nil,
-        playlistTitle: String = Playlist.defaultQueueDisplayName,
+        playlistTitle: String = Playlist.localizedQueueName,
         isSmartPlaylist: Bool = false,
         episodes: [Episode],
         downloadedFiles: Set<URL>? = nil
@@ -165,7 +165,7 @@ struct QueueProjection: Equatable, Sendable {
 
     init(
         playlistID: UUID? = nil,
-        playlistTitle: String = Playlist.defaultQueueDisplayName,
+        playlistTitle: String = Playlist.localizedQueueName,
         isSmartPlaylist: Bool = false,
         entries: [QueueEpisodeValue]
     ) {

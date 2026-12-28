@@ -53,7 +53,7 @@ enum PremiumPodcastProviderRegistry {
             displayName: "Patreon",
             hosts: ["patreon.com"],
             helpURL: URL(string: "https://support.patreon.com/hc/en-us/articles/360041347732-How-to-use-your-audio-RSS"),
-            onboardingText: "Paste the private RSS link from your Patreon membership. Treat it like a password and do not share it.",
+            onboardingText: String(localized: "Paste the private RSS link from your Patreon membership. Treat it like a password and do not share it."),
             supportsAccountAuthentication: false,
             supportsThirdPartyPlayback: true
         ),
@@ -62,7 +62,7 @@ enum PremiumPodcastProviderRegistry {
             displayName: "Substack",
             hosts: ["substack.com"],
             helpURL: URL(string: "https://support.substack.com/hc/en-us/articles/360041722272-Will-my-Podcast-RSS-feed-show-paid-only-content"),
-            onboardingText: "Paste the subscriber RSS link supplied by the publication.",
+            onboardingText: String(localized: "Paste the subscriber RSS link supplied by the publication."),
             supportsAccountAuthentication: false,
             supportsThirdPartyPlayback: true
         ),
@@ -71,7 +71,7 @@ enum PremiumPodcastProviderRegistry {
             displayName: "Supercast",
             hosts: ["supercast.com"],
             helpURL: URL(string: "https://www.supercast.com/blog/what-is-a-private-rss-feed"),
-            onboardingText: "Use the private RSS link from your Supercast member page.",
+            onboardingText: String(localized: "Use the private RSS link from your Supercast member page."),
             supportsAccountAuthentication: false,
             supportsThirdPartyPlayback: true
         ),
@@ -80,7 +80,7 @@ enum PremiumPodcastProviderRegistry {
             displayName: "Supporting Cast",
             hosts: ["supportingcast.fm"],
             helpURL: URL(string: "https://www.supportingcast.fm/"),
-            onboardingText: "Paste the personal RSS link provided by the publisher or Supporting Cast.",
+            onboardingText: String(localized: "Paste the personal RSS link provided by the publisher or Supporting Cast."),
             supportsAccountAuthentication: false,
             supportsThirdPartyPlayback: true
         ),
@@ -89,7 +89,7 @@ enum PremiumPodcastProviderRegistry {
             displayName: "Memberful",
             hosts: ["memberful.com"],
             helpURL: URL(string: "https://memberful.com/podcasts"),
-            onboardingText: "Paste the private podcast feed from your Memberful account.",
+            onboardingText: String(localized: "Paste the private podcast feed from your Memberful account."),
             supportsAccountAuthentication: false,
             supportsThirdPartyPlayback: true
         ),
@@ -98,16 +98,16 @@ enum PremiumPodcastProviderRegistry {
             displayName: "ZEIT Podcast Abo",
             hosts: ["zeit.de"],
             helpURL: URL(string: "https://www.zeit.de/angebote"),
-            onboardingText: "Paste the personal RSS link from your ZEIT Podcast Abo. The link itself grants access.",
+            onboardingText: String(localized: "Paste the personal RSS link from your ZEIT Podcast Abo. The link itself grants access."),
             supportsAccountAuthentication: false,
             supportsThirdPartyPlayback: true
         ),
         PremiumPodcastProviderDescriptor(
             id: .genericPrivateFeed,
-            displayName: "Private RSS feed",
+            displayName: String(localized: "Private RSS feed"),
             hosts: [],
             helpURL: nil,
-            onboardingText: "Paste the private RSS link supplied by your podcast provider.",
+            onboardingText: String(localized: "Paste the private RSS link supplied by your podcast provider."),
             supportsAccountAuthentication: false,
             supportsThirdPartyPlayback: true
         )
@@ -146,11 +146,11 @@ enum PremiumPodcastProviderAuthError: LocalizedError, Equatable, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .cancelled: "Sign-in was cancelled."
-        case .unsupported: "This provider does not support account linking in Up Next."
-        case .expired: "The provider session has expired."
-        case .revoked: "The provider session was revoked."
-        case .notEntitled: "This account no longer has access to the podcast."
+        case .cancelled: String(localized: "Sign-in was cancelled.")
+        case .unsupported: String(localized: "This provider does not support account linking in Up Next.")
+        case .expired: String(localized: "The provider session has expired.")
+        case .revoked: String(localized: "The provider session was revoked.")
+        case .notEntitled: String(localized: "This account no longer has access to the podcast.")
         }
     }
 }
@@ -262,11 +262,11 @@ struct PodcastAuthenticationAttention: Equatable, Sendable {
 
     var badge: String {
         switch state {
-        case .missing: "AUTHENTICATION MISSING"
-        case .needsLogin: "AUTHENTICATION REQUIRED"
-        case .expired: "AUTHENTICATION EXPIRED"
-        case .revoked: "AUTHENTICATION REVOKED"
-        case .storageUnavailable: "AUTHENTICATION UNAVAILABLE"
+        case .missing: String(localized: "AUTHENTICATION MISSING")
+        case .needsLogin: String(localized: "AUTHENTICATION REQUIRED")
+        case .expired: String(localized: "AUTHENTICATION EXPIRED")
+        case .revoked: String(localized: "AUTHENTICATION REVOKED")
+        case .storageUnavailable: String(localized: "AUTHENTICATION UNAVAILABLE")
         case .available, .unsupported: ""
         }
     }
@@ -274,34 +274,34 @@ struct PodcastAuthenticationAttention: Equatable, Sendable {
     var message: String {
         switch state {
         case .missing:
-            "Sign in to this podcast on this device to receive new episodes."
+            String(localized: "Sign in to this podcast on this device to receive new episodes.")
         case .needsLogin:
-            "This podcast's saved authentication needs attention."
+            String(localized: "This podcast's saved authentication needs attention.")
         case .expired:
-            "This podcast's saved authentication has expired. Sign in again to receive new episodes."
+            String(localized: "This podcast's saved authentication has expired. Sign in again to receive new episodes.")
         case .revoked:
-            "This podcast's saved authentication was revoked. Sign in again to receive new episodes."
+            String(localized: "This podcast's saved authentication was revoked. Sign in again to receive new episodes.")
         case .storageUnavailable:
-            "Up Next can't access this device's saved credentials. Retry credential access to receive new episodes."
+            String(localized: "Up Next can't access this device's saved credentials. Retry credential access to receive new episodes.")
         case .available, .unsupported:
             ""
         }
     }
 
     var cardTitle: String {
-        state == .storageUnavailable ? "Authentication unavailable" : "Authentication required"
+        state == .storageUnavailable ? String(localized: "Authentication unavailable") : String(localized: "Authentication required")
     }
 
     var actionTitle: String {
         switch state {
-        case .missing: "Enter credentials"
-        case .storageUnavailable: "Retry credential access"
-        case .needsLogin, .expired, .revoked: "Sign in again"
+        case .missing: String(localized: "Enter credentials")
+        case .storageUnavailable: String(localized: "Retry credential access")
+        case .needsLogin, .expired, .revoked: String(localized: "Sign in again")
         case .available, .unsupported: ""
         }
     }
 
-    var emptyTitle: String { "Waiting for authentication" }
+    var emptyTitle: String { String(localized: "Waiting for authentication") }
 
     /// A public feed must never turn an ambiguous server failure into a login
     /// request. Protected kinds are authoritative; URL appearance is not.
@@ -472,11 +472,11 @@ enum PodcastCredentialStoreError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unavailable:
-            return "Secure credential storage is unavailable."
+            return String(localized: "Secure credential storage is unavailable.")
         case .invalidData:
-            return "The saved podcast credential could not be read."
+            return String(localized: "The saved podcast credential could not be read.")
         case .keychain(let status):
-            return "Secure credential storage failed (\(status))."
+            return String(localized: "Secure credential storage failed (\(status)).")
         }
     }
 }
@@ -724,15 +724,15 @@ enum PodcastAccessError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .credentialMissing:
-            return "Podcast credentials are required on this device."
+            return String(localized: "Podcast credentials are required on this device.")
         case .credentialKindMismatch:
-            return "The saved podcast credential has the wrong type."
+            return String(localized: "The saved podcast credential has the wrong type.")
         case .unauthorizedResource:
-            return "The podcast credential cannot be sent to this resource."
+            return String(localized: "The podcast credential cannot be sent to this resource.")
         case .invalidCredentialURL:
-            return "The saved private podcast URL is invalid."
+            return String(localized: "The saved private podcast URL is invalid.")
         case .authenticationFailed:
-            return "The podcast credentials were rejected."
+            return String(localized: "The podcast credentials were rejected.")
         }
     }
 }
@@ -838,9 +838,9 @@ enum PodcastHTTPError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidResponse:
-            return "The podcast server returned an invalid response."
+            return String(localized: "The podcast server returned an invalid response.")
         case .httpStatus(let code, _, _, _):
-            return "Podcast server returned HTTP \(code)."
+            return String(localized: "Podcast server returned HTTP \(code).")
         }
     }
 }
@@ -1211,12 +1211,12 @@ actor PodcastHTTPValidatorStore {
               let value = try? JSONDecoder().decode(RefreshActivity.self, from: data) else { return nil }
         let label: String
         switch value.outcome {
-        case "committed": label = "Feed imported"
-        case "partial": label = "Import incomplete"
-        case "unchanged": label = "HTTP check unchanged"
-        case "skipped": label = "Refresh skipped"
-        case "deferred": label = "Refresh deferred"
-        default: label = "Refresh failed"
+        case "committed": label = String(localized: "Feed imported")
+        case "partial": label = String(localized: "Import incomplete")
+        case "unchanged": label = String(localized: "HTTP check unchanged")
+        case "skipped": label = String(localized: "Refresh skipped")
+        case "deferred": label = String(localized: "Refresh deferred")
+        default: label = String(localized: "Refresh failed")
         }
         guard let reason = value.skipReason else { return label }
         return label + " — " + reason.replacingOccurrences(of: "_", with: " ")

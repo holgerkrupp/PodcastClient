@@ -132,8 +132,8 @@ struct WatchPlayerView: View {
 
                                 WatchPrimaryControlButton(
                                     systemName: playback.isActivelyPlaying(episode) ? "pause.fill" : "play.fill",
-                                    accessibilityLabel: playback.isActivelyPlaying(episode) ? "Pause playback" : "Start playback",
-                                    accessibilityHint: playback.isActivelyPlaying(episode) ? "Pauses the current episode" : "Starts the current episode",
+                                    accessibilityLabel: playback.isActivelyPlaying(episode) ? String(localized: "Pause playback") : String(localized: "Start playback"),
+                                    accessibilityHint: playback.isActivelyPlaying(episode) ? String(localized: "Pauses the current episode") : String(localized: "Starts the current episode"),
                                     progress: playback.isCurrentEpisode(episode) ? playback.progress : (episode.playbackProgress ?? 0)
                                 ) {
                                     playback.togglePlayback(for: episode)
@@ -163,7 +163,7 @@ struct WatchPlayerView: View {
 
                                 WatchPlayerVolumeRow(
                                     canAdjustVolume: canAdjustVolume(for: episode),
-                                    unavailableMessage: "Volume is available while the selected audio source is connected and playing.",
+                                    unavailableMessage: String(localized: "Volume is available while the selected audio source is connected and playing."),
                                     origin: store.isRemoteControlEnabled ? .companion : .local
                                 )
                             }
@@ -296,32 +296,32 @@ struct WatchPlayerView: View {
     private func skipBackLabel(for episode: WatchSyncEpisode) -> String {
         switch skipBackBehavior(for: episode) {
         case .chapter:
-            "Previous chapter"
+            String(localized: "Previous chapter")
         case .seconds:
-            "Skip back \(episode.playbackSettings?.skipBackSeconds ?? store.snapshot.playbackSettings.skipBackSeconds) seconds"
+            String(localized: "Skip back \(episode.playbackSettings?.skipBackSeconds ?? store.snapshot.playbackSettings.skipBackSeconds) seconds")
         }
     }
 
     private func skipForwardLabel(for episode: WatchSyncEpisode) -> String {
         switch skipForwardBehavior(for: episode) {
         case .chapter:
-            "Next chapter"
+            String(localized: "Next chapter")
         case .seconds:
-            "Skip forward \(episode.playbackSettings?.skipForwardSeconds ?? store.snapshot.playbackSettings.skipForwardSeconds) seconds"
+            String(localized: "Skip forward \(episode.playbackSettings?.skipForwardSeconds ?? store.snapshot.playbackSettings.skipForwardSeconds) seconds")
         }
     }
 
     private func skipBackHint(for episode: WatchSyncEpisode) -> String {
         switch skipBackBehavior(for: episode) {
-        case .chapter: "Jumps to the start of the previous chapter"
-        case .seconds: "Moves playback backward by the configured number of seconds"
+        case .chapter: String(localized: "Jumps to the start of the previous chapter")
+        case .seconds: String(localized: "Moves playback backward by the configured number of seconds")
         }
     }
 
     private func skipForwardHint(for episode: WatchSyncEpisode) -> String {
         switch skipForwardBehavior(for: episode) {
-        case .chapter: "Skips to the next chapter"
-        case .seconds: "Moves playback forward by the configured number of seconds"
+        case .chapter: String(localized: "Skips to the next chapter")
+        case .seconds: String(localized: "Moves playback forward by the configured number of seconds")
         }
     }
 

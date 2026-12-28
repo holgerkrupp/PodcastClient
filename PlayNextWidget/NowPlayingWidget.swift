@@ -276,7 +276,7 @@ private struct NowPlayingWidgetView: View {
         VStack(alignment: .leading, spacing: 3) {
             GeometryReader { geometry in
                 if geometry.size.width >= 76 {
-                    Text(displayTitle ?? "Nothing queued")
+                    Text(displayTitle ?? String(localized: "Nothing queued"))
                         .font(family == .systemSmall ? .subheadline : .headline)
                         .fontWeight(.semibold)
                         .lineLimit(titleLineLimit)
@@ -364,7 +364,7 @@ private struct NowPlayingWidgetView: View {
               let duration = snapshot?.durationSeconds,
               position.isFinite, duration.isFinite, duration > 0 else { return nil }
         let seconds = max(0, Int((duration - position) / max(snapshot?.playbackRate ?? 1, 0.1)))
-        return "\(Self.clock(seconds)) left"
+        return String(localized: "\(Self.clock(seconds)) left")
     }
 
     private var episodeURL: URL? {

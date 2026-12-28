@@ -53,13 +53,13 @@ enum AutoDownloadEligibilityReason: String, Codable, CaseIterable, Hashable, Sen
 
     var explanation: String {
         switch self {
-        case .eligible: "Eligible for automatic download"
-        case .missingRequiredKeyword: "Does not contain a required keyword"
-        case .excludedKeyword: "Contains an excluded keyword"
-        case .shorterThanMinimum: "Shorter than the minimum duration"
-        case .longerThanMaximum: "Longer than the maximum duration"
-        case .olderThanMaximumAge: "Older than the publication-age limit"
-        case .unsupportedEpisodeType: "Episode type is not included"
+        case .eligible: String(localized: "Eligible for automatic download")
+        case .missingRequiredKeyword: String(localized: "Does not contain a required keyword")
+        case .excludedKeyword: String(localized: "Contains an excluded keyword")
+        case .shorterThanMinimum: String(localized: "Shorter than the minimum duration")
+        case .longerThanMaximum: String(localized: "Longer than the maximum duration")
+        case .olderThanMaximumAge: String(localized: "Older than the publication-age limit")
+        case .unsupportedEpisodeType: String(localized: "Episode type is not included")
         }
     }
 }

@@ -85,9 +85,9 @@ enum PodcastFeedEndpointRecoveryError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .identityCouldNotBeVerified:
-            return "The recovered feed could not be verified as this podcast."
+            return String(localized: "The recovered feed could not be verified as this podcast.")
         case .feedCouldNotBeValidated:
-            return "The replacement feed could not be validated."
+            return String(localized: "The replacement feed could not be validated.")
         }
     }
 }
@@ -326,16 +326,16 @@ actor PodcastModelActor {
 
     private static func safeFeedFailureDescription(_ error: Error) -> String {
         if case PodcastParserError.notAPodcastFeed = error {
-            return "The response is not a podcast feed."
+            return String(localized: "The response is not a podcast feed.")
         }
         if case PodcastParserError.xmlParserError(_, let line, let column) = error {
             return "The feed XML could not be parsed at line \(line), column \(column)."
         }
         if let statusCode = feedFailureStatusCode(from: error), statusCode != 0 {
             if statusCode == 401 || statusCode == 403 {
-                return "Authentication is required (HTTP \(statusCode))."
+                return String(localized: "Authentication is required (HTTP \(statusCode)).")
             }
-            return "The feed server returned HTTP \(statusCode)."
+            return String(localized: "The feed server returned HTTP \(statusCode).")
         }
         if let resolverError = error as? PodcastFeedResolverError {
             return resolverError.localizedDescription
@@ -345,13 +345,13 @@ actor PodcastModelActor {
         }
         if let urlError = error as? URLError {
             switch urlError.code {
-            case .timedOut: return "The feed request timed out."
+            case .timedOut: return String(localized: "The feed request timed out.")
             case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost:
-                return "The feed server could not be reached."
+                return String(localized: "The feed server could not be reached.")
             default: break
             }
         }
-        return "The feed could not be refreshed."
+        return String(localized: "The feed could not be refreshed.")
     }
 
     private func accessProfile(
@@ -1200,7 +1200,7 @@ actor PodcastModelActor {
                     metadata.feedUpdated = !prepared.isPartial
                     if prepared.isPartial {
                         metadata.lastFeedFailureDate = Date()
-                        metadata.lastFeedFailureMessage = "Episode import is incomplete and needs to resume."
+                        metadata.lastFeedFailureMessage = String(localized: "Episode import is incomplete and needs to resume.")
                     } else {
                         await updateLastRefresh(for: metadata.persistentModelID)
                         recordFeedRefreshSuccess(metadataID: metadata.persistentModelID)
@@ -1816,11 +1816,11 @@ actor PodcastModelActor {
 
         if let metaIDRef,
            let freshMeta: PodcastMetaData = modelContext.existingModel(for: metaIDRef) {
-            freshMeta.message = "Restoring subscription ..."
+            freshMeta.message = String(localized: "Restoring subscription ...")
             freshMeta.isUpdating = true
         }
         if let freshPodcast: Podcast = modelContext.existingModel(for: podcastIDRef) {
-            freshPodcast.message = "Restoring subscription ..."
+            freshPodcast.message = String(localized: "Restoring subscription ...")
         }
         modelContext.saveIfNeeded()
 
@@ -2158,7 +2158,7 @@ actor PodcastModelActor {
             }
             if silent != true, let metadataID,
                let metadata: PodcastMetaData = modelContext.existingModel(for: metadataID) {
-                metadata.message = "Refreshing Podcast ..."
+                metadata.message = String(localized: "Refreshing Podcast ...")
                 metadata.isUpdating = true
             }
             snapshot = PodcastRefreshSnapshot(
@@ -2180,7 +2180,7 @@ actor PodcastModelActor {
         let hasTimeSensitiveLiveItem = snapshot.hasTimeSensitiveLiveItem
         /*
         if let freshPodcast: Podcast = modelContext.existingModel(for: podcastIDRef) {
-            freshPodcast.message = "Refreshing Podcast ..."
+            freshPodcast.message = String(localized: "Refreshing Podcast ...")
         }
          */
         await reportProgress(SubscriptionProgressUpdate(0.12, "Checking feed status"), using: progress)
@@ -2360,7 +2360,7 @@ actor PodcastModelActor {
                 if error is CancellationError == false, let metaIDRef {
                     recordFeedRefreshFailure(metadataID: metaIDRef, error: error)
                     if let freshMeta: PodcastMetaData = modelContext.existingModel(for: metaIDRef) {
-                        freshMeta.lastFeedFailureMessage = "Feed refresh failed. \(Self.safeFeedFailureDescription(error))"
+                        freshMeta.lastFeedFailureMessage = String(localized: "Feed refresh failed. \(Self.safeFeedFailureDescription(error))")
                     }
                 }
                 modelContext.saveIfNeeded()
@@ -2405,8 +2405,8 @@ actor PodcastModelActor {
          
         // Safe updates again
         if silent != true {
-            freshMeta.message = "Reading Podcast Feed."
-            freshPodcast.message = "Reading Podcast Feed."
+            freshMeta.message = String(localized: "Reading Podcast Feed.")
+            freshPodcast.message = String(localized: "Reading Podcast Feed.")
         }
         await reportProgress(SubscriptionProgressUpdate(0.32, "Downloading and parsing feed"), using: progress)
         try checkRefreshDeadline(deadline)
@@ -2559,8 +2559,8 @@ actor PodcastModelActor {
 
             // Update podcast details safely
             if silent != true {
-                finalMeta.message = "Updating Podcast details"
-                finalPodcast.message = "Updating Podcast details"
+                finalMeta.message = String(localized: "Updating Podcast details")
+                finalPodcast.message = String(localized: "Updating Podcast details")
             }
             await reportProgress(SubscriptionProgressUpdate(0.56, "Updating podcast details"), using: progress)
 
@@ -2626,7 +2626,7 @@ actor PodcastModelActor {
             if importIsPartial {
                 finalMeta.feedUpdated = false
                 finalMeta.lastFeedFailureDate = Date()
-                finalMeta.lastFeedFailureMessage = "Episode import is incomplete and needs to resume."
+                finalMeta.lastFeedFailureMessage = String(localized: "Episode import is incomplete and needs to resume.")
                 CrashBreadcrumbs.shared.record(
                     "feed_import_partial",
                     details: "resume_available=\((fullPodcast["resumeURL"] as? String) != nil)"
@@ -2678,7 +2678,7 @@ actor PodcastModelActor {
             await reconcileLiveNotifications(for: finalPodcast)
             databaseDuration = databaseStartedAt.duration(to: .now)
             await reportProgress(
-                SubscriptionProgressUpdate(1.0, importIsPartial ? "Subscribed — import needs retry" : "Subscription complete"),
+                SubscriptionProgressUpdate(1.0, importIsPartial ? String(localized: "Subscribed — import needs retry") : String(localized: "Subscription complete")),
                 using: progress
             )
             await logRefreshResult(importIsPartial ? "partial" : "updated")
@@ -2726,7 +2726,7 @@ actor PodcastModelActor {
             }
             recordFeedRefreshFailure(metadataID: metaIDRef, error: error)
             if let failedMeta: PodcastMetaData = modelContext.existingModel(for: metaIDRef) {
-                failedMeta.lastFeedFailureMessage = "Episode import failed. \(Self.safeFeedFailureDescription(error))"
+                failedMeta.lastFeedFailureMessage = String(localized: "Episode import failed. \(Self.safeFeedFailureDescription(error))")
             }
             if silent != true, let failedPodcast: Podcast = modelContext.existingModel(for: podcastIDRef) {
                 failedPodcast.message = nil
@@ -2862,8 +2862,8 @@ actor PodcastModelActor {
         )
 
         if silent != true {
-            podcast.metaData?.message = "Updating Podcast details"
-            podcast.message = "Updating Podcast details"
+            podcast.metaData?.message = String(localized: "Updating Podcast details")
+            podcast.message = String(localized: "Updating Podcast details")
         }
 
         if let fundingArr = fullPodcast["funding"] as? [[String: String]] {
@@ -2934,8 +2934,8 @@ actor PodcastModelActor {
 
         if let episodesData = fullPodcast["episodes"] as? [[String: Any]] {
             if silent != true {
-                podcast.metaData?.message = "Updating Podcast Episodes"
-                podcast.message = "Updating Podcast Episodes"
+                podcast.metaData?.message = String(localized: "Updating Podcast Episodes")
+                podcast.message = String(localized: "Updating Podcast Episodes")
             }
             await reportProgress(SubscriptionProgressUpdate(0.7, "Creating database entries"), using: progress)
 
@@ -2990,7 +2990,7 @@ actor PodcastModelActor {
                     await reportProgress(
                         SubscriptionProgressUpdate(
                             episodeProgress,
-                            "Importing episodes for \(progressPodcastTitle) \(index + 1)/\(episodesData.count)"
+                            String(localized: "Importing episodes for \(progressPodcastTitle) \(index + 1)/\(episodesData.count)")
                         ),
                         using: progress
                     )

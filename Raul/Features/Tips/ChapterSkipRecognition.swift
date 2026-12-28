@@ -234,8 +234,8 @@ struct ChapterSkipSuggestionTip: Tip {
     var image: Image? { Image(systemName: "forward.end.circle.fill") }
     var actions: [Action] {
         [
-            Action(id: "create-rule", title: "Review Skip Rule"),
-            Action(id: "not-now", title: "Not Now")
+            Action(id: "create-rule", title: String(localized: "Review Skip Rule")),
+            Action(id: "not-now", title: String(localized: "Not Now"))
         ]
     }
     var options: [TipOption] {

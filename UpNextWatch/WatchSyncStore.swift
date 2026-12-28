@@ -342,19 +342,19 @@ final class WatchSyncStore: NSObject, ObservableObject {
             if episode.phoneHasLocalFile {
                 requestPhoneFileTransfer(for: episode, userInitiated: true)
             } else {
-                errorMessage = "This episode does not expose a direct download URL yet."
+                errorMessage = String(localized: "This episode does not expose a direct download URL yet.")
             }
             return
         }
 
         guard let remoteURL = episode.resolvedAudioURL else {
-            errorMessage = "This episode does not expose a download URL yet."
+            errorMessage = String(localized: "This episode does not expose a download URL yet.")
             return
         }
 
         if let fileSize = episode.fileSize,
            fileSize > storageSettings.maxStorageBytes {
-            errorMessage = "This episode is larger than the watch storage limit."
+            errorMessage = String(localized: "This episode is larger than the watch storage limit.")
             return
         }
 
@@ -373,7 +373,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
             remoteURL,
             enabled: episode.networkTrackingProtectionEnabled ?? snapshot.networkTrackingProtectionEnabled
         ) else {
-            errorMessage = "This tracking link cannot be opened safely. Use the original episode link."
+            errorMessage = String(localized: "This tracking link cannot be opened safely. Use the original episode link.")
             return
         }
         var request = URLRequest(url: protectedURL)
@@ -518,7 +518,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
             return true
         }
 
-        errorMessage = "Open the iPhone app once so the watch can control playback."
+        errorMessage = String(localized: "Open the iPhone app once so the watch can control playback.")
         return false
     }
 
@@ -535,7 +535,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
     ) {
         guard let session else {
             if showErrors {
-                errorMessage = "Watch sync is not available on this device."
+                errorMessage = String(localized: "Watch sync is not available on this device.")
             }
             return
         }
@@ -571,7 +571,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
         guard let session, session.activationState == .activated else {
             if showErrors {
                 errorMessage = fallbackErrorMessage
-                    ?? "Open the iPhone app once so the watch can finish pairing."
+                    ?? String(localized: "Open the iPhone app once so the watch can finish pairing.")
             }
             return
         }
@@ -1057,7 +1057,7 @@ final class WatchSyncStore: NSObject, ObservableObject {
             updateComplicationSnapshot(currentEpisodeID: episode.episodeURL)
 
             if enforceStorageLimit(prioritizing: prioritizedEpisodeID) == false {
-                errorMessage = "The watch storage limit is full. Remove a download or raise the limit first."
+                errorMessage = String(localized: "The watch storage limit is full. Remove a download or raise the limit first.")
             }
 
             sendStorageReport()

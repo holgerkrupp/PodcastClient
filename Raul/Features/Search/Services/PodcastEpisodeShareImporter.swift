@@ -9,9 +9,9 @@ enum PodcastEpisodeShareImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unsupportedURL:
-            return "The shared item is not a valid URL."
+            return String(localized: "The shared item is not a valid URL.")
         case .noEpisodeFound:
-            return "No playable podcast episode could be found on this page."
+            return String(localized: "No playable podcast episode could be found on this page.")
         }
     }
 }

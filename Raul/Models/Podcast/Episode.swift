@@ -719,7 +719,7 @@ class EpisodeDownloadStatus{
     }
 
     var displayPodcastTitle: String? {
-        podcast?.title ?? (source == .sideLoaded ? "Side loaded" : nil)
+        podcast?.title ?? (source == .sideLoaded ? String(localized: "Side loaded") : nil)
     }
 
     var localFile: URL? {
@@ -897,7 +897,7 @@ class EpisodeDownloadStatus{
             return matchedTitle
         }
 
-        return ownTitle.isEmpty ? "Untitled chapter" : ownTitle
+        return ownTitle.isEmpty ? String(localized: "Untitled chapter") : ownTitle
     }
 
     private func matchingChapterTitle(for chapter: Marker) -> String? {

@@ -29,7 +29,7 @@ class PodcastListViewModel: ObservableObject {
             }.value
             return true
         } catch {
-            errorMessage = "Failed to delete podcast: \(error.localizedDescription)"
+            errorMessage = String(localized: "Failed to delete podcast: \(error.localizedDescription)")
             return false
         }
     }

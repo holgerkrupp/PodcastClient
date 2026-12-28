@@ -58,9 +58,9 @@ enum UpNextVisualDesignPreference {
 
     static func displayName(for style: ESAVisualStyle) -> String {
         switch style {
-        case .artwork: "Artwork"
-        case .adaptiveColor: "Adaptive Color"
-        case .uniform: "Uniform"
+        case .artwork: String(localized: "Artwork")
+        case .adaptiveColor: String(localized: "Adaptive Color")
+        case .uniform: String(localized: "Uniform")
         }
     }
 
@@ -249,19 +249,19 @@ struct VisualDesignChooser: View {
     @State private var previewPodcast: Podcast = {
         let podcast = Podcast(feed: URL(string: "https://example.com/up-next-design-preview.xml")!)
         podcast.title = "Up Next"
-        podcast.author = "Your podcasts, your design"
-        podcast.desc = "A preview of how podcast artwork and details look in this design."
+        podcast.author = String(localized: "Your podcasts, your design")
+        podcast.desc = String(localized: "A preview of how podcast artwork and details look in this design.")
         podcast.metaData?.isSubscribed = true
         return podcast
     }()
     private let previewArtwork = Image("iconPreviews/AppIcon")
     private let previewArtworkSource = ESAPlatformImage(named: "iconPreviews/AppIcon")
-    var explanatoryText: String = "Choose how podcast artwork and colors appear across Up Next. You can change this any time in Appearance settings."
+    var explanatoryText: String = String(localized: "Choose how podcast artwork and colors appear across Up Next. You can change this any time in Appearance settings.")
 
     private let descriptions: [(ESAVisualStyle, String, String)] = [
-        (.artwork, "Artwork", "Blurred cover art with a frosted surface."),
-        (.adaptiveColor, "Adaptive Color", "A clear, accessible color drawn from each cover."),
-        (.uniform, "Uniform", "One calm color palette throughout Up Next.")
+        (.artwork, String(localized: "Artwork"), String(localized: "Blurred cover art with a frosted surface.")),
+        (.adaptiveColor, String(localized: "Adaptive Color"), String(localized: "A clear, accessible color drawn from each cover.")),
+        (.uniform, String(localized: "Uniform"), String(localized: "One calm color palette throughout Up Next."))
     ]
 
     private var previewPalette: ESAThemePalette {
@@ -353,7 +353,7 @@ struct VisualDesignChooser: View {
                     .frame(width: 24, height: 24)
                     .overlay(Circle().strokeBorder(Color.primary.opacity(0.25), lineWidth: 1))
                     .accessibilityLabel("Selected Uniform color")
-                Text(customRGB.isEmpty ? "Default teal" : (UpNextVisualDesignPreference.validatedRGB(customRGB) ?? "Default teal"))
+                Text(customRGB.isEmpty ? String(localized: "Default teal") : (UpNextVisualDesignPreference.validatedRGB(customRGB) ?? String(localized: "Default teal")))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -457,7 +457,7 @@ struct VisualDesignWhatsNewSheet: View {
         NavigationStack {
             VisualDesignChooser(
                 selection: $selection,
-                explanatoryText: "Up Next now offers three accessible designs. Choose the look that works best for you. You can change it later in Appearance settings."
+                explanatoryText: String(localized: "Up Next now offers three accessible designs. Choose the look that works best for you. You can change it later in Appearance settings.")
             )
             .navigationTitle("What's New")
             .platformInlineNavigationTitle()

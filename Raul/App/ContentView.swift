@@ -68,7 +68,7 @@ struct ContentView: View {
             return (defaultPlaylist.displayTitle, defaultPlaylist.displaySymbolName)
         }
 
-        return (Playlist.defaultQueueDisplayName, Playlist.defaultQueueSymbolName)
+        return (Playlist.localizedQueueName, Playlist.defaultQueueSymbolName)
     }
     
     var body: some View {
@@ -486,7 +486,7 @@ struct ContentView: View {
         case .subscribe:
             guard let feedURL = action.feedURL else {
                 PendingSharedEpisodeImportStore.remove(id: action.id)
-                sharedSubscriptionError = "The podcast feed was not available."
+                sharedSubscriptionError = String(localized: "The podcast feed was not available.")
                 return
             }
             do {

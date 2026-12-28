@@ -105,11 +105,11 @@ actor SubscriptionActor:NSObject{
         var localizedDescription:String{
             switch self {
             case .existing:
-                "Podcast already subscribed to"
+                String(localized: "Podcast already subscribed to")
             case .parsing:
-                "Could not parse feed"
+                String(localized: "Could not parse feed")
             case .loadfeed:
-                "Could not load feed"
+                String(localized: "Could not load feed")
             }
         }
         

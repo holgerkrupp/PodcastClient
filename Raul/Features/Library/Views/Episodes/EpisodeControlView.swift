@@ -91,7 +91,7 @@ struct EpisodeControlView: View {
     private var resolvedPlaylistTitle: String {
         guard let id = resolvedPlaylistID,
               let playlist = manualPlaylists.first(where: { $0.id == id }) else {
-            return Playlist.defaultQueueDisplayName
+            return Playlist.localizedQueueName
         }
         return playlist.title
     }
@@ -233,40 +233,40 @@ struct EpisodeControlView: View {
     private var contextActionButton: some View {
         switch contextualAction {
         case .inbox:
-            contextButton("Remove from Inbox", "tray.and.arrow.up.fill") {
+            contextButton(String(localized: "Remove from Inbox"), "tray.and.arrow.up.fill") {
                 await EpisodeActor(modelContainer: modelContext.container).removeFromInbox(episode.url)
-                return "Removed from Inbox"
+                return String(localized: "Removed from Inbox")
             }
         case .manualPlaylist(let playlistID):
-            contextButton("Remove from Playlist", "minus.circle") {
+            contextButton(String(localized: "Remove from Playlist"), "minus.circle") {
                 guard let episodeURL = episode.url,
                       let actor = try? PlaylistModelActor(
                         modelContainer: modelContext.container,
                         playlistID: playlistID
-                      ) else { return "Episode unavailable" }
+                      ) else { return String(localized: "Episode unavailable") }
                 do {
                     try await actor.remove(episodeURL: episodeURL)
-                    return "Removed from playlist"
+                    return String(localized: "Removed from playlist")
                 } catch {
                     AppDiagnostics.log("Episode playlist removal failed (\(String(describing: type(of: error))))")
-                    return "Could not remove from playlist"
+                    return String(localized: "Could not remove from playlist")
                 }
             }
         case .podcastDetail:
             let archived = episode.metaData?.isArchived == true
-            contextButton(archived ? "Unarchive" : "Archive", archived ? "archivebox.fill" : "archivebox") {
+            contextButton(archived ? String(localized: "Unarchive") : String(localized: "Archive"), archived ? "archivebox.fill" : "archivebox") {
                 let actor = EpisodeActor(modelContainer: modelContext.container)
                 let outcome = archived
                     ? await actor.unarchiveEpisode(episode.url)
                     : await actor.archiveEpisode(episode.url)
                 switch outcome {
                 case .changed:
-                    return archived ? "Episode unarchived" : "Episode archived"
+                    return archived ? String(localized: "Episode unarchived") : String(localized: "Episode archived")
                 case .alreadyInRequestedState:
-                    return archived ? "Episode already unarchived" : "Episode already archived"
+                    return archived ? String(localized: "Episode already unarchived") : String(localized: "Episode already archived")
                 case .missingEpisode, .failed:
                     AppDiagnostics.log("Episode archive action did not complete (\(outcome))")
-                    return "Could not update archive state"
+                    return String(localized: "Could not update archive state")
                 }
             }
         default:
@@ -289,7 +289,7 @@ struct EpisodeControlView: View {
                 .episodeActionIconContent()
         }
         .buttonStyle(.glass(.clear))
-        .accessibilityLabel(label + " episode")
+        .accessibilityLabel(label)
         .accessibilityValue(contextActionFeedback ?? "")
         .overlay(alignment: .topTrailing) {
             if let contextActionFeedback {
@@ -311,7 +311,7 @@ struct EpisodeControlView: View {
 
     private func playlistTitle(_ id: UUID?) -> String {
         guard let id, let playlist = manualPlaylists.first(where: { $0.id == id }) else {
-            return Playlist.defaultQueueDisplayName
+            return Playlist.localizedQueueName
         }
         return playlist.title
     }
@@ -365,18 +365,20 @@ struct EpisodeControlView: View {
     private var isCurrentEpisode: Bool { player.currentEpisodeURL == episode.url }
 
     private var playbackActionTitle: String {
-        guard !isCurrentEpisode else { return player.isPlaying ? "Pause" : "Resume" }
-        return episode.hasPlaybackHistory ? "Resume" : "Play"
+        guard !isCurrentEpisode else { return player.isPlaying ? String(localized: "Pause") : String(localized: "Resume") }
+        return episode.hasPlaybackHistory ? String(localized: "Resume") : String(localized: "Play")
     }
 
-    private var playbackActionSymbol: String { playbackActionTitle == "Pause" ? "pause.fill" : "play.fill" }
+    private var playbackActionSymbol: String { isCurrentEpisode && player.isPlaying ? "pause.fill" : "play.fill" }
 
     private var playbackActionHint: String {
-        switch playbackActionTitle {
-        case "Pause": return "Pauses this episode"
-        case "Resume": return "Continues this episode from its saved position"
-        default: return "Starts this episode immediately"
+        if isCurrentEpisode && player.isPlaying {
+            return String(localized: "Pauses this episode")
         }
+        if isCurrentEpisode || episode.hasPlaybackHistory {
+            return String(localized: "Continues this episode from its saved position")
+        }
+        return String(localized: "Starts this episode immediately")
     }
 
     private func playOrToggleEpisode() {
@@ -466,7 +468,7 @@ private struct EpisodeQueueControls: View {
         }
         .accessibilityLabel(label(position))
         .accessibilityValue(accessibilityValue(position))
-        .accessibilityHint("Places this episode in " + resolvedPlaylistTitle)
+        .accessibilityHint(String(localized: "Places this episode in \(resolvedPlaylistTitle)"))
         .popoverTip(position == .front && showsPlaylistPickerTip ? choosePlaylistTip : nil)
     }
 
@@ -500,9 +502,9 @@ private struct EpisodeQueueControls: View {
     private func label(_ position: Playlist.Position) -> String {
         switch position {
         case .front:
-            return isInResolvedPlaylist ? "Move episode to top of " + resolvedPlaylistTitle : "Play episode next in " + resolvedPlaylistTitle
+            return isInResolvedPlaylist ? String(localized: "Move episode to top of \(resolvedPlaylistTitle)") : String(localized: "Play episode next in \(resolvedPlaylistTitle)")
         case .end, .none:
-            return isInResolvedPlaylist ? "Move episode to bottom of " + resolvedPlaylistTitle : "Play episode last in " + resolvedPlaylistTitle
+            return isInResolvedPlaylist ? String(localized: "Move episode to bottom of \(resolvedPlaylistTitle)") : String(localized: "Play episode last in \(resolvedPlaylistTitle)")
         }
     }
 
@@ -515,10 +517,10 @@ private struct EpisodeQueueControls: View {
 
     private func accessibilityValue(_ position: Playlist.Position) -> String {
         switch feedback {
-        case .pending(let p, let op, let title) where p == position: return (op == .add ? "Adding to " : "Moving in ") + title
-        case .confirmed(let p, let op, let title) where p == position: return (op == .add ? "Added to " : "Moved in ") + title
-        case .failed(let p, let op, let title) where p == position: return (op == .add ? "Could not add to " : "Could not move in ") + title
-        default: return "Ready"
+        case .pending(let p, let op, let title) where p == position: return op == .add ? String(localized: "Adding to \(title)") : String(localized: "Moving in \(title)")
+        case .confirmed(let p, let op, let title) where p == position: return op == .add ? String(localized: "Added to \(title)") : String(localized: "Moved in \(title)")
+        case .failed(let p, let op, let title) where p == position: return op == .add ? String(localized: "Could not add to \(title)") : String(localized: "Could not move in \(title)")
+        default: return String(localized: "Ready")
         }
     }
 }

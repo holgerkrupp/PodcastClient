@@ -166,13 +166,13 @@ struct ChapterListView: View {
 
     private var emptyStateText: String {
         if selectedTab == .soundbites {
-            return "No soundbites to display"
+            return String(localized: "No soundbites to display")
         }
 
         if selectedChapterSource == .automatic {
-            return "No chapters to display"
+            return String(localized: "No chapters to display")
         } else {
-            return "No \(selectedChapterSource.title.lowercased()) chapters available"
+            return String(localized: "No chapters available from this source")
         }
     }
 

@@ -11,7 +11,7 @@ class CarPlayChapterMarkList {
 
     init(interfaceController: CPInterfaceController) {
         self.interfaceController = interfaceController
-        self.template = CPListTemplate(title: "Chapters", sections: [])
+        self.template = CPListTemplate(title: String(localized: "Chapters"), sections: [])
         setupTemplate()
     }
 

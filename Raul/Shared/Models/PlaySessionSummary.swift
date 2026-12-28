@@ -12,21 +12,21 @@ enum PlaySessionSummaryPeriod: String, CaseIterable, Codable, Identifiable, Hash
 
     var title: String {
         switch self {
-        case .day: "Days"
-        case .week: "Weeks"
-        case .month: "Months"
-        case .year: "Years"
-        case .forever: "Forever"
+        case .day: String(localized: "Days")
+        case .week: String(localized: "Weeks")
+        case .month: String(localized: "Months")
+        case .year: String(localized: "Years")
+        case .forever: String(localized: "Forever")
         }
     }
 
     var singularTitle: String {
         switch self {
-        case .day: "Day"
-        case .week: "Week"
-        case .month: "Month"
-        case .year: "Year"
-        case .forever: "Forever"
+        case .day: String(localized: "Day")
+        case .week: String(localized: "Week")
+        case .month: String(localized: "Month")
+        case .year: String(localized: "Year")
+        case .forever: String(localized: "Forever")
         }
     }
 }

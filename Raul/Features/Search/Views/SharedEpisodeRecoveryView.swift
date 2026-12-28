@@ -35,7 +35,6 @@ struct SharedEpisodeRecoveryView: View {
                     if let browserURL = browserURL {
                         Link("Open in Browser", destination: browserURL)
                     }
-                    Button("Dismiss", role: .cancel) { action(.dismiss) }
                 }
             }
             .navigationTitle("Couldn’t Add Episode")

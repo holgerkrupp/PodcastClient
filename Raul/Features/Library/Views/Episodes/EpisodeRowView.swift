@@ -103,7 +103,7 @@ struct EpisodeRowView: View {
         let effectiveDuration = projection?.total ?? duration
         let showRemaining = remainingTime != nil && remainingTime != effectiveDuration && (remainingTime ?? 0) > 0
         let timeText = Duration.seconds(showRemaining ? (remainingTime ?? 0) : effectiveDuration).formatted(.units(width: .narrow))
-        let timeDisplay = showRemaining ? timeText + " remaining" : timeText
+        let timeDisplay = showRemaining ? String(localized: "\(timeText) remaining") : timeText
         let completionDate = episode.metaData?.completionDate
         let isDownloaded = isDownloaded(downloadedFiles: downloadedFiles)
         let referenceAvailability = referenceEntry?.availability ?? EpisodeReferenceAvailability()
@@ -401,9 +401,9 @@ struct EpisodeRowView: View {
     private func badgeText(for type: EpisodeType?) -> String? {
         switch type {
         case .trailer:
-            return "Trailer"
+            return String(localized: "Trailer")
         case .bonus:
-            return "Bonus"
+            return String(localized: "Bonus")
         case .full, .unknown, nil:
             return nil
         }
@@ -562,7 +562,7 @@ private struct EpisodeRowSwipeActionModifier: ViewModifier {
     @MainActor
     private func addToSelectedPlaylist() async {
         guard let episodeURL = episode.url else {
-            showStatus("Episode is unavailable")
+            showStatus(String(localized: "Episode is unavailable"))
             return
         }
 
@@ -570,7 +570,7 @@ private struct EpisodeRowSwipeActionModifier: ViewModifier {
             let playlistID = try Playlist.resolvedSelectedManualPlaylistID(in: modelContext)
             let actor = try PlaylistModelActor(modelContainer: modelContext.container, playlistID: playlistID)
             if try await actor.appendIfAbsent(episodeURL: episodeURL) == false {
-                let title = playlists.first(where: { $0.id == playlistID })?.title ?? "Up Next"
+                let title = playlists.first(where: { $0.id == playlistID })?.title ?? Playlist.localizedQueueName
                 showStatus(String.localizedStringWithFormat(
                     NSLocalizedString("Already in %@", comment: "Indicates an episode is already in a playlist"),
                     title
@@ -579,7 +579,7 @@ private struct EpisodeRowSwipeActionModifier: ViewModifier {
             }
             showStatus(String.localizedStringWithFormat(
                 NSLocalizedString("Added the episode to %@.", comment: "Confirms adding an episode to a playlist"),
-                playlists.first(where: { $0.id == playlistID })?.title ?? "Up Next"
+                playlists.first(where: { $0.id == playlistID })?.title ?? Playlist.localizedQueueName
             ))
         } catch {
             AppDiagnostics.log("[Playlist] Episode swipe addition failed (\(String(describing: type(of: error))))")

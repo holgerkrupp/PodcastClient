@@ -158,9 +158,9 @@ struct ListeningTimeByPodcastChart: View {
 
     private var chartAccessibilitySummary: String {
         guard let top = podcastStats.first else {
-            return "No listening data."
+            return String(localized: "No listening data.")
         }
-        return "Top podcast: \(top.podcastName), \(formatTime(top.totalSeconds))."
+        return String(localized: "Top podcast: \(top.podcastName), \(formatTime(top.totalSeconds)).")
     }
 }
 

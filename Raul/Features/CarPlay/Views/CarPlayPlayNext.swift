@@ -32,7 +32,7 @@ class CarPlayPlayNext {
     private var textChapterList: CarPlayChapterMarkList?
     private var generation = 0
     private var selectedPlaylistID: UUID?
-    private var selectedPlaylistTitle: String = Playlist.defaultQueueDisplayName
+    private var selectedPlaylistTitle: String = Playlist.localizedQueueName
     /// What the template shows now, so an identical refresh leaves the host alone.
     private var publishedSignature: [String]?
     private var artworkHandoffCount = 0
@@ -43,7 +43,7 @@ class CarPlayPlayNext {
         self.selectedPlaylistID = Playlist.resolvePlaylistID(
             from: UserDefaults.standard.string(forKey: PlaylistPreferenceKeys.selectedPlaylistID)
         )
-        self.template = CPListTemplate(title: Playlist.defaultQueueDisplayName, sections: [])
+        self.template = CPListTemplate(title: Playlist.localizedQueueName, sections: [])
         observeChanges()
         scheduleRefresh()
     }
@@ -168,7 +168,7 @@ class CarPlayPlayNext {
             }
             var currentItems = [currentItem]
             if CarPlayArtworkSettings.showArtwork == false {
-                let actionsItem = CPListItem(text: "Playback actions", detailText: "Chapters and bookmark", image: nil)
+                let actionsItem = CPListItem(text: String(localized: "Playback actions"), detailText: String(localized: "Chapters and bookmark"), image: nil)
                 actionsItem.accessoryType = .disclosureIndicator
                 actionsItem.handler = { [weak self] _, completion in
                     completion()
@@ -217,7 +217,7 @@ class CarPlayPlayNext {
 
         if needsMoreRow, totalLimit > 0 {
             let moreItem = CPListItem(
-                text: "Open Up Next on iPhone to see more",
+                text: String(localized: "Open Up Next on iPhone to see more"),
                 detailText: nil,
                 image: nil
             )
@@ -268,7 +268,7 @@ class CarPlayPlayNext {
     private func showTextPlaybackActions() {
         var actions: [CPListItem] = []
         if Player.shared.currentEpisode?.preferredChapters.isEmpty == false {
-            let chaptersItem = CPListItem(text: "Chapters", detailText: nil, image: nil)
+            let chaptersItem = CPListItem(text: String(localized: "Chapters"), detailText: nil, image: nil)
             chaptersItem.accessoryType = .disclosureIndicator
             chaptersItem.handler = { [weak self] _, completion in
                 completion()
@@ -280,7 +280,7 @@ class CarPlayPlayNext {
             }
             actions.append(chaptersItem)
         }
-        let bookmarkItem = CPListItem(text: "Bookmark current position", detailText: nil, image: nil)
+        let bookmarkItem = CPListItem(text: String(localized: "Bookmark current position"), detailText: nil, image: nil)
         bookmarkItem.handler = { [weak self] _, completion in
             guard let self else { completion(); return }
             Task {
@@ -294,7 +294,7 @@ class CarPlayPlayNext {
             }
         }
         actions.append(bookmarkItem)
-        let actionTemplate = CPListTemplate(title: "Playback actions", sections: [CPListSection(items: actions)])
+        let actionTemplate = CPListTemplate(title: String(localized: "Playback actions"), sections: [CPListSection(items: actions)])
         interfaceController.pushTemplate(actionTemplate, animated: true, completion: nil)
     }
 
@@ -307,7 +307,7 @@ class CarPlayPlayNext {
     }
 
     private func configureNavigationButtons() {
-        let inboxButton = CPBarButton(title: "Inbox") { [weak self] _ in
+        let inboxButton = CPBarButton(title: String(localized: "Inbox")) { [weak self] _ in
             guard let self else { return }
             let inbox = CarPlayInbox(
                 playlistActor: self.playlistActor,
@@ -317,10 +317,10 @@ class CarPlayPlayNext {
             self.inbox = inbox
             self.interfaceController.pushTemplate(inbox.template, animated: true, completion: nil)
         }
-        let playlistsButton = CPBarButton(title: "Playlists") { [weak self] _ in
+        let playlistsButton = CPBarButton(title: String(localized: "Playlists")) { [weak self] _ in
             self?.presentPlaylistSelection()
         }
-        let collectionsButton = CPBarButton(title: "Collections") { [weak self] _ in
+        let collectionsButton = CPBarButton(title: String(localized: "Collections")) { [weak self] _ in
             self?.presentCollectionSelection()
         }
         template.leadingNavigationBarButtons = [playlistsButton, collectionsButton]

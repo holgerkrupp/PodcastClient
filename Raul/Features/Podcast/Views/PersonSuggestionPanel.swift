@@ -129,7 +129,7 @@ struct PersonSuggestionPanel: View {
             associations.append(contentsOf: generated.filter { existingNames.contains($0.name.lowercased()) == false })
             LocalPersonAssociationStore.save(associations, for: episode.url)
         } catch {
-            errorMessage = "Suggestions could not be generated. You can try again later."
+            errorMessage = String(localized: "Suggestions could not be generated. You can try again later.")
         }
     }
 

@@ -143,7 +143,7 @@ private struct PersonEpisodesView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(episode.title).lineLimit(2)
-                                Text(episode.podcast?.title ?? "Unknown podcast")
+                                Text(episode.podcast?.title ?? String(localized: "Unknown Podcast"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }

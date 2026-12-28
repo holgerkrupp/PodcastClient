@@ -98,10 +98,10 @@ struct LivePodcastsView: View {
                     }
                 }
             }
-            .navigationTitle("Live podcasts")
+            .navigationTitle("Live Podcasts")
             .platformInlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Done") {
                         dismiss()
                     }
@@ -124,9 +124,9 @@ struct LivePodcastsToolbarButton: View {
                 Image(systemName: "dot.radiowaves.left.and.right")
             }
         }
-        .accessibilityLabel("Live podcasts")
+        .accessibilityLabel("Live Podcasts")
         .accessibilityHint("Opens current and scheduled live podcasts")
-        .accessibilityInputLabels([Text("Live podcasts"), Text("LIVE")])
+        .accessibilityInputLabels([Text("Live Podcasts"), Text("LIVE")])
     }
 }
 

@@ -177,9 +177,9 @@ final class WatchPlaybackController: ObservableObject {
 
     var audioOutputName: String {
         if isRemoteControlEnabled {
-            return remoteState?.outputName ?? "iPhone audio"
+            return remoteState?.outputName ?? String(localized: "iPhone audio")
         }
-        return AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "System audio"
+        return AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? String(localized: "System audio")
     }
 
     var remotePlaybackAvailable: Bool {
@@ -191,7 +191,7 @@ final class WatchPlaybackController: ObservableObject {
     }
 
     func presentAudioOutputGuidance() {
-        errorMessage = "Audio Output: \(audioOutputName). Use Apple Watch Control Center or the iPhone output picker to choose a destination."
+        errorMessage = String(localized: "Audio Output: \(audioOutputName). Use Apple Watch Control Center or the iPhone output picker to choose a destination.")
     }
 
     func isCurrentEpisode(_ episode: WatchSyncEpisode) -> Bool {
@@ -269,12 +269,12 @@ final class WatchPlaybackController: ObservableObject {
         }
 
         guard let store else {
-            errorMessage = "Open the watch app again to finish setting up playback."
+            errorMessage = String(localized: "Open the watch app again to finish setting up playback.")
             return
         }
 
         guard let sourceURL = store.playbackURL(for: episode) else {
-            errorMessage = "This episode is not available for playback yet."
+            errorMessage = String(localized: "This episode is not available for playback yet.")
             return
         }
 
@@ -508,7 +508,7 @@ final class WatchPlaybackController: ObservableObject {
             enabled: episode.networkTrackingProtectionEnabled
                 ?? store?.snapshot.networkTrackingProtectionEnabled ?? true
         ) else {
-            store?.errorMessage = "This tracking link cannot be opened safely. Use the original episode link."
+            store?.errorMessage = String(localized: "This tracking link cannot be opened safely. Use the original episode link.")
             return
         }
         let asset = AVURLAsset(

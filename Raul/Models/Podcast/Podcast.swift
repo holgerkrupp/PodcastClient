@@ -239,13 +239,13 @@ final class Podcast: Identifiable {
 
         switch lastFeedFailureStatusCode {
         case 404:
-            return "404 Not Found"
+            return String(localized: "404 Not Found")
         case 410:
-            return "410 Gone"
+            return String(localized: "410 Gone")
         case 451:
-            return "451 Unavailable for Legal Reasons"
+            return String(localized: "451 Unavailable for Legal Reasons")
         case 500...599:
-            return "\(lastFeedFailureStatusCode) Server Error"
+            return String(localized: "Server error (\(lastFeedFailureStatusCode))")
         default:
             return "HTTP \(lastFeedFailureStatusCode)"
         }
@@ -301,8 +301,8 @@ struct PodcastFeedAbandonmentAssessment: Equatable, Sendable {
         guard hasSustainedTerminalFailure(metadata: metadata, now: now) else { return nil }
         return PodcastFeedAbandonmentAssessment(
             kind: .unavailableFeed,
-            title: "Podcast feed unavailable",
-            detail: "The feed has been unreachable repeatedly for more than seven days.",
+            title: String(localized: "Podcast feed unavailable"),
+            detail: String(localized: "The feed has been unreachable repeatedly for more than seven days."),
             evidenceDate: metadata.lastFeedFailureDate,
             predictedCadenceLabel: nil,
             missedReleaseCount: nil
@@ -344,8 +344,8 @@ struct PodcastFeedAbandonmentAssessment: Equatable, Sendable {
         let cadenceLabel = pattern.cadence.label()
         return PodcastFeedAbandonmentAssessment(
             kind: .likelyCancelled,
-            title: "Podcast may be cancelled",
-            detail: "The feed still checks successfully, but no new episode has appeared after multiple expected releases.",
+            title: String(localized: "Podcast may be cancelled"),
+            detail: String(localized: "The feed still checks successfully, but no new episode has appeared after multiple expected releases."),
             evidenceDate: latestEvidenceDate,
             predictedCadenceLabel: cadenceLabel,
             missedReleaseCount: missedReleaseCount

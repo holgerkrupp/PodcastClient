@@ -318,7 +318,7 @@ actor PhoneWatchSnapshotBuilder {
 
     private func watchChapterTitle(for chapter: Marker) -> String {
         let title = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return title.isEmpty ? "Untitled chapter" : title
+        return title.isEmpty ? String(localized: "Untitled chapter") : title
     }
 
     private func makeTransferCandidate(from episode: Episode) -> WatchTransferCandidate? {

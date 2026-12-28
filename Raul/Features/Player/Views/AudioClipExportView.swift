@@ -376,9 +376,9 @@ struct AudioClipExportView: View {
     private func copyLastExportedLink() {
         guard let lastExportedShareLink else { return }
         if ClipExportClipboard.copy(lastExportedShareLink.payload) {
-            exportConfirmation = "Video saved · Episode link copied"
+            exportConfirmation = String(localized: "Video saved · Episode link copied")
         } else {
-            exportConfirmation = "Video saved · Copying the episode link was unavailable"
+            exportConfirmation = String(localized: "Video saved · Copying the episode link was unavailable")
         }
     }
     
@@ -676,7 +676,7 @@ struct AudioClipExportView: View {
         let container = modelContext.container
         clipGenerationID &+= 1
         let generationID = clipGenerationID
-        captionStatus = "Preparing clip audio…"
+        captionStatus = String(localized: "Preparing clip audio…")
         clipGenerationTask = Task { @MainActor in
             defer { if clipGenerationID == generationID { clipGenerationTask = nil } }
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("m4a")
@@ -694,7 +694,7 @@ struct AudioClipExportView: View {
                                                  end: CMTime(seconds: end, preferredTimescale: 600))
                 try await exporter.export(to: output, as: .m4a)
                 try Task.checkCancellation()
-                captionStatus = "Generating captions…"
+                captionStatus = String(localized: "Generating captions…")
                 let language: String?
                 if let selectedEpisodeURL {
                     let episodeActor = await EpisodeActor.makeOffMain(modelContainer: container)
@@ -732,13 +732,13 @@ struct AudioClipExportView: View {
                 clipGeneratedRange = start...end
                 clipGeneratedMediaFingerprint = fingerprint
                 includeCaptions = true
-                captionStatus = "Clip captions are kept separate from the episode transcript."
+                captionStatus = String(localized: "Clip captions are kept separate from the episode transcript.")
                 schedulePreviewImageUpdate()
             } catch is CancellationError {
                 if clipGenerationID == generationID { captionStatus = nil }
             } catch {
                 guard clipGenerationID == generationID else { return }
-                captionStatus = availableCaptionTimeline == nil ? "Could not generate captions for this clip. You can export without captions." : nil
+                captionStatus = availableCaptionTimeline == nil ? String(localized: "Could not generate captions for this clip. You can export without captions.") : nil
             }
         }
     }
@@ -829,7 +829,7 @@ struct AudioClipExportView: View {
                         resolvedCaptionTimeline = nil
                         clipGeneratedTimeline = nil
                         clipGeneratedMediaFingerprint = nil
-                        captionStatus = "The audio changed. Generate or check captions again."
+                        captionStatus = String(localized: "The audio changed. Generate or check captions again.")
                         isExporting = false
                         return
                     }
@@ -880,10 +880,10 @@ struct AudioClipExportView: View {
                     if let shareLink {
                         let copied = ClipExportClipboard.copy(shareLink.payload)
                         self.exportConfirmation = copied
-                            ? "Video saved · Episode link copied"
-                            : "Video saved · Copying the episode link was unavailable"
+                            ? String(localized: "Video saved · Episode link copied")
+                            : String(localized: "Video saved · Copying the episode link was unavailable")
                     } else {
-                        self.exportConfirmation = "Video saved · Episode link unavailable"
+                        self.exportConfirmation = String(localized: "Video saved · Episode link unavailable")
                     }
                     self.showShareSheet = true
                     self.isExporting = false
@@ -893,7 +893,7 @@ struct AudioClipExportView: View {
                 await MainActor.run {
                     AppDiagnostics.log("clip_export_failed")
                     self.isExporting = false
-                    self.captionStatus = "Could not export the clip. Try again."
+                    self.captionStatus = String(localized: "Could not export the clip. Try again.")
                 }
             }
         }

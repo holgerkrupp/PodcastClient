@@ -89,7 +89,7 @@ final class PodcastYearShareCoordinator: ObservableObject {
 
     func debugAvailabilityReport(modelContext: ModelContext) -> String {
         var lines = [
-            "There is no yearly listening history with more than 10 hours yet.",
+            String(localized: "There is no yearly listening history with more than 10 hours yet."),
             "",
             "Debug totals seen by Podcast Year:"
         ]
@@ -249,8 +249,8 @@ final class PodcastYearShareCoordinator: ObservableObject {
         }
 
         let content = UNMutableNotificationContent()
-        content.title = "Share your podcast year"
-        content.body = "Your \(wrappedYear) podcast year is ready."
+        content.title = String(localized: "Share your podcast year")
+        content.body = String(localized: "Your \(wrappedYear) podcast year is ready.")
         content.sound = .default
         content.userInfo = [
             "url": Self.notificationURL.absoluteString,
@@ -599,7 +599,7 @@ private struct PodcastYearPreviewImage: View {
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = hours < 10 ? 1 : 0
         let formattedHours = formatter.string(from: NSNumber(value: hours)) ?? "\(Int(hours.rounded()))"
-        return "\(formattedHours) hours"
+        return String(localized: "\(formattedHours) hours")
     }
 }
 

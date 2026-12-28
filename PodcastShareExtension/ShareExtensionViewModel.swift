@@ -129,7 +129,7 @@ final class ShareExtensionViewModel: ObservableObject {
         state = .saving
         do {
             try PendingSharedEpisodeShareStore.save(.subscribe(feedURL: podcast.feedURL, sharedURL: sharedURL))
-            state = .saved("Up Next will subscribe to the podcast when it opens.")
+            state = .saved(String(localized: "Up Next will subscribe to the podcast when it opens."))
         } catch {
             state = .failed(error.localizedDescription)
         }
@@ -156,7 +156,7 @@ final class ShareExtensionViewModel: ObservableObject {
                 return
             } catch {
                 guard self.isActive, self.didComplete == false else { return }
-                self.searchError = "Couldn’t search podcasts. Check your connection and try again."
+                self.searchError = String(localized: "Couldn’t search podcasts. Check your connection and try again.")
             }
             self.isSearching = false
         }
@@ -181,14 +181,14 @@ final class ShareExtensionViewModel: ObservableObject {
 
     private func destinationDescription(for queuePosition: SharedEpisodeQueuePosition?) -> String {
         guard let selectedPlaylistID, let playlist = playlists.first(where: { $0.id == selectedPlaylistID }) else {
-            return "The episode will appear in Inbox."
+            return String(localized: "The episode will appear in Inbox.")
         }
         switch queuePosition {
-        case .front: return "The episode will be added next in \(playlist.title) when Up Next opens."
-        case .end: return "The episode will be added last in \(playlist.title) when Up Next opens."
+        case .front: return String(localized: "The episode will be added next in \(playlist.title) when Up Next opens.")
+        case .end: return String(localized: "The episode will be added last in \(playlist.title) when Up Next opens.")
         case nil: break
         }
-        return "The episode will appear in \(playlist.title)."
+        return String(localized: "The episode will appear in \(playlist.title).")
     }
 
     private func completeOnce() {

@@ -41,77 +41,14 @@ struct EpisodeDetailView: View {
     }
 
     var body: some View {
-        let _ = contentRefreshToken
         let request = artworkRequest
         let artwork = artworkSource(for: request)
 
-        ZStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    EpisodeProgressView(episode: episode)
-                        .fullPageScreenshotSupport()
-
-                    EpisodeDetailPrimaryActionsView(episode: episode)
-                        .modelContainer(context.container)
-
-                    EpisodeDetailContentToolsView(
-                        episode: episode,
-                        isLoadingTranscript: isLoadingTranscript,
-                        openTranscript: {
-                            Task { @MainActor in await openTranscript() }
-                        }
-                    )
-                    .modelContainer(context.container)
-
-                    EpisodeDetailShowNotesSection(episode: episode)
-
-                    EpisodeDetailMoreMenu(
-                        episode: episode,
-                        onArchiveResult: { message in
-                            episodeActionMessage = message
-                            Task { @MainActor in
-                                try? await Task.sleep(for: .seconds(1.8))
-                                episodeActionMessage = nil
-                            }
-                        },
-                        onDeleteTranscript: {
-#if DEBUG
-                            showDeleteTranscriptConfirmation = true
-#endif
-                        }
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    EpisodeDetailSupportSection(episode: episode)
-
-                    if let podcast = episode.podcast {
-                        EpisodeDetailPodcastLink(podcast: podcast)
-                    } else {
-                        sideLoadedEpisodeLabel
-                    }
-
-                    EpisodeDetailMetadataSections(episode: episode)
-                }
-                .padding(.horizontal)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
-            }
-            .coverHero(
-                image: artwork,
-                title: episode.title,
-                material: artworkBlurLevel.detailMaterial
+        GeometryReader { proxy in
+            detailContent(
+                artwork: artwork,
+                headerArtworkSide: DetailHeaderLayout.artworkSide(in: proxy.size)
             )
-            .overlay(alignment: .top) {
-                if let episodeActionMessage {
-                    Text(episodeActionMessage)
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(.top, 8)
-                        .accessibilityLabel(episodeActionMessage)
-                }
-            }
         }
         .esaResolveTheme(image: artwork)
         .background {
@@ -197,6 +134,107 @@ struct EpisodeDetailView: View {
             SystemPressureGate.shared.noteUserInteraction()
         }
         .platformInlineNavigationTitle()
+    }
+
+    /// - Parameter headerArtworkSide: Cover size for the wide header, or `nil`
+    ///   to open with the full-width cover hero.
+    private func detailContent(artwork: ESAImageSource, headerArtworkSide: CGFloat?) -> some View {
+        let _ = contentRefreshToken
+
+        return ZStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let headerArtworkSide {
+                        WideDetailHeader(artworkSide: headerArtworkSide) {
+                            CoverImageView(episode: episode, cornerRadius: 14)
+                        } details: {
+                            if let podcastTitle = episode.podcast?.title {
+                                Text(podcastTitle)
+                                    .font(.headline)
+                                    .esaForeground(.secondary)
+                            }
+                            Text(episode.title)
+                                .font(.title.bold())
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityAddTraits(.isHeader)
+                            progressAndActions
+                        }
+                    } else {
+                        progressAndActions
+                    }
+
+                    EpisodeDetailContentToolsView(
+                        episode: episode,
+                        isLoadingTranscript: isLoadingTranscript,
+                        openTranscript: {
+                            Task { @MainActor in await openTranscript() }
+                        }
+                    )
+                    .modelContainer(context.container)
+
+                    EpisodeDetailShowNotesSection(episode: episode)
+
+                    EpisodeDetailMoreMenu(
+                        episode: episode,
+                        onArchiveResult: { message in
+                            episodeActionMessage = message
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .seconds(1.8))
+                                episodeActionMessage = nil
+                            }
+                        },
+                        onDeleteTranscript: {
+#if DEBUG
+                            showDeleteTranscriptConfirmation = true
+#endif
+                        }
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    EpisodeDetailSupportSection(episode: episode)
+
+                    if let podcast = episode.podcast {
+                        EpisodeDetailPodcastLink(podcast: podcast)
+                    } else {
+                        sideLoadedEpisodeLabel
+                    }
+
+                    EpisodeDetailMetadataSections(episode: episode)
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+                // Keeps show notes at a readable line length on large screens.
+                .frame(maxWidth: headerArtworkSide == nil ? nil : 960)
+                .frame(maxWidth: .infinity)
+            }
+            .coverHero(
+                image: artwork,
+                title: episode.title,
+                enabled: headerArtworkSide == nil,
+                material: artworkBlurLevel.detailMaterial
+            )
+            .overlay(alignment: .top) {
+                if let episodeActionMessage {
+                    Text(episodeActionMessage)
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.top, 8)
+                        .accessibilityLabel(episodeActionMessage)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var progressAndActions: some View {
+        EpisodeProgressView(episode: episode)
+            .fullPageScreenshotSupport()
+
+        EpisodeDetailPrimaryActionsView(episode: episode)
+            .modelContainer(context.container)
     }
 
     private struct ArtworkRequest: Equatable {
@@ -316,7 +354,7 @@ struct EpisodeDetailView: View {
             try await downloadLinkedTranscriptIntoCurrentContext()
             showTranscriptSheet = episode.transcriptLines?.isEmpty == false
             if showTranscriptSheet == false {
-                errorMessage = "The transcript file could not be loaded."
+                errorMessage = String(localized: "The transcript file could not be loaded.")
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -673,7 +711,7 @@ private struct EpisodeDetailMoreMenu: View {
     }
 
     private var mediaSwitchTitle: String {
-        isShowingVideo ? "Switch to Audio" : "Switch to Video"
+        isShowingVideo ? String(localized: "Switch to Audio") : String(localized: "Switch to Video")
     }
 
     var body: some View {
@@ -771,13 +809,13 @@ private struct EpisodeDetailMoreMenu: View {
         let message: String
         switch outcome {
         case .changed:
-            message = isArchived ? "Episode unarchived" : "Episode archived"
+            message = isArchived ? String(localized: "Episode unarchived") : String(localized: "Episode archived")
         case .alreadyInRequestedState:
-            message = isArchived ? "Episode is already unarchived" : "Episode is already archived"
+            message = isArchived ? String(localized: "Episode is already unarchived") : String(localized: "Episode is already archived")
         case .missingEpisode:
-            message = "Episode is no longer available"
+            message = String(localized: "Episode is no longer available")
         case .failed:
-            message = isArchived ? "Could not unarchive episode" : "Could not archive episode"
+            message = isArchived ? String(localized: "Could not unarchive episode") : String(localized: "Could not archive episode")
         }
         onArchiveResult(message)
     }
@@ -920,7 +958,7 @@ private struct EpisodeDetailMetadataSections: View {
                 DisclosureGroup("Technical metadata", isExpanded: $isTechnicalExpanded) {
                     PodcastNamespaceMetadataView(
                         optionalTags: optionalTags,
-                        title: "Episode Metadata",
+                        title: String(localized: "Episode Metadata"),
                         hidesRenderableValueBlocks: true
                     )
                     .padding(.top, 8)
@@ -1049,14 +1087,14 @@ private struct TranscriptionProgressView: View {
         }
 
         switch item.state {
-        case .queued: return "Queued"
-        case .preparingModel: return "Preparing model…"
-        case .downloadingModel: return "Downloading model…"
-        case .analyzing: return "Analyzing…"
-        case .saving: return "Saving…"
-        case .finished: return "Finished"
-        case .failed(let err): return "Failed: \(err)"
-        case .cancelled: return "Cancelled"
+        case .queued: return String(localized: "Queued")
+        case .preparingModel: return String(localized: "Preparing model…")
+        case .downloadingModel: return String(localized: "Downloading model…")
+        case .analyzing: return String(localized: "Analyzing…")
+        case .saving: return String(localized: "Saving…")
+        case .finished: return String(localized: "Finished")
+        case .failed(let err): return String(localized: "Failed: \(err)")
+        case .cancelled: return String(localized: "Cancelled")
         case .idle: return ""
         }
     }

@@ -200,7 +200,7 @@ struct PodcastListView: View {
                             Button {
                                 openSettings(.podcast(podcast))
                             } label: {
-                                Label("All Podcast Settings", systemImage: "gear")
+                                Label("All Podcast Settings", systemImage: "gearshape")
                             }
                         }
                         .listRowBackground(Color.clear)
@@ -235,23 +235,7 @@ struct PodcastListView: View {
         .modifier(ScreenshotScroll(screens: [.library], anchor: .top))
 #endif
         .toolbar {
-            ToolbarItemGroup(placement: .secondaryAction) {
-                Menu {
-                    Picker("Podcast Scope", selection: $selectedScope) {
-                        ForEach(LibraryScope.allCases) { scope in
-                            Text(scope.title).tag(scope)
-                        }
-                    }
-                } label: {
-                    Label(
-                        "Podcast Scope",
-                        systemImage: selectedScope == .unsubscribed ? "pause.circle" : "line.3.horizontal.decrease.circle"
-                    )
-                }
-                .accessibilityLabel("Podcast Scope")
-                .accessibilityHint("Filter library by subscribed, not subscribed, or all podcasts")
-                .accessibilityInputLabels([Text("Podcast Scope"), Text("Library scope")])
-
+            ToolbarItem(placement: .primaryAction) {
                 LibraryRefreshToolbarControl(modelContainer: modelContainer)
             }
 
@@ -262,6 +246,21 @@ struct PodcastListView: View {
                 .accessibilityLabel("Search Library")
                 .accessibilityHint("Search podcasts, episodes, chapters, and transcripts")
                 .accessibilityInputLabels([Text("Search Library"), Text("Library Search")])
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Picker("Podcast Filter", selection: $selectedScope) {
+                        ForEach(LibraryScope.allCases) { scope in
+                            Text(scope.title).tag(scope)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label("Podcast Filter", systemImage: "line.3.horizontal.decrease")
+                }
+                .accessibilityHint("Filter library by subscribed, not subscribed, or all podcasts")
+                .accessibilityInputLabels([Text("Podcast Filter"), Text("Library scope")])
             }
         }
         .sheet(item: $authenticationRepairPodcast) { podcast in
@@ -531,7 +530,7 @@ private struct LibraryPlaylistsView: View {
 
             Spacer()
 
-            Text(playlist.isSmartPlaylist ? "Smart" : String(itemCount(for: playlist)))
+            Text(playlist.isSmartPlaylist ? String(localized: "Smart") : String(itemCount(for: playlist)))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
 
@@ -702,19 +701,19 @@ struct SideLoadedEpisodesView: View {
                     importErrorMessage = nil
                 }
             } message: {
-                Text(importErrorMessage ?? "The file could not be imported.")
+                Text(importErrorMessage ?? String(localized: "The file could not be imported."))
             }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button(action: {
                         isImportingFile = true
                     }) {
-                        Label("Import File", systemImage: "folder.badge.plus")
+                        Label("Import from Files", systemImage: "folder.badge.plus")
                     }
                     .accessibilityLabel("Import sideloading file")
                     .accessibilityHint("Opens a file picker and copies the selected audio file into the sideloading folder")
                 }
-                ToolbarItem(placement: .secondaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     Button(action: {
                         Task {
                             await refreshSideLoadedContent()
@@ -724,13 +723,13 @@ struct SideLoadedEpisodesView: View {
                         if isRefreshing {
                             ProgressView()
                         } else {
-                            Label("Refresh sideloading", systemImage: "arrow.clockwise")
+                            Label("Refresh Sideloading", systemImage: "arrow.clockwise")
                         }
                     }
                     .disabled(isRefreshing)
                     .accessibilityLabel(isRefreshing ? "Refreshing sideloading folder" : "Refresh sideloading folder")
-                    .accessibilityHint("Fetches reloads your sideloading folder")
-                    .accessibilityInputLabels([Text("Refresh sideloading"), Text("Update sideloading")])
+                    .accessibilityHint("Reloads your sideloading folder")
+                    .accessibilityInputLabels([Text("Refresh Sideloading"), Text("Update sideloading")])
                 }
             }
         }
@@ -805,7 +804,7 @@ struct SideLoadedEpisodesView: View {
     private func importSideLoadedFile(from selectedURL: URL) async {
         guard let folderURL = SideloadingCoordinator.shared.userVisibleFolderURL else {
             await MainActor.run {
-                importErrorMessage = "Enable sideloading in Settings before importing files."
+                importErrorMessage = String(localized: "Enable sideloading in Settings before importing files.")
             }
             return
         }

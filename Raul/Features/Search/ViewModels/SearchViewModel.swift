@@ -163,7 +163,7 @@ class PodcastSearchViewModel: ObservableObject {
         if let resolverError = error as? PodcastFeedResolverError {
             return resolverError.localizedDescription
         }
-        return "Could not load a podcast from this URL."
+        return String(localized: "Could not load a podcast from this URL.")
     }
     
     /// Dismisses the credential form. The typed credential only ever lived in
@@ -307,7 +307,7 @@ class PodcastSearchViewModel: ObservableObject {
         hotPodcasts = fetched
         isLoading = false
         if fetched.isEmpty {
-            hotErrorMessage = "Couldn’t load the chart or it has no results. Check your connection and try again."
+            hotErrorMessage = String(localized: "Couldn’t load the chart or it has no results. Check your connection and try again.")
         }
     }
 }

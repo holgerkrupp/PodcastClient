@@ -21,7 +21,7 @@ private enum ListenTogetherError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .libraryUnavailable:
-            "The podcast library is not available yet."
+            String(localized: "The podcast library is not available yet.")
         }
     }
 }

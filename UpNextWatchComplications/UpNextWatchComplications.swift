@@ -109,7 +109,7 @@ private struct WatchAppLauncherView: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Up Next")
                             .font(.headline)
-                        Text(snapshot.currentTitle ?? snapshot.nextTitle ?? "Open player")
+                        Text(snapshot.currentTitle ?? snapshot.nextTitle ?? String(localized: "Open player"))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -151,7 +151,7 @@ private struct WatchEpisodeProgressView: View {
                 }
                 .gaugeStyle(.accessoryCircular)
                 .widgetLabel {
-                    Text(snapshot.currentTitle ?? "No episode")
+                    Text(snapshot.currentTitle ?? String(localized: "No episode"))
                 }
             case .accessoryInline:
                 Label(snapshot.inlineProgressText, systemImage: snapshot.isPlaying ? "pause.fill" : "play.fill")
@@ -168,7 +168,7 @@ private struct WatchEpisodeProgressView: View {
                     .frame(width: 36, height: 36)
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(snapshot.currentTitle ?? "Nothing playing")
+                        Text(snapshot.currentTitle ?? String(localized: "Nothing playing"))
                             .font(.headline)
                             .lineLimit(1)
                         Text(snapshot.currentChapterTitle ?? snapshot.currentPodcast ?? snapshot.timeRemainingText)
@@ -199,7 +199,7 @@ private struct WatchEpisodeArtworkView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(snapshot.coverTitle ?? "Nothing queued")
+                        Text(snapshot.coverTitle ?? String(localized: "Nothing queued"))
                             .font(.headline)
                             .lineLimit(1)
                         Text(snapshot.coverSubtitle ?? snapshot.selectedPlaylistTitle)
@@ -315,10 +315,10 @@ private struct WatchSyncStatusView: View {
 
     private var syncLabel: String {
         if snapshot.activeTransferCount > 0 {
-            return "\(snapshot.activeTransferCount) syncing"
+            return String(localized: "\(snapshot.activeTransferCount) syncing")
         }
 
-        return "\(snapshot.downloadedCount) downloaded"
+        return String(localized: "\(snapshot.downloadedCount) downloaded")
     }
 }
 
@@ -410,14 +410,14 @@ private extension WatchComplicationSnapshot {
     }
 
     var inlineProgressText: String {
-        guard let currentTitle else { return "Nothing playing" }
+        guard let currentTitle else { return String(localized: "Nothing playing") }
         return "\(progressPercentText) \(currentTitle)"
     }
 
     var timeRemainingText: String {
-        guard let duration, let playPosition else { return "Ready to play" }
+        guard let duration, let playPosition else { return String(localized: "Ready to play") }
         let remaining = max(duration - playPosition, 0)
-        return "\(Self.formatDuration(remaining)) left"
+        return String(localized: "\(Self.formatDuration(remaining)) left")
     }
 
     var coverTitle: String? {

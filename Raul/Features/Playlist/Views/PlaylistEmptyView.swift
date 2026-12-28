@@ -32,17 +32,17 @@ struct PlaylistEmptyView: View {
 
     private var emptyTitle: String {
         if let title, title.isEmpty == false {
-            return "\(title) is empty"
+            return String(localized: "\(title) is empty")
         }
-        return "Your Playlist is empty"
+        return String(localized: "Your Playlist is empty")
     }
 
     private var emptyBody: String {
         if isSmartPlaylist {
-            return "Adjust your smart playlist filters or keep listening. Matching episodes will appear automatically."
+            return String(localized: "Adjust your smart playlist filters or keep listening. Matching episodes will appear automatically.")
         }
 
-        return "Add episodes from your subscribed podcasts to listen to. The episodes will be played in the order they were added to your playlist. You can rearrange them by dragging them in the list."
+        return String(localized: "Add episodes from your subscribed podcasts to listen to. The episodes will be played in the order they were added to your playlist. You can rearrange them by dragging them in the list.")
     }
 }
 

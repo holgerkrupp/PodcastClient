@@ -118,10 +118,10 @@ enum EqualizerPreset: String, CaseIterable, Codable, Hashable, Sendable, Identif
 
     var title: String {
         switch self {
-        case .flat: "Flat"
-        case .speechClarity: "Speech Clarity"
-        case .warm: "Warm"
-        case .bassCut: "Bass Cut"
+        case .flat: String(localized: "Flat")
+        case .speechClarity: String(localized: "Speech Clarity")
+        case .warm: String(localized: "Warm")
+        case .bassCut: String(localized: "Bass Cut")
         }
     }
 }
@@ -549,11 +549,11 @@ enum SideloadingError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .iCloudUnavailable:
-            return "iCloud Drive is not available on this device."
+            return String(localized: "iCloud Drive is not available on this device.")
         case .containerUnavailable:
-            return "The app's iCloud Drive container root could not be located. Make sure iCloud Drive is enabled and the app is signed for iCloud Documents."
+            return String(localized: "The app's iCloud Drive container root could not be located. Make sure iCloud Drive is enabled and the app is signed for iCloud Documents.")
         case .folderCreationFailed(let url):
-            return "The app's iCloud Drive container could not be prepared at \(url.path)."
+            return String(localized: "The app's iCloud Drive container could not be prepared at \(url.path).")
         }
     }
 }

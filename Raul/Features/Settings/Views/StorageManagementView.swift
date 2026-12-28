@@ -12,7 +12,7 @@ struct StorageManagementView: View {
 #endif
     @State private var isLoading = false
     @State private var loadingProgress = 0.0
-    @State private var loadingMessage = "Preparing storage scan…"
+    @State private var loadingMessage = String(localized: "Preparing storage scan…")
     @State private var isDeleting = false
     @State private var presentedAlert: StorageAlert?
     @AppStorage("storage.local.budget.enabled") private var localBudgetEnabled = false
@@ -85,11 +85,11 @@ struct StorageManagementView: View {
                     if isLoading {
                         ProgressView()
                     } else {
-                        Label("Refresh storage report", systemImage: "arrow.clockwise")
+                        Label("Refresh Storage Report", systemImage: "arrow.clockwise")
                     }
                 }
                 .disabled(isLoading || isDeleting)
-                .accessibilityLabel(isLoading ? "Refreshing storage report" : "Refresh storage report")
+                .accessibilityLabel(isLoading ? "Refreshing storage report" : "Refresh Storage Report")
                 .accessibilityHint("Scans database and files to update storage usage")
             }
         }
@@ -560,7 +560,7 @@ struct StorageManagementView: View {
         guard isLoading == false else { return }
         isLoading = true
         loadingProgress = 0.03
-        loadingMessage = "Preparing storage scan…"
+        loadingMessage = String(localized: "Preparing storage scan…")
         defer {
             isLoading = false
             loadingProgress = 0
@@ -594,7 +594,7 @@ struct StorageManagementView: View {
                 .makeCleanupPreview(budgetBytes: budgetBytes)
         } catch {
             cleanupPreview = nil
-            cleanupPreviewMessage = "Cleanup preview is unavailable. Refresh storage and try again."
+            cleanupPreviewMessage = String(localized: "Cleanup preview is unavailable. Refresh storage and try again.")
         }
     }
 
@@ -671,23 +671,23 @@ private struct PodcastStorageRow: View {
 
     private var metadataLine: String {
         var parts = [
-            "\(usage.episodeCount) episodes"
+            String(localized: "\(usage.episodeCount) episodes")
         ]
 
         if usage.transcriptLineCount > 0 {
-            parts.append("\(usage.transcriptLineCount) transcript lines")
+            parts.append(String(localized: "\(usage.transcriptLineCount) transcript lines"))
         }
 
         if usage.chapterCount > 0 {
-            parts.append("\(usage.chapterCount) chapters")
+            parts.append(String(localized: "\(usage.chapterCount) chapters"))
         }
 
         if usage.bookmarkCount > 0 {
-            parts.append("\(usage.bookmarkCount) bookmarks")
+            parts.append(String(localized: "\(usage.bookmarkCount) bookmarks"))
         }
 
         if usage.transcriptionRecordCount > 0 {
-            parts.append("\(usage.transcriptionRecordCount) transcription records")
+            parts.append(String(localized: "\(usage.transcriptionRecordCount) transcription records"))
         }
 
         return parts.joined(separator: " • ")

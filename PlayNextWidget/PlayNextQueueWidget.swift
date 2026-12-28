@@ -160,7 +160,7 @@ struct QueueProvider: AppIntentTimelineProvider {
             snapshot: .empty,
             playlistID: "",
             playlistTitle: "Up Next",
-            statusMessage: "Open Up Next to prepare widget data.",
+            statusMessage: String(localized: "Open Up Next to prepare widget data."),
             isPlaying: false,
             playbackProgress: nil,
             visualStyle: WidgetVisualDesign.selectedStyle
@@ -204,8 +204,8 @@ struct QueueProvider: AppIntentTimelineProvider {
         var statusMessage: String?
         if selectedSnapshot == nil, legacySnapshot == nil {
             statusMessage = catalog == nil
-                ? "Open Up Next to prepare widget data."
-                : "No widget data for this playlist yet."
+                ? String(localized: "Open Up Next to prepare widget data.")
+                : String(localized: "No widget data for this playlist yet.")
         }
 
         if requestedPlaylistID != Self.currentPlaylistOptionID,
@@ -531,7 +531,7 @@ private struct PlayNextQueueWidgetView: View {
                     }
                 }
             } else {
-                Text(entry.statusMessage ?? "Queue is empty")
+                Text(entry.statusMessage ?? String(localized: "Queue is empty"))
                     .font(.caption)
                     .lineLimit(1)
             }
@@ -570,12 +570,12 @@ private struct PlayNextQueueWidgetView: View {
             return "\(currentIndex + 1)/\(total)"
         }
 
-        return "\(total) left"
+        return String(localized: "\(total) left")
     }
 
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(entry.statusMessage ?? "Queue is empty")
+            Text(entry.statusMessage ?? String(localized: "Queue is empty"))
                 .font(.subheadline)
                 .fontWeight(.semibold)
             if entry.statusMessage == nil {

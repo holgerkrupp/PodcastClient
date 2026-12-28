@@ -119,7 +119,7 @@ struct AddPodcastView: View {
                 }
                 .navigationTitle("Recent Searches")
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
+                    ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { showingAllRecentSearches = false }
                     }
                     ToolbarItem(placement: .destructiveAction) {

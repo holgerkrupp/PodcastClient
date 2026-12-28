@@ -260,7 +260,7 @@ private struct ShownoteHTMLFragment: View {
                         if let image {
                             image.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 320)
                         } else {
-                            Text(alt.isEmpty ? "Image unavailable" : alt)
+                            Text(alt.isEmpty ? String(localized: "Image unavailable") : alt)
                                 .font(.caption)
                                 .esaForeground(.secondary)
                         }

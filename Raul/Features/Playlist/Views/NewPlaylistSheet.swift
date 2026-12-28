@@ -154,17 +154,17 @@ enum SmartPlaylistExample: String, CaseIterable, Hashable {
     case offlineCommute, shortEpisodes, freshNews, germanListening, deepDive, continueListening, savedForLater, favorites
     var title: String {
         switch self {
-        case .morningBriefing: "Morning Briefing"
-        case .serialCatchUp: "Serial Catch-up"
-        case .commute: "Commute"
-        case .offlineCommute: "Offline Commute"
-        case .shortEpisodes: "Short Episodes"
-        case .freshNews: "Fresh News"
-        case .germanListening: "German Listening"
-        case .deepDive: "Deep Dive"
-        case .continueListening: "Continue Listening"
-        case .savedForLater: "Saved for Later"
-        case .favorites: "Favorites"
+        case .morningBriefing: String(localized: "Morning Briefing")
+        case .serialCatchUp: String(localized: "Serial Catch-up")
+        case .commute: String(localized: "Commute")
+        case .offlineCommute: String(localized: "Offline Commute")
+        case .shortEpisodes: String(localized: "Short Episodes")
+        case .freshNews: String(localized: "Fresh News")
+        case .germanListening: String(localized: "German Listening")
+        case .deepDive: String(localized: "Deep Dive")
+        case .continueListening: String(localized: "Continue Listening")
+        case .savedForLater: String(localized: "Saved for Later")
+        case .favorites: String(localized: "Favorites")
         }
     }
     var symbol: String {
@@ -269,9 +269,9 @@ private struct SmartPlaylistRuleGroupEditor: View {
 
     private var title: String {
         switch group.operation {
-        case .all: "Match all (AND)"
-        case .any: "Match any (OR)"
-        case .none: "Match none (NOT)"
+        case .all: String(localized: "Match all (AND)")
+        case .any: String(localized: "Match any (OR)")
+        case .none: String(localized: "Match none (NOT)")
         }
     }
 
@@ -570,10 +570,10 @@ private struct SmartPlaylistRuleEditorRow: View {
     }
     private var placeholder: String {
         switch rule.field {
-        case .duration: "Minutes"
-        case .published: "Days or ISO date"
-        case .status: "Unplayed, In Progress, Played"
-        case .language: "Language, e.g. de or en"
+        case .duration: String(localized: "Minutes")
+        case .published: String(localized: "Days or ISO date")
+        case .status: String(localized: "Unplayed, In Progress, Played")
+        case .language: String(localized: "Language, e.g. de or en")
         default: "Match text"
         }
     }

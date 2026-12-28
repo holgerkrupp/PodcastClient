@@ -1085,7 +1085,7 @@ actor EpisodeActor {
                 id: episode.stableEpisodeIdentityKey,
                 title: episode.title,
                 podcastKey: episode.podcast?.stablePodcastIdentityKey ?? "sideloaded",
-                podcastTitle: episode.displayPodcastTitle ?? "Sideloaded",
+                podcastTitle: episode.displayPodcastTitle ?? String(localized: "Sideloaded"),
                 publishedAt: episode.publishDate,
                 remainingDuration: max(0, duration - playPosition),
                 isSavedForLater: metadata?.isSavedForLater == true,
@@ -1798,7 +1798,7 @@ actor EpisodeActor {
         }
 
         if sendNotification {
-            await NotificationManager().sendNotification(title: episode.displayPodcastTitle ?? "New Episode", body: episode.title)
+            await NotificationManager().sendNotification(title: episode.displayPodcastTitle ?? String(localized: "New Episode"), body: episode.title)
         }
         Self.scheduleRemoteChapterFetch(episodeURL: episodeURL, modelContainer: modelContainer)
         await fillMissingDurationFromServer(episodeURL: episodeURL)
@@ -3748,13 +3748,13 @@ actor EpisodeActor {
         var errorDescription: String? {
             switch self {
             case .transcriptionExists:
-                return "This episode already has transcript lines."
+                return String(localized: "This episode already has transcript lines.")
             case .noTranscriptFileFound:
-                return "No supported transcript file was found for this episode."
+                return String(localized: "No supported transcript file was found for this episode.")
             case .episodeNotFound:
-                return "The episode could not be found."
+                return String(localized: "The episode could not be found.")
             case .decodingFailed:
-                return "The transcript file could not be downloaded or decoded."
+                return String(localized: "The transcript file could not be downloaded or decoded.")
             }
         }
     }

@@ -24,11 +24,11 @@ struct WatchRootView: View {
             if let selectedPlayerSource {
                 return selectedPlayerSource.displayName
             }
-            return "Now Playing"
+            return String(localized: "Now Playing")
         case .upNext:
             return store.selectedPlaylistTitle
         case .inbox:
-            return "Inbox"
+            return String(localized: "Inbox")
         }
     }
 
@@ -82,7 +82,7 @@ struct WatchRootView: View {
                         Button {
                             playback.presentAudioOutputGuidance()
                         } label: {
-                            Image(systemName: "airplayaudio")
+                            Label("Audio Output", systemImage: "airplayaudio")
                                 .font(.caption2.weight(.semibold))
                         }
                         .foregroundStyle(.white)
@@ -173,7 +173,7 @@ struct WatchRootView: View {
 private extension WatchPlaybackMode {
     var displayName: String {
         switch self {
-        case .local: "Apple Watch"
+        case .local: String(localized: "Apple Watch")
         case .remotePhone: "iPhone"
         }
     }
@@ -242,8 +242,8 @@ private struct WatchNowPlayingSourcesView: View {
                         source: .local,
                         episode: playback.localCurrentEpisode,
                         status: playback.localCurrentEpisode == nil
-                            ? "Idle"
-                            : (playback.localIsPlaying ? "Playing" : "Paused"),
+                            ? String(localized: "Idle")
+                            : (playback.localIsPlaying ? String(localized: "Playing") : String(localized: "Paused")),
                         position: playback.localDisplayedPlayPosition,
                         selectSource: selectSource
                     )
@@ -265,11 +265,11 @@ private struct WatchNowPlayingSourcesView: View {
 
     private var phoneStatus: String {
         guard store.isPhoneReachable, store.hasRecentPhonePlaybackState else {
-            return store.phonePlaybackState?.currentEpisodeURL == nil ? "Unavailable" : "Last known"
+            return store.phonePlaybackState?.currentEpisodeURL == nil ? String(localized: "Unavailable") : String(localized: "Last known")
         }
-        guard let state = store.phonePlaybackState else { return "Unavailable" }
-        guard state.currentEpisodeURL != nil else { return "Idle" }
-        return state.isPlaying ? "Playing" : "Paused"
+        guard let state = store.phonePlaybackState else { return String(localized: "Unavailable") }
+        guard state.currentEpisodeURL != nil else { return String(localized: "Idle") }
+        return state.isPlaying ? String(localized: "Playing") : String(localized: "Paused")
     }
 }
 
@@ -296,10 +296,10 @@ private struct WatchPlaybackSourceCard: View {
                             Spacer()
                             Text(status)
                                 .font(.caption2.weight(.semibold))
-                                .foregroundStyle(status == "Unavailable" ? .orange : .white.opacity(0.78))
+                                .foregroundStyle(status == String(localized: "Unavailable") ? .orange : .white.opacity(0.78))
                         }
 
-                        Text(episode?.title ?? (status == "Unavailable" ? "Playback state is unavailable" : "No episode selected"))
+                        Text(episode?.title ?? (status == String(localized: "Unavailable") ? String(localized: "Playback state is unavailable") : String(localized: "No episode selected")))
                             .font(.caption)
                             .foregroundStyle(.white.opacity(0.88))
                             .lineLimit(2)
@@ -331,10 +331,10 @@ private struct WatchSourceIdleView: View {
             WatchAppBackground()
             WatchEmptyState(
                 systemName: source == .local ? "applewatch" : "iphone",
-                title: "\(source.displayName) is idle",
+                title: String(localized: "\(source.displayName) is idle"),
                 detail: source == .local
-                    ? "Choose an episode from Up Next to start playback on Apple Watch."
-                    : "Start playback on the iPhone to control it from this watch."
+                    ? String(localized: "Choose an episode from Up Next to start playback on Apple Watch.")
+                    : String(localized: "Start playback on the iPhone to control it from this watch.")
             ) {}
         }
     }
@@ -395,16 +395,16 @@ private struct WatchPlaylistPage: View {
                     if store.playlist.isEmpty {
                         WatchEmptyState(
                             systemName: "text.line.first.and.arrowtriangle.forward",
-                            title: "\(store.selectedPlaylistTitle) is empty",
-                            detail: "Refresh from the phone to pull in the latest playlist."
+                            title: String(localized: "\(store.selectedPlaylistTitle) is empty"),
+                            detail: String(localized: "Refresh from the phone to pull in the latest playlist.")
                         ) {
                             store.requestSnapshot()
                         }
                     } else if store.visiblePlaylist.isEmpty {
                         WatchEmptyState(
                             systemName: "arrow.down.circle",
-                            title: "Nothing downloaded",
-                            detail: "No episode in \(store.selectedPlaylistTitle) is on the watch yet."
+                            title: String(localized: "Nothing downloaded"),
+                            detail: String(localized: "No episode in \(store.selectedPlaylistTitle) is on the watch yet.")
                         ) {
                             store.showDownloadedOnly = false
                         }
@@ -448,9 +448,9 @@ private struct WatchRemoteStatusCard: View {
     }
 
     private var statusText: String {
-        if store.isPhoneReachable { return "Live" }
-        if store.hasRecentPhonePlaybackState { return "Snapshot" }
-        return "Unavailable"
+        if store.isPhoneReachable { return String(localized: "Live") }
+        if store.hasRecentPhonePlaybackState { return String(localized: "Snapshot") }
+        return String(localized: "Unavailable")
     }
 
     private var statusColor: Color {
@@ -787,7 +787,7 @@ private struct WatchPlaylistCard: View {
                     }
                     /*
                     WatchInfoPill(
-                        text: store.isDownloaded(episode) ? "On Watch" : (episode.phoneHasLocalFile ? "Sync Ready" : "Stream"),
+                        text: store.isDownloaded(episode) ? String(localized: "On Watch") : (episode.phoneHasLocalFile ? String(localized: "Sync Ready") : String(localized: "Stream")),
                         accent: store.isDownloaded(episode) ? .teal : .orange
                     )
 
@@ -831,8 +831,8 @@ private struct WatchInboxPage: View {
                     if store.inbox.isEmpty {
                         WatchEmptyState(
                             systemName: "tray",
-                            title: "Inbox is empty",
-                            detail: "Refresh from the watch whenever you want the latest feed updates."
+                            title: String(localized: "Inbox is empty"),
+                            detail: String(localized: "Refresh from the watch whenever you want the latest feed updates.")
                         ) {
                             store.refreshInbox()
                         }

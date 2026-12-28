@@ -87,12 +87,12 @@ struct AutoDownloadEpisodeFilterEditor: View {
 
     private var filterSummary: String {
         var activeRules: [String] = []
-        if includeKeywords.isEmpty == false { activeRules.append("include: \(includeKeywords)") }
-        if excludeKeywords.isEmpty == false { activeRules.append("exclude: \(excludeKeywords)") }
-        if minimumDuration.isEmpty == false { activeRules.append("at least \(minimumDuration)s") }
-        if maximumDuration.isEmpty == false { activeRules.append("at most \(maximumDuration)s") }
-        if maximumAgeDays.isEmpty == false { activeRules.append("published within \(maximumAgeDays) days") }
-        if episodeTypes.isEmpty == false { activeRules.append("type: \(episodeTypes.sorted().joined(separator: ", "))") }
-        return activeRules.isEmpty ? "No extra eligibility filters are active." : "Automatic downloads use: \(activeRules.joined(separator: " · "))."
+        if includeKeywords.isEmpty == false { activeRules.append(String(localized: "include: \(includeKeywords)")) }
+        if excludeKeywords.isEmpty == false { activeRules.append(String(localized: "exclude: \(excludeKeywords)")) }
+        if minimumDuration.isEmpty == false { activeRules.append(String(localized: "at least \(minimumDuration) s")) }
+        if maximumDuration.isEmpty == false { activeRules.append(String(localized: "at most \(maximumDuration) s")) }
+        if maximumAgeDays.isEmpty == false { activeRules.append(String(localized: "published within \(maximumAgeDays) days")) }
+        if episodeTypes.isEmpty == false { activeRules.append(String(localized: "type: \(episodeTypes.sorted().joined(separator: ", "))")) }
+        return activeRules.isEmpty ? String(localized: "No extra eligibility filters are active.") : String(localized: "Automatic downloads use: \(activeRules.joined(separator: " · ")).")
     }
 }

@@ -293,7 +293,7 @@ struct EpisodeAIGenerationControl: View {
     }
 
     private func percentage(_ progress: Double) -> String {
-        "\(Int((progress * 100).rounded())) percent"
+        String(localized: "\(Int((progress * 100).rounded())) percent")
     }
 }
 

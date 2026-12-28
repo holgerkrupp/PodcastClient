@@ -158,65 +158,65 @@ enum TopPodcastShareBackground: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .current:
-            return "Boring"
+            return String(localized: "Boring")
         case .coverWall:
-            return "Podcast Cover Wall"
+            return String(localized: "Podcast Cover Wall")
         case .stripes:
-            return "Rainbow"
+            return String(localized: "Rainbow")
         case .rainbowGradient:
-            return "45 Gradient"
+            return String(localized: "45 Gradient")
         case .white:
-            return "White"
+            return String(localized: "White")
         case .black:
-            return "Black"
+            return String(localized: "Black")
         case .january:
-            return "January"
+            return String(localized: "January")
         case .february:
-            return "February"
+            return String(localized: "February")
         case .march:
-            return "March"
+            return String(localized: "March")
         case .april:
-            return "April"
+            return String(localized: "April")
         case .may:
-            return "May"
+            return String(localized: "May")
         case .june:
-            return "June"
+            return String(localized: "June")
         case .july:
-            return "July"
+            return String(localized: "July")
         case .august:
-            return "August"
+            return String(localized: "August")
         case .september:
-            return "September"
+            return String(localized: "September")
         case .october:
-            return "October"
+            return String(localized: "October")
         case .november:
-            return "November"
+            return String(localized: "November")
         case .december:
-            return "December"
+            return String(localized: "December")
         case .newYear:
-            return "New Year"
+            return String(localized: "New Year")
         case .carnival:
-            return "Carnival"
+            return String(localized: "Carnival")
         case .christmas:
-            return "Christmas"
+            return String(localized: "Christmas")
         case .easter:
-            return "Easter"
+            return String(localized: "Easter")
         case .ramadan:
-            return "Ramadan"
+            return String(localized: "Ramadan")
         case .eidAlFitr:
-            return "Eid al-Fitr"
+            return String(localized: "Eid al-Fitr")
         case .hanukkah:
-            return "Hanukkah"
+            return String(localized: "Hanukkah")
         case .holi:
-            return "Holi"
+            return String(localized: "Holi")
         case .diwali:
-            return "Diwali"
+            return String(localized: "Diwali")
         case .lunarNewYear:
-            return "Lunar New Year"
+            return String(localized: "Lunar New Year")
         case .midsummer:
-            return "Midsummer"
+            return String(localized: "Midsummer")
         case .halloween:
-            return "Halloween"
+            return String(localized: "Halloween")
         }
     }
 
@@ -361,25 +361,25 @@ enum TopPodcastShareDesign: CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .podium:
-            return "Podium Top 3"
+            return String(localized: "Podium Top 3")
         case .billboard:
-            return "Billboard Top 10"
+            return String(localized: "Billboard Top 10")
         case .coverGrid:
-            return "Cover Grid"
+            return String(localized: "Cover Grid")
         case .coverCollage:
-            return "Cover Collage"
+            return String(localized: "Cover Collage")
         case .coverCloud:
-            return "Cover Cloud"
+            return String(localized: "Cover Cloud")
         case .horizontalBars:
-            return "Playtime Bars"
+            return String(localized: "Playtime Bars")
         case .pieChart:
-            return "Playtime Pie"
+            return String(localized: "Playtime Pie")
         case .statistics:
-            return "Stats Wrapped"
+            return String(localized: "Stats Wrapped")
         case .calendar:
-            return "Calendar"
+            return String(localized: "Calendar")
         case .yearCalendar:
-            return "Year Calendar"
+            return String(localized: "Year Calendar")
         }
     }
 

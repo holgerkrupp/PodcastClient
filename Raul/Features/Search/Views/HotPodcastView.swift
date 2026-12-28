@@ -50,7 +50,7 @@ struct HotPodcastView: View {
                     ContentUnavailableView(
                         "Hot Podcasts Unavailable",
                         systemImage: "flame",
-                        description: Text(viewModel.hotErrorMessage ?? "No podcasts are available for this region.")
+                        description: Text(viewModel.hotErrorMessage ?? String(localized: "No podcasts are available for this region."))
                     )
                     Button("Retry") {
                         Task { await viewModel.loadHotPodcasts() }

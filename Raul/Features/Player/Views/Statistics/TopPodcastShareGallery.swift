@@ -27,8 +27,8 @@ struct TopPodcastShareGalleryView: View {
     @State private var previewRenderCount = 0
     @State private var renderCompletedUnitCount = 0
     @State private var renderTotalUnitCount = 0
-    @State private var renderProgressMessage = "Preparing share pictures"
-    @State private var shareTitle = "My Podcasts"
+    @State private var renderProgressMessage = String(localized: "Preparing share pictures")
+    @State private var shareTitle = String(localized: "My Podcasts")
     @State private var selectedBackground: TopPodcastShareBackground = .current
     @State private var selectedVideoSize = TopPodcastShareAspect.defaultVideoSize
     @State private var usesMonthlyMiniMonthBackgrounds = false
@@ -41,7 +41,7 @@ struct TopPodcastShareGalleryView: View {
 
     private var effectiveShareTitle: String {
         let trimmed = shareTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? "My Podcasts" : trimmed
+        return trimmed.isEmpty ? String(localized: "My Podcasts") : trimmed
     }
 
     private var renderSignature: String {
@@ -234,7 +234,7 @@ struct TopPodcastShareGalleryView: View {
             previewRenderCount = 0
             renderCompletedUnitCount = 0
             renderTotalUnitCount = 0
-            renderProgressMessage = "Preparing share pictures"
+            renderProgressMessage = String(localized: "Preparing share pictures")
             return
         }
 
@@ -268,14 +268,14 @@ struct TopPodcastShareGalleryView: View {
         previewRenderCount = neededDesigns.count
         renderCompletedUnitCount = 0
         renderTotalUnitCount = setupUnitCount + sourceRollups.count + timelineRollups.count + neededDesigns.count
-        renderProgressMessage = "Preparing share pictures"
+        renderProgressMessage = String(localized: "Preparing share pictures")
         isRendering = true
         await Task.yield()
 
         renderCompletedUnitCount = setupUnitCount
         renderProgressMessage = sourceRollups.isEmpty
-            ? "Preparing timeline data"
-            : "Loading podcast artwork"
+            ? String(localized: "Preparing timeline data")
+            : String(localized: "Loading podcast artwork")
 
         let items = await topPodcastShareItems(from: sourceRollups) { completedCount in
             renderCompletedUnitCount = itemUnitOffset + completedCount
@@ -283,14 +283,14 @@ struct TopPodcastShareGalleryView: View {
         loadedShareItems = items
         renderCompletedUnitCount = timelineUnitOffset
         renderProgressMessage = timelineRollups.isEmpty
-            ? "Rendering share pictures"
-            : "Loading timeline artwork"
+            ? String(localized: "Rendering share pictures")
+            : String(localized: "Loading timeline artwork")
 
         let timelineEntries = await topPodcastShareTimelineEntries(from: timelineRollups) { completedCount in
             renderCompletedUnitCount = timelineUnitOffset + completedCount
         }
         renderCompletedUnitCount = imageUnitOffset
-        renderProgressMessage = "Rendering 0 of \(previewRenderCount) share pictures"
+        renderProgressMessage = String(localized: "Rendering 0 of \(previewRenderCount) share pictures")
 
         let totalListeningSeconds = rollups.reduce(0) { $0 + $1.totalSeconds }
 
@@ -317,7 +317,7 @@ struct TopPodcastShareGalleryView: View {
             renderedImages = images
             renderedPreviewCount += 1
             renderCompletedUnitCount = imageUnitOffset + renderedPreviewCount
-            renderProgressMessage = "Rendering \(renderedPreviewCount) of \(previewRenderCount) share pictures"
+            renderProgressMessage = String(localized: "Rendering \(renderedPreviewCount) of \(previewRenderCount) share pictures")
             await Task.yield()
         }
 
@@ -351,7 +351,7 @@ private struct TopPodcastShareCustomizeView: View {
                 TextField("Title", text: $title)
 
                 Button("Reset to Default") {
-                    title = "My Podcasts"
+                    title = String(localized: "My Podcasts")
                 }
             } header: {
                 Text("Share Picture Title")
@@ -504,7 +504,7 @@ private struct TopPodcastSharePreviewTile: View {
     let shareAction: () -> Void
 
     private var accessibilityLabelText: String {
-        isSelected ? "Deselect \(design.title)" : "Select \(design.title)"
+        isSelected ? String(localized: "Deselect \(design.title)") : String(localized: "Select \(design.title)")
     }
 
     private func shareIfImageIsReady() {

@@ -494,13 +494,13 @@ class Player {
 
         var label: String {
             switch self {
-            case .connecting: "Connecting"
-            case .live: "Live"
-            case .buffering: "Buffering"
-            case .paused: "Paused"
-            case .ended: "Ended"
-            case .failed: "Playback failed"
-            case .unsupported: "Unsupported stream"
+            case .connecting: String(localized: "Connecting")
+            case .live: String(localized: "Live")
+            case .buffering: String(localized: "Buffering")
+            case .paused: String(localized: "Paused")
+            case .ended: String(localized: "Ended")
+            case .failed: String(localized: "Playback failed")
+            case .unsupported: String(localized: "Unsupported stream")
             }
         }
     }
@@ -715,9 +715,9 @@ class Player {
         case .duration(let duration):
             return Duration.seconds(duration).formatted(.units(width: .wide))
         case .episode:
-            return "End of episode"
+            return String(localized: "End of episode")
         case .chapter(let reference):
-            return "End of \(reference.title)"
+            return String(localized: "End of \(reference.title)")
         case nil:
             return nil
         }
@@ -4236,17 +4236,17 @@ class Player {
 
     private func installLiveStreamSource(at index: Int) async {
         guard liveStreamSources.indices.contains(index) else {
-            livePlaybackState = .failed("No playable live source is available")
+            livePlaybackState = .failed(String(localized: "No playable live source is available"))
             return
         }
         liveStreamSourceIndex = index
         let source = liveStreamSources[index]
         guard source.url.scheme?.lowercased() == "http" || source.url.scheme?.lowercased() == "https" else {
-            await tryNextLiveStreamSource(after: index, error: "Unsupported live stream URL")
+            await tryNextLiveStreamSource(after: index, error: String(localized: "Unsupported live stream URL"))
             return
         }
         guard let protectedURL = try? PodcastNetworkPrivacyPolicy.wireURL(for: source.url, purpose: .audio) else {
-            await tryNextLiveStreamSource(after: index, error: "This tracking link cannot be opened safely. Use the original stream link.")
+            await tryNextLiveStreamSource(after: index, error: String(localized: "This tracking link cannot be opened safely. Use the original stream link."))
             return
         }
 
@@ -4268,7 +4268,7 @@ class Player {
                 case .failed:
                     await self.tryNextLiveStreamSource(
                         after: index,
-                        error: item.error?.localizedDescription ?? "The live stream failed"
+                        error: item.error?.localizedDescription ?? String(localized: "The live stream failed")
                     )
                 case .unknown:
                     break

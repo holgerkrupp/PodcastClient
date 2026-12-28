@@ -1079,7 +1079,7 @@ private struct PodcastShareShortcutRenderer {
         let statRollups: [TopPodcastShareTimelineRollup] = try listeningStats(in: range, context: context).compactMap { stat -> TopPodcastShareTimelineRollup? in
             guard let date = stat.startOfHour, let totalSeconds = stat.totalSeconds, totalSeconds > 0 else { return nil }
             let feed = stat.podcastFeed
-            let name = stat.podcastName ?? "Unknown Podcast"
+            let name = stat.podcastName ?? String(localized: "Unknown Podcast")
             return TopPodcastShareTimelineRollup(
                 date: date,
                 podcastName: name,
@@ -1101,7 +1101,7 @@ private struct PodcastShareShortcutRenderer {
             }
 
             let feed = summary.podcastFeed
-            let name = summary.podcastName ?? "Unknown Podcast"
+            let name = summary.podcastName ?? String(localized: "Unknown Podcast")
             return TopPodcastShareTimelineRollup(
                 date: date,
                 podcastName: name,
@@ -1151,7 +1151,7 @@ private struct PodcastShareShortcutRenderer {
             }
 
             let feed = summary.podcastFeed
-            let name = summary.podcastName ?? "Unknown Podcast"
+            let name = summary.podcastName ?? String(localized: "Unknown Podcast")
             return TopPodcastShareTimelineRollup(
                 date: date,
                 podcastName: name,
@@ -1189,7 +1189,7 @@ private struct PodcastShareShortcutRenderer {
             let totalSeconds = summary.totalSeconds ?? 0
             guard totalSeconds > 0 else { return nil }
             let feed = summary.podcastFeed
-            let name = summary.podcastName ?? "Unknown Podcast"
+            let name = summary.podcastName ?? String(localized: "Unknown Podcast")
             let key = feed?.absoluteString ?? name
             return (key, feed, name, totalSeconds)
         }, by: \.0)
@@ -1216,7 +1216,7 @@ private struct PodcastShareShortcutRenderer {
             let totalSeconds = stat.totalSeconds ?? 0
             guard totalSeconds > 0 else { return nil }
             let feed = stat.podcastFeed
-            let name = stat.podcastName ?? "Unknown Podcast"
+            let name = stat.podcastName ?? String(localized: "Unknown Podcast")
             let key = feed?.absoluteString ?? name
             return (key, feed, name, totalSeconds)
         }, by: \.0)
@@ -1250,7 +1250,7 @@ private struct PodcastShareShortcutRenderer {
         return TopPodcastShareStats(
             title: sharePeriodLabel(for: start, period: period),
             dateRangeLabel: period == .forever ? historyDateRangeLabel(in: start..<end, context: context) : dateRangeLabel(start: start, end: end),
-            topPodcastName: topPodcast?.podcastName ?? "No data yet",
+            topPodcastName: topPodcast?.podcastName ?? String(localized: "No data yet"),
             topPodcastListeningTime: topPodcast.map { formatDuration($0.totalSeconds) } ?? "0m",
             totalListeningTime: formatDuration(rollups.reduce(0) { $0 + $1.totalSeconds }),
             podcastCount: rollups.count,
@@ -1276,7 +1276,7 @@ private struct PodcastShareShortcutRenderer {
             values.reduce(0) { $0 + ($1.totalSeconds ?? 0) }
         }
         guard let busiest = totals.max(by: { $0.value < $1.value }), busiest.value > 0 else {
-            return "No data yet"
+            return String(localized: "No data yet")
         }
 
         let formatter = DateFormatter()
@@ -1284,7 +1284,7 @@ private struct PodcastShareShortcutRenderer {
         formatter.calendar = calendar
         let symbols = formatter.weekdaySymbols ?? []
         let symbolIndex = busiest.key - 1
-        guard symbols.indices.contains(symbolIndex) else { return "No data yet" }
+        guard symbols.indices.contains(symbolIndex) else { return String(localized: "No data yet") }
         return symbols[symbolIndex]
     }
 
@@ -1296,7 +1296,7 @@ private struct PodcastShareShortcutRenderer {
             values.reduce(0) { $0 + ($1.totalSeconds ?? 0) }
         }
         guard let busiest = totals.max(by: { $0.value < $1.value }), busiest.value > 0 else {
-            return "No data yet"
+            return String(localized: "No data yet")
         }
 
         var components = DateComponents()
@@ -1372,13 +1372,13 @@ private struct PodcastShareShortcutRenderer {
         case .year:
             return localizedYearString(for: date)
         case .forever:
-            return "Forever"
+            return String(localized: "Forever")
         }
     }
 
     private func dateRangeLabel(start: Date, end: Date) -> String {
         if start == .distantPast {
-            return "All time"
+            return String(localized: "All time")
         }
         let inclusiveEnd = calendar.date(byAdding: .day, value: -1, to: end) ?? end
         let cappedEnd = min(inclusiveEnd, calendar.startOfDay(for: Date()))
@@ -1426,7 +1426,7 @@ private struct PodcastShareShortcutRenderer {
         preciseEnds.append(contentsOf: sessions.compactMap { $0.endTime ?? $0.startTime })
 
         guard let start = preciseStarts.min() ?? summaryStarts.min() else {
-            return "All time"
+            return String(localized: "All time")
         }
         let end = preciseEnds.max() ?? summaryEnds.max() ?? start
         return dateRangeLabel(start: start, end: min(end, calendar.startOfDay(for: Date())))
@@ -1479,7 +1479,7 @@ func preparedIntentModelContainer() async throws -> ModelContainer {
     let manager = ModelContainerManager.shared
     guard let container = await manager.prepareContainerForExternalEntryPoint() else {
         throw IntentModelContainerError.unavailable(
-            manager.initializationError ?? "The podcast library could not be opened."
+            manager.initializationError ?? String(localized: "The podcast library could not be opened.")
         )
     }
     return container
@@ -1525,9 +1525,9 @@ private enum PodcastShareShortcutError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .noListeningHistory:
-            return "No listening history is available for the selected period and design."
+            return String(localized: "No listening history is available for the selected period and design.")
         case .renderFailed:
-            return "The podcast share image could not be rendered."
+            return String(localized: "The podcast share image could not be rendered.")
         }
     }
 }

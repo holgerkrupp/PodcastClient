@@ -250,7 +250,7 @@ class AITranscripts {
     
     func transcribe() async throws -> [TimedResult]?{
         try Task.checkCancellation()
-        await reportProgress(0.02, status: "Preparing audio…")
+        await reportProgress(0.02, status: String(localized: "Preparing audio…"))
        
         guard let audioFile = try? AVAudioFile(forReading: url) else {
             setupFailure = .unreadableAudio
@@ -281,7 +281,7 @@ class AITranscripts {
         
         print("normalized:", locale.identifier(.bcp47))
         
-        await reportProgress(0.05, status: "Checking speech model…")
+        await reportProgress(0.05, status: String(localized: "Checking speech model…"))
         if allowModelDownload {
             do {
                 try await ensureModel(transcriber: transcriber, locale: locale)
@@ -301,7 +301,7 @@ class AITranscripts {
         }
         try Task.checkCancellation()
         print("model ensured")
-        await reportProgress(0.1, status: "Starting transcription…")
+        await reportProgress(0.1, status: String(localized: "Starting transcription…"))
 
          let isInstalled = await installed(locale: locale)
         AppDiagnostics.log("transcription_language_model requested=\(locale.identifier(.bcp47)) resolved=\(locale.identifier(.bcp47)) model_installed=\(isInstalled) failure=none")
@@ -409,7 +409,7 @@ class AITranscripts {
         }
         print("4")
         try Task.checkCancellation()
-        await reportProgress(0.92, status: "Finalizing transcript…")
+        await reportProgress(0.92, status: String(localized: "Finalizing transcript…"))
         let transcription = try await transcriptionFuture
         checkpoint?.remove()
 
@@ -590,7 +590,7 @@ class AITranscripts {
             throw NSError(
                 domain: "AITranscripts",
                 code: -10,
-                userInfo: [NSLocalizedDescriptionKey: "Could not allocate audio conversion buffer."]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "Could not allocate audio conversion buffer.")]
             )
         }
 
@@ -610,7 +610,7 @@ class AITranscripts {
             throw NSError(
                 domain: "AITranscripts",
                 code: -11,
-                userInfo: [NSLocalizedDescriptionKey: "Audio format conversion failed."]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "Audio format conversion failed.")]
             )
         }
         return outputBuffer
@@ -628,7 +628,7 @@ class AITranscripts {
                 return
             } else {
                 print("need to download \(locale.identifier) support")
-                await reportProgress(0.08, status: "Downloading language model…")
+                await reportProgress(0.08, status: String(localized: "Downloading language model…"))
                 try await downloadIfNeeded(for: transcriber)
             }
         }
@@ -687,12 +687,12 @@ class AITranscripts {
 
     private static func progressUpdate(resultEnd: CMTime, audioDuration: Double) -> (progress: Double, status: String) {
         guard audioDuration > 0 else {
-            return (0.55, "Transcribing audio…")
+            return (0.55, String(localized: "Transcribing audio…"))
         }
 
         let endSeconds = CMTimeGetSeconds(resultEnd)
         guard endSeconds.isFinite else {
-            return (0.55, "Transcribing audio…")
+            return (0.55, String(localized: "Transcribing audio…"))
         }
 
         let fraction = min(max(endSeconds / audioDuration, 0), 1)

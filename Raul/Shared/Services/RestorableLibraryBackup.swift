@@ -53,17 +53,17 @@ enum RestorableLibraryBackupError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .sourceUnavailable(let name):
-            "The \(name) database is unavailable, so a complete backup could not be created."
+            String(localized: "The \(name) database is unavailable, so a complete backup could not be created.")
         case .invalidPackage:
-            "This is not a valid Up Next backup. No data was changed."
+            String(localized: "This is not a valid Up Next backup. No data was changed.")
         case .unsupportedVersion(let version):
-            "This Up Next backup uses an unsupported format version (\(version))."
+            String(localized: "This Up Next backup uses an unsupported format version (\(version)).")
         case .checksumMismatch(let name):
-            "The \(name) file in this backup is incomplete or has changed. No data was changed."
+            String(localized: "The \(name) file in this backup is incomplete or has changed. No data was changed.")
         case .invalidDatabase(let name):
-            "The \(name) database in this backup is damaged. No data was changed."
+            String(localized: "The \(name) database in this backup is damaged. No data was changed.")
         case .sqlite:
-            "The database could not be safely copied for this backup. No data was changed."
+            String(localized: "The database could not be safely copied for this backup. No data was changed.")
         }
     }
 }
@@ -129,18 +129,18 @@ enum RestorableLibraryBackupArchive {
                 createdAt: .now,
                 files: files,
                 includes: [
-                    "Subscriptions, podcasts and episode library data",
-                    "Queue and playlist definitions and ordering",
-                    "Playback progress, bookmarks and listening history",
-                    "Local chapter edits and transcript data",
-                    "Podcast and episode preferences stored in the databases",
-                    "Personal collections, memberships and subscription automation definitions"
+                    String(localized: "Subscriptions, podcasts and episode library data"),
+                    String(localized: "Queue and playlist definitions and ordering"),
+                    String(localized: "Playback progress, bookmarks and listening history"),
+                    String(localized: "Local chapter edits and transcript data"),
+                    String(localized: "Podcast and episode preferences stored in the databases"),
+                    String(localized: "Personal collections, memberships and subscription automation definitions")
                 ],
                 excludes: [
-                    "Downloaded and imported media files",
-                    "Private feed credentials stored in Keychain",
-                    "App preferences stored outside the databases",
-                    "Historical migration and recovery databases"
+                    String(localized: "Downloaded and imported media files"),
+                    String(localized: "Private feed credentials stored in Keychain"),
+                    String(localized: "App preferences stored outside the databases"),
+                    String(localized: "Historical migration and recovery databases")
                 ]
             )
             let encoder = JSONEncoder()

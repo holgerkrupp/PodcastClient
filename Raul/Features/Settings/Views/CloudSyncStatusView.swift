@@ -350,20 +350,20 @@ struct CloudSyncStatusDetailView: View {
         var errors: [(String, Error)] = []
 
         if let error = syncMonitor.setupError {
-            errors.append(("Setup Error", error))
+            errors.append((String(localized: "Setup Error"), error))
         }
         if let error = syncMonitor.importError {
-            errors.append(("Download Error", error))
+            errors.append((String(localized: "Download Error"), error))
         }
         if let error = syncMonitor.exportError {
-            errors.append(("Upload Error", error))
+            errors.append((String(localized: "Upload Error"), error))
         }
         if errors.isEmpty, let error = syncMonitor.lastSyncError,
            CloudKitFailureAnalyzer.isSystemDeferral(error) == false {
-            errors.append(("Last Reported Error", error))
+            errors.append((String(localized: "Last Reported Error"), error))
         }
         if let error = syncMonitor.iCloudAccountStatusError {
-            errors.append(("Account Status Error", error))
+            errors.append((String(localized: "Account Status Error"), error))
         }
 
         return errors
@@ -610,32 +610,32 @@ struct CloudSyncStatusDetailView: View {
     private var networkDescription: String {
         switch syncMonitor.isNetworkAvailable {
         case true:
-            return "Available"
+            return String(localized: "Available")
         case false:
-            return "Unavailable"
+            return String(localized: "Unavailable")
         case nil:
-            return "Checking"
+            return String(localized: "Checking")
         }
     }
 
     private var accountDescription: String {
         guard let status = accountStatus else {
-            return "Checking"
+            return String(localized: "Checking")
         }
 
         switch status {
         case .available:
-            return "Available"
+            return String(localized: "Available")
         case .noAccount:
-            return "No Account"
+            return String(localized: "No Account")
         case .restricted:
-            return "Restricted"
+            return String(localized: "Restricted")
         case .couldNotDetermine:
-            return "Could Not Determine"
+            return String(localized: "Could Not Determine")
         case .temporarilyUnavailable:
-            return "Temporarily Unavailable"
+            return String(localized: "Temporarily Unavailable")
         @unknown default:
-            return "Unknown"
+            return String(localized: "Unknown")
         }
     }
 }
@@ -645,16 +645,16 @@ private struct StoreCloudKitDiagnosticRow: View {
     var expanded = false
 
     private var statusText: String {
-        guard diagnostic.isAttached else { return "Not attached" }
+        guard diagnostic.isAttached else { return String(localized: "Not attached") }
         switch diagnostic.importStatus {
-        case .notObserved: return "No import event observed"
-        case .syncing: return "Syncing…"
-        case .complete: return "Import complete"
+        case .notObserved: return String(localized: "No import event observed")
+        case .syncing: return String(localized: "Syncing…")
+        case .complete: return String(localized: "Import complete")
         case .failed:
             if let code = diagnostic.lastImportErrorCode {
-                return "Failed (error \(code))"
+                return String(localized: "Failed (error \(code))")
             }
-            return "Failed"
+            return String(localized: "Failed")
         }
     }
 
@@ -853,16 +853,16 @@ private extension SyncMonitor.SyncState {
     var detailedDescription: String {
         switch self {
         case .notStarted:
-            return "CloudKit has not reported this event during the current app session."
+            return String(localized: "CloudKit has not reported this event during the current app session.")
         case .inProgress(let started):
-            return "Started \(started.formatted(date: .abbreviated, time: .standard))."
+            return String(localized: "Started \(started.formatted(date: .abbreviated, time: .standard)).")
         case .succeeded(_, let ended):
-            return "Completed \(ended.formatted(date: .abbreviated, time: .standard))."
+            return String(localized: "Completed \(ended.formatted(date: .abbreviated, time: .standard)).")
         case .failed(_, let ended, let error):
             if let error {
-                return "Failed \(ended.formatted(date: .abbreviated, time: .standard)): \(error.localizedDescription)"
+                return String(localized: "Failed \(ended.formatted(date: .abbreviated, time: .standard)): \(error.localizedDescription)")
             }
-            return "Failed \(ended.formatted(date: .abbreviated, time: .standard))."
+            return String(localized: "Failed \(ended.formatted(date: .abbreviated, time: .standard)).")
         }
     }
 

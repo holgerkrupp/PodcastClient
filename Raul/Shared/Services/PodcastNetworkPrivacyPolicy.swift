@@ -44,12 +44,12 @@ enum PodcastNetworkPrivacyPolicy {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
               let host = url.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) else {
-            return Decision(url: url, outcome: .blocked, purpose: purpose, ruleVersion: ruleVersion, failureMessage: "This network address is invalid or uses an unsupported scheme.")
+            return Decision(url: url, outcome: .blocked, purpose: purpose, ruleVersion: ruleVersion, failureMessage: String(localized: "This network address is invalid or uses an unsupported scheme."))
         }
 
         if enabled && (host == "op3.dev" || host == "www.op3.dev") {
             guard let unwrapped = unwrapOP3(url, depth: 0) else {
-                return Decision(url: url, outcome: .blocked, purpose: purpose, ruleVersion: ruleVersion, failureMessage: "This OP3 tracking link could not be safely opened. Use the original podcast link.")
+                return Decision(url: url, outcome: .blocked, purpose: purpose, ruleVersion: ruleVersion, failureMessage: String(localized: "This OP3 tracking link could not be safely opened. Use the original podcast link."))
             }
             let nested = prepare(unwrapped, purpose: purpose, enabled: enabled)
             guard nested.outcome != .blocked else { return nested }
@@ -66,7 +66,7 @@ enum PodcastNetworkPrivacyPolicy {
                     outcome: .blocked,
                     purpose: purpose,
                     ruleVersion: ruleVersion,
-                    failureMessage: "This Podtrac link has no safely identifiable HTTPS publisher address. Use the publisher's original episode link or turn off network tracking protection."
+                    failureMessage: String(localized: "This Podtrac link has no safely identifiable HTTPS publisher address. Use the publisher's original episode link or turn off network tracking protection.")
                 )
             }
             let publisherDecision = prepare(publisherURL, purpose: purpose, enabled: enabled)

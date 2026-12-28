@@ -41,7 +41,7 @@ struct PodcastRowPresentation {
         let safeIdentity = Self.cacheIdentity(for: identity)
         self.identity = safeIdentity
         self.title = Self.safeText(Self.safeTitle(title, feedURL: feedURL), feedURL: feedURL)
-            ?? "New Podcast"
+            ?? String(localized: "New Podcast")
         self.author = Self.safeText(author, feedURL: feedURL)
         self.context = Self.safeText(context, feedURL: feedURL)
         self.summary = summary.flatMap {
@@ -65,7 +65,7 @@ struct PodcastRowPresentation {
     private static func safeTitle(_ title: String, feedURL: URL?) -> String {
         let candidate = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard candidate.isEmpty == false else {
-            return feedURL.map(Self.safeFeedURLTitle) ?? "New Podcast"
+            return feedURL.map(Self.safeFeedURLTitle) ?? String(localized: "New Podcast")
         }
 
         if let candidateURL = URL(string: candidate), candidateURL.isLikelyPrivatePodcastURL {
@@ -387,8 +387,8 @@ struct PodcastRowContentView: View {
 private extension PodcastRowPresentation.Status {
     var title: String {
         switch self {
-        case .subscribed: "Subscribed"
-        case .notSubscribed: "Not Subscribed"
+        case .subscribed: String(localized: "Subscribed")
+        case .notSubscribed: String(localized: "Not Subscribed")
         }
     }
 

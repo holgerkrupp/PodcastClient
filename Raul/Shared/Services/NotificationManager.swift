@@ -40,11 +40,11 @@ enum NotificationSchedulingError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .denied:
-            return "Notifications are disabled for Raul."
+            return String(localized: "Notifications are disabled for Up Next.")
         case .invalidDate:
-            return "The live event start time has already passed."
+            return String(localized: "The live event start time has already passed.")
         case .liveNotificationsDisabled:
-            return "Live event notifications are turned off in settings."
+            return String(localized: "Live event notifications are turned off in settings.")
         }
     }
 }
@@ -326,7 +326,7 @@ actor NotificationManager {
             try? await scheduleNotification(
                 identifier: request.identifier,
                 title: podcastTitle,
-                body: "\(item.title) starts now.",
+                body: String(localized: "\(item.title) starts now."),
                 date: start,
                 userInfo: [
                     "podcastFeed": podcastFeed.absoluteString,

@@ -12,7 +12,7 @@ enum PlaylistCompletionError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .playbackPlaylistUnavailable:
-            return "The playback playlist is unavailable."
+            return String(localized: "The playback playlist is unavailable.")
         }
     }
 }
@@ -629,7 +629,7 @@ actor PlaylistModelActor {
         guard let playlist = try fetchPlaylist() else {
             return QueueProjection(
                 playlistID: playlistID,
-                playlistTitle: Playlist.defaultQueueDisplayName,
+                playlistTitle: Playlist.localizedQueueName,
                 isSmartPlaylist: false,
                 entries: []
             )
@@ -673,7 +673,7 @@ actor PlaylistModelActor {
             throw NSError(
                 domain: "PlaylistModelActor",
                 code: 404,
-                userInfo: [NSLocalizedDescriptionKey: "Episode is no longer available"]
+                userInfo: [NSLocalizedDescriptionKey: String(localized: "Episode is no longer available")]
             )
         }
         guard try containsEpisodeURL(episodeURL) == false else { return false }

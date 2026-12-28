@@ -197,14 +197,14 @@ actor TranscriptionManager {
 
         let episodeActor = EpisodeActor(modelContainer: container)
         guard let snapshot = await episodeActor.transcriptionSnapshot(for: episodeURL) else {
-            await finish(episodeURL: episodeURL, error: "Missing local file.")
+            await finish(episodeURL: episodeURL, error: String(localized: "Missing local file."))
             return nil
         }
         episodeSnapshots[episodeURL] = snapshot
 
         let uiItem = await MainActor.run { () -> TranscriptionItem in
             let item = TranscriptionItem(episodeURL: episodeURL, sourceURL: snapshot.localFile)
-            item.setState(.queued, progress: 0.0, status: "Queued")
+            item.setState(.queued, progress: 0.0, status: String(localized: "Queued"))
             return item
         }
 
@@ -265,7 +265,7 @@ actor TranscriptionManager {
                     throw CancellationError()
                 }
                 await MainActor.run {
-                    uiItem.setState(.preparingModel, progress: 0.02, status: "Preparing model…")
+                    uiItem.setState(.preparingModel, progress: 0.02, status: String(localized: "Preparing model…"))
                 }
 
                 let settingsActor = PodcastSettingsModelActor(modelContainer: container)
@@ -303,14 +303,14 @@ actor TranscriptionManager {
                 let results = try await transcriber.transcribe()
 
                 await MainActor.run {
-                    uiItem.setState(.saving, progress: 0.95, status: "Saving transcript…")
+                    uiItem.setState(.saving, progress: 0.95, status: String(localized: "Saving transcript…"))
                 }
 
                 guard let results, results.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
                     throw NSError(
                         domain: "TranscriptionManager",
                         code: -1,
-                        userInfo: [NSLocalizedDescriptionKey: "The transcription finished without transcript data."]
+                        userInfo: [NSLocalizedDescriptionKey: String(localized: "The transcription finished without transcript data.")]
                     )
                 }
                 try Task.checkCancellation()
@@ -336,7 +336,7 @@ actor TranscriptionManager {
                    finalMediaValues?.fileSize != nil, finalMediaValues?.contentModificationDate != nil,
                    !sameMedia {
                     throw NSError(domain: "TranscriptionManager", code: -1,
-                                  userInfo: [NSLocalizedDescriptionKey: "The downloaded audio changed during transcription."])
+                                  userInfo: [NSLocalizedDescriptionKey: String(localized: "The downloaded audio changed during transcription.")])
                 }
 
                 // Persist the transcript first. Chapter generation is optional enrichment
@@ -344,7 +344,7 @@ actor TranscriptionManager {
                 // of this critical path makes the transcript available as soon as it is
                 // written instead of leaving the UI stuck at "Saving transcript…".
                 await MainActor.run {
-                    uiItem.setState(.saving, progress: 0.96, status: "Writing transcript…")
+                    uiItem.setState(.saving, progress: 0.96, status: String(localized: "Writing transcript…"))
                 }
                 try Task.checkCancellation()
                 let lines = results.compactMap { result -> TranscriptLineSnapshot? in
@@ -363,13 +363,13 @@ actor TranscriptionManager {
                 // A single unusable result is dropped. It must not cost the whole transcript.
                 guard !lines.isEmpty else {
                     throw NSError(domain: "TranscriptionManager", code: -1,
-                                  userInfo: [NSLocalizedDescriptionKey: "The transcription finished without transcript data."])
+                                  userInfo: [NSLocalizedDescriptionKey: String(localized: "The transcription finished without transcript data.")])
                 }
                 try await episodeActor.setGeneratedTranscript(for: episodeURL, lines: lines)
                 await episodeActor.clearLiveTranscriptDataAfterFullTranscript(for: episodeURL)
                 let finishedAt = Date()
                 await MainActor.run {
-                    uiItem.setState(.saving, progress: 0.98, status: "Saving transcription history…")
+                    uiItem.setState(.saving, progress: 0.98, status: String(localized: "Saving transcription history…"))
                 }
                 try Task.checkCancellation()
                 await episodeActor.saveTranscriptionRecord(
@@ -380,7 +380,7 @@ actor TranscriptionManager {
                 )
 
                 await MainActor.run {
-                    uiItem.setState(.finished, progress: 1.0, status: "Finished")
+                    uiItem.setState(.finished, progress: 1.0, status: String(localized: "Finished"))
                 }
 
                 // The transcript is committed and the item reports finished, so this
@@ -396,7 +396,7 @@ actor TranscriptionManager {
                 }
             } catch is CancellationError {
                 await MainActor.run {
-                    uiItem.setState(.cancelled, status: "Cancelled")
+                    uiItem.setState(.cancelled, status: String(localized: "Cancelled"))
                 }
                 await self.cleanUp(episodeURL: episodeURL)
             } catch {
@@ -471,17 +471,17 @@ actor TranscriptionManager {
 
     func cancelAutomaticTranscriptionsForBackground() async {
         await cancelAutomaticTranscriptions(
-            status: "Deferred until app is active",
+            status: String(localized: "Deferred until app is active"),
             includingChapterGeneration: true
         )
     }
 
     func cancelAutomaticTranscriptionsForPlayback() async {
-        await cancelAutomaticTranscriptions(status: "Deferred during playback")
+        await cancelAutomaticTranscriptions(status: String(localized: "Deferred during playback"))
     }
 
     func cancelAutomaticTranscriptionsForCloudKitExport() async {
-        await cancelAutomaticTranscriptions(status: "Deferred while cloud sync catches up")
+        await cancelAutomaticTranscriptions(status: String(localized: "Deferred while cloud sync catches up"))
     }
 
     private func cancelAutomaticTranscriptions(

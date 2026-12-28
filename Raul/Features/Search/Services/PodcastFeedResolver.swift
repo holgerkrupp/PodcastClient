@@ -19,21 +19,21 @@ enum PodcastFeedResolverError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unsupportedURL:
-            return "This link is not a supported podcast feed URL."
+            return String(localized: "This link is not a supported podcast feed URL.")
         case .couldNotLoad(let url):
-            return "Could not load \(url.redactedPodcastURLString)."
+            return String(localized: "Could not load \(url.redactedPodcastURLString).")
         case .httpStatus(_, let code, _):
-            return "The feed server returned HTTP \(code)."
+            return String(localized: "The feed server returned HTTP \(code).")
         case .notAPodcastFeed:
-            return "This link did not contain a podcast feed."
+            return String(localized: "This link did not contain a podcast feed.")
         case .unreadableFile:
-            return "The XML file could not be opened."
+            return String(localized: "The XML file could not be opened.")
         case .multipleFeedsInOPML:
-            return "This OPML file contains multiple podcasts. Use Import / Export to review them."
+            return String(localized: "This OPML file contains multiple podcasts. Use Import / Export to review them.")
         case .authenticationRequired:
-            return "This feed requires authentication."
+            return String(localized: "This feed requires authentication.")
         case .bearerAuthenticationRequired:
-            return "This feed requires a bearer token."
+            return String(localized: "This feed requires a bearer token.")
         }
     }
 }

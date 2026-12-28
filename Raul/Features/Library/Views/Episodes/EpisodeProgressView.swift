@@ -27,7 +27,8 @@ struct EpisodeProgressView: View {
         if let remainingTime = projection?.remaining ?? episode.displayRemainingTime,
            remainingTime != (projection?.total ?? episode.duration),
            remainingTime > 0 {
-            return Duration.seconds(remainingTime).formatted(.units(width: .narrow)) + " remaining"
+            let time = Duration.seconds(remainingTime).formatted(.units(width: .narrow))
+            return String(localized: "\(time) remaining")
         }
 
         guard let duration = projection?.total ?? episode.duration, duration > 0 else { return nil }

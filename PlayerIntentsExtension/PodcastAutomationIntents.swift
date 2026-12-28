@@ -123,16 +123,16 @@ struct SleepTimerStatusEntity: AppEntity {
     let chapterTitle: String?
 
     var displayRepresentation: DisplayRepresentation {
-        let title = isActive ? "Sleep Timer Active" : "Sleep Timer Off"
+        let title = isActive ? String(localized: "Sleep Timer Active") : String(localized: "Sleep Timer Off")
         let detail: String
         if stopsAfterChapter {
-            detail = "Stops at end of \(chapterTitle ?? "current chapter")"
+            detail = String(localized: "Stops at end of \(chapterTitle ?? "current chapter")")
         } else if stopsAfterEpisode {
-            detail = "Stops after this episode"
+            detail = String(localized: "Stops after this episode")
         } else if let remainingMinutes {
-            detail = "\(remainingMinutes) minutes remaining"
+            detail = String(localized: "\(remainingMinutes) minutes remaining")
         } else {
-            detail = "Off"
+            detail = String(localized: "Off")
         }
         return DisplayRepresentation(title: "\(title)", subtitle: "\(detail)")
     }
@@ -326,7 +326,7 @@ struct NowPlayingEntity: AppEntity {
         let episode = player.currentEpisode
         return NowPlayingEntity(
             id: player.currentEpisodeURL?.absoluteString ?? player.currentLiveItem?.id ?? "none",
-            title: episode?.title ?? "Nothing Playing",
+            title: episode?.title ?? String(localized: "Nothing Playing"),
             podcastTitle: episode?.podcast?.title ?? episode?.author,
             chapterTitle: player.currentChapter?.title,
             position: player.isLivePlayback ? nil : player.playPosition,
@@ -365,8 +365,8 @@ struct GetNowPlayingIntent: AppIntent {
         _ = try await preparedIntentModelContainer()
         let nowPlaying = NowPlayingEntity.current()
         let dialog = nowPlaying.isLive
-            ? "You are listening to \(nowPlaying.title) live."
-            : (nowPlaying.id == "none" ? "Nothing is playing." : "You are listening to \(nowPlaying.title).")
+            ? String(localized: "You are listening to \(nowPlaying.title) live.")
+            : (nowPlaying.id == "none" ? String(localized: "Nothing is playing.") : String(localized: "You are listening to \(nowPlaying.title)."))
         return .result(value: nowPlaying, dialog: IntentDialog(stringLiteral: dialog))
     }
 }
