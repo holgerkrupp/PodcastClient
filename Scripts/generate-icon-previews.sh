@@ -19,8 +19,8 @@
 # imageset or pass the icon name to --force.
 #
 # Adding an icon is three steps, and this script warns about the two it cannot do itself:
-#   1. Drop AppIcon-foo.icon into Raul. It is a synchronized folder, so that is all the
-#      target membership it needs.
+#   1. Put AppIcon-foo.icon in Raul for a shipped icon, or in AppIconArchive/Icons for a
+#      preserved, non-shipping icon.
 #   2. Add it to ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES in the project.
 #   3. Add the matching entry to Scripts/app-icon-catalog.json and the runtime
 #      AppIconCatalog.swift metadata used by the picker.
@@ -89,7 +89,7 @@ for name in "${ICONS[@]}"; do
         echo "warning: $name is missing from ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES; it cannot be selected"
     fi
     catalogID="${name#AppIcon-}"
-    if ! jq -e --arg id "$catalogID" 'map(select(.id == $id)) | length == 1' "$CATALOG" >/dev/null; then
+    if ! jq -e --arg id "$catalogID" '.icons | map(select(.id == $id)) | length == 1' "$CATALOG" >/dev/null; then
         echo "warning: $name has no entry in Scripts/app-icon-catalog.json; it will not appear in Settings"
     fi
 done

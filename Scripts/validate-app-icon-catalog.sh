@@ -24,6 +24,9 @@ root = Path(sys.argv[1])
 catalog_path = root / "Scripts/app-icon-catalog.json"
 icon_root = root / "Raul"
 preview_root = icon_root / "Assets.xcassets/iconPreviews"
+archive_root = root / "AppIconArchive"
+archive_icon_root = archive_root / "Icons"
+archive_preview_root = archive_root / "Previews"
 project_path = root / "Up Next.xcodeproj/project.pbxproj"
 shared_source_root = root / "Scripts/icon-sources"
 runtime_catalog_path = root / "Raul/Features/Settings/Services/AppIconCatalog.swift"
@@ -173,6 +176,14 @@ catalog = load_json(catalog_path, "catalog")
 catalog_names: set[str] = set()
 pixel_catalog_names: set[str] = set()
 catalog_ids: set[str] = set()
+active_names: set[str] = {"AppIcon"}
+if isinstance(catalog, dict):
+    active_alternates = catalog.get("activeAlternateIconNames")
+    catalog = catalog.get("icons")
+    if not isinstance(active_alternates, list) or not all(isinstance(name, str) for name in active_alternates):
+        error("catalog: activeAlternateIconNames must be a string array")
+    else:
+        active_names.update(active_alternates)
 if isinstance(catalog, list):
     for index, entry in enumerate(catalog):
         prefix = f"catalog entry {index + 1}"
@@ -197,11 +208,9 @@ if isinstance(catalog, list):
         if not isinstance(entry.get("sortOrder"), int):
             error(f"catalog {identifier}: missing integer sortOrder")
 else:
-    error("catalog: expected a JSON array")
+    error("catalog: expected an object containing an icons array")
 
 if isinstance(catalog, list):
-    if len(catalog) != 102:
-        error(f"catalog: expected exactly 102 entries, found {len(catalog)}")
     neon_entries = {
         entry.get("id"): entry
         for entry in catalog
@@ -232,7 +241,7 @@ try:
     runtime_ids = set(re.findall(r'\bid:\s*"([A-Za-z0-9-]+)"', runtime_catalog_text))
     if 'static let primaryID = "primary"' not in runtime_catalog_text:
         error("runtime catalog: missing primary icon identifier")
-    expected_runtime_ids = {*legacy_alternates, *catalog_names}
+    expected_runtime_ids = active_names - {"AppIcon"}
     if runtime_ids != expected_runtime_ids:
         error(
             "runtime catalog: picker metadata differs from Scripts/app-icon-catalog.json; "
@@ -265,8 +274,13 @@ else:
     if len(registered) != len(setting_values[0]):
         error("project: alternate-icon build setting contains duplicate names")
 
-if len(registered) != 111:
-    error(f"project: expected exactly 111 registered alternates, found {len(registered)}")
+if registered != active_names - {"AppIcon"}:
+    active_alternate_names = active_names - {"AppIcon"}
+    error(
+        "project: registered alternates differ from the active catalog; "
+        f"missing={sorted(active_alternate_names - registered)}, "
+        f"extra={sorted(registered - active_names)}"
+    )
 
 for sdk, value in re.findall(
     r'"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES\[sdk=([^]]+)\]"\s*=\s*"([^"]*)";',
@@ -275,11 +289,13 @@ for sdk, value in re.findall(
     if sdk in {"appletv*", "xr*"} and value:
         error(f"project: {sdk} alternate-icon override must remain empty")
 
-icon_paths = sorted(path for path in icon_root.glob("*.icon") if path.is_dir())
+active_icon_paths = sorted(path for path in icon_root.glob("*.icon") if path.is_dir())
+archived_icon_paths = sorted(path for path in archive_icon_root.glob("*.icon") if path.is_dir())
+icon_paths = active_icon_paths + archived_icon_paths
 icon_names = {path.stem for path in icon_paths}
-if len(icon_names) != 112:
-    error(f"assets: expected exactly 112 Icon Composer bundles, found {len(icon_names)}")
-expected_names = {"AppIcon", *registered}
+if len(active_icon_paths) != 14:
+    error(f"assets: expected exactly 14 active Icon Composer bundles, found {len(active_icon_paths)}")
+expected_names = {"AppIcon", *registered, *catalog_names}
 if icon_names != expected_names:
     error(
         "assets: .icon bundles and project registration differ; "
@@ -287,12 +303,50 @@ if icon_names != expected_names:
         f"unregistered={sorted(icon_names - expected_names)}"
     )
 
-if catalog_names - registered:
-    error(f"catalog: unregistered icon bundles {sorted(catalog_names - registered)}")
+active_catalog_names = catalog_names & active_names
+if active_catalog_names - registered:
+    error(f"catalog: active catalog bundles are unregistered {sorted(active_catalog_names - registered)}")
 if registered - legacy_alternates - catalog_names:
     error(
         "catalog: registered non-legacy icons are missing catalog entries "
         f"{sorted(registered - legacy_alternates - catalog_names)}"
+    )
+active_bundle_names = {path.stem for path in active_icon_paths}
+if active_bundle_names != active_names:
+    error(
+        "assets: active Raul bundles differ from the active catalog; "
+        f"missing={sorted(active_names - active_bundle_names)}, "
+        f"extra={sorted(active_bundle_names - active_names)}"
+    )
+expected_archived_names = catalog_names - active_names
+actual_archived_names = {path.stem for path in archived_icon_paths}
+if actual_archived_names != expected_archived_names:
+    error(
+        "archive: archived bundles differ from the catalog; "
+        f"missing={sorted(expected_archived_names - actual_archived_names)}, "
+        f"extra={sorted(actual_archived_names - expected_archived_names)}"
+    )
+active_preview_names = {
+    path.stem.removesuffix(".imageset")
+    for path in preview_root.glob("*.imageset")
+    if path.is_dir()
+}
+archived_preview_names = {
+    path.stem.removesuffix(".imageset")
+    for path in archive_preview_root.glob("*.imageset")
+    if path.is_dir()
+}
+if active_preview_names != active_names:
+    error(
+        "previews: active preview sets differ from the active catalog; "
+        f"missing={sorted(active_names - active_preview_names)}, "
+        f"extra={sorted(active_preview_names - active_names)}"
+    )
+if archived_preview_names != expected_archived_names:
+    error(
+        "previews: archived preview sets differ from the archived catalog; "
+        f"missing={sorted(expected_archived_names - archived_preview_names)}, "
+        f"extra={sorted(archived_preview_names - expected_archived_names)}"
     )
 
 canonical_svg = icon_root / "AppIcon.icon/Assets/play.svg"
@@ -450,7 +504,8 @@ for bundle in icon_paths:
             "translation [-355.8828125, -516.03125]"
         )
 
-    imageset = preview_root / f"{name}.imageset"
+    imageset_root = preview_root if name in active_names else archive_preview_root
+    imageset = imageset_root / f"{name}.imageset"
     contents_path = imageset / "Contents.json"
     contents = load_json(contents_path, f"{name}: preview imageset")
     if not isinstance(contents, dict):

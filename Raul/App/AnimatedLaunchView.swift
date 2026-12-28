@@ -192,6 +192,9 @@ struct AnimatedLaunchView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .ignoresSafeArea()
+        .task {
+            await AlternateAppIcon.reconcileCurrentIconIfNeeded()
+        }
     }
 }
 

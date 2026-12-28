@@ -254,7 +254,11 @@
 				"AppIcon-progress.icon",
 				"AppIcon-purple.icon",
 				"AppIcon-red.icon",
+				"AppIcon-autumn-leaves.icon",
+				"AppIcon-cherry-blossom.icon",
+				"AppIcon-summer-beach.icon",
 				"AppIcon-trans.icon",
+				"AppIcon-winter-frost.icon",
 				"AppIcon-yellow.icon",
 				AppIcon.icon,
 				Assets.xcassets,
@@ -272,7 +276,11 @@
 				"AppIcon-progress.icon",
 				"AppIcon-purple.icon",
 				"AppIcon-red.icon",
+				"AppIcon-autumn-leaves.icon",
+				"AppIcon-cherry-blossom.icon",
+				"AppIcon-summer-beach.icon",
 				"AppIcon-trans.icon",
+				"AppIcon-winter-frost.icon",
 				"AppIcon-yellow.icon",
 				AppIcon.icon,
 				Assets.xcassets,
@@ -282,7 +290,21 @@
 		48AAB9B12FBB310200F99F71 /* Exceptions for "Raul" folder in "UpNextWatchComplications" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				"AppIcon-autumn-leaves.icon",
+				"AppIcon-blue.icon",
+				"AppIcon-cherry-blossom.icon",
+				"AppIcon-green.icon",
+				"AppIcon-orange.icon",
+				"AppIcon-pride.icon",
+				"AppIcon-progress.icon",
+				"AppIcon-purple.icon",
+				"AppIcon-red.icon",
 				Assets.xcassets,
+				"AppIcon-summer-beach.icon",
+				"AppIcon-trans.icon",
+				"AppIcon-winter-frost.icon",
+				"AppIcon-yellow.icon",
+				AppIcon.icon,
 			);
 			target = D4C010002FB9000100000001 /* UpNextWatchComplications */;
 		};
@@ -1262,7 +1284,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-sunset AppIcon-midnight AppIcon-aurora AppIcon-ocean AppIcon-rose-gold AppIcon-lavender AppIcon-macintosh AppIcon-bondi-blue AppIcon-ipod AppIcon-amber-crt AppIcon-green-crt AppIcon-space-gray AppIcon-gold AppIcon-silver AppIcon-copper AppIcon-titanium AppIcon-black-on-black AppIcon-pearlescent AppIcon-pastel-rainbow AppIcon-synthwave AppIcon-ocean-layers AppIcon-bisexual-pride AppIcon-nonbinary-pride AppIcon-winter-frost AppIcon-snowfall AppIcon-polar-night AppIcon-cherry-blossom AppIcon-spring-meadow AppIcon-april-rain AppIcon-summer-beach AppIcon-tropical AppIcon-watermelon AppIcon-autumn-leaves AppIcon-pumpkin AppIcon-forest AppIcon-miami-vice AppIcon-outrun AppIcon-arcade AppIcon-electric-blue AppIcon-laser-grid AppIcon-hot-pink AppIcon-acid AppIcon-slime AppIcon-super-splash AppIcon-rave AppIcon-bubblegum AppIcon-extreme AppIcon-cyber-aqua AppIcon-atomic-purple AppIcon-digital-lime AppIcon-y2k-chrome AppIcon-cyber-pink AppIcon-toxic-orange AppIcon-dmg AppIcon-pixel-rainbow AppIcon-cga AppIcon-virtual-red AppIcon-outrun-sunset AppIcon-neon-horizon AppIcon-laser-drive AppIcon-retro-chrome AppIcon-vector-valley AppIcon-pixel-outrun AppIcon-tangerine AppIcon-strawberry AppIcon-grape AppIcon-lime AppIcon-blueberry AppIcon-apple-ii AppIcon-macintosh-1984 AppIcon-system-7 AppIcon-platinum AppIcon-imac-graphite AppIcon-imac-flower-power AppIcon-aqua-2001 AppIcon-brushed-metal AppIcon-black-cube AppIcon-next-color AppIcon-workspace AppIcon-display-postscript AppIcon-dos-prompt AppIcon-turbo-blue AppIcon-ega AppIcon-dos-shell AppIcon-chicago AppIcon-classic-button AppIcon-hotdog-stand AppIcon-high-contrast AppIcon-vga-flag AppIcon-mp3-classic AppIcon-neon-pink AppIcon-neon-cyan AppIcon-neon-lime AppIcon-neon-orange AppIcon-neon-violet AppIcon-neon-red AppIcon-miami-nights AppIcon-electric-sunset AppIcon-radioactive AppIcon-ultraviolet AppIcon-rainbow-tube AppIcon-ice-and-fire";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1411,7 +1433,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-sunset AppIcon-midnight AppIcon-aurora AppIcon-ocean AppIcon-rose-gold AppIcon-lavender AppIcon-macintosh AppIcon-bondi-blue AppIcon-ipod AppIcon-amber-crt AppIcon-green-crt AppIcon-space-gray AppIcon-gold AppIcon-silver AppIcon-copper AppIcon-titanium AppIcon-black-on-black AppIcon-pearlescent AppIcon-pastel-rainbow AppIcon-synthwave AppIcon-ocean-layers AppIcon-bisexual-pride AppIcon-nonbinary-pride AppIcon-winter-frost AppIcon-snowfall AppIcon-polar-night AppIcon-cherry-blossom AppIcon-spring-meadow AppIcon-april-rain AppIcon-summer-beach AppIcon-tropical AppIcon-watermelon AppIcon-autumn-leaves AppIcon-pumpkin AppIcon-forest AppIcon-miami-vice AppIcon-outrun AppIcon-arcade AppIcon-electric-blue AppIcon-laser-grid AppIcon-hot-pink AppIcon-acid AppIcon-slime AppIcon-super-splash AppIcon-rave AppIcon-bubblegum AppIcon-extreme AppIcon-cyber-aqua AppIcon-atomic-purple AppIcon-digital-lime AppIcon-y2k-chrome AppIcon-cyber-pink AppIcon-toxic-orange AppIcon-dmg AppIcon-pixel-rainbow AppIcon-cga AppIcon-virtual-red AppIcon-outrun-sunset AppIcon-neon-horizon AppIcon-laser-drive AppIcon-retro-chrome AppIcon-vector-valley AppIcon-pixel-outrun AppIcon-tangerine AppIcon-strawberry AppIcon-grape AppIcon-lime AppIcon-blueberry AppIcon-apple-ii AppIcon-macintosh-1984 AppIcon-system-7 AppIcon-platinum AppIcon-imac-graphite AppIcon-imac-flower-power AppIcon-aqua-2001 AppIcon-brushed-metal AppIcon-black-cube AppIcon-next-color AppIcon-workspace AppIcon-display-postscript AppIcon-dos-prompt AppIcon-turbo-blue AppIcon-ega AppIcon-dos-shell AppIcon-chicago AppIcon-classic-button AppIcon-hotdog-stand AppIcon-high-contrast AppIcon-vga-flag AppIcon-mp3-classic AppIcon-neon-pink AppIcon-neon-cyan AppIcon-neon-lime AppIcon-neon-orange AppIcon-neon-violet AppIcon-neon-red AppIcon-miami-nights AppIcon-electric-sunset AppIcon-radioactive AppIcon-ultraviolet AppIcon-rainbow-tube AppIcon-ice-and-fire";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1759,7 +1781,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-sunset AppIcon-midnight AppIcon-aurora AppIcon-ocean AppIcon-rose-gold AppIcon-lavender AppIcon-macintosh AppIcon-bondi-blue AppIcon-ipod AppIcon-amber-crt AppIcon-green-crt AppIcon-space-gray AppIcon-gold AppIcon-silver AppIcon-copper AppIcon-titanium AppIcon-black-on-black AppIcon-pearlescent AppIcon-pastel-rainbow AppIcon-synthwave AppIcon-ocean-layers AppIcon-bisexual-pride AppIcon-nonbinary-pride AppIcon-winter-frost AppIcon-snowfall AppIcon-polar-night AppIcon-cherry-blossom AppIcon-spring-meadow AppIcon-april-rain AppIcon-summer-beach AppIcon-tropical AppIcon-watermelon AppIcon-autumn-leaves AppIcon-pumpkin AppIcon-forest AppIcon-miami-vice AppIcon-outrun AppIcon-arcade AppIcon-electric-blue AppIcon-laser-grid AppIcon-hot-pink AppIcon-acid AppIcon-slime AppIcon-super-splash AppIcon-rave AppIcon-bubblegum AppIcon-extreme AppIcon-cyber-aqua AppIcon-atomic-purple AppIcon-digital-lime AppIcon-y2k-chrome AppIcon-cyber-pink AppIcon-toxic-orange AppIcon-dmg AppIcon-pixel-rainbow AppIcon-cga AppIcon-virtual-red AppIcon-outrun-sunset AppIcon-neon-horizon AppIcon-laser-drive AppIcon-retro-chrome AppIcon-vector-valley AppIcon-pixel-outrun AppIcon-tangerine AppIcon-strawberry AppIcon-grape AppIcon-lime AppIcon-blueberry AppIcon-apple-ii AppIcon-macintosh-1984 AppIcon-system-7 AppIcon-platinum AppIcon-imac-graphite AppIcon-imac-flower-power AppIcon-aqua-2001 AppIcon-brushed-metal AppIcon-black-cube AppIcon-next-color AppIcon-workspace AppIcon-display-postscript AppIcon-dos-prompt AppIcon-turbo-blue AppIcon-ega AppIcon-dos-shell AppIcon-chicago AppIcon-classic-button AppIcon-hotdog-stand AppIcon-high-contrast AppIcon-vga-flag AppIcon-mp3-classic AppIcon-neon-pink AppIcon-neon-cyan AppIcon-neon-lime AppIcon-neon-orange AppIcon-neon-violet AppIcon-neon-red AppIcon-miami-nights AppIcon-electric-sunset AppIcon-radioactive AppIcon-ultraviolet AppIcon-rainbow-tube AppIcon-ice-and-fire";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -2272,7 +2294,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-sunset AppIcon-midnight AppIcon-aurora AppIcon-ocean AppIcon-rose-gold AppIcon-lavender AppIcon-macintosh AppIcon-bondi-blue AppIcon-ipod AppIcon-amber-crt AppIcon-green-crt AppIcon-space-gray AppIcon-gold AppIcon-silver AppIcon-copper AppIcon-titanium AppIcon-black-on-black AppIcon-pearlescent AppIcon-pastel-rainbow AppIcon-synthwave AppIcon-ocean-layers AppIcon-bisexual-pride AppIcon-nonbinary-pride AppIcon-winter-frost AppIcon-snowfall AppIcon-polar-night AppIcon-cherry-blossom AppIcon-spring-meadow AppIcon-april-rain AppIcon-summer-beach AppIcon-tropical AppIcon-watermelon AppIcon-autumn-leaves AppIcon-pumpkin AppIcon-forest AppIcon-miami-vice AppIcon-outrun AppIcon-arcade AppIcon-electric-blue AppIcon-laser-grid AppIcon-hot-pink AppIcon-acid AppIcon-slime AppIcon-super-splash AppIcon-rave AppIcon-bubblegum AppIcon-extreme AppIcon-cyber-aqua AppIcon-atomic-purple AppIcon-digital-lime AppIcon-y2k-chrome AppIcon-cyber-pink AppIcon-toxic-orange AppIcon-dmg AppIcon-pixel-rainbow AppIcon-cga AppIcon-virtual-red AppIcon-outrun-sunset AppIcon-neon-horizon AppIcon-laser-drive AppIcon-retro-chrome AppIcon-vector-valley AppIcon-pixel-outrun AppIcon-tangerine AppIcon-strawberry AppIcon-grape AppIcon-lime AppIcon-blueberry AppIcon-apple-ii AppIcon-macintosh-1984 AppIcon-system-7 AppIcon-platinum AppIcon-imac-graphite AppIcon-imac-flower-power AppIcon-aqua-2001 AppIcon-brushed-metal AppIcon-black-cube AppIcon-next-color AppIcon-workspace AppIcon-display-postscript AppIcon-dos-prompt AppIcon-turbo-blue AppIcon-ega AppIcon-dos-shell AppIcon-chicago AppIcon-classic-button AppIcon-hotdog-stand AppIcon-high-contrast AppIcon-vga-flag AppIcon-mp3-classic AppIcon-neon-pink AppIcon-neon-cyan AppIcon-neon-lime AppIcon-neon-orange AppIcon-neon-violet AppIcon-neon-red AppIcon-miami-nights AppIcon-electric-sunset AppIcon-radioactive AppIcon-ultraviolet AppIcon-rainbow-tube AppIcon-ice-and-fire";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
@@ -2328,7 +2350,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-sunset AppIcon-midnight AppIcon-aurora AppIcon-ocean AppIcon-rose-gold AppIcon-lavender AppIcon-macintosh AppIcon-bondi-blue AppIcon-ipod AppIcon-amber-crt AppIcon-green-crt AppIcon-space-gray AppIcon-gold AppIcon-silver AppIcon-copper AppIcon-titanium AppIcon-black-on-black AppIcon-pearlescent AppIcon-pastel-rainbow AppIcon-synthwave AppIcon-ocean-layers AppIcon-bisexual-pride AppIcon-nonbinary-pride AppIcon-winter-frost AppIcon-snowfall AppIcon-polar-night AppIcon-cherry-blossom AppIcon-spring-meadow AppIcon-april-rain AppIcon-summer-beach AppIcon-tropical AppIcon-watermelon AppIcon-autumn-leaves AppIcon-pumpkin AppIcon-forest AppIcon-miami-vice AppIcon-outrun AppIcon-arcade AppIcon-electric-blue AppIcon-laser-grid AppIcon-hot-pink AppIcon-acid AppIcon-slime AppIcon-super-splash AppIcon-rave AppIcon-bubblegum AppIcon-extreme AppIcon-cyber-aqua AppIcon-atomic-purple AppIcon-digital-lime AppIcon-y2k-chrome AppIcon-cyber-pink AppIcon-toxic-orange AppIcon-dmg AppIcon-pixel-rainbow AppIcon-cga AppIcon-virtual-red AppIcon-outrun-sunset AppIcon-neon-horizon AppIcon-laser-drive AppIcon-retro-chrome AppIcon-vector-valley AppIcon-pixel-outrun AppIcon-tangerine AppIcon-strawberry AppIcon-grape AppIcon-lime AppIcon-blueberry AppIcon-apple-ii AppIcon-macintosh-1984 AppIcon-system-7 AppIcon-platinum AppIcon-imac-graphite AppIcon-imac-flower-power AppIcon-aqua-2001 AppIcon-brushed-metal AppIcon-black-cube AppIcon-next-color AppIcon-workspace AppIcon-display-postscript AppIcon-dos-prompt AppIcon-turbo-blue AppIcon-ega AppIcon-dos-shell AppIcon-chicago AppIcon-classic-button AppIcon-hotdog-stand AppIcon-high-contrast AppIcon-vga-flag AppIcon-mp3-classic AppIcon-neon-pink AppIcon-neon-cyan AppIcon-neon-lime AppIcon-neon-orange AppIcon-neon-violet AppIcon-neon-red AppIcon-miami-nights AppIcon-electric-sunset AppIcon-radioactive AppIcon-ultraviolet AppIcon-rainbow-tube AppIcon-ice-and-fire";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
@@ -2384,7 +2406,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-orange AppIcon-purple AppIcon-red AppIcon-yellow AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-sunset AppIcon-midnight AppIcon-aurora AppIcon-ocean AppIcon-rose-gold AppIcon-lavender AppIcon-macintosh AppIcon-bondi-blue AppIcon-ipod AppIcon-amber-crt AppIcon-green-crt AppIcon-space-gray AppIcon-gold AppIcon-silver AppIcon-copper AppIcon-titanium AppIcon-black-on-black AppIcon-pearlescent AppIcon-pastel-rainbow AppIcon-synthwave AppIcon-ocean-layers AppIcon-bisexual-pride AppIcon-nonbinary-pride AppIcon-winter-frost AppIcon-snowfall AppIcon-polar-night AppIcon-cherry-blossom AppIcon-spring-meadow AppIcon-april-rain AppIcon-summer-beach AppIcon-tropical AppIcon-watermelon AppIcon-autumn-leaves AppIcon-pumpkin AppIcon-forest AppIcon-miami-vice AppIcon-outrun AppIcon-arcade AppIcon-electric-blue AppIcon-laser-grid AppIcon-hot-pink AppIcon-acid AppIcon-slime AppIcon-super-splash AppIcon-rave AppIcon-bubblegum AppIcon-extreme AppIcon-cyber-aqua AppIcon-atomic-purple AppIcon-digital-lime AppIcon-y2k-chrome AppIcon-cyber-pink AppIcon-toxic-orange AppIcon-dmg AppIcon-pixel-rainbow AppIcon-cga AppIcon-virtual-red AppIcon-outrun-sunset AppIcon-neon-horizon AppIcon-laser-drive AppIcon-retro-chrome AppIcon-vector-valley AppIcon-pixel-outrun AppIcon-tangerine AppIcon-strawberry AppIcon-grape AppIcon-lime AppIcon-blueberry AppIcon-apple-ii AppIcon-macintosh-1984 AppIcon-system-7 AppIcon-platinum AppIcon-imac-graphite AppIcon-imac-flower-power AppIcon-aqua-2001 AppIcon-brushed-metal AppIcon-black-cube AppIcon-next-color AppIcon-workspace AppIcon-display-postscript AppIcon-dos-prompt AppIcon-turbo-blue AppIcon-ega AppIcon-dos-shell AppIcon-chicago AppIcon-classic-button AppIcon-hotdog-stand AppIcon-high-contrast AppIcon-vga-flag AppIcon-mp3-classic AppIcon-neon-pink AppIcon-neon-cyan AppIcon-neon-lime AppIcon-neon-orange AppIcon-neon-violet AppIcon-neon-red AppIcon-miami-nights AppIcon-electric-sunset AppIcon-radioactive AppIcon-ultraviolet AppIcon-rainbow-tube AppIcon-ice-and-fire";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Raul/Screenshots.entitlements;

@@ -3328,25 +3328,7 @@ private struct AppIconSelectionView: View {
     let isChangingAppIcon: Bool
     let onSelect: (String) -> Void
 
-    @AppStorage(AlternateAppIcon.favoritesStorageKey) private var favoriteIDsRaw = ""
-    @State private var searchText = ""
     @State private var previewAppearance: AppIconPreviewAppearance = .automatic
-
-    private var favoriteIDs: Set<String> {
-        Set(favoriteIDsRaw.split(separator: ",").map(String.init))
-    }
-
-    private var favoriteIcons: [AlternateAppIcon] {
-        AlternateAppIcon.allCases.filter { favoriteIDs.contains($0.id) }
-    }
-
-    private var searchResults: [AlternateAppIcon] {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.isEmpty == false else { return [] }
-        return AlternateAppIcon.allCases.filter {
-            $0.searchableText.localizedCaseInsensitiveContains(query)
-        }
-    }
 
     private var selectedIcon: AlternateAppIcon? {
         AlternateAppIcon(id: selectedAppIconID)
@@ -3389,55 +3371,14 @@ private struct AppIconSelectionView: View {
                 }
                 .frame(maxWidth: 420, alignment: .leading)
 
-                if searchText.isEmpty == false {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Label("Search Results", systemImage: "magnifyingglass")
-                            .font(.title3.weight(.semibold))
-
-                        if searchResults.isEmpty {
-                            ContentUnavailableView.search(text: searchText)
-                        } else {
-                            AppIconSelectionGrid(
-                                icons: searchResults,
-                                selectedAppIconID: $selectedAppIconID,
-                                previewAppearance: previewAppearance,
-                                isChangingAppIcon: isChangingAppIcon,
-                                favoriteIDs: favoriteIDs,
-                                onSelect: onSelect,
-                                onToggleFavorite: toggleFavorite
-                            )
-                        }
-                    }
-                } else {
-                    if favoriteIcons.isEmpty == false {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Label("Favorites", systemImage: "star.fill")
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(Color.accentColor)
-
-                            AppIconSelectionGrid(
-                                icons: favoriteIcons,
-                                selectedAppIconID: $selectedAppIconID,
-                                previewAppearance: previewAppearance,
-                                isChangingAppIcon: isChangingAppIcon,
-                                favoriteIDs: favoriteIDs,
-                                onSelect: onSelect,
-                                onToggleFavorite: toggleFavorite
-                            )
-                        }
-                    }
-
-                    ForEach(AppIconCategory.allCases) { category in
-                        AppIconCategorySection(
-                            category: category,
-                            selectedAppIconID: $selectedAppIconID,
-                            previewAppearance: previewAppearance,
-                            isChangingAppIcon: isChangingAppIcon,
-                            favoriteIDs: favoriteIDs,
-                            onSelect: onSelect,
-                            onToggleFavorite: toggleFavorite
-                        )
-                    }
+                ForEach(AppIconCategory.allCases) { category in
+                    AppIconCategorySection(
+                        category: category,
+                        selectedAppIconID: $selectedAppIconID,
+                        previewAppearance: previewAppearance,
+                        isChangingAppIcon: isChangingAppIcon,
+                        onSelect: onSelect
+                    )
                 }
             }
             .padding(.horizontal, 20)
@@ -3446,18 +3387,10 @@ private struct AppIconSelectionView: View {
         }
         .navigationTitle("App Icon")
         .platformInlineNavigationTitle()
-        .searchable(text: $searchText, prompt: "Search app icons")
         .task {
+            await AlternateAppIcon.reconcileCurrentIconIfNeeded()
             selectedAppIconID = AlternateAppIcon.currentIdentifier
         }
-    }
-
-    private func toggleFavorite(_ iconID: String) {
-        var ids = favoriteIDs
-        if ids.insert(iconID).inserted == false {
-            ids.remove(iconID)
-        }
-        favoriteIDsRaw = ids.sorted().joined(separator: ",")
     }
 }
 
@@ -3466,11 +3399,7 @@ private struct AppIconCategorySection: View {
     @Binding var selectedAppIconID: String
     let previewAppearance: AppIconPreviewAppearance
     let isChangingAppIcon: Bool
-    let favoriteIDs: Set<String>
     let onSelect: (String) -> Void
-    let onToggleFavorite: (String) -> Void
-
-    @State private var collapsedSubcategoryIDs: Set<String> = []
 
     private var icons: [AlternateAppIcon] {
         AlternateAppIcon.allCases.filter { $0.category == category }
@@ -3481,48 +3410,13 @@ private struct AppIconCategorySection: View {
             Label(category.title, systemImage: category.systemImage)
                 .font(.title3.weight(.semibold))
 
-            if category == .seasons || category == .neonRetro || category == .retroComputing || category == .neonTubes {
-                ForEach(AppIconSubcategory.allCases.filter { $0.category == category }) { subcategory in
-                    let subcategoryIcons = icons.filter { $0.subcategory == subcategory }
-                    if subcategoryIcons.isEmpty == false {
-                        DisclosureGroup(
-                            isExpanded: Binding(
-                                get: { collapsedSubcategoryIDs.contains(subcategory.id) == false },
-                                set: { isExpanded in
-                                    if isExpanded {
-                                        collapsedSubcategoryIDs.remove(subcategory.id)
-                                    } else {
-                                        collapsedSubcategoryIDs.insert(subcategory.id)
-                                    }
-                                }
-                            )
-                        ) {
-                            AppIconSelectionGrid(
-                                icons: subcategoryIcons,
-                                selectedAppIconID: $selectedAppIconID,
-                                previewAppearance: previewAppearance,
-                                isChangingAppIcon: isChangingAppIcon,
-                                favoriteIDs: favoriteIDs,
-                                onSelect: onSelect,
-                                onToggleFavorite: onToggleFavorite
-                            )
-                            .padding(.top, 8)
-                        } label: {
-                            Label(subcategory.title, systemImage: subcategory.systemImage)
-                                .font(.headline)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            } else if icons.isEmpty == false {
+            if icons.isEmpty == false {
                 AppIconSelectionGrid(
                     icons: icons,
                     selectedAppIconID: $selectedAppIconID,
                     previewAppearance: previewAppearance,
                     isChangingAppIcon: isChangingAppIcon,
-                    favoriteIDs: favoriteIDs,
-                    onSelect: onSelect,
-                    onToggleFavorite: onToggleFavorite
+                    onSelect: onSelect
                 )
             }
         }
@@ -3534,9 +3428,7 @@ private struct AppIconSelectionGrid: View {
     @Binding var selectedAppIconID: String
     let previewAppearance: AppIconPreviewAppearance
     let isChangingAppIcon: Bool
-    let favoriteIDs: Set<String>
     let onSelect: (String) -> Void
-    let onToggleFavorite: (String) -> Void
 
     private let columns = [
         GridItem(.adaptive(minimum: 112, maximum: 170), spacing: 16)
@@ -3549,9 +3441,7 @@ private struct AppIconSelectionGrid: View {
                     icon: icon,
                     isSelected: icon.id == selectedAppIconID,
                     isChanging: isChangingAppIcon && icon.id == selectedAppIconID,
-                    previewAppearance: previewAppearance,
-                    isFavorite: favoriteIDs.contains(icon.id),
-                    onToggleFavorite: { onToggleFavorite(icon.id) }
+                    previewAppearance: previewAppearance
                 ) {
                     guard icon.id != selectedAppIconID else { return }
                     selectedAppIconID = icon.id
@@ -3567,8 +3457,6 @@ private struct AppIconSelectionTile: View {
     let isSelected: Bool
     let isChanging: Bool
     let previewAppearance: AppIconPreviewAppearance
-    let isFavorite: Bool
-    let onToggleFavorite: () -> Void
     let action: () -> Void
 
     var body: some View {
@@ -3611,14 +3499,6 @@ private struct AppIconSelectionTile: View {
             .accessibilityLabel(icon.title)
             .accessibilityValue(isSelected ? String(localized: "Selected") : String(localized: "Not selected"))
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-
-            Button(action: onToggleFavorite) {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .foregroundStyle(isFavorite ? Color.accentColor : .secondary)
-                    .frame(width: 28, height: 28)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(isFavorite ? String(localized: "Remove \(icon.title) from Favorites") : String(localized: "Add \(icon.title) to Favorites"))
         }
         .frame(maxWidth: .infinity, alignment: .top)
     }

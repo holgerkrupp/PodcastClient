@@ -1,4 +1,20 @@
-[
+{
+  "activeAlternateIconNames": [
+    "AppIcon-blue",
+    "AppIcon-green",
+    "AppIcon-yellow",
+    "AppIcon-orange",
+    "AppIcon-red",
+    "AppIcon-purple",
+    "AppIcon-pride",
+    "AppIcon-trans",
+    "AppIcon-progress",
+    "AppIcon-winter-frost",
+    "AppIcon-cherry-blossom",
+    "AppIcon-summer-beach",
+    "AppIcon-autumn-leaves"
+  ],
+  "icons": [
   {"id":"sunset","title":"Sunset","category":"gradients","background":["#FFCF70","#D83B79"],"symbol":["#FFF1BA","#FFAA65"],"sortOrder":10},
   {"id":"midnight","title":"Midnight","category":"gradients","background":["#263B69","#101426"],"symbol":["#A9BFFF","#637BDF"],"sortOrder":20},
   {"id":"aurora","title":"Aurora","category":"gradients","background":["#145B63","#25204D"],"symbol":["#9CFFD2","#9D83FF"],"sortOrder":30},
@@ -110,4 +126,5 @@
   {"id":"ultraviolet","title":"Ultraviolet","category":"neon-tubes","subcategory":"multicolor-neon","background":["#180629"],"symbol":["#00BFFF","#A000FF","#FF00D4"],"neonTube":true,"sortOrder":156},
   {"id":"rainbow-tube","title":"Rainbow Tube","category":"neon-tubes","subcategory":"multicolor-neon","background":["#12091C"],"symbol":["#FF3030","#FFFF00","#00FF70","#00BFFF","#D000FF"],"neonTube":true,"sortOrder":157},
   {"id":"ice-and-fire","title":"Ice & Fire","category":"neon-tubes","subcategory":"multicolor-neon","background":["#031C25"],"symbol":["#00EFFF","#E7FFFF","#FF4300"],"neonTube":true,"sortOrder":158}
-]
+  ]
+}

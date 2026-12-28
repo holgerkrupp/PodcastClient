@@ -33,7 +33,10 @@ match = re.search(
 if not match:
     fail("alternate icon build setting was not found")
 
-declared = match.group(1).split()
+manifest = json.loads((ROOT / "Scripts/app-icon-catalog.json").read_text())
+declared = manifest["activeAlternateIconNames"]
+if match.group(1).split() != declared:
+    fail("project alternate icons do not match the active app-icon catalog")
 if len(declared) != len(set(declared)):
     fail("alternate icon names contain duplicates")
 

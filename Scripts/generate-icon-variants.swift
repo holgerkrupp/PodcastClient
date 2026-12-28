@@ -15,10 +15,16 @@ struct IconDefinition: Codable {
     let sortOrder: Int
 }
 
+struct IconManifest: Codable {
+    let activeAlternateIconNames: [String]
+    let icons: [IconDefinition]
+}
+
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let catalogURL = root.appending(path: "Scripts/app-icon-catalog.json")
 let iconsURL = root.appending(path: "Raul")
-let catalog = try JSONDecoder().decode([IconDefinition].self, from: Data(contentsOf: catalogURL))
+let manifest = try JSONDecoder().decode(IconManifest.self, from: Data(contentsOf: catalogURL))
+let catalog = manifest.icons.filter { manifest.activeAlternateIconNames.contains("AppIcon-\($0.id)") }
 
 func json(_ value: Any) -> [String: Any] {
     value as! [String: Any]

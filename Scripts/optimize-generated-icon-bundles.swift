@@ -5,7 +5,8 @@ import Foundation
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let catalogURL = root.appending(path: "Scripts/app-icon-catalog.json")
 let iconRoot = root.appending(path: "Raul")
-let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as! [[String: Any]]
+let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as! [String: Any]
+let catalog = manifest["icons"] as! [[String: Any]]
 
 func referencedImages(_ value: Any, into result: inout Set<String>) {
     if let object = value as? [String: Any] {
