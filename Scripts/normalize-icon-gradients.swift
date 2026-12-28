@@ -10,7 +10,14 @@ func normalize(_ value: Any) -> Any {
     if var object = value as? [String: Any] {
         for key in object.keys {
             if key == "linear-gradient", let colors = object[key] as? [String], !colors.isEmpty {
-                object[key] = colors.count == 1 ? [colors[0], colors[0]] : [colors[0], colors[colors.count - 1]]
+                let first = colors[0]
+                let last = colors[colors.count - 1]
+                if colors.allSatisfy({ $0 == first }) {
+                    object.removeValue(forKey: "linear-gradient")
+                    object["solid"] = first
+                } else {
+                    object[key] = [first, last]
+                }
             } else if let child = object[key] {
                 object[key] = normalize(child)
             }

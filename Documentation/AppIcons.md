@@ -86,8 +86,10 @@ namespaced runtime imageset to
 The actool `Assets.car`, partial plist, CoreUI extractor, and other intermediate
 outputs are created under the system temporary directory and removed on exit;
 they are never build products inside the repository. The preview imagesets are
-the intentional source resources consumed by the picker. The generator targets
-iOS/iPadOS deployment target 26.0.
+the intentional source resources consumed by the picker. They are generated at
+192 px because the picker displays approximately 82-point tiles; this keeps a
+2x-quality margin without shipping unnecessary 384 px copies. The generator
+targets iOS/iPadOS deployment target 26.0.
 
 ## Validation
 
@@ -125,11 +127,16 @@ Remove that temporary directory after inspection. Alternate icon selection is
 implemented only where the platform exposes the iOS/iPadOS alternate-icon API;
 the macOS picker remains hidden and the Apple TV/visionOS overrides stay empty.
 
-For the previous 100-icon milestone, the actool compile measured approximately
-519 MB for the compiled `Assets.car`, compared with approximately 54 MB for the
-original 10-icon set. The 112-icon candidate measured approximately 555 MB,
-an increase of roughly 36 MB over the 100-icon baseline. Checked-in `.icon`
-sources and picker previews measure approximately 26 MB for the candidate,
-compared with approximately 23 MB previously. Re-measure with the same command
-before release because the compiled size depends on the installed Xcode
-toolchain.
+The generator and normalization pass encode identical gradient stops as native
+Icon Composer `solid` fills. This removes redundant source data while keeping
+real gradients, materials and separate layers intact. After normalization, the
+112-icon compile measured 552,979,096 bytes (about 553 MB) in `Assets.car` with
+the installed Xcode toolchain. The checked-in `.icon` sources and picker
+previews measure about 8.6 MB combined after the 192 px preview reduction.
+
+The native compiled stack remains over 500 MB because Icon Composer adds a
+substantial per-icon/per-appearance runtime cost. Preview compression and
+source normalization cannot remove that cost without changing the native icon
+format or reducing the number of selectable icons. Re-measure with the same
+command before release because the compiled size depends on the installed
+Xcode toolchain.

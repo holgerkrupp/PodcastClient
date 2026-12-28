@@ -35,7 +35,11 @@ func color(_ hex: String) -> String {
 
 func gradient(_ colors: [String]) -> [String: Any] {
     let stops = colors.isEmpty ? ["#000000", "#000000"] : colors.count == 1 ? [colors[0], colors[0]] : [colors[0], colors[colors.count - 1]]
-    return ["linear-gradient": stops.map(color)]
+    let encodedStops = stops.map(color)
+    if encodedStops[0] == encodedStops[1] {
+        return ["solid": encodedStops[0]]
+    }
+    return ["linear-gradient": encodedStops]
 }
 
 func fillSpecializations(light: [String], dark: [String]) -> [[String: Any]] {

@@ -45,7 +45,9 @@ PREVIEWS="$ROOT/Raul/Assets.xcassets/iconPreviews"
 PROJECT="$ROOT/Up Next.xcodeproj/project.pbxproj"
 CATALOG="$ROOT/Scripts/app-icon-catalog.json"
 
-PREVIEW_SIZE=384
+# Picker tiles are rendered at roughly 82 points. 192 px keeps a comfortable
+# 2x-quality margin without carrying four times the pixels of the UI need.
+PREVIEW_SIZE=192
 
 FORCE_ALL=0
 FORCE_NAMES=()

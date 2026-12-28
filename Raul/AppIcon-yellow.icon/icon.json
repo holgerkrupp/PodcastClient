@@ -34,7 +34,7 @@
           "name" : "play",
           "opacity-specializations" : [
             {
-              "value" : 0.9
+              "value" : 0.90000000000000002
             },
             {
               "appearance" : "dark",
@@ -42,7 +42,7 @@
             }
           ],
           "position" : {
-            "scale" : 0.7,
+            "scale" : 0.69999999999999996,
             "translation-in-points" : [
               -355.8828125,
               -516.03125
@@ -351,8 +351,8 @@
           "position" : {
             "scale" : 6.25,
             "translation-in-points" : [
-              -372.2096578014032,
-              2157.413289665931
+              -372.20965780140318,
+              2157.4132896659312
             ]
           }
         },
