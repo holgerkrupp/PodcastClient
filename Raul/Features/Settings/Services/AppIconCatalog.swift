@@ -15,6 +15,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
     case neonRetro = "neon-retro"
     case pixelGaming = "pixel-gaming"
     case retroComputing = "retro-computing"
+    case neonTubes = "neon-tubes"
     case metallic
     case multicolor
     case pride
@@ -31,6 +32,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .neonRetro: String(localized: "Neon & Retro")
         case .pixelGaming: String(localized: "Pixel Gaming")
         case .retroComputing: String(localized: "Retro Computing")
+        case .neonTubes: String(localized: "Neon Tubes")
         case .metallic: String(localized: "Metallic & Special Finishes")
         case .multicolor: String(localized: "Multicolor")
         case .pride: String(localized: "Pride")
@@ -47,6 +49,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .neonRetro: "bolt.horizontal.circle.fill"
         case .pixelGaming: "gamecontroller.fill"
         case .retroComputing: "desktopcomputer"
+        case .neonTubes: "lightbulb.max.fill"
         case .metallic: "sparkles"
         case .multicolor: "paintpalette.fill"
         case .pride: "rainbow"
@@ -70,6 +73,8 @@ enum AppIconSubcategory: String, CaseIterable, Hashable, Identifiable, Sendable 
     case dosInspired = "dos-inspired"
     case windows95Inspired = "windows-95-inspired"
     case classicMediaPlayers = "classic-media-players"
+    case classicNeon = "classic-neon"
+    case multicolorNeon = "multicolor-neon"
 
     var id: Self { self }
 
@@ -89,6 +94,8 @@ enum AppIconSubcategory: String, CaseIterable, Hashable, Identifiable, Sendable 
         case .dosInspired: String(localized: "DOS-inspired")
         case .windows95Inspired: String(localized: "Windows 95-inspired")
         case .classicMediaPlayers: String(localized: "Classic Media Players")
+        case .classicNeon: String(localized: "Classic Neon")
+        case .multicolorNeon: String(localized: "Multicolor Neon")
         }
     }
 
@@ -108,6 +115,8 @@ enum AppIconSubcategory: String, CaseIterable, Hashable, Identifiable, Sendable 
         case .dosInspired: "terminal.fill"
         case .windows95Inspired: "rectangle.on.rectangle"
         case .classicMediaPlayers: "play.rectangle.fill"
+        case .classicNeon: "lightbulb.fill"
+        case .multicolorNeon: "rainbow"
         }
     }
 
@@ -119,6 +128,8 @@ enum AppIconSubcategory: String, CaseIterable, Hashable, Identifiable, Sendable 
             .neonRetro
         case .imacColors, .classicApple, .nextInspired, .dosInspired, .windows95Inspired, .classicMediaPlayers:
             .retroComputing
+        case .classicNeon, .multicolorNeon:
+            .neonTubes
         }
     }
 }
@@ -384,6 +395,19 @@ enum AppIconCatalog {
             category: .seasons,
             subcategory: .autumn,
             sortOrder: 111
-        )
+        ),
+
+        AlternateAppIcon(id: "AppIcon-neon-pink", iconName: "AppIcon-neon-pink", title: String(localized: "Neon Pink"), category: .neonTubes, subcategory: .classicNeon, sortOrder: 147),
+        AlternateAppIcon(id: "AppIcon-neon-cyan", iconName: "AppIcon-neon-cyan", title: String(localized: "Neon Cyan"), category: .neonTubes, subcategory: .classicNeon, sortOrder: 148),
+        AlternateAppIcon(id: "AppIcon-neon-lime", iconName: "AppIcon-neon-lime", title: String(localized: "Neon Lime"), category: .neonTubes, subcategory: .classicNeon, sortOrder: 149),
+        AlternateAppIcon(id: "AppIcon-neon-orange", iconName: "AppIcon-neon-orange", title: String(localized: "Neon Orange"), category: .neonTubes, subcategory: .classicNeon, sortOrder: 150),
+        AlternateAppIcon(id: "AppIcon-neon-violet", iconName: "AppIcon-neon-violet", title: String(localized: "Neon Violet"), category: .neonTubes, subcategory: .classicNeon, sortOrder: 151),
+        AlternateAppIcon(id: "AppIcon-neon-red", iconName: "AppIcon-neon-red", title: String(localized: "Neon Red"), category: .neonTubes, subcategory: .classicNeon, sortOrder: 152),
+        AlternateAppIcon(id: "AppIcon-miami-nights", iconName: "AppIcon-miami-nights", title: String(localized: "Miami Nights"), category: .neonTubes, subcategory: .multicolorNeon, sortOrder: 153),
+        AlternateAppIcon(id: "AppIcon-electric-sunset", iconName: "AppIcon-electric-sunset", title: String(localized: "Electric Sunset"), category: .neonTubes, subcategory: .multicolorNeon, sortOrder: 154),
+        AlternateAppIcon(id: "AppIcon-radioactive", iconName: "AppIcon-radioactive", title: String(localized: "Radioactive"), category: .neonTubes, subcategory: .multicolorNeon, sortOrder: 155),
+        AlternateAppIcon(id: "AppIcon-ultraviolet", iconName: "AppIcon-ultraviolet", title: String(localized: "Ultraviolet"), category: .neonTubes, subcategory: .multicolorNeon, sortOrder: 156),
+        AlternateAppIcon(id: "AppIcon-rainbow-tube", iconName: "AppIcon-rainbow-tube", title: String(localized: "Rainbow Tube"), category: .neonTubes, subcategory: .multicolorNeon, sortOrder: 157),
+        AlternateAppIcon(id: "AppIcon-ice-and-fire", iconName: "AppIcon-ice-and-fire", title: String(localized: "Ice & Fire"), category: .neonTubes, subcategory: .multicolorNeon, sortOrder: 158)
     ].sorted { $0.sortOrder < $1.sortOrder }
 }

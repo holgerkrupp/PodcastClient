@@ -64,6 +64,7 @@ def collect_play_positions(value: object, result: list[dict]) -> None:
             "play-pixel.svg",
             "synthwave-play-outline.svg",
             "synthwave-segmented-play.svg",
+            "neon-tube.svg",
         } and isinstance(value.get("position"), dict):
             result.append(value["position"])
         for child in value.values():
@@ -71,6 +72,38 @@ def collect_play_positions(value: object, result: list[dict]) -> None:
     elif isinstance(value, list):
         for child in value:
             collect_play_positions(child, result)
+
+
+def collect_layers(value: object, result: list[dict]) -> None:
+    if isinstance(value, dict):
+        if isinstance(value.get("name"), str):
+            result.append(value)
+        for child in value.values():
+            collect_layers(child, result)
+    elif isinstance(value, list):
+        for child in value:
+            collect_layers(child, result)
+
+
+def extract_svg_geometry(path: Path) -> tuple[str, str]:
+    root = ET.fromstring(path.read_bytes())
+    group = next(
+        (
+            element for element in root.iter()
+            if element.tag.rsplit("}", 1)[-1] == "g" and isinstance(element.get("transform"), str)
+        ),
+        None,
+    )
+    path_element = next(
+        (
+            element for element in root.iter()
+            if element.tag.rsplit("}", 1)[-1] == "path" and isinstance(element.get("d"), str)
+        ),
+        None,
+    )
+    if group is None or path_element is None:
+        raise ValueError("missing transformed path geometry")
+    return group.attrib["transform"], path_element.attrib["d"]
 
 
 def approximately_equal(actual: object, expected: float) -> bool:
@@ -103,6 +136,39 @@ legacy_alternates = {
     "AppIcon-progress",
 }
 
+neon_ids = {
+    "neon-pink",
+    "neon-cyan",
+    "neon-lime",
+    "neon-orange",
+    "neon-violet",
+    "neon-red",
+    "miami-nights",
+    "electric-sunset",
+    "radioactive",
+    "ultraviolet",
+    "rainbow-tube",
+    "ice-and-fire",
+}
+neon_subcategories = {
+    **{identifier: "classic-neon" for identifier in (
+        "neon-pink", "neon-cyan", "neon-lime", "neon-orange", "neon-violet", "neon-red"
+    )},
+    **{identifier: "multicolor-neon" for identifier in (
+        "miami-nights", "electric-sunset", "radioactive", "ultraviolet", "rainbow-tube", "ice-and-fire"
+    )},
+}
+neon_bundle_names = {f"AppIcon-{identifier}" for identifier in neon_ids}
+neon_layer_names = {
+    "neon-background",
+    "neon-ambient",
+    "neon-outer-glow",
+    "neon-inner-glow",
+    "neon-tube",
+    "neon-core",
+}
+neon_geometry_layer_names = neon_layer_names - {"neon-background"}
+
 catalog = load_json(catalog_path, "catalog")
 catalog_names: set[str] = set()
 pixel_catalog_names: set[str] = set()
@@ -132,6 +198,34 @@ if isinstance(catalog, list):
             error(f"catalog {identifier}: missing integer sortOrder")
 else:
     error("catalog: expected a JSON array")
+
+if isinstance(catalog, list):
+    if len(catalog) != 102:
+        error(f"catalog: expected exactly 102 entries, found {len(catalog)}")
+    neon_entries = {
+        entry.get("id"): entry
+        for entry in catalog
+        if isinstance(entry, dict)
+        and isinstance(entry.get("id"), str)
+        and entry.get("category") == "neon-tubes"
+    }
+    if set(neon_entries) != neon_ids:
+        error(
+            "catalog: Neon Tubes IDs differ from the required collection; "
+            f"missing={sorted(neon_ids - set(neon_entries))}, "
+            f"extra={sorted(set(neon_entries) - neon_ids)}"
+        )
+    for identifier, subcategory in neon_subcategories.items():
+        entry = neon_entries.get(identifier)
+        if entry is None:
+            continue
+        if entry.get("subcategory") != subcategory:
+            error(
+                f"catalog {identifier}: expected Neon Tubes subcategory "
+                f"{subcategory}, found {entry.get('subcategory')!r}"
+            )
+        if entry.get("neonTube") is not True:
+            error(f"catalog {identifier}: neonTube must be true")
 
 try:
     runtime_catalog_text = runtime_catalog_path.read_text()
@@ -171,6 +265,9 @@ else:
     if len(registered) != len(setting_values[0]):
         error("project: alternate-icon build setting contains duplicate names")
 
+if len(registered) != 111:
+    error(f"project: expected exactly 111 registered alternates, found {len(registered)}")
+
 for sdk, value in re.findall(
     r'"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES\[sdk=([^]]+)\]"\s*=\s*"([^"]*)";',
     project_text,
@@ -180,6 +277,8 @@ for sdk, value in re.findall(
 
 icon_paths = sorted(path for path in icon_root.glob("*.icon") if path.is_dir())
 icon_names = {path.stem for path in icon_paths}
+if len(icon_names) != 112:
+    error(f"assets: expected exactly 112 Icon Composer bundles, found {len(icon_names)}")
 expected_names = {"AppIcon", *registered}
 if icon_names != expected_names:
     error(
@@ -198,16 +297,29 @@ if registered - legacy_alternates - catalog_names:
 
 canonical_svg = icon_root / "AppIcon.icon/Assets/play.svg"
 canonical_bytes = None
+canonical_geometry = None
 try:
     canonical_bytes = canonical_svg.read_bytes()
     canonical_root = ET.fromstring(canonical_bytes)
     view_box = [float(value) for value in canonical_root.attrib.get("viewBox", "").split()]
     if view_box != [0.0, 0.0, 1024.0, 1024.0]:
         error("canonical play.svg: expected viewBox 0 0 1024 1024")
+    canonical_geometry = extract_svg_geometry(canonical_svg)
 except FileNotFoundError:
     error("canonical play.svg: missing Raul/AppIcon.icon/Assets/play.svg")
 except (OSError, ET.ParseError, ValueError) as exc:
     error(f"canonical play.svg: cannot parse geometry ({exc})")
+
+shared_neon_geometry = None
+shared_neon_geometry_path = shared_source_root / "neon-tube-geometry.svg"
+try:
+    shared_neon_geometry = extract_svg_geometry(shared_neon_geometry_path)
+    if canonical_geometry is not None and shared_neon_geometry != canonical_geometry:
+        error("shared neon geometry: transform/path differs from the canonical play.svg")
+except FileNotFoundError:
+    error("shared neon geometry: missing Scripts/icon-sources/neon-tube-geometry.svg")
+except (OSError, ET.ParseError, ValueError) as exc:
+    error(f"shared neon geometry: cannot parse geometry ({exc})")
 
 
 pixel_source_bytes = None
@@ -256,16 +368,42 @@ for bundle in icon_paths:
 
     image_names: set[str] = set()
     collect_image_names(metadata, image_names)
+    layers: list[dict] = []
+    collect_layers(metadata, layers)
     play_names = image_names.intersection({
         "play.svg",
         "play-pixel.svg",
         "synthwave-play-outline.svg",
         "synthwave-segmented-play.svg",
+        "neon-tube.svg",
     })
     if len(play_names) != 1:
         error(f"{name}: icon.json must reference exactly one approved play source")
     elif ("play-pixel.svg" in play_names) != (name in pixel_catalog_names):
         error(f"{name}: play-pixel.svg is reserved for pixel-gaming catalog entries")
+
+    if name in neon_bundle_names:
+        named_layers = {
+            layer.get("name"): layer
+            for layer in layers
+            if isinstance(layer.get("name"), str)
+        }
+        if set(named_layers) != neon_layer_names:
+            error(
+                f"{name}: Neon Tube layers differ from the required set; "
+                f"missing={sorted(neon_layer_names - set(named_layers))}, "
+                f"extra={sorted(set(named_layers) - neon_layer_names)}"
+            )
+        for layer_name in neon_layer_names:
+            layer = named_layers.get(layer_name)
+            if layer is None:
+                continue
+            image_name = layer.get("image-name")
+            if not isinstance(image_name, str) or not (assets_path / image_name).is_file():
+                error(f"{name}: {layer_name} references a missing asset")
+            if layer_name in neon_geometry_layer_names and not play_position_matches(layer.get("position", {})):
+                error(f"{name}: {layer_name} does not use the canonical play position")
+
     for image_name in sorted(image_names):
         asset = assets_path / image_name
         if not asset.is_file():
@@ -288,6 +426,13 @@ for bundle in icon_paths:
                             error(f"{name}: Assets/{image_name} differs from its shared source")
                     except OSError as exc:
                         error(f"{name}: cannot compare Assets/{image_name} with its shared source ({exc})")
+            if name in neon_bundle_names and image_name.startswith("neon-") and image_name != "neon-background.svg":
+                try:
+                    neon_geometry = extract_svg_geometry(asset)
+                    if shared_neon_geometry is not None and neon_geometry != shared_neon_geometry:
+                        error(f"{name}: {image_name} geometry differs from the shared neon geometry")
+                except (OSError, ET.ParseError, ValueError) as exc:
+                    error(f"{name}: cannot parse neon geometry in Assets/{image_name} ({exc})")
 
     play_asset = assets_path / "play.svg"
     if "play.svg" in play_names and canonical_bytes is not None and play_asset.is_file():

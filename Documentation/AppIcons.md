@@ -34,8 +34,9 @@ only when Icon Composer requires the referenced layer to be local.
    `AppIcon-pride`, `AppIcon-trans`, and `AppIcon-progress`) so an installed
    user's selection survives an update.
 
-The collection contains exactly 100 selectable icons, including the unchanged
-default icon and all existing alternate identifiers. The 12 seasonal icons are
+The previous 100-icon milestone contained exactly 100 selectable icons,
+including the unchanged default icon and all existing alternate identifiers.
+The 12 seasonal icons are
 permanently available in the `seasons` catalog category, grouped by `winter`,
 `spring`, `summer`, and `autumn`. Neon & Retro includes 1980s, 1990s, 2000s,
 and Synthwave & Outrun subsections. Retro Computing includes iMac Colors,
@@ -43,6 +44,30 @@ Classic Apple, NeXT-inspired, DOS-inspired, Windows 95-inspired, and Classic
 Media Players. Pixel Gaming contains DMG, Pixel Rainbow, CGA, and Virtual Red.
 These choices are not date- or location-driven, and adding them must not change
 the current icon.
+
+The collection now contains exactly 112 selectable icons. Neon Tubes is a
+separate category with two subsections: Classic Neon (Neon Pink, Neon Cyan,
+Neon Lime, Neon Orange, Neon Violet, and Neon Red) and Multicolor Neon (Miami
+Nights, Electric Sunset, Radioactive, Ultraviolet, Rainbow Tube, and Ice &
+Fire). Neon Tube icons use the canonical smooth play symbol as a continuous,
+symmetrical glass tube. Their Icon Composer layers remain separate: dark
+background, ambient illumination, outer glow, inner glow, colored tube, and
+bright tube core. Glow layers are static and may use generated transparent
+raster layers, but the complete icon must not be flattened into one bitmap.
+Neon Tube backgrounds remain dark and subtly tinted in both light and dark
+appearances; the icons are available year-round and are never selected
+automatically.
+
+Generate the Neon Tube bundles from the shared definitions and geometry check:
+
+```sh
+swift Scripts/generate-neon-tube-icons.swift --all --output-root Raul
+```
+
+Use `--force` only when intentionally replacing the existing Neon Tube
+bundles. The definitions live in `Scripts/neon-tube-definitions.json`, and the
+generator verifies that `Scripts/icon-sources/neon-tube-geometry.svg` remains
+identical to the canonical `Raul/AppIcon.icon/Assets/play.svg` centerline.
 
 ## Generating previews
 
@@ -72,9 +97,11 @@ Run the non-destructive catalog check:
 ./Scripts/validate-app-icon-catalog.sh
 ```
 
-It checks unique catalog IDs, catalog-to-bundle coverage, every `.icon` bundle,
-all `icon.json` image references and SVGs, canonical play-symbol bytes and
-geometry (including shared pixel-source parity and symmetry), light/dark preview imagesets, and agreement between the project’s
+It checks unique catalog IDs, catalog-to-bundle coverage, the exact 112-icon
+collection, every `.icon` bundle, all `icon.json` image references and SVGs,
+canonical play-symbol bytes and geometry (including shared pixel-source parity,
+Neon Tube layer names, color-section bundles, and shared geometry parity),
+light/dark preview imagesets, and agreement between the project’s
 registered alternates and the bundles on disk. It also verifies that the Apple
 TV and visionOS alternate-icon overrides remain empty. It does not write files
 or compile an asset catalog.
@@ -98,8 +125,11 @@ Remove that temporary directory after inspection. Alternate icon selection is
 implemented only where the platform exposes the iOS/iPadOS alternate-icon API;
 the macOS picker remains hidden and the Apple TV/visionOS overrides stay empty.
 
-The 100-icon actool compile measured approximately 519 MB for the compiled
-`Assets.car`, compared with approximately 54 MB for the original 10-icon set.
-This is a significant asset-catalog increase caused by separate native icon
-stacks and should be rechecked before release; the checked-in source and picker
-previews add approximately 20 MB.
+For the previous 100-icon milestone, the actool compile measured approximately
+519 MB for the compiled `Assets.car`, compared with approximately 54 MB for the
+original 10-icon set. The 112-icon candidate measured approximately 555 MB,
+an increase of roughly 36 MB over the 100-icon baseline. Checked-in `.icon`
+sources and picker previews measure approximately 26 MB for the candidate,
+compared with approximately 23 MB previously. Re-measure with the same command
+before release because the compiled size depends on the installed Xcode
+toolchain.

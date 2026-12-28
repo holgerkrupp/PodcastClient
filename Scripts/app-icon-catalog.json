@@ -96,5 +96,18 @@
   {"id":"hotdog-stand","title":"Hotdog Stand","category":"retro-computing","subcategory":"windows-95-inspired","background":["#FF0000","#FFFF00"],"symbol":["#FF0000"],"pixelated":true,"sortOrder":240},
   {"id":"high-contrast","title":"High Contrast","category":"retro-computing","subcategory":"windows-95-inspired","background":["#000000"],"symbol":["#FFFF00"],"pixelated":true,"sortOrder":250},
   {"id":"vga-flag","title":"VGA Flag","category":"retro-computing","subcategory":"windows-95-inspired","background":["#008080"],"symbol":["#FF3333","#33CC33","#3366FF","#FFDD00"],"pixelated":true,"sortOrder":260},
-  {"id":"mp3-classic","title":"MP3 Classic","category":"retro-computing","subcategory":"classic-media-players","background":["#454957","#24262E"],"symbol":["#FFDC77","#FFA000","#E85D00"],"graphic":"mp3-classic","sortOrder":270}
+  {"id":"mp3-classic","title":"MP3 Classic","category":"retro-computing","subcategory":"classic-media-players","background":["#454957","#24262E"],"symbol":["#FFDC77","#FFA000","#E85D00"],"graphic":"mp3-classic","sortOrder":270},
+
+  {"id":"neon-pink","title":"Neon Pink","category":"neon-tubes","subcategory":"classic-neon","background":["#200617"],"symbol":["#FF008C"],"neonTube":true,"sortOrder":147},
+  {"id":"neon-cyan","title":"Neon Cyan","category":"neon-tubes","subcategory":"classic-neon","background":["#031C25"],"symbol":["#00EFFF"],"neonTube":true,"sortOrder":148},
+  {"id":"neon-lime","title":"Neon Lime","category":"neon-tubes","subcategory":"classic-neon","background":["#101D03"],"symbol":["#8AFF00"],"neonTube":true,"sortOrder":149},
+  {"id":"neon-orange","title":"Neon Orange","category":"neon-tubes","subcategory":"classic-neon","background":["#241004"],"symbol":["#FF6500"],"neonTube":true,"sortOrder":150},
+  {"id":"neon-violet","title":"Neon Violet","category":"neon-tubes","subcategory":"classic-neon","background":["#180629"],"symbol":["#B536FF"],"neonTube":true,"sortOrder":151},
+  {"id":"neon-red","title":"Neon Red","category":"neon-tubes","subcategory":"classic-neon","background":["#240306"],"symbol":["#FF1838"],"neonTube":true,"sortOrder":152},
+  {"id":"miami-nights","title":"Miami Nights","category":"neon-tubes","subcategory":"multicolor-neon","background":["#031C25"],"symbol":["#00FFFF","#FF008C"],"neonTube":true,"sortOrder":153},
+  {"id":"electric-sunset","title":"Electric Sunset","category":"neon-tubes","subcategory":"multicolor-neon","background":["#241004"],"symbol":["#FFFF00","#FF6500","#FF008C"],"neonTube":true,"sortOrder":154},
+  {"id":"radioactive","title":"Radioactive","category":"neon-tubes","subcategory":"multicolor-neon","background":["#101D03"],"symbol":["#DFFF00","#00FF50"],"neonTube":true,"sortOrder":155},
+  {"id":"ultraviolet","title":"Ultraviolet","category":"neon-tubes","subcategory":"multicolor-neon","background":["#180629"],"symbol":["#00BFFF","#A000FF","#FF00D4"],"neonTube":true,"sortOrder":156},
+  {"id":"rainbow-tube","title":"Rainbow Tube","category":"neon-tubes","subcategory":"multicolor-neon","background":["#12091C"],"symbol":["#FF3030","#FFFF00","#00FF70","#00BFFF","#D000FF"],"neonTube":true,"sortOrder":157},
+  {"id":"ice-and-fire","title":"Ice & Fire","category":"neon-tubes","subcategory":"multicolor-neon","background":["#031C25"],"symbol":["#00EFFF","#E7FFFF","#FF4300"],"neonTube":true,"sortOrder":158}
 ]

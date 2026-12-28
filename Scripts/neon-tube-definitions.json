@@ -1,0 +1,14 @@
+[
+  { "id": "neon-pink", "title": "Neon Pink", "tubeColors": ["#FF008C"], "background": ["#200617", "#10030E"] },
+  { "id": "neon-cyan", "title": "Neon Cyan", "tubeColors": ["#00EFFF"], "background": ["#031C25", "#021014"] },
+  { "id": "neon-lime", "title": "Neon Lime", "tubeColors": ["#8AFF00"], "background": ["#101D03", "#081001"] },
+  { "id": "neon-orange", "title": "Neon Orange", "tubeColors": ["#FF6500"], "background": ["#241004", "#140702"] },
+  { "id": "neon-violet", "title": "Neon Violet", "tubeColors": ["#B536FF"], "background": ["#180629", "#0D0318"] },
+  { "id": "neon-red", "title": "Neon Red", "tubeColors": ["#FF1838"], "background": ["#240306", "#140103"] },
+  { "id": "miami-nights", "title": "Miami Nights", "tubeColors": ["#00FFFF", "#FF008C"], "background": ["#041A25", "#190513"] },
+  { "id": "electric-sunset", "title": "Electric Sunset", "tubeColors": ["#FFFF00", "#FF6500", "#FF008C"], "background": ["#211105", "#19030F"] },
+  { "id": "radioactive", "title": "Radioactive", "tubeColors": ["#DFFF00", "#00FF50"], "background": ["#071E0D", "#03150B"] },
+  { "id": "ultraviolet", "title": "Ultraviolet", "tubeColors": ["#00BFFF", "#A000FF", "#FF00D4"], "background": ["#120528", "#1B031B"] },
+  { "id": "rainbow-tube", "title": "Rainbow Tube", "tubeColors": ["#FF3030", "#FFFF00", "#00FF70", "#00BFFF", "#D000FF"], "background": ["#17051D", "#071522"] },
+  { "id": "ice-and-fire", "title": "Ice & Fire", "tubeColors": ["#00EFFF", "#E7FFFF", "#FF4300"], "background": ["#071A22", "#1F0804"] }
+]

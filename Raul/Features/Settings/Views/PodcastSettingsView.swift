@@ -3481,7 +3481,7 @@ private struct AppIconCategorySection: View {
             Label(category.title, systemImage: category.systemImage)
                 .font(.title3.weight(.semibold))
 
-            if category == .seasons || category == .neonRetro || category == .retroComputing {
+            if category == .seasons || category == .neonRetro || category == .retroComputing || category == .neonTubes {
                 ForEach(AppIconSubcategory.allCases.filter { $0.category == category }) { subcategory in
                     let subcategoryIcons = icons.filter { $0.subcategory == subcategory }
                     if subcategoryIcons.isEmpty == false {
