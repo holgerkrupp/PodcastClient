@@ -11,6 +11,8 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
     case classic
     case pride
     case seasons
+    case gradients
+    case neonRetro = "neon-retro"
 
     var id: Self { self }
 
@@ -19,6 +21,8 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .classic: String(localized: "Classic")
         case .pride: String(localized: "Pride")
         case .seasons: String(localized: "Seasons")
+        case .gradients: String(localized: "Gradients")
+        case .neonRetro: String(localized: "Neon & Retro")
         }
     }
 
@@ -27,6 +31,8 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .classic: "app"
         case .pride: "rainbow"
         case .seasons: "calendar"
+        case .gradients: "circle.lefthalf.filled"
+        case .neonRetro: "bolt.horizontal.circle.fill"
         }
     }
 }
@@ -123,7 +129,11 @@ enum AppIconCatalog {
         AlternateAppIcon(id: "AppIcon-winter-frost", iconName: "AppIcon-winter-frost", title: String(localized: "Winter Frost"), category: .seasons, sortOrder: 30),
         AlternateAppIcon(id: "AppIcon-cherry-blossom", iconName: "AppIcon-cherry-blossom", title: String(localized: "Cherry Blossom"), category: .seasons, sortOrder: 31),
         AlternateAppIcon(id: "AppIcon-summer-beach", iconName: "AppIcon-summer-beach", title: String(localized: "Summer Beach"), category: .seasons, sortOrder: 32),
-        AlternateAppIcon(id: "AppIcon-autumn-leaves", iconName: "AppIcon-autumn-leaves", title: String(localized: "Autumn Leaves"), category: .seasons, sortOrder: 33)
+        AlternateAppIcon(id: "AppIcon-autumn-leaves", iconName: "AppIcon-autumn-leaves", title: String(localized: "Autumn Leaves"), category: .seasons, sortOrder: 33),
+        AlternateAppIcon(id: "AppIcon-watermelon", iconName: "AppIcon-watermelon", title: String(localized: "Watermelon"), category: .seasons, sortOrder: 34),
+
+        AlternateAppIcon(id: "AppIcon-sunset", iconName: "AppIcon-sunset", title: String(localized: "Sunset"), category: .gradients, sortOrder: 40),
+        AlternateAppIcon(id: "AppIcon-vector-valley", iconName: "AppIcon-vector-valley", title: String(localized: "Vector Valley"), category: .neonRetro, sortOrder: 50)
     ].sorted { $0.sortOrder < $1.sortOrder }
 }
 

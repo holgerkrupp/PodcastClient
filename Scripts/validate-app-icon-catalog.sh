@@ -293,8 +293,11 @@ active_icon_paths = sorted(path for path in icon_root.glob("*.icon") if path.is_
 archived_icon_paths = sorted(path for path in archive_icon_root.glob("*.icon") if path.is_dir())
 icon_paths = active_icon_paths + archived_icon_paths
 icon_names = {path.stem for path in icon_paths}
-if len(active_icon_paths) != 14:
-    error(f"assets: expected exactly 14 active Icon Composer bundles, found {len(active_icon_paths)}")
+if len(active_icon_paths) != len(active_names):
+    error(
+        "assets: active Icon Composer bundle count differs from the active catalog; "
+        f"expected {len(active_names)}, found {len(active_icon_paths)}"
+    )
 expected_names = {"AppIcon", *registered, *catalog_names}
 if icon_names != expected_names:
     error(

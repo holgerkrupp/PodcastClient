@@ -12,7 +12,10 @@
     "AppIcon-winter-frost",
     "AppIcon-cherry-blossom",
     "AppIcon-summer-beach",
-    "AppIcon-autumn-leaves"
+    "AppIcon-autumn-leaves",
+    "AppIcon-sunset",
+    "AppIcon-watermelon",
+    "AppIcon-vector-valley"
   ],
   "icons": [
   {"id":"sunset","title":"Sunset","category":"gradients","background":["#FFCF70","#D83B79"],"symbol":["#FFF1BA","#FFAA65"],"sortOrder":10},
