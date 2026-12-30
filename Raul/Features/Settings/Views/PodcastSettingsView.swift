@@ -3512,6 +3512,7 @@ private struct AppIconPreview: View {
 
     var body: some View {
         previewImage
+            .id(appearance)
             .resizable()
             .scaledToFill()
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -3524,7 +3525,13 @@ private struct AppIconPreview: View {
 
     private var previewImage: Image {
 #if canImport(UIKit)
-        if let image = UIImage(
+        if let imageAsset = UIImage(
+            named: icon.previewAssetName,
+            in: .main,
+            compatibleWith: nil
+        )?.imageAsset {
+            return Image(uiImage: imageAsset.image(with: previewTraitCollection))
+        } else if let image = UIImage(
             named: icon.previewAssetName,
             in: .main,
             compatibleWith: previewTraitCollection
@@ -3539,7 +3546,7 @@ private struct AppIconPreview: View {
     }
 
 #if canImport(UIKit)
-    private var previewTraitCollection: UITraitCollection? {
+    private var previewTraitCollection: UITraitCollection {
         switch appearance {
         case .automatic:
             UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
