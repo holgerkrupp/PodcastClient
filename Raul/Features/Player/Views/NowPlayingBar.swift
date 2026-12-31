@@ -1,11 +1,11 @@
 import SwiftData
 import SwiftUI
 
-#if os(macOS) || os(iOS)
+#if os(macOS) || os(iOS) || os(visionOS)
 
-/// Playback controls floating over the current page on Mac and iPad. On the
-/// Mac the position can be changed here; on iPad the bar only shows it, so a
-/// tap meant for the player never seeks.
+/// Playback controls floating over the current page on Mac and iPad, and below
+/// the window on Vision Pro. On the Mac the position can be changed here;
+/// elsewhere the bar only shows it, so a tap meant for the player never seeks.
 struct NowPlayingBar: View {
     @Environment(\.openPlayer) private var openPlayer
     @State private var width: CGFloat = 0
@@ -29,9 +29,11 @@ struct NowPlayingBar: View {
                     HStack(spacing: Self.optionSpacing) {
                         PlaybackSpeedMenu()
                         SleepTimerMenu()
+#if !os(visionOS)
                         AirPlayButtonView()
                             .frame(width: Self.airPlaySide, height: Self.airPlaySide)
                             .help("Choose where audio plays")
+#endif
 #if os(macOS)
                         Button("Open Player", systemImage: "rectangle.portrait.and.arrow.forward") { openPlayer() }
                             .help("Open Player")
@@ -49,8 +51,10 @@ struct NowPlayingBar: View {
             .frame(maxWidth: 860)
             // Tinted, so the text stays readable over bright covers.
             .glassEffect(.regular.tint(Self.background.opacity(0.7)), in: .capsule)
+#if !os(visionOS)
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
+#endif
             .frame(maxWidth: .infinity)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityElement(children: .contain)
@@ -128,7 +132,7 @@ struct NowPlayingBar: View {
 #endif
 }
 
-#if os(iOS)
+#if !os(macOS)
 /// Only this view follows the playback position.
 private struct NowPlayingProgress: View {
     private var player: Player { .shared }
@@ -280,11 +284,15 @@ struct SleepTimerMenu: View {
     }
 }
 
-private extension View {
-    /// Gives a bare symbol a finger-sized area on iPad.
+extension View {
+    /// Gives a bare symbol a finger-sized area on iPad, and one that is easy to
+    /// look at on Vision Pro.
     func touchTarget() -> some View {
 #if os(macOS)
         return self
+#elseif os(visionOS)
+        // The borderless button style adds its own padding to reach 60 points.
+        return frame(minWidth: 36, minHeight: 44).contentShape(.rect)
 #else
         return frame(minWidth: 44, minHeight: 44).contentShape(.rect)
 #endif

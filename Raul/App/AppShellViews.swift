@@ -59,8 +59,8 @@ extension EnvironmentValues {
     /// True in the sidebar layout, where Queue must not repeat the button.
     @Entry var isSettingsButtonInSidebar = false
 
-    /// True beside the sidebar on iPad and Mac. Pages then leave out what the
-    /// sidebar already offers, and playback controls float below them.
+    /// True beside the sidebar on iPad, Mac and Vision Pro. Pages then leave out
+    /// what the sidebar already offers, and playback controls float below them.
 #if os(macOS)
     @Entry var usesSidebarPages = true
 #else
@@ -129,6 +129,9 @@ struct SidebarAppShell: View {
             }
 #endif
         }
+#if os(visionOS)
+        .modifier(PlaybackBarOrnament())
+#endif
         .environment(\.isSettingsButtonInSidebar, true)
         .environment(\.usesSidebarPages, usesSidebarPages)
         // Keep the browsing column compact enough to be a navigator on Duo,
@@ -157,15 +160,32 @@ struct SidebarAppShell: View {
 #endif
     }
 
-    /// A wide iPhone Duo and Vision Pro keep their own pages and mini player.
+    /// A wide iPhone Duo keeps its own pages and mini player.
     private var usesSidebarPages: Bool {
-#if os(iOS)
         PlatformSupport.isPhone == false
-#else
-        false
-#endif
     }
 }
+
+#if os(visionOS)
+/// Playback controls below the main window, like the ones in Music.
+private struct PlaybackBarOrnament: ViewModifier {
+    @State private var window = CGSize(width: 1280, height: 720)
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { window = $0 }
+            // Overlaps the window's edge a little, so both read as one.
+            .ornament(
+                attachmentAnchor: .scene(UnitPoint(x: 0.5, y: 1 - 20 / max(window.height, 100))),
+                contentAlignment: .top
+            ) {
+                NowPlayingBar()
+                    // Narrower than the window, as ornaments should be.
+                    .frame(width: min(760, max(320, window.width - 120)))
+            }
+    }
+}
+#endif
 
 struct AppSectionHost: View {
     let section: AppSection

@@ -33,10 +33,20 @@ extension View {
 }
 
 extension View {
-    /// visionOS has no navigation subtitle.
+    /// visionOS has no navigation subtitle, so it gets a line below the title.
     func platformNavigationSubtitle(_ subtitle: String) -> some View {
 #if os(iOS) || os(macOS)
         return navigationSubtitle(subtitle)
+#elseif os(visionOS)
+        return safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
+            if subtitle.isEmpty == false {
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 4)
+            }
+        }
 #else
         return self
 #endif

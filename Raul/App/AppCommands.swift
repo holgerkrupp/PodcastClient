@@ -2,8 +2,8 @@
 //  The menu bar on Mac and iPad. Both platforms share the same menus, so a
 //  command and its shortcut mean the same thing on either one.
 //
-#if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
 import SwiftUI
+#if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)
 #if os(macOS)
 import AppKit
 #endif
@@ -232,7 +232,22 @@ private struct ReadyPlaybackCommands: View {
     }
 }
 
-/// Sleep timer choices of the Playback menu and the Mac's playback controls.
+extension View {
+    /// Shows why the menu's Add Bookmark failed. Attached to the main content
+    /// and to the player covering it; only the visible one presents.
+    func bookmarkCommandErrorAlert(_ navigation: AppNavigationModel, inPlayer: Bool) -> some View {
+        alert("Couldn’t Save Bookmark", isPresented: Binding(
+            get: { navigation.bookmarkCommandError != nil && navigation.isPlayerPresented == inPlayer },
+            set: { if $0 == false { navigation.bookmarkCommandError = nil } }
+        )) {
+        } message: {
+            Text(navigation.bookmarkCommandError ?? "")
+        }
+    }
+}
+#endif
+
+/// Sleep timer choices of the Playback menu and of the playback bars.
 struct SleepTimerMenuItems: View {
     @Bindable var player: Player
     let isActive: Bool
@@ -252,21 +267,7 @@ struct SleepTimerMenuItems: View {
     }
 }
 
-extension View {
-    /// Shows why the menu's Add Bookmark failed. Attached to the main content
-    /// and to the player covering it; only the visible one presents.
-    func bookmarkCommandErrorAlert(_ navigation: AppNavigationModel, inPlayer: Bool) -> some View {
-        alert("Couldn’t Save Bookmark", isPresented: Binding(
-            get: { navigation.bookmarkCommandError != nil && navigation.isPlayerPresented == inPlayer },
-            set: { if $0 == false { navigation.bookmarkCommandError = nil } }
-        )) {
-        } message: {
-            Text(navigation.bookmarkCommandError ?? "")
-        }
-    }
-}
-
-/// Speeds offered by the menu bar and the Mac menu bar player.
+/// Speeds offered by the menu bar and the playback bars.
 enum PlaybackSpeedPreset {
     static let all: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
 
@@ -274,4 +275,3 @@ enum PlaybackSpeedPreset {
         speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 }
-#endif

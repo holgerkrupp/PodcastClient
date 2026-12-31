@@ -149,7 +149,7 @@ Mac and iPad share these parts. Pages read `usesSidebarPages` from the environme
 
 **iPad windows.** `AdaptiveAppLayout` shows the sidebar from 700 points. Below 800 points it opens over the page and closes once an entry is chosen; it returns beside the page when the window gets wider. Narrower windows use the iPhone's tabs, pages and mini player. `PlayerLayoutPolicy` places the player's controls beside the content from 820 points in wide windows, above it in tall windows from 700 × 700 points, and otherwise uses the scrolling iPhone player with a **Close player** button. iPad keeps `EpisodeRowView`, and Inbox keeps its **Collection** row.
 
-A wide iPhone Duo and Vision Pro have the same sidebar entries, but keep their own pages and the mini player below the sidebar.
+A wide iPhone Duo has the same sidebar entries, but keeps its own pages and the mini player below the sidebar.
 
 ## Mac layout
 
