@@ -390,6 +390,24 @@ struct EpisodeControlView: View {
     }
 }
 
+/// A glass `Menu` that `ViewThatFits` did not pick makes the iPhone Duo
+/// (iOS 27.1) lay out the window forever, so the app never gets past launch.
+/// Only a plain button of the same size waits there; it becomes the menu once
+/// it is on screen.
+private struct MenuWhenShown<MenuContent: View, StandIn: View>: View {
+    @ViewBuilder let menu: MenuContent
+    @ViewBuilder let standIn: StandIn
+    @State private var isShown = false
+
+    var body: some View {
+        ZStack {
+            if isShown { menu } else { standIn }
+        }
+        .onAppear { isShown = true }
+        .onDisappear { isShown = false }
+    }
+}
+
 private struct EpisodeQueueControls: View {
     let manualPlaylists: [EpisodeControlPlaylist]
     let resolvedPlaylistID: UUID?
@@ -410,7 +428,12 @@ private struct EpisodeQueueControls: View {
                     queueButton(.end)
                 }
             }
-            compactMenu
+            MenuWhenShown {
+                compactMenu
+            } standIn: {
+                Button {} label: { compactMenuLabel }
+                    .buttonStyle(.glass(.clear))
+            }
         }
         .task(id: manualPlaylists.count) {
             guard showsPlaylistPickerTip else { return }
