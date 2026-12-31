@@ -3645,6 +3645,7 @@
       }
     },
     "Add a Private Feed" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3821,7 +3822,6 @@
       }
     },
     "Add Episode" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4175,7 +4175,6 @@
       }
     },
     "Add to End" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5956,7 +5955,6 @@
       }
     },
     "Archive" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6485,7 +6483,6 @@
       }
     },
     "Authentication required" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6868,6 +6865,9 @@
           }
         }
       }
+    },
+    "Autumn Leaves" : {
+
     },
     "Available" : {
       "localizations" : {
@@ -8358,6 +8358,9 @@
         }
       }
     },
+    "Changes only the icon previews, not the selected app icon or system appearance." : {
+
+    },
     "Changing this setting affects newly created requests. Active playback and downloads may continue using their current request." : {
       "localizations" : {
         "de" : {
@@ -8551,6 +8554,7 @@
       }
     },
     "Chapter source" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8888,7 +8892,6 @@
       }
     },
     "Checking link…" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -8983,6 +8986,9 @@
           }
         }
       }
+    },
+    "Cherry Blossom" : {
+
     },
     "Choose a duration from 1 minute to 24 hours." : {
       "localizations" : {
@@ -11259,7 +11265,6 @@
       }
     },
     "Couldn’t Find Podcast or Audio" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11420,7 +11425,6 @@
       }
     },
     "Couldn’t Save Link" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11741,7 +11745,6 @@
       }
     },
     "Create and delete playlists, and set their downloads and icons" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -11965,6 +11968,12 @@
         }
       }
     },
+    "Current app icon" : {
+
+    },
+    "Current app icon, %@" : {
+
+    },
     "Current caption" : {
       "localizations" : {
         "de" : {
@@ -12094,6 +12103,7 @@
       }
     },
     "Current playlist icon, %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -12316,6 +12326,9 @@
           }
         }
       }
+    },
+    "Dark" : {
+
     },
     "Data & Storage" : {
       "localizations" : {
@@ -12862,6 +12875,7 @@
       }
     },
     "Delete Files" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -14948,7 +14962,6 @@
       }
     },
     "Episode Found" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -16897,6 +16910,7 @@
       }
     },
     "Filter library by subscribed, not subscribed, or all podcasts" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -18218,6 +18232,9 @@
         }
       }
     },
+    "Gradients" : {
+
+    },
     "Green" : {
       "localizations" : {
         "de" : {
@@ -19143,7 +19160,6 @@
       }
     },
     "Import complete" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21247,6 +21263,7 @@
       }
     },
     "Library scope" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -21293,6 +21310,9 @@
           }
         }
       }
+    },
+    "Light" : {
+
     },
     "Likely ad break" : {
       "extractionState" : "stale",
@@ -21422,6 +21442,9 @@
           }
         }
       }
+    },
+    "List" : {
+
     },
     "Listen" : {
       "localizations" : {
@@ -24481,6 +24504,9 @@
         }
       }
     },
+    "Neon & Retro" : {
+
+    },
     "Network" : {
       "localizations" : {
         "de" : {
@@ -25588,7 +25614,6 @@
       }
     },
     "No import event observed" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -26852,6 +26877,9 @@
         }
       }
     },
+    "Not selected" : {
+
+    },
     "Not Started" : {
       "localizations" : {
         "de" : {
@@ -27509,6 +27537,7 @@
       }
     },
     "On Watch" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -30728,6 +30757,7 @@
       }
     },
     "Play/Pause" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -31876,7 +31906,6 @@
       }
     },
     "Podcast Found" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -32005,7 +32034,6 @@
       }
     },
     "Podcast or topic" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -33301,6 +33329,9 @@
         }
       }
     },
+    "Preview appearance" : {
+
+    },
     "Preview is only available for downloaded media files." : {
       "localizations" : {
         "de" : {
@@ -34214,7 +34245,6 @@
       }
     },
     "Reading shared link…" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -35624,7 +35654,6 @@
       }
     },
     "Remove from Inbox" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -36025,7 +36054,6 @@
       }
     },
     "Removes the transcript panel below the artwork" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -36042,7 +36070,6 @@
       }
     },
     "Removes the transcript panel from the artwork" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -37227,7 +37254,6 @@
       }
     },
     "Review per-store sync status and capture a local support report." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -37879,7 +37905,6 @@
       }
     },
     "Saved for Up Next" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -37928,7 +37953,6 @@
       }
     },
     "Saving for Up Next…" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -38329,7 +38353,6 @@
       }
     },
     "Search in Up Next" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -38378,7 +38401,6 @@
       }
     },
     "Search podcasts for %@ right here." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -38635,7 +38657,6 @@
       }
     },
     "Searching podcasts…" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -38698,6 +38719,9 @@
           }
         }
       }
+    },
+    "Seasons" : {
+
     },
     "Seconds" : {
       "localizations" : {
@@ -38986,6 +39010,9 @@
           }
         }
       }
+    },
+    "Selected on this device" : {
+
     },
     "Selected Podcast" : {
       "localizations" : {
@@ -40572,7 +40599,6 @@
       }
     },
     "Shows the transcript panel below the artwork" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -40589,7 +40615,6 @@
       }
     },
     "Shows the transcript panel over the artwork" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41833,6 +41858,7 @@
       }
     },
     "Sort" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -41961,7 +41987,6 @@
       }
     },
     "Source" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -43169,6 +43194,7 @@
       }
     },
     "Stream" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -43777,6 +43803,12 @@
         }
       }
     },
+    "Summer Beach" : {
+
+    },
+    "Sunset" : {
+
+    },
     "Support" : {
       "localizations" : {
         "de" : {
@@ -44002,6 +44034,7 @@
       }
     },
     "Sync Ready" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -44272,6 +44305,9 @@
           }
         }
       }
+    },
+    "Tape Burn" : {
+
     },
     "Targeted refresh eligibility" : {
       "localizations" : {
@@ -49075,7 +49111,6 @@
       }
     },
     "Try a different podcast name or topic." : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -49412,7 +49447,6 @@
       }
     },
     "Unarchive" : {
-      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -51425,6 +51459,18 @@
         }
       }
     },
+    "VCR Bleed" : {
+
+    },
+    "VCR Glitch" : {
+
+    },
+    "Vector Valley" : {
+
+    },
+    "VHS Magenta" : {
+
+    },
     "Video saved · Copying the episode link was unavailable" : {
       "localizations" : {
         "de" : {
@@ -51760,6 +51806,9 @@
           }
         }
       }
+    },
+    "Watermelon" : {
+
     },
     "Week" : {
       "localizations" : {
@@ -52289,6 +52338,9 @@
           }
         }
       }
+    },
+    "Winter Frost" : {
+
     },
     "Within last days" : {
       "localizations" : {
