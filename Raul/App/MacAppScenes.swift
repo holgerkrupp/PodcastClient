@@ -78,7 +78,11 @@ struct MacPlayerWindowContent: View {
             PlayerView(fullSize: true)
                 .navigationTitle("Now Playing")
         }
+#if os(macOS)
+        .frame(minWidth: 720, minHeight: 520)
+#else
         .frame(minWidth: 520, minHeight: 560)
+#endif
     }
 }
 
@@ -133,44 +137,38 @@ private struct MacMenuBarPlayerContent: View {
             MacCompactPlayerView(
                 snapshot: playerSnapshot,
                 onSeek: { Player.shared.progress = $0 }
-            )
-                .padding(16)
-
-            Divider()
-
-            HStack {
-                Button {
-                    openWindow(id: AppWindowID.player)
-                } label: {
-                    Label("Open Player", systemImage: "rectangle.on.rectangle")
-                }
-
-                Spacer()
-
+            ) {
                 MacMenuBarActionsMenu(
                     openSettings: openSettings,
                     hideMenuBarPlayer: hideMenuBarPlayer,
                     snapshot: playerSnapshot
                 )
-
-                Spacer()
-
-                Button {
-                    openWindow(id: AppWindowID.main)
-                } label: {
-                    Label("Open Up Next", systemImage: "macwindow")
-                }
             }
-            .labelStyle(.titleOnly)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(16)
 
             Divider()
 
             MacSelectedPlaylistView(snapshot: playerSnapshot)
                 .frame(maxHeight: .infinity)
+
+            Divider()
+
+            HStack {
+                Button("Open Up Next") {
+                    openWindow(id: AppWindowID.main)
+                    NSApplication.shared.activate()
+                }
+                Spacer()
+                Button("Open Player") {
+                    openWindow(id: AppWindowID.player)
+                    NSApplication.shared.activate()
+                }
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
-        .frame(width: 420, height: 620)
+        .frame(width: 360, height: 560)
         .fixedSize(horizontal: true, vertical: true)
         .task {
             while Task.isCancelled == false {
@@ -307,8 +305,12 @@ private struct MacMenuBarActionsMenu: View {
             }
         } label: {
             Label("Actions", systemImage: "ellipsis.circle")
+                .labelStyle(.iconOnly)
         }
-        .menuStyle(.borderlessButton)
+        .menuStyle(.button)
+        .buttonStyle(.borderless)
+        .menuIndicator(.hidden)
+        .fixedSize()
         .help("More playback actions")
         .alert("Couldn’t Save Bookmark", isPresented: Binding(
             get: { bookmarkError != nil },
@@ -325,15 +327,16 @@ private struct MacMenuBarActionsMenu: View {
     }
 }
 
-private struct MacCompactPlayerView: View {
+private struct MacCompactPlayerView<Actions: View>: View {
     let snapshot: MacMenuBarPlayerSnapshot
     let onSeek: (Double) -> Void
+    @ViewBuilder let actions: Actions
 
     var body: some View {
         Group {
             if let episode = snapshot.episode {
-                VStack(spacing: 14) {
-                    HStack(spacing: 12) {
+                VStack(spacing: 12) {
+                    HStack(alignment: .top, spacing: 12) {
                         MacEpisodeArtworkView(
                             summary: episode,
                             size: 64,
@@ -352,9 +355,11 @@ private struct MacCompactPlayerView: View {
                         }
 
                         Spacer(minLength: 0)
+
+                        actions
                     }
 
-                    VStack(spacing: 4) {
+                    VStack(spacing: 2) {
                         Slider(
                             value: Binding(
                                 get: { snapshot.progress },
@@ -362,6 +367,8 @@ private struct MacCompactPlayerView: View {
                             ),
                             in: 0...1
                         )
+                        .controlSize(.small)
+                        .accessibilityLabel("Playback position")
 
                         HStack {
                             Text(formattedTime(snapshot.playPosition))
@@ -388,8 +395,9 @@ private struct MacCompactPlayerView: View {
                             }
                         } label: {
                             Image(systemName: snapshot.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.title2)
+                                .font(.title)
                                 .contentTransition(.symbolEffect(.replace))
+                                .frame(width: 28)
                         }
                         .help(snapshot.isPlaying ? "Pause" : "Play")
 
@@ -400,8 +408,9 @@ private struct MacCompactPlayerView: View {
                         }
                         .help(snapshot.remoteSkipForwardUsesChapter ? "Next Chapter" : "Skip Forward")
                     }
+                    .font(.title3)
+                    .foregroundStyle(.primary)
                     .buttonStyle(.borderless)
-                    .controlSize(.large)
                 }
             } else {
                 ContentUnavailableView(
@@ -480,8 +489,10 @@ private struct MacSelectedPlaylistView: View {
                         systemImage: selectedPlaylist?.displaySymbolName
                             ?? Playlist.defaultQueueSymbolName
                     )
-                    .font(.headline)
                 }
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .fixedSize()
 
                 Spacer()
 
@@ -490,9 +501,8 @@ private struct MacSelectedPlaylistView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-
-            Divider()
+            .padding(.top, 10)
+            .padding(.bottom, 4)
 
             if upcomingEntries.isEmpty {
                 ContentUnavailableView(
@@ -502,7 +512,7 @@ private struct MacSelectedPlaylistView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                List(Array(upcomingEntries.enumerated()), id: \.element.id) { index, entry in
+                List(upcomingEntries) { entry in
                     if let episode = entry.episode {
                         Button {
                             Task {
@@ -512,15 +522,12 @@ private struct MacSelectedPlaylistView: View {
                             MacPlaylistEpisodeRow(episode: episode)
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(
-                            EpisodeRowGroupPosition(index: index, count: upcomingEntries.count)
-                                .backgroundShape
-                                .fill(.regularMaterial)
-                        )
-                        .listRowSeparator(.visible)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(.init(top: 0, leading: 8, bottom: 0, trailing: 8))
                     }
                 }
                 .listStyle(.plain)
+                .scrollContentBackground(.hidden)
             }
         }
     }
@@ -528,6 +535,7 @@ private struct MacSelectedPlaylistView: View {
 
 private struct MacPlaylistEpisodeRow: View {
     let episode: Episode
+    @State private var isHovering = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -549,12 +557,17 @@ private struct MacPlaylistEpisodeRow: View {
 
             Spacer(minLength: 8)
 
-            Image(systemName: "play.fill")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+            if isHovering {
+                Image(systemName: "play.fill")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(isHovering ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 6))
         .contentShape(.rect)
-        .padding(.vertical, 3)
+        .onHover { isHovering = $0 }
     }
 }
 

@@ -74,8 +74,22 @@ private enum ChapterListTab: String, CaseIterable, Identifiable {
     }
 }
 
+private extension View {
+    func chapterRowPadding(isReadingPane: Bool) -> some View {
+#if os(macOS)
+        let linePadding: CGFloat = 9
+#else
+        // The touch rows bring their own height.
+        let linePadding: CGFloat = 2
+#endif
+        return padding(.horizontal, isReadingPane ? 20 : 16)
+            .padding(.vertical, isReadingPane ? linePadding : 16)
+    }
+}
+
 struct ChapterListView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isReadingPane) private var isReadingPane
     var player = Player.shared
 
     @Bindable var episode: Episode
@@ -209,6 +223,7 @@ struct ChapterListView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                    .labelsHidden()
                     .padding(.horizontal)
                     .padding(.bottom, 8)
                     .accessibilityLabel("Chapter list tab")
@@ -228,7 +243,7 @@ struct ChapterListView: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .animation(reduceMotion ? nil : .easeInOut, value: row.backgroundProgress)
 
-                            VStack {
+                            VStack(spacing: isReadingPane ? 0 : nil) {
                                 ChapterRowView(
                                     segment: row.segment,
                                     episode: episode,
@@ -240,7 +255,7 @@ struct ChapterListView: View {
                                     isAutomaticallySkipped: row.segment.isTranscriptGap
                                         && player.automaticallySkipTranscriptGapChaptersEnabled
                                 )
-                                .padding()
+                                .chapterRowPadding(isReadingPane: isReadingPane)
                                 if row.isLast == false { Divider() }
                             }
                         }
@@ -259,7 +274,7 @@ struct ChapterListView: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .animation(reduceMotion ? nil : .easeInOut, value: row.backgroundProgress)
 
-                            VStack {
+                            VStack(spacing: isReadingPane ? 0 : nil) {
                                 ChapterRowView(
                                     chapter: row.marker,
                                     isCurrentChapter: row.isCurrent,
@@ -270,7 +285,7 @@ struct ChapterListView: View {
                                     isAutomaticallySkipped: row.marker.allowsAutomaticTranscriptGapSkip
                                         && player.automaticallySkipTranscriptGapChaptersEnabled
                                 )
-                                    .padding()
+                                    .chapterRowPadding(isReadingPane: isReadingPane)
                                 if row.isLast == false {
                                     Divider()
                                 }
@@ -340,6 +355,7 @@ struct ChapterListView: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .labelsHidden()
             }
 
             Divider()

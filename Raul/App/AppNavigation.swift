@@ -9,6 +9,13 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
     case downloads
     case bookmarks
     case history
+    // The sidebar has room for the pages that Library lists in the compact layout.
+    case allEpisodes
+    case savedForLater
+    case favorites
+    case sideloaded
+    case recentlyPlayed
+    case recentLinks
 
     var id: String { rawValue }
 
@@ -19,11 +26,21 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
         switch self {
         case .queue: String(localized: "Queue")
         case .inbox: String(localized: "Inbox")
+#if os(macOS)
+        case .library: String(localized: "Podcasts")
+#else
         case .library: String(localized: "Library")
+#endif
         case .search: String(localized: "Search")
         case .downloads: String(localized: "Downloads")
         case .bookmarks: String(localized: "Bookmarks")
         case .history: String(localized: "Listening History")
+        case .allEpisodes: String(localized: "All Episodes")
+        case .savedForLater: String(localized: "Saved for Later")
+        case .favorites: String(localized: "Favorites")
+        case .sideloaded: String(localized: "Sideloading")
+        case .recentlyPlayed: String(localized: "Recently Played")
+        case .recentLinks: String(localized: "Recent Links")
         }
     }
 
@@ -36,33 +53,12 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
         case .downloads: "arrow.down.circle"
         case .bookmarks: "bookmark"
         case .history: "waveform"
-        }
-    }
-
-    var sidebarGroup: AppSectionGroup {
-        switch self {
-        case .queue, .inbox:
-            .listen
-        case .library, .downloads, .bookmarks, .history:
-            .library
-        case .search:
-            .discover
-        }
-    }
-}
-
-enum AppSectionGroup: String, CaseIterable, Identifiable {
-    case listen
-    case library
-    case discover
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .listen: String(localized: "Listen")
-        case .library: String(localized: "Library")
-        case .discover: String(localized: "Discover")
+        case .allEpisodes: "rectangle.stack"
+        case .savedForLater: "clock"
+        case .favorites: "heart"
+        case .sideloaded: "square.and.arrow.down.on.square"
+        case .recentlyPlayed: "clock.arrow.circlepath"
+        case .recentLinks: "link"
         }
     }
 }
@@ -83,7 +79,12 @@ struct AdaptiveAppLayout: Equatable {
 
     static let contextPanelMinimumWidth: CGFloat = 600
     static let wideContextPanelBreakpoint: CGFloat = 800
-    static let sidebarMinimumWidth: CGFloat = 520
+    static let phoneSidebarMinimumWidth: CGFloat = 520
+    /// The sidebar with a readable page and the bottom player beside it. iPad
+    /// windows below this width use the tabs of the iPhone layout.
+    static let sidebarMinimumWidth: CGFloat = 700
+    /// Below this width iPadOS lays the sidebar over the page.
+    static let tiledSidebarMinimumWidth: CGFloat = 800
 
     let navigationStyle: NavigationStyle
     let playerPresentation: PlayerPresentation
@@ -96,14 +97,16 @@ struct AdaptiveAppLayout: Equatable {
     static func resolve(
         width: CGFloat,
         horizontalSizeClass: UserInterfaceSizeClass?,
-        isDesktop: Bool
+        isDesktop: Bool,
+        isPhone: Bool
     ) -> AdaptiveAppLayout {
         let hasRegularGeometry = horizontalSizeClass == .regular
             || (horizontalSizeClass == nil && width >= contextPanelMinimumWidth)
+        let minimumWidth = isPhone ? phoneSidebarMinimumWidth : sidebarMinimumWidth
         // A regular size class can still describe a narrow Stage Manager or
         // external-display scene. Let the compact shell own genuinely narrow
         // windows while retaining the split view at ordinary iPad widths.
-        let usesSidebar = isDesktop || (hasRegularGeometry && width >= sidebarMinimumWidth)
+        let usesSidebar = isDesktop || (hasRegularGeometry && width >= minimumWidth)
         let canShowContextPanel = usesSidebar
             && isDesktop == false
             && width >= contextPanelMinimumWidth
@@ -135,6 +138,27 @@ final class AppNavigationModel {
     var requestedPlaylistID: String?
     var isPlayerPresented = false
     var bookmarkCommandError: String?
+    var isCreatingPlaylist = false
+    /// Changes with every choice in the sidebar, which always leads to the top
+    /// of a page and never to a detail that was open on it before.
+    private var sidebarVisit = 0
+
+    struct SidebarPage: Hashable {
+        let section: AppSection
+        let visit: Int
+    }
+
+    /// Identity of the page beside the sidebar. Pages push their details
+    /// themselves, so each visit needs a stack of its own to start at the top.
+    var sidebarPage: SidebarPage {
+        SidebarPage(section: selectedSection, visit: sidebarVisit)
+    }
+
+    func openFromSidebar(_ section: AppSection) {
+        resetPath(for: section)
+        sidebarVisit += 1
+        select(section)
+    }
 
     private var paths: [AppSection: NavigationPath] = [:]
 
@@ -167,8 +191,8 @@ final class AppNavigationModel {
         requestedPlaylistEpisodeURL = url
     }
 
-    /// The compact tab bar has no tab for Downloads, Bookmarks or Listening
-    /// History. Show them in Library instead of leaving no tab selected.
+    /// The compact tab bar has no tab for pages such as Downloads or Bookmarks.
+    /// Show them in Library instead of leaving no tab selected.
     func moveSelectionIntoCompactTabs() {
         let section = selectedSection
         guard AppSection.compactSections.contains(section) == false else { return }
@@ -357,7 +381,8 @@ private struct IOSPlayerPresentationHost: ViewModifier {
             let layout = AdaptiveAppLayout.resolve(
                 width: proxy.size.width,
                 horizontalSizeClass: horizontalSizeClass,
-                isDesktop: false
+                isDesktop: false,
+                isPhone: PlatformSupport.isPhone
             )
 
             if PlatformSupport.isPhone == false {

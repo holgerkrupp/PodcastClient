@@ -93,6 +93,19 @@ struct EpisodeRowView: View {
   
     
     var body: some View {
+#if os(macOS)
+        MacEpisodeRow(
+            episode: episode,
+            actionContext: actionContext,
+            usesLivePlaybackProgress: usesLivePlaybackProgress
+        )
+#else
+        touchRow
+#endif
+    }
+
+    @ViewBuilder
+    private var touchRow: some View {
         let downloadedFiles = fileManager.downloadedFiles
         let podcastTitle = episode.displayPodcastTitle ?? ""
         let publishText = episode.publishDate?.formatted(.relative(presentation: .named)) ?? ""
@@ -537,11 +550,14 @@ private struct EpisodeRowSwipeActionModifier: ViewModifier {
                 }
                 .tint(.accentColor)
             }
+#if !os(macOS)
+            // The Mac has one context menu for the selection; see EpisodeList.
             .contextMenu {
                 Button(actionTitle, systemImage: "text.line.last.and.arrowtriangle.forward") {
                     Task { await addToSelectedPlaylist() }
                 }
             }
+#endif
             .accessibilityAction(named: Text(actionTitle)) {
                 Task { await addToSelectedPlaylist() }
             }

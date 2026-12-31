@@ -40,8 +40,8 @@ struct AllEpisodesListView: View {
     }
     
     var body: some View {
-        NavigationStack {
-            List {
+        EmbeddedNavigationStack {
+            EpisodeList(actionContext: filterMode == .onlyPlayed ? .recentlyPlayed : .allEpisodes) {
                 ForEach(Array(episodes.enumerated()), id: \.element.persistentModelID) { index, episode in
                     ZStack{
                         EpisodeRowView(
@@ -50,13 +50,14 @@ struct AllEpisodesListView: View {
                             groupPosition: EpisodeRowGroupPosition(index: index, count: episodes.count)
                         )
 
+#if !os(macOS)
                         NavigationLink(destination: EpisodeDetailView(episode: episode)) {
                             EmptyView()
                         }.opacity(0)
+#endif
                     }
                     .episodeRowSwipeActions(for: episode)
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
+                    .episodeListRow(episode, clearsBackground: false)
                     .onAppear {
                         loadMoreIfNeeded(currentEpisode: episode)
                     }

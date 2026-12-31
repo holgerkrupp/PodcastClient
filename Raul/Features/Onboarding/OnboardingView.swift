@@ -77,7 +77,8 @@ struct OnboardingView: View {
             let layout = AdaptiveAppLayout.resolve(
                 width: geometry.size.width,
                 horizontalSizeClass: horizontalSizeClass,
-                isDesktop: PlatformSupport.usesDesktopLayout
+                isDesktop: PlatformSupport.usesDesktopLayout,
+                isPhone: PlatformSupport.isPhone
             )
             let pages = pages(for: layout)
             let pageCount = pages.count + 1 + (requiresInitialCloudImport ? 1 : 0)

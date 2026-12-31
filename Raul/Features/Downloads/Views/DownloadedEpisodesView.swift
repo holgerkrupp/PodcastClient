@@ -13,7 +13,7 @@ struct DownloadedEpisodesView: View {
     private var sort: Sort { Sort(rawValue: sortRaw) ?? .newestFirst }
 
     var body: some View {
-        List {
+        EpisodeList(actionContext: .downloads) {
             if downloadedEpisodes.isEmpty {
                 ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle", description: Text("Episodes you download will appear here."))
             } else {
@@ -26,18 +26,18 @@ struct DownloadedEpisodesView: View {
                                 groupPosition: EpisodeRowGroupPosition(index: index, count: downloadedEpisodes.count)
                             )
 
+#if !os(macOS)
                             NavigationLink(destination: EpisodeDetailView(episode: episode)) {
                                 EmptyView()
                             }.opacity(0)
+#endif
                         }
                         .buttonStyle(.plain)
                         .episodeRowSwipeActions(for: episode)
                         .accessibilityLabel("Open episode \(episode.title)")
                         .accessibilityHint("Opens this episode details screen")
                        // .onDelete(perform: delete)
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .episodeListRow(episode)
                     }
                 }
             }

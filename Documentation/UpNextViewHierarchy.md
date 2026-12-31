@@ -110,9 +110,9 @@ Toolbars hold a screen's one or two frequent actions as visible buttons, then at
 
 | Screen | Visible buttons | Menu |
 | --- | --- | --- |
-| Queue | **LIVE** (when there are live items), **Smart Shuffle** (manual playlist) or **Edit Rules** (smart playlist), Settings gear without a sidebar | Playlist picker |
+| Queue | **LIVE** (when there are live items), **Smart Shuffle** (manual playlist) or **Edit Rules** (smart playlist), Settings gear without a sidebar; **Filter** on iPad and Mac | Playlist picker without a sidebar |
 | Inbox | Refresh, **Select** | **Inbox Options**: Group By, Inbox Cleanup, Clear Inbox |
-| Library | Refresh, Search Library | **Podcast Filter**: subscribed, not subscribed, all |
+| Library | Refresh, Search Library | **Library Options**: Podcast Filter (subscribed, not subscribed, all), Import / Export Subscriptions |
 | Library Search | none | **Search Filters**: podcast filter and Search In |
 | Podcast Detail | Refresh or retry | **Manage Podcast**: Sort By, Hide Played & Archived; Quick Settings, All Podcast Settings; credentials, Feed Information, Alternative Feeds, Repair Feed URL; Archive All Episodes, Unsubscribe |
 | Downloads | none | **More**: Sort By, Rescan Files, Delete Played Downloads |
@@ -129,13 +129,36 @@ Mac and iPad share one menu bar definition, `Raul/App/AppCommands.swift`:
 | Menu | Commands |
 | --- | --- |
 | App | Settings… ⌘, |
-| File | Refresh All Podcasts ⌘R |
+| File | New Playlist… ⌘N (Mac), Refresh All Podcasts ⌘R |
 | View | Show/Hide Sidebar |
-| Go | Queue ⌘1, Inbox ⌘2, Library ⌘3, Search ⌘4, Downloads ⌘5, Bookmarks ⌘6, Listening History ⌘7 |
+| Go | Queue ⌘1, Inbox ⌘2, Library ⌘3, Search ⌘4, Downloads ⌘5, Bookmarks ⌘6, Listening History ⌘7; on Mac also All Episodes, Saved for Later, Favorites, Sideloading, Recently Played, Recent Links |
 | Playback | Play/Pause ⌘P, Skip Back ⌘←, Skip Forward ⌘→, Previous Chapter ⌥⌘←, Next Chapter ⌥⌘→, Playback Speed, Sleep Timer, Add Bookmark ⌘D, Open Player ⇧⌘P |
 | Help | Up Next Help ⌘? (opens the in-app guide) |
 
 The compact layout has no tab for Downloads, Bookmarks and Listening History, so those commands and `upnext://history` open them inside Library.
+
+## Sidebar layout on Mac and iPad
+
+Mac and iPad share these parts. Pages read `usesSidebarPages` from the environment to leave out what the sidebar and the bottom player already show.
+
+- **Sidebar** (`LibrarySidebar`): Listen (Up Next, Inbox), Library (Podcasts, All Episodes, Downloads, Saved for Later, Favorites, Bookmarks, Sideloading), History (Recently Played, Listening History, Recent Links), Discover (Search) and Playlists. **+** creates a playlist; a playlist's context menu has **Playlist Settings…** and **Delete Playlist…** (asks first). The queue, Library and Inbox pages therefore have no playlist, section or shortcut rows of their own.
+- **Podcasts** (`PodcastGrid`): a cover grid. **Library Options** also has **Manage Collections**, and the collection filter is a toolbar button. **Delete Podcast…** is in the cover's context menu and asks first.
+- **Queue and playlists**: count and remaining time are the subtitle, and all filters are in one **Filter** toolbar menu.
+- **Playback bar** (`NowPlayingBar`): floats over the bottom of the page with transport, episode, progress, undo after a skip, speed, sleep timer and AirPlay. On Mac the position can be changed in it and **Open Player** is a button. On iPad the progress is only shown, a tap on the episode opens the player, and narrow pages leave out speed, sleep timer and AirPlay.
+- **Transcript and chapters in the player** (`isReadingPane`): times in the margin and only the current passage tinted; one line per chapter, with a checkbox on Mac and a switch on iPad.
+
+**iPad windows.** `AdaptiveAppLayout` shows the sidebar from 700 points. Below 800 points it opens over the page and closes once an entry is chosen; it returns beside the page when the window gets wider. Narrower windows use the iPhone's tabs, pages and mini player. `PlayerLayoutPolicy` places the player's controls beside the content from 820 points in wide windows, above it in tall windows from 700 × 700 points, and otherwise uses the scrolling iPhone player with a **Close player** button. iPad keeps `EpisodeRowView`, and Inbox keeps its **Collection** row.
+
+A wide iPhone Duo and Vision Pro have the same sidebar entries, but keep their own pages and the mini player below the sidebar.
+
+## Mac layout
+
+The Mac has views of its own in `Raul/Features/Mac/` where the touch layout does not fit. Models, actions and the detail pages are shared.
+
+- **Episode lists** (`EpisodeList`, `MacEpisodeRow`): compact, selectable rows. Double-click or Return opens details, the cover plays or pauses, Space toggles playback, Delete removes from a manual playlist or dismisses in Inbox (with Undo). The context menu acts on the whole selection; the row's **…** button acts on that episode. iPhone, iPad and Vision Pro keep `EpisodeRowView`.
+- **Inbox**: the collection filter is a toolbar button, as in Podcasts.
+- **Now Playing window**: controls in a left column, content on a plain surface on the right. The content tabs and **More** are in the toolbar.
+- **Menu bar player**: current episode, transport, playlist picker and upcoming episodes; actions are in the **…** menu, **Open Up Next** and **Open Player** at the bottom.
 
 ## Responsive review
 

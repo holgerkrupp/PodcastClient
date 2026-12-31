@@ -196,11 +196,19 @@ struct PlayerControllView: View {
 
 }
 
-private struct PlayerPlaybackTimelineView: View {
+struct PlayerPlaybackTimelineView: View {
     @Environment(\.openURL) private var openURL
     @Bindable private var player = Player.shared
     @Query(filter: #Predicate<PodcastSettings> { $0.title == "de.holgerkrupp.podbay.queue" })
     private var globalSettings: [PodcastSettings]
+
+    private static func timeText(_ seconds: Double) -> String {
+#if os(macOS)
+        PlaybackTimeText.text(seconds)
+#else
+        Duration.seconds(seconds).formatted(.units(width: .narrow))
+#endif
+    }
 
     var body: some View {
         Group {
@@ -264,13 +272,13 @@ private struct PlayerPlaybackTimelineView: View {
                 .frame(height: 30)
 
                 HStack {
-                    Text(Duration.seconds(player.playPosition).formatted(.units(width: .narrow)))
+                    Text(Self.timeText(player.playPosition))
                         .monospacedDigit()
                         .font(.caption)
                         .esaForeground(.secondary)
 
                     Spacer()
-                    Text(Duration.seconds(player.remaining ?? player.currentEpisode?.duration ?? 0.0).formatted(.units(width: .narrow)))
+                    Text(Self.timeText(player.remaining ?? player.currentEpisode?.duration ?? 0.0))
                         .monospacedDigit()
                         .font(.caption)
                         .esaForeground(.secondary)

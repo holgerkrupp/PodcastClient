@@ -23,6 +23,7 @@ struct PlaylistView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isSettingsButtonInSidebar) private var isSettingsButtonInSidebar
+    @Environment(\.usesSidebarPages) private var usesSidebarPages
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 #if os(visionOS)
     @Environment(\.openWindow) private var openWindow
@@ -65,7 +66,8 @@ struct PlaylistView: View {
     /// trailing system bar free to adapt around the fold. Compact scenes keep
     /// the familiar principal toolbar control.
     private var showsPlaylistPickerInContent: Bool {
-        horizontalSizeClass == .regular
+        // Mac and iPad list the playlists in the sidebar.
+        usesSidebarPages == false && horizontalSizeClass == .regular
     }
 
     private var liveEntries: [LivePodcastEntry] {
@@ -101,6 +103,7 @@ struct PlaylistView: View {
             .animation(reduceMotion ? nil : .easeInOut, value: selectedPlaylistID)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .navigationTitle(usesSidebarPages ? selectedPlaylist?.displayTitle ?? Playlist.localizedQueueName : "")
         .platformInlineNavigationTitle()
         .toolbar {
             if liveEntries.isEmpty == false {
@@ -119,7 +122,7 @@ struct PlaylistView: View {
                 #endif
             }
 
-            if showsPlaylistPickerInContent == false {
+            if usesSidebarPages == false, showsPlaylistPickerInContent == false {
                 ToolbarItem(placement: .principal) {
                     playlistPicker
                 }
@@ -454,7 +457,7 @@ private struct ManualPlaylistPageView: View {
                     }
                 }
             } else {
-                List {
+                EpisodeList(actionContext: .manualPlaylist(playlist.id)) {
                     TipView(reorderTip, arrowEdge: .none)
                         .listRowSeparator(.hidden)
 
@@ -598,10 +601,12 @@ private struct ManualPlaylistPageView: View {
                     usesLivePlaybackProgress: index == 0,
                     groupPosition: EpisodeRowGroupPosition(index: position, count: count)
                 )
+#if !os(macOS)
                 NavigationLink(destination: EpisodeDetailView(episode: episode)) {
                     EmptyView()
                 }
                 .opacity(0)
+#endif
             }
             .buttonStyle(.plain)
             .episodeRowSwipeActions(for: episode)
@@ -618,9 +623,7 @@ private struct ManualPlaylistPageView: View {
 
             }
             .moveDisabled(filterState.isFiltering)
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-            .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+            .episodeListRow(episode)
         }
     }
 

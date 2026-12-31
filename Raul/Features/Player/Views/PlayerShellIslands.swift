@@ -220,7 +220,7 @@ struct PlayerChapterControlSlot: View {
 }
 
 /// Generation progress updates invalidate only this slot.
-private struct PlayerChapterRowGenerationSlot: View {
+struct PlayerChapterRowGenerationSlot: View {
     let episodeURL: URL?
     let availability: PlayerContentAvailability?
     let hasPlaybackChapters: Bool
@@ -264,7 +264,7 @@ private struct PlayerChapterRowGenerationSlot: View {
 
 /// Detected-advertisement state depends on the playback position, so only
 /// this button follows playback ticks.
-private struct PlayerSkipAdvertisementButton: View {
+struct PlayerSkipAdvertisementButton: View {
     private var player: Player { .shared }
 
     var body: some View {

@@ -37,6 +37,10 @@ struct PodcastListView: View {
     @State private var wasRefreshingAll = false
     @State private var collectionWorkspace = PodcastCollectionWorkspace.shared
     @State private var selectedCollectionID: UUID?
+    @State private var showsImportExport = false
+    @Environment(\.usesSidebarPages) private var usesSidebarPages
+    @State private var podcastToDelete: Podcast?
+    @State private var showsCollectionManagement = false
 
     init(modelContainer: ModelContainer) {
         self.modelContainer = modelContainer
@@ -44,6 +48,124 @@ struct PodcastListView: View {
     }
 
     var body: some View {
+        libraryContent
+        .navigationTitle(usesSidebarPages ? Text("Podcasts") : Text("Library"))
+        .listStyle(.plain)
+#if SCREENSHOT_MODE
+        .modifier(ScreenshotScroll(screens: [.library], anchor: .top))
+#endif
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                LibraryRefreshToolbarControl(modelContainer: modelContainer)
+            }
+
+            if usesSidebarPages {
+                ToolbarItem(placement: .primaryAction) {
+                    PodcastCollectionFilterMenu(
+                        snapshot: collectionWorkspace.snapshot,
+                        selection: $selectedCollectionID
+                    )
+                }
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                NavigationLink(destination: LibrarySearchView()) {
+                    Label("Search Library", systemImage: "magnifyingglass")
+                }
+                .accessibilityLabel("Search Library")
+                .accessibilityHint("Search podcasts, episodes, chapters, and transcripts")
+                .accessibilityInputLabels([Text("Search Library"), Text("Library Search")])
+            }
+
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Picker("Podcast Filter", selection: $selectedScope) {
+                        ForEach(LibraryScope.allCases) { scope in
+                            Text(scope.title).tag(scope)
+                        }
+                    }
+                    .pickerStyle(.inline)
+
+                    Divider()
+
+                    if usesSidebarPages {
+                        Button("Manage Collections", systemImage: "folder.badge.gearshape") {
+                            showsCollectionManagement = true
+                        }
+                    }
+                    Button("Import / Export Subscriptions", systemImage: "arrow.left.arrow.right") {
+                        showsImportExport = true
+                    }
+                } label: {
+                    Label("Library Options", systemImage: "ellipsis")
+                }
+                .accessibilityHint("Filter podcasts, or import and export subscriptions")
+                .accessibilityInputLabels([Text("Library Options"), Text("Podcast Filter")])
+            }
+        }
+        .navigationDestination(isPresented: $showsImportExport) {
+            ImportExportView()
+        }
+        .navigationDestination(isPresented: $showsCollectionManagement) {
+            PodcastCollectionManagementView()
+        }
+        .sheet(item: $authenticationRepairPodcast) { podcast in
+            PodcastAccessEditorView(podcast: podcast) {
+                authenticationRepairPodcast = nil
+            }
+        }
+        .task {
+            await refreshFeedHealth()
+        }
+        .task(id: rowBlurRadius) {
+            await PodcastRowArtworkPreloader.preload(
+                modelContainer: modelContainer,
+                blurRadius: rowBlurRadius
+            )
+        }
+        .onReceive(PodcastRefreshCoordinator.shared.progressPublisher) { progress in
+            // Re-evaluate once when a Refresh All run finishes, not per feed.
+            let finished = wasRefreshingAll && progress.isRefreshing == false
+            wasRefreshingAll = progress.isRefreshing
+            if finished {
+                Task { await refreshFeedHealth() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastFeedImportDidCommit)) { _ in
+            // A Refresh All run is re-evaluated once when it finishes.
+            guard wasRefreshingAll == false else { return }
+            Task { await refreshFeedHealth() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .podcastCollectionOpenRequested)) { notification in
+            guard let rawID = notification.userInfo?[PodcastCollectionNotificationKey.collectionID] as? String,
+                  let id = UUID(uuidString: rawID),
+                  collectionWorkspace.snapshot.definition(for: id) != nil else { return }
+            selectedCollectionID = id
+        }
+        .onAppear {
+            if let id = collectionWorkspace.consumePendingOpenCollectionID(),
+               collectionWorkspace.snapshot.definition(for: id) != nil {
+                selectedCollectionID = id
+            }
+        }
+        .onChange(of: collectionWorkspace.snapshot.revision) { _, _ in
+            if let selectedCollectionID,
+               collectionWorkspace.snapshot.definition(for: selectedCollectionID) == nil {
+                self.selectedCollectionID = nil
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var libraryContent: some View {
+        if usesSidebarPages {
+            gridLibrary
+        } else {
+            listLibrary
+        }
+    }
+
+    private var listLibrary: some View {
         List {
             HStack(spacing: 12) {
                 Label("Collection", systemImage: "folder")
@@ -177,31 +299,7 @@ struct PodcastListView: View {
                         .accessibilityLabel("Open podcast \(podcast.title)")
                         .accessibilityHint("Opens this podcast details screen")
                         .contextMenu {
-                            if let attention = PodcastAuthenticationAttention.resolve(
-                                credentialState: podcast.metaData?.credentialState ?? .available,
-                                accessProfileID: podcast.metaData?.accessProfileID,
-                                accessKindRawValue: podcast.metaData?.accessKindRawValue
-                            ) {
-                                Button {
-                                    authenticationRepairPodcast = podcast
-                                } label: {
-                                    Label(attention.actionTitle, systemImage: "key.fill")
-                                }
-                            }
-
-                            PodcastCollectionMembershipMenu(podcastKey: podcast.stablePodcastIdentityKey)
-
-                            Button {
-                                openSettings(.playback(for: podcast))
-                            } label: {
-                                Label("Quick Settings", systemImage: "slider.horizontal.3")
-                            }
-
-                            Button {
-                                openSettings(.podcast(podcast))
-                            } label: {
-                                Label("All Podcast Settings", systemImage: "gearshape")
-                            }
+                            podcastActions(for: podcast)
                         }
                         .listRowBackground(Color.clear)
                     }
@@ -211,108 +309,111 @@ struct PodcastListView: View {
                                 ? visiblePodcasts[index].persistentModelID
                                 : nil
                         }
-                        // Hide the selected rows in this synchronous event
-                        // before the detached model actor can begin deleting
-                        // them. This prevents another SwiftUI pass from
-                        // reading metadata through a row whose model is being
-                        // invalidated by the background context.
-                        pendingDeletionIDs.formUnion(podcastIDs)
-                        Task {
-                            for podcastID in podcastIDs {
-                                if await viewModel.deletePodcast(podcastID) == false {
-                                    pendingDeletionIDs.remove(podcastID)
-                                }
-                            }
-                        }
+                        delete(podcastIDs)
                     }
                 }
             }
             .id(selectedScope)
         }
-        .navigationTitle("Library")
-        .listStyle(.plain)
-#if SCREENSHOT_MODE
-        .modifier(ScreenshotScroll(screens: [.library], anchor: .top))
-#endif
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                LibraryRefreshToolbarControl(modelContainer: modelContainer)
-            }
+    }
 
-            ToolbarItem(placement: .primaryAction) {
-                NavigationLink(destination: LibrarySearchView()) {
-                    Label("Search Library", systemImage: "magnifyingglass")
-                }
-                .accessibilityLabel("Search Library")
-                .accessibilityHint("Search podcasts, episodes, chapters, and transcripts")
-                .accessibilityInputLabels([Text("Search Library"), Text("Library Search")])
+    private var gridLibrary: some View {
+        PodcastScopeQueryView(
+            scope: selectedScope,
+            collectionMembershipKeys: selectedCollectionID.map {
+                collectionWorkspace.snapshot.membershipKeys(for: $0)
             }
-
-            ToolbarItem(placement: .primaryAction) {
-                Menu {
-                    Picker("Podcast Filter", selection: $selectedScope) {
-                        ForEach(LibraryScope.allCases) { scope in
-                            Text(scope.title).tag(scope)
+        ) { podcasts in
+            let visiblePodcasts = podcasts.filter {
+                pendingDeletionIDs.contains($0.persistentModelID) == false
+            }
+            Group {
+                if visiblePodcasts.isEmpty, selectedScope == .subscribed, selectedCollectionID == nil {
+                    PodcastsEmptyView()
+                } else if visiblePodcasts.isEmpty {
+                    ContentUnavailableView("No Podcasts", systemImage: "books.vertical")
+                } else {
+                    PodcastGrid(podcasts: visiblePodcasts) { podcast in
+                        PodcastDetailDestination(podcast: podcast)
+                    } actions: { podcast in
+                        podcastActions(for: podcast)
+                        Divider()
+                        Button("Delete Podcast…", systemImage: "trash", role: .destructive) {
+                            podcastToDelete = podcast
                         }
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    Label("Podcast Filter", systemImage: "line.3.horizontal.decrease")
+#if SCREENSHOT_MODE
+                    .screenshotReady(.library)
+                    .onAppear { ScreenshotSession.shared.hasScrolled = true }
+#endif
                 }
-                .accessibilityHint("Filter library by subscribed, not subscribed, or all podcasts")
-                .accessibilityInputLabels([Text("Podcast Filter"), Text("Library scope")])
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .platformNavigationSubtitle(String(localized: "\(visiblePodcasts.count) podcasts"))
+        }
+        .id(selectedScope)
+        .confirmationDialog(
+            "Delete “\(podcastToDelete?.title ?? "")”?",
+            isPresented: Binding(
+                get: { podcastToDelete != nil },
+                set: { if $0 == false { podcastToDelete = nil } }
+            ),
+            presenting: podcastToDelete
+        ) { podcast in
+            Button("Delete Podcast", role: .destructive) { delete([podcast.persistentModelID]) }
+        } message: { _ in
+            Text("This removes the podcast and its episodes from your library.")
+        }
+    }
+
+    @ViewBuilder
+    private func podcastActions(for podcast: Podcast) -> some View {
+        if let attention = PodcastAuthenticationAttention.resolve(
+            credentialState: podcast.metaData?.credentialState ?? .available,
+            accessProfileID: podcast.metaData?.accessProfileID,
+            accessKindRawValue: podcast.metaData?.accessKindRawValue
+        ) {
+            Button {
+                authenticationRepairPodcast = podcast
+            } label: {
+                Label(attention.actionTitle, systemImage: "key.fill")
             }
         }
-        .sheet(item: $authenticationRepairPodcast) { podcast in
-            PodcastAccessEditorView(podcast: podcast) {
-                authenticationRepairPodcast = nil
-            }
+
+        PodcastCollectionMembershipMenu(podcastKey: podcast.stablePodcastIdentityKey)
+
+        Button {
+            openSettings(.playback(for: podcast))
+        } label: {
+            Label("Quick Settings", systemImage: "slider.horizontal.3")
         }
-        .task {
-            await refreshFeedHealth()
+
+        Button {
+            openSettings(.podcast(podcast))
+        } label: {
+            Label("All Podcast Settings", systemImage: "gearshape")
         }
-        .task(id: rowBlurRadius) {
-            await PodcastRowArtworkPreloader.preload(
-                modelContainer: modelContainer,
-                blurRadius: rowBlurRadius
-            )
-        }
-        .onReceive(PodcastRefreshCoordinator.shared.progressPublisher) { progress in
-            // Re-evaluate once when a Refresh All run finishes, not per feed.
-            let finished = wasRefreshingAll && progress.isRefreshing == false
-            wasRefreshingAll = progress.isRefreshing
-            if finished {
-                Task { await refreshFeedHealth() }
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .podcastFeedImportDidCommit)) { _ in
-            // A Refresh All run is re-evaluated once when it finishes.
-            guard wasRefreshingAll == false else { return }
-            Task { await refreshFeedHealth() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .podcastCollectionOpenRequested)) { notification in
-            guard let rawID = notification.userInfo?[PodcastCollectionNotificationKey.collectionID] as? String,
-                  let id = UUID(uuidString: rawID),
-                  collectionWorkspace.snapshot.definition(for: id) != nil else { return }
-            selectedCollectionID = id
-        }
-        .onAppear {
-            if let id = collectionWorkspace.consumePendingOpenCollectionID(),
-               collectionWorkspace.snapshot.definition(for: id) != nil {
-                selectedCollectionID = id
-            }
-        }
-        .onChange(of: collectionWorkspace.snapshot.revision) { _, _ in
-            if let selectedCollectionID,
-               collectionWorkspace.snapshot.definition(for: selectedCollectionID) == nil {
-                self.selectedCollectionID = nil
+    }
+
+    private func delete(_ podcastIDs: [PersistentIdentifier]) {
+        // Hide the selected rows in this synchronous event
+        // before the detached model actor can begin deleting
+        // them. This prevents another SwiftUI pass from
+        // reading metadata through a row whose model is being
+        // invalidated by the background context.
+        pendingDeletionIDs.formUnion(podcastIDs)
+        Task {
+            for podcastID in podcastIDs {
+                if await viewModel.deletePodcast(podcastID) == false {
+                    pendingDeletionIDs.remove(podcastID)
+                }
             }
         }
     }
 
-    /// Only the Artwork design draws blurred covers behind the rows.
+    /// Only the Artwork design draws blurred covers behind the rows; the grid has none.
     private var rowBlurRadius: CGFloat? {
-        visualStyle == .artwork ? artworkBlurLevel.rowBlurRadius : nil
+        visualStyle == .artwork && usesSidebarPages == false ? artworkBlurLevel.rowBlurRadius : nil
     }
 
     /// Unchanged podcasts are skipped by revision, so repeated triggers are cheap.
@@ -597,7 +698,7 @@ struct SideLoadedEpisodesView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        EmbeddedNavigationStack {
             Group {
                 if hasAnyFiles == false {
                     SideLoadedEmptyStateView(
@@ -606,7 +707,7 @@ struct SideLoadedEpisodesView: View {
                         importFromFiles: { isImportingFile = true }
                     )
                 } else {
-                    List {
+                    EpisodeList(actionContext: .imported) {
                         Section("New Files") {
                             if newFileURLs.isEmpty {
                                 Text("No new files.")
@@ -642,17 +743,15 @@ struct SideLoadedEpisodesView: View {
                                             actionContext: .imported,
                                             groupPosition: EpisodeRowGroupPosition(index: index, count: importedEpisodes.count)
                                         )
+#if !os(macOS)
                                         NavigationLink(destination: EpisodeDetailView(episode: episode)) {
                                             EmptyView()
                                         }
                                         .opacity(0)
+#endif
                                     }
                                     .episodeRowSwipeActions(for: episode)
-                                    .listRowInsets(.init(top: 0,
-                                                         leading: 0,
-                                                         bottom: 0,
-                                                         trailing: 0))
-                                    .listRowSeparator(.hidden)
+                                    .episodeListRow(episode, clearsBackground: false)
                                 }
                             }
                         }

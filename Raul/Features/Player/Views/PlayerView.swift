@@ -16,7 +16,8 @@ enum PlayerLayoutMode: Equatable {
 }
 
 enum PlayerLayoutPolicy {
-    static let horizontalArrangementMinimumWidth: CGFloat = 640
+    static let horizontalArrangementMinimumWidth: CGFloat = 820
+    static let verticalArrangementMinimumHeight: CGFloat = 700
 
     /// - Parameter isPhone: Every iPhone, including a wide or unfolded iPhone
     ///   Duo, keeps the cover-hero player (AGENTS.md player requirements):
@@ -37,10 +38,25 @@ enum PlayerLayoutPolicy {
                 || (horizontalSizeClass == nil && size.width >= horizontalArrangementMinimumWidth))
         guard isExpanded else { return .compactFull }
 
-        let usesHorizontalArrangement = size.width >= horizontalArrangementMinimumWidth
-            && size.width >= size.height * 0.95
-        return usesHorizontalArrangement ? .expandedHorizontal : .expandedVertical
+        if size.width >= horizontalArrangementMinimumWidth, size.width >= size.height * 0.95 {
+            return .expandedHorizontal
+        }
+        // Small iPad windows have no room for fixed controls next to or above
+        // the content, so they get the scrolling iPhone player.
+        let fitsVerticalArrangement = size.width >= AdaptiveAppLayout.sidebarMinimumWidth
+            && size.height >= verticalArrangementMinimumHeight
+        return fitsVerticalArrangement ? .expandedVertical : .compactFull
     }
+}
+
+extension EnvironmentValues {
+    /// True for the pane beside or below fixed player controls on iPad and
+    /// Mac, where transcript and chapters are laid out as a page to read.
+#if os(macOS)
+    @Entry var isReadingPane = true
+#else
+    @Entry var isReadingPane = false
+#endif
 }
 
 struct PlayerView: View {
@@ -131,6 +147,9 @@ struct PlayerView: View {
             // availability snapshot below and the shownotes/chapter tab views
             // through their own revisions, never the whole player (#520).
             GeometryReader { geometry in
+#if os(macOS)
+                macPlayer(episode: episode, in: geometry.size)
+#else
                 let layoutSize = sizeWithoutKeyboard ?? geometry.size
                 Group {
                     switch PlayerLayoutPolicy.mode(
@@ -160,6 +179,7 @@ struct PlayerView: View {
                         )
                     }
                 }
+#endif
             }
             .background {
                 Color.clear
@@ -184,7 +204,9 @@ struct PlayerView: View {
                 .presentationDragIndicator(.visible)
                 .onAppear { PlayerOpeningPerformance.interactionVisible(.fullTranscript) }
             }
+#if !os(macOS)
             .esaResolveTheme(image: currentArtworkSource)
+#endif
 #if SCREENSHOT_MODE
             .screenshotReady(.player, when: player.currentArtworkImage != nil)
             .onAppear {
@@ -199,9 +221,11 @@ struct PlayerView: View {
                 PlayerOpeningPerformance.noteInteraction()
                 PlayerOpeningPerformance.firstMeaningfulFrame(artworkReady: player.currentArtworkImage != nil)
             }
+#if !os(macOS)
             .background {
                 ESADesignKit.ESAFullBackground(image: currentArtworkSource)
             }
+#endif
             .onChange(of: episode.url) { _, _ in
                 isTransportPinned = false
                 contentAvailability = nil
@@ -228,6 +252,46 @@ struct PlayerView: View {
             PlayerEmptyView()
         }
     }
+
+#if os(macOS)
+    /// The Mac's player window: artwork and controls in a column of their own,
+    /// and a plain reading surface beside it. The tabs are in the toolbar.
+    private func macPlayer(episode: Episode, in size: CGSize) -> some View {
+        let columnWidth = min(380, max(300, size.width * 0.36))
+        return HStack(spacing: 0) {
+            MacPlayerControls(
+                episode: episode,
+                contentAvailability: contentAvailability,
+                artworkSide: min(columnWidth - 56, max(140, size.height * 0.44))
+            )
+            .frame(width: columnWidth)
+
+            Divider()
+                .ignoresSafeArea()
+
+            expandedTabContent(episode: episode)
+        }
+        .toolbar(removing: .title)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Player content", selection: expandedContentTabSelection) {
+                    ForEach(PlayerContentTab.allCases) { tab in
+                        Text(tab.title).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Player content")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                PlayerMoreActionsMenu(episode: episode)
+            }
+        }
+#if SCREENSHOT_MODE
+        .onAppear { ScreenshotSession.shared.hasScrolled = true }
+#endif
+    }
+#endif
 
     private enum ExpandedArrangement {
         case horizontal
@@ -357,37 +421,42 @@ struct PlayerView: View {
             }
             .padding()
 
-            Group {
-                switch expandedContentTabSelection.wrappedValue {
-                case .shownotes:
-                    ScrollView {
-                        PlayerShownotesView(episode: episode)
-                            .padding()
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                case .transcript:
-                    TranscriptPane(
-                        episode: episode,
-                        availability: contentAvailability,
-                        startFollowingPlayback: true
-                    )
-                    .environment(\.transcriptShowsInlineMatchButtons, true)
-                case .chapters:
-                    PlayerChaptersTabContent(episode: episode)
-                case .upNext:
-                    ScrollView {
-                        UpcomingQueuePreview()
-                    }
-                }
-            }
-            .id(expandedContentTabSelection.wrappedValue)
-            .onAppear { PlayerOpeningPerformance.interactionVisible(.contentTab) }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            expandedTabContent(episode: episode)
         }
 #if SCREENSHOT_MODE
         // This layout shows the tabs without scrolling.
         .onAppear { ScreenshotSession.shared.hasScrolled = true }
 #endif
+    }
+
+    private func expandedTabContent(episode: Episode) -> some View {
+        Group {
+            switch expandedContentTabSelection.wrappedValue {
+            case .shownotes:
+                ScrollView {
+                    PlayerShownotesView(episode: episode)
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            case .transcript:
+                TranscriptPane(
+                    episode: episode,
+                    availability: contentAvailability,
+                    startFollowingPlayback: true
+                )
+                .environment(\.transcriptShowsInlineMatchButtons, true)
+            case .chapters:
+                PlayerChaptersTabContent(episode: episode)
+            case .upNext:
+                ScrollView {
+                    UpcomingQueuePreview()
+                }
+            }
+        }
+        .id(expandedContentTabSelection.wrappedValue)
+        .environment(\.isReadingPane, true)
+        .onAppear { PlayerOpeningPerformance.interactionVisible(.contentTab) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func compactFullPlayer(episode: Episode, in size: CGSize) -> some View {
@@ -451,8 +520,9 @@ struct PlayerView: View {
                     .padding()
             }
         }
-        // A square cover should fit within a short landscape iPhone viewport.
-        .frame(width: min(size.width, size.height * 0.55))
+        // A square cover should fit within a short landscape iPhone viewport. A
+        // short iPad window keeps enough width for the controls instead.
+        .frame(width: min(size.width, max(size.height * 0.55, PlatformSupport.isPhone ? 0 : 375)))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay {
             if isTransportPinned, let edge = verticalBar.edge {

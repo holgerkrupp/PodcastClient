@@ -19,6 +19,18 @@ struct AirPlayButtonView: UIViewRepresentable {
         // No update needed
     }
 }
+#elseif os(macOS)
+struct AirPlayButtonView: NSViewRepresentable {
+    func makeNSView(context: Context) -> AVRoutePickerView {
+        let routePickerView = AVRoutePickerView()
+        routePickerView.isRoutePickerButtonBordered = false
+        // On the Mac the picker routes one player, not the system output.
+        routePickerView.player = Player.shared.videoPlayer
+        return routePickerView
+    }
+
+    func updateNSView(_ nsView: AVRoutePickerView, context: Context) {}
+}
 #else
 struct AirPlayButtonView: View {
     var body: some View {

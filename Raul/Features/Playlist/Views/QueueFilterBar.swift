@@ -7,6 +7,7 @@ struct QueuePageLayout<Content: View>: View {
     @Binding var filterState: QueueFilterState
     let hidesEmptySummary: Bool
     let content: Content
+    @Environment(\.usesSidebarPages) private var usesSidebarPages
 
     init(
         projection: QueueProjection,
@@ -21,6 +22,23 @@ struct QueuePageLayout<Content: View>: View {
     }
 
     var body: some View {
+        if usesSidebarPages {
+            // The filter is one toolbar menu and the summary is the subtitle,
+            // so the whole window height belongs to the episodes.
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .platformNavigationSubtitle(summary)
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        QueueFilterBar(projection: projection, filterState: $filterState)
+                    }
+                }
+        } else {
+            contentBelowBar
+        }
+    }
+
+    private var contentBelowBar: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .safeAreaBar(edge: .top, alignment: .leading, spacing: 0) {
@@ -33,6 +51,16 @@ struct QueuePageLayout<Content: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
+
+    private var summary: String {
+        guard hidesEmptySummary == false || projection.count > 0 else { return "" }
+        let filtered = projection.filtered(using: filterState)
+        return QueueProjectionFormatting.countAndDuration(
+            count: filtered.count,
+            duration: filtered.knownRemainingDuration,
+            hasUnknownDuration: filtered.hasUnknownDuration
+        )
+    }
 }
 
 /// Temporary, scene-local filters for an ordered playlist projection.
@@ -41,6 +69,7 @@ struct QueueFilterBar: View {
     let projection: QueueProjection
     @Binding var filterState: QueueFilterState
     var hidesEmptySummary = false
+    @Environment(\.usesSidebarPages) private var usesSidebarPages
     @State private var showingCustomDuration = false
     @State private var customDurationText = ""
 
@@ -59,6 +88,19 @@ struct QueueFilterBar: View {
     }
 
     var body: some View {
+        Group {
+            if usesSidebarPages {
+                moreFiltersMenu
+            } else {
+                filterBar
+            }
+        }
+        .sheet(isPresented: $showingCustomDuration) {
+            customDurationSheet
+        }
+    }
+
+    private var filterBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -119,9 +161,6 @@ struct QueueFilterBar: View {
             }
         }
         .padding(.vertical, 8)
-        .sheet(isPresented: $showingCustomDuration) {
-            customDurationSheet
-        }
     }
 
     private var summaryAccessibilityLabel: String {
@@ -132,66 +171,91 @@ struct QueueFilterBar: View {
         return String(localized: "\(count) episodes")
     }
 
+    @ViewBuilder
     private var moreFiltersMenu: some View {
-        Menu {
-            durationMenu
-
-            if podcastTitles.isEmpty == false {
-                Menu("Podcast") {
-                    Button {
-                        filterState.podcastTitle = nil
-                    } label: {
-                        filterChoiceLabel(String(localized: "All podcasts"), isSelected: filterState.podcastTitle == nil)
-                    }
-                    ForEach(podcastTitles, id: \.self) { title in
-                        Button {
-                            filterState.podcastTitle = title
-                        } label: {
-                            filterChoiceLabel(title, isSelected: filterState.podcastTitle == title)
-                        }
-                    }
-                }
-            }
-
-            if categories.isEmpty == false {
-                Menu("Category") {
-                    Button {
-                        filterState.category = nil
-                    } label: {
-                        filterChoiceLabel(String(localized: "All categories"), isSelected: filterState.category == nil)
-                    }
-                    ForEach(categories, id: \.self) { category in
-                        Button {
-                            filterState.category = category
-                        } label: {
-                            filterChoiceLabel(category, isSelected: filterState.category == category)
-                        }
-                    }
-                }
-            }
-
-            if filterState.isFiltering {
+        if usesSidebarPages {
+            Menu {
+                Toggle("In Progress", systemImage: "play.circle", isOn: $filterState.inProgress)
+                Toggle("Downloaded", systemImage: "arrow.down.circle", isOn: $filterState.downloadedOnly)
                 Divider()
-                Button("Clear Filters", role: .destructive) {
-                    filterState.clear()
+                filterChoices
+            } label: {
+                Label("Filter", systemImage: filterState.isFiltering
+                    ? "line.3.horizontal.decrease.circle.fill"
+                    : "line.3.horizontal.decrease")
+            }
+            .help("Filter")
+            .accessibilityLabel(menuAccessibilityLabel)
+        } else {
+            Menu {
+                filterChoices
+            } label: {
+                Label {
+                    if filterState.activeFilterCount > 0 {
+                        Text("More (\(filterState.activeFilterCount))")
+                    } else {
+                        Text("More Filters")
+                    }
+                } icon: {
+                    Image(systemName: "ellipsis.circle")
                 }
             }
-        } label: {
-            Label {
-                if filterState.activeFilterCount > 0 {
-                    Text("More (\(filterState.activeFilterCount))")
-                } else {
-                    Text("More Filters")
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .accessibilityLabel(menuAccessibilityLabel)
+        }
+    }
+
+    private var menuAccessibilityLabel: LocalizedStringKey {
+        filterState.activeFilterCount > 0
+            ? "More filters, \(filterState.activeFilterCount) active"
+            : "More Filters"
+    }
+
+    @ViewBuilder
+    private var filterChoices: some View {
+        durationMenu
+
+        if podcastTitles.isEmpty == false {
+            Menu("Podcast") {
+                Button {
+                    filterState.podcastTitle = nil
+                } label: {
+                    filterChoiceLabel(String(localized: "All podcasts"), isSelected: filterState.podcastTitle == nil)
                 }
-            } icon: {
-                Image(systemName: "ellipsis.circle")
+                ForEach(podcastTitles, id: \.self) { title in
+                    Button {
+                        filterState.podcastTitle = title
+                    } label: {
+                        filterChoiceLabel(title, isSelected: filterState.podcastTitle == title)
+                    }
+                }
             }
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
-        .accessibilityLabel(filterState.activeFilterCount > 0
-            ? "More filters, \(filterState.activeFilterCount) active"
-            : "More Filters")
+
+        if categories.isEmpty == false {
+            Menu("Category") {
+                Button {
+                    filterState.category = nil
+                } label: {
+                    filterChoiceLabel(String(localized: "All categories"), isSelected: filterState.category == nil)
+                }
+                ForEach(categories, id: \.self) { category in
+                    Button {
+                        filterState.category = category
+                    } label: {
+                        filterChoiceLabel(category, isSelected: filterState.category == category)
+                    }
+                }
+            }
+        }
+
+        if filterState.isFiltering {
+            Divider()
+            Button("Clear Filters", role: .destructive) {
+                filterState.clear()
+            }
+        }
     }
 
     @ViewBuilder

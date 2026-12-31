@@ -118,7 +118,9 @@ struct SmartPlaylistPageView: View {
                     }
                 }
             } else {
-                List {
+                EpisodeList(actionContext: .smartPlaylist(
+                    includeArchived: playlist.smartFilter?.includeArchived == true
+                )) {
                     if evaluationFailed {
                         Section {
                             Label("Couldn't refresh this smart playlist.", systemImage: "exclamationmark.arrow.triangle.2.circlepath")
@@ -139,18 +141,18 @@ struct SmartPlaylistPageView: View {
                                     usesLivePlaybackProgress: index == 0,
                                     groupPosition: EpisodeRowGroupPosition(index: index, count: filteredEntries.count)
                                 )
+#if !os(macOS)
                                 NavigationLink(destination: EpisodeDetailView(episode: episode)) {
                                     EmptyView()
                                 }
                                 .opacity(0)
+#endif
                             }
                             .buttonStyle(.plain)
                             .episodeRowSwipeActions(for: episode)
                             .accessibilityLabel("Open episode \(episode.title)")
                             .accessibilityHint("Opens this episode details screen")
-                            .listRowSeparator(.hidden)
-                            .listRowBackground(Color.clear)
-                            .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+                            .episodeListRow(episode)
                         }
                     }
                 }

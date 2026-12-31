@@ -11,6 +11,7 @@ import ESADesignKit
 struct ChapterRowView: View {
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.esaThemePalette) private var themePalette
+    @Environment(\.isReadingPane) private var isReadingPane
     let chapter: Marker?
     let timelineSegment: ChapterTimelineSegment?
     let episode: Episode?
@@ -78,6 +79,117 @@ struct ChapterRowView: View {
     }
 
     var body: some View {
+        if isReadingPane {
+            lineRow
+        } else {
+            cardRow
+        }
+    }
+
+    /// One line per chapter. On the Mac the checkbox works like the ones in a
+    /// song list: unchecked chapters are skipped. iPad has the switch instead.
+    private var lineRow: some View {
+        HStack(spacing: 10) {
+#if os(macOS)
+            if showsPlayToggle {
+                Toggle("Play chapter", isOn: playsChapter)
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .help("Turn off to skip this chapter automatically")
+            }
+#endif
+
+            Button(action: jump) {
+                HStack(spacing: 10) {
+                    Text(PlaybackTimeText.text(start))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 58, alignment: .trailing)
+
+                    if let imagedata = chapter?.imageData {
+                        ImageWithData(imagedata)
+                            .frame(width: 28, height: 28)
+                    }
+
+                    Text(title)
+                        .fontWeight(resolvedIsCurrentChapter ? .semibold : .regular)
+                        .lineLimit(2)
+
+                    if resolvedIsCurrentChapter {
+                        Image(systemName: "speaker.wave.2.fill")
+                            .font(.caption)
+                            .accessibilityLabel("Current chapter")
+                    }
+                    if isAutomaticallySkipped {
+                        Image(systemName: "forward.fill")
+                            .font(.caption)
+                            .help("Will be skipped automatically")
+                            .accessibilityLabel("Will be skipped automatically")
+                    }
+
+                    Spacer(minLength: 12)
+
+                    Text(PlaybackTimeText.text((end ?? start) - start))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+#if !os(macOS)
+                .frame(minHeight: 48)
+#endif
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Jumps playback to this chapter")
+
+            if let url = chapter?.link {
+                Link(destination: url) {
+                    Image(systemName: "link")
+                }
+                .accessibilityLabel("Open chapter link")
+#if !os(macOS)
+                .frame(minWidth: 44, minHeight: 44)
+#endif
+            }
+
+#if !os(macOS)
+            if showsPlayToggle {
+                Toggle("Play chapter", isOn: playsChapter)
+                    .toggleStyle(SkipChapter())
+                    .accessibilityLabel("Play chapter")
+                    .accessibilityHint("Turn off to skip this chapter automatically")
+                    .accessibilityInputLabels([Text("Play chapter"), Text("Skip chapter")])
+            }
+#endif
+        }
+        .foregroundStyle(
+            shouldPlay == false || isAutomaticallySkipped
+                ? AnyShapeStyle(.tertiary)
+                : resolvedIsCurrentChapter ? AnyShapeStyle(Color.accent) : AnyShapeStyle(.primary)
+        )
+    }
+
+    private var playsChapter: Binding<Bool> {
+        Binding(
+            get: { shouldPlay },
+            set: { newValue in
+                if let chapter {
+                    player.chapterPlaybackPreferenceChanged(chapter, shouldPlay: newValue)
+                }
+            }
+        )
+    }
+
+    private func jump() {
+        Task {
+            if let timelineSegment, let episode {
+                await player.skipTo(segment: timelineSegment, in: episode)
+            } else if let chapter {
+                await player.skipTo(chapter: chapter)
+            }
+        }
+    }
+
+    private var cardRow: some View {
 
             HStack {
                

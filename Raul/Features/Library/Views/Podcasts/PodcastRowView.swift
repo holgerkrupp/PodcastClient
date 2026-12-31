@@ -22,6 +22,9 @@ struct PodcastRowView: View {
     var previewArtworkSource: ESAImageSource? = nil
     private let presentation: PodcastRowPresentation
 
+    /// The same snapshot for other layouts, such as the Mac's cover grid.
+    var rowPresentation: PodcastRowPresentation { presentation }
+
     init(
         podcast: Podcast,
         density: PodcastRowContentView.Density = .comfortable,

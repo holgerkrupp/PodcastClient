@@ -562,7 +562,7 @@ struct PodcastDetailView: View {
     /// - Parameter headerArtworkSide: Cover size for the wide header, or `nil`
     ///   to open with the full-width cover hero.
     private func detailList(headerArtworkSide: CGFloat?) -> some View {
-        List {
+        EpisodeList(actionContext: .podcastDetail) {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
                     if let headerArtworkSide {
@@ -740,17 +740,17 @@ struct PodcastDetailView: View {
                                 actionContext: .podcastDetail,
                                 groupPosition: EpisodeRowGroupPosition(index: index, count: visibleFilteredEpisodes.count)
                             )
+#if !os(macOS)
                             NavigationLink(destination: EpisodeDetailView(episode: episode)) {
                                 EmptyView()
                             }.opacity(0)
+#endif
                         }
                         .buttonStyle(.plain)
                         .episodeRowSwipeActions(for: episode)
                         .accessibilityLabel("Open episode \(episode.title)")
                         .accessibilityHint("Opens this episode details screen")
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .episodeListRow(episode)
                         .task {
                             await Task.yield()
                             guard Task.isCancelled == false else { return }

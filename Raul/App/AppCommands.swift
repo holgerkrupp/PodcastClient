@@ -27,6 +27,11 @@ struct AppCommands: Commands {
             }
 
             CommandGroup(after: .newItem) {
+#if os(macOS)
+                Button("New Playlist…", systemImage: "text.badge.plus") { navigation?.isCreatingPlaylist = true }
+                    .keyboardShortcut("n", modifiers: .command)
+                    .disabled(navigation == nil)
+#endif
                 RefreshAllPodcastsCommand()
             }
 
@@ -43,6 +48,14 @@ struct AppCommands: Commands {
                 sectionButton(.downloads, key: "5")
                 sectionButton(.bookmarks, key: "6")
                 sectionButton(.history, key: "7")
+
+#if os(macOS)
+                Divider()
+
+                ForEach([AppSection.allEpisodes, .savedForLater, .favorites, .sideloaded, .recentlyPlayed, .recentLinks]) {
+                    sectionButton($0)
+                }
+#endif
             }
 
             CommandMenu("Playback") {
@@ -60,12 +73,12 @@ struct AppCommands: Commands {
         }
     }
 
-    private func sectionButton(_ section: AppSection, key: KeyEquivalent) -> some View {
+    private func sectionButton(_ section: AppSection, key: KeyEquivalent? = nil) -> some View {
         Button(section.title, systemImage: section.symbolName) {
             navigation?.select(section)
             navigation?.isPlayerPresented = false
         }
-        .keyboardShortcut(key, modifiers: .command)
+        .keyboardShortcut(key.map { KeyboardShortcut($0, modifiers: .command) })
         .disabled(navigation == nil)
     }
 
@@ -187,17 +200,7 @@ private struct ReadyPlaybackCommands: View {
         .disabled(hasEpisode == false)
 
         Menu("Sleep Timer", systemImage: "moon.zzz") {
-            ForEach([15, 30, 45, 60], id: \.self) { minutes in
-                Button(Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .wide))) {
-                    player.setSleepTimer(minutes: minutes)
-                }
-            }
-            Toggle("End of Episode", isOn: $player.stopAfterEpisode)
-
-            Divider()
-
-            Button("Turn Off Sleep Timer") { player.cancelSleepTimer() }
-                .disabled(isSleepTimerActive == false)
+            SleepTimerMenuItems(player: player, isActive: isSleepTimerActive)
         }
         .disabled(hasEpisode == false)
 
@@ -226,6 +229,26 @@ private struct ReadyPlaybackCommands: View {
 #else
         navigation?.bookmarkCommandError = error.localizedDescription
 #endif
+    }
+}
+
+/// Sleep timer choices of the Playback menu and the Mac's playback controls.
+struct SleepTimerMenuItems: View {
+    @Bindable var player: Player
+    let isActive: Bool
+
+    var body: some View {
+        ForEach([15, 30, 45, 60], id: \.self) { minutes in
+            Button(Duration.seconds(minutes * 60).formatted(.units(allowed: [.minutes], width: .wide))) {
+                player.setSleepTimer(minutes: minutes)
+            }
+        }
+        Toggle("End of Episode", isOn: $player.stopAfterEpisode)
+
+        Divider()
+
+        Button("Turn Off Sleep Timer") { player.cancelSleepTimer() }
+            .disabled(isActive == false)
     }
 }
 

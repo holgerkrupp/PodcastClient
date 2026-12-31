@@ -24,6 +24,7 @@ extension EnvironmentValues {
 
 struct TranscriptListView: View {
     @Environment(\.transcriptShowsInlineMatchButtons) private var showsInlineMatchButtons
+    @Environment(\.isReadingPane) private var isReadingPane
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
@@ -209,7 +210,7 @@ struct TranscriptListView: View {
                         ContentUnavailableView("No Matching Transcript", systemImage: "magnifyingglass")
                             .padding(.top, 60)
                     } else {
-                        LazyVStack(alignment: .leading, spacing: 10) {
+                        LazyVStack(alignment: .leading, spacing: isReadingPane ? 2 : 10) {
                             ForEach(displayRows) { row in
                                 transcriptRow(row)
                                     .id(row.id)
@@ -347,16 +348,125 @@ struct TranscriptListView: View {
         .accessibilityLabel("Next transcript match")
     }
 
+    @ViewBuilder
     private func transcriptRow(_ row: TranscriptDisplayRow) -> some View {
         let isActive = row.id == activeDisplayRowID
         let isFocusedSearchMatch = row.id == selectedSearchRowID
         let canSeek = !usesPublisherAlignment || !synchronizationStore.isActive
             || synchronizationStore.audioTime(forTranscriptTime: row.startTime, episodeURL: viewedEpisodeURL) != nil
-        let caption = row.segment.highlightedText(selectionActive ? frozenActive : tracker.active)
         let isSearchMatch = SearchTextMatcher(query: searchText)?.matches(row.text) == true
-        let displayedCaption = isSearchMatch ? caption.underline() : caption
 
-        return VStack(alignment: .leading, spacing: 8) {
+        if isReadingPane {
+            pageRow(row, isActive: isActive, isFocusedSearchMatch: isFocusedSearchMatch, isSearchMatch: isSearchMatch, canSeek: canSeek)
+        } else {
+            cardRow(row, isActive: isActive, isFocusedSearchMatch: isFocusedSearchMatch, isSearchMatch: isSearchMatch, canSeek: canSeek)
+        }
+    }
+
+    @ViewBuilder
+    private func captionText(_ row: TranscriptDisplayRow, isSearchMatch: Bool) -> some View {
+#if canImport(UIKit)
+        SelectableTranscriptText(
+            segment: row.segment,
+            active: selectionActive ? frozenActive : tracker.active,
+            underlineForSearch: isSearchMatch,
+            onSelectionChange: { selecting in
+                if selecting && !selectionActive {
+                    frozenActive = tracker.active
+                    selectionActive = true
+                    followPlayback = false
+                } else if !selecting && selectionActive {
+                    selectionActive = false
+                    if pendingRowsUpdate {
+                        pendingRowsUpdate = false
+                        rebuildDisplayRows()
+                    }
+                }
+            },
+            onWordTap: canFollowPlayback ? { time in
+                Task { await playTranscript(at: time) }
+            } : nil
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+#else
+        let caption = row.segment.highlightedText(selectionActive ? frozenActive : tracker.active)
+        (isSearchMatch ? caption.underline() : caption)
+            .font(isReadingPane ? .title3 : .body)
+            .lineSpacing(isReadingPane ? 3 : 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled)
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.25).onEnded { _ in
+                frozenActive = tracker.active
+                selectionActive = true
+                followPlayback = false
+            })
+#endif
+    }
+
+    /// Reads like a page: times in the margin, and only the current passage is
+    /// marked.
+    private func pageRow(
+        _ row: TranscriptDisplayRow,
+        isActive: Bool,
+        isFocusedSearchMatch: Bool,
+        isSearchMatch: Bool,
+        canSeek: Bool
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Button {
+                Task { await playTranscript(at: row.startTime) }
+            } label: {
+                Text(formatTime(row.startTime))
+                    .font(.callout)
+                    .monospacedDigit()
+                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                    .frame(minWidth: 58, alignment: .trailing)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canFollowPlayback || !canSeek)
+            .help("Play from \(formatTime(row.startTime))")
+            .accessibilityLabel("Play from \(formatTime(row.startTime))")
+
+            VStack(alignment: .leading, spacing: 3) {
+                if row.showsSpeaker, let speaker = row.speaker {
+                    Text(speaker)
+                        .font(.headline)
+                        .foregroundStyle(differentiateWithoutColor ? Color.primary : (speakerColorMap[speaker] ?? .accent))
+                }
+                captionText(row, isSearchMatch: isSearchMatch)
+                    .frame(maxWidth: 720, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isActive && differentiateWithoutColor {
+                Image(systemName: "speaker.wave.2.fill")
+                    .accessibilityLabel("Current")
+            }
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .background(isActive ? Color.accentColor.opacity(0.14) : Color.clear, in: .rect(cornerRadius: 8))
+        .overlay {
+            if isFocusedSearchMatch {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 2)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Caption \(formatTime(row.startTime))")
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .accessibilityValue(row.speaker == nil ? row.text : "\(row.speaker!), \(row.text)")
+    }
+
+    private func cardRow(
+        _ row: TranscriptDisplayRow,
+        isActive: Bool,
+        isFocusedSearchMatch: Bool,
+        isSearchMatch: Bool,
+        canSeek: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Button {
                     Task {
@@ -391,41 +501,7 @@ struct TranscriptListView: View {
                 }
             }
 
-#if canImport(UIKit)
-            SelectableTranscriptText(
-                segment: row.segment,
-                active: selectionActive ? frozenActive : tracker.active,
-                underlineForSearch: isSearchMatch,
-                onSelectionChange: { selecting in
-                    if selecting && !selectionActive {
-                        frozenActive = tracker.active
-                        selectionActive = true
-                        followPlayback = false
-                    } else if !selecting && selectionActive {
-                        selectionActive = false
-                        if pendingRowsUpdate {
-                            pendingRowsUpdate = false
-                            rebuildDisplayRows()
-                        }
-                    }
-                },
-                onWordTap: canFollowPlayback ? { time in
-                    Task { await playTranscript(at: time) }
-                } : nil
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
-#else
-            displayedCaption
-                .font(.body)
-                .foregroundColor(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-                .simultaneousGesture(LongPressGesture(minimumDuration: 0.25).onEnded { _ in
-                    frozenActive = tracker.active
-                    selectionActive = true
-                    followPlayback = false
-                })
-#endif
+            captionText(row, isSearchMatch: isSearchMatch)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

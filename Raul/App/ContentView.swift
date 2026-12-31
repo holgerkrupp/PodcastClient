@@ -82,10 +82,18 @@ struct ContentView: View {
             let layout = AdaptiveAppLayout.resolve(
                 width: proxy.size.width,
                 horizontalSizeClass: horizontalSizeClass,
-                isDesktop: PlatformSupport.usesDesktopLayout
+                isDesktop: PlatformSupport.usesDesktopLayout,
+                isPhone: PlatformSupport.isPhone
             )
 
             Group {
+#if os(macOS)
+                MacAppShell(
+                    navigation: navigation,
+                    inboxCount: inboxCount,
+                    search: $search
+                )
+#else
                 if layout.usesSidebar {
                     SidebarAppShell(
                         navigation: navigation,
@@ -101,6 +109,7 @@ struct ContentView: View {
                         search: $search
                     )
                 }
+#endif
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
         }

@@ -58,6 +58,14 @@ struct CompactAppShell: View {
 extension EnvironmentValues {
     /// True in the sidebar layout, where Queue must not repeat the button.
     @Entry var isSettingsButtonInSidebar = false
+
+    /// True beside the sidebar on iPad and Mac. Pages then leave out what the
+    /// sidebar already offers, and playback controls float below them.
+#if os(macOS)
+    @Entry var usesSidebarPages = true
+#else
+    @Entry var usesSidebarPages = false
+#endif
 }
 
 struct SettingsToolbarButton: View {
@@ -72,41 +80,37 @@ struct SettingsToolbarButton: View {
     }
 }
 
+/// The sidebar layout of iPad, wide iPhones and Vision Pro. The Mac has `MacAppShell`.
 struct SidebarAppShell: View {
     @Bindable var navigation: AppNavigationModel
     let inboxCount: Int
     @Binding var search: String
+    @State private var columnVisibility = NavigationSplitViewVisibility.automatic
+    @State private var isSidebarOverPage = false
 
     var body: some View {
         // `NavigationSplitView` intentionally owns column sizing and collapse.
         // A Duo is still an iPhone while it transitions between compact and
         // regular widths, and hard-coding a device width here would make the
         // intermediate and multitasking sizes fragile.
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             VStack(spacing: 0) {
-                List(selection: sidebarSelection) {
-                    ForEach(AppSectionGroup.allCases) { group in
-                        Section(group.title) {
-                            ForEach(sections(in: group)) { section in
-                                sidebarRow(for: section)
-                            }
-                        }
-                    }
-                }
-                .listStyle(.sidebar)
-                .frame(maxHeight: .infinity)
+                LibrarySidebar(navigation: navigation, inboxCount: inboxCount)
+                    .frame(maxHeight: .infinity)
 
-                PersistentMiniPlayer()
+                if usesSidebarPages == false {
+                    PersistentMiniPlayer()
+                }
             }
             .navigationTitle(Text(verbatim: "Up Next"))
-#if !os(macOS)
-            // Reachable from every section. The Mac has it in the app menu.
+            // The window controls leave no room for the title on iPad.
+            .toolbar(removing: usesSidebarPages ? .title : nil)
+            // Reachable from every section.
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     SettingsToolbarButton()
                 }
             }
-#endif
             .navigationSplitViewColumnWidth(
                 min: 180,
                 ideal: 230,
@@ -118,13 +122,31 @@ struct SidebarAppShell: View {
                 navigation: navigation,
                 search: $search
             )
+            .id(navigation.sidebarPage)
+#if os(iOS)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if usesSidebarPages { NowPlayingBar() }
+            }
+#endif
         }
         .environment(\.isSettingsButtonInSidebar, true)
+        .environment(\.usesSidebarPages, usesSidebarPages)
         // Keep the browsing column compact enough to be a navigator on Duo,
         // iPad, and Mac. The system can still collapse it whenever the usable
         // region is too narrow (including around an active fold).
         .navigationSplitViewStyle(.balanced)
 #if os(iOS)
+        // In a narrow iPad window the sidebar covers the page, so it leaves
+        // once a page was chosen.
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width < AdaptiveAppLayout.tiledSidebarMinimumWidth
+        } action: { isNarrow in
+            isSidebarOverPage = isNarrow && usesSidebarPages
+            if isNarrow == false, columnVisibility == .detailOnly { columnVisibility = .all }
+        }
+        .onChange(of: navigation.sidebarPage) {
+            if isSidebarOverPage { columnVisibility = .detailOnly }
+        }
         .toolbar {
             if navigation.selectedSection == .search {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -135,25 +157,13 @@ struct SidebarAppShell: View {
 #endif
     }
 
-    private func sections(in group: AppSectionGroup) -> [AppSection] {
-        AppSection.allCases.filter { $0.sidebarGroup == group }
-    }
-
-    private var sidebarSelection: Binding<AppSection?> {
-        Binding(
-            get: { navigation.selectedSection },
-            set: { newValue in
-                if let newValue {
-                    navigation.selectedSection = newValue
-                }
-            }
-        )
-    }
-
-    private func sidebarRow(for section: AppSection) -> some View {
-        Label(section.title, systemImage: section.symbolName)
-            .badge(section == .inbox ? inboxCount : 0)
-            .tag(section)
+    /// A wide iPhone Duo and Vision Pro keep their own pages and mini player.
+    private var usesSidebarPages: Bool {
+#if os(iOS)
+        PlatformSupport.isPhone == false
+#else
+        false
+#endif
     }
 }
 
@@ -218,6 +228,18 @@ private struct AppSectionDestinationView: View {
             BookmarkListView()
         case .history:
             StatisticsView()
+        case .allEpisodes:
+            AllEpisodesListView()
+        case .savedForLater:
+            TriageEpisodeListView(savedForLater: true)
+        case .favorites:
+            TriageEpisodeListView(savedForLater: false)
+        case .sideloaded:
+            SideLoadedEpisodesView(modelContainer: ModelContainerManager.shared.container)
+        case .recentlyPlayed:
+            AllEpisodesListView(filterMode: .onlyPlayed)
+        case .recentLinks:
+            ShownoteLinkHistoryView()
         }
     }
 }

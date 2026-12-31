@@ -75,6 +75,22 @@
         }
       }
     },
+    "%@ left in chapter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch %@ im Kapitel"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ restantes dans le chapitre"
+          }
+        }
+      }
+    },
     "%@ · %@%@ remaining" : {
       "localizations" : {
         "de" : {
@@ -12637,6 +12653,54 @@
         }
       }
     },
+    "Delete Playlist…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist löschen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la playlist…"
+          }
+        }
+      }
+    },
+    "Delete Podcast" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast löschen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le podcast"
+          }
+        }
+      }
+    },
+    "Delete Podcast…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast löschen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le podcast…"
+          }
+        }
+      }
+    },
     "Delete “%@”?" : {
       "localizations" : {
         "de" : {
@@ -16816,6 +16880,22 @@
         }
       }
     },
+    "Filter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filter"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtrer"
+          }
+        }
+      }
+    },
     "Filter library by subscribed, not subscribed, or all podcasts" : {
       "localizations" : {
         "de" : {
@@ -16828,6 +16908,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Filtrez la bibliothèque par abonnés, non abonnés ou tous les podcasts"
+          }
+        }
+      }
+    },
+    "Filter podcasts, or import and export subscriptions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcasts filtern oder Abos importieren und exportieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtrez les podcasts ou importez et exportez vos abonnements"
           }
         }
       }
@@ -20270,6 +20366,22 @@
         }
       }
     },
+    "Jumps playback to this chapter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Springt zu diesem Kapitel"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Va à ce chapitre"
+          }
+        }
+      }
+    },
     "Jumps to the furthest point you have listened to in this episode" : {
       "localizations" : {
         "de" : {
@@ -21114,6 +21226,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bibliothèque"
+          }
+        }
+      }
+    },
+    "Library Options" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mediathek-Optionen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Options de la bibliothèque"
           }
         }
       }
@@ -24574,6 +24702,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nouvelle playlist"
+          }
+        }
+      }
+    },
+    "New Playlist…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue Playlist …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle playlist…"
           }
         }
       }
@@ -31331,6 +31475,22 @@
         }
       }
     },
+    "Playlist Settings…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist-Einstellungen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages de la playlist…"
+          }
+        }
+      }
+    },
     "Playlists" : {
       "localizations" : {
         "de" : {
@@ -35352,6 +35512,22 @@
       }
     },
     "Remove download" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download entfernen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le téléchargement"
+          }
+        }
+      }
+    },
+    "Remove Download" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -39803,6 +39979,22 @@
         }
       }
     },
+    "Show Episode Details" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episodendetails anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les détails de l’épisode"
+          }
+        }
+      }
+    },
     "Show episode duration in CarPlay playlists" : {
       "localizations" : {
         "de" : {
@@ -39943,6 +40135,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notes de l’épisode"
+          }
+        }
+      }
+    },
+    "Show Podcast" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le podcast"
           }
         }
       }
@@ -44881,6 +45089,22 @@
         }
       }
     },
+    "The episodes stay in your library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Episoden bleiben in deiner Mediathek."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les épisodes restent dans votre bibliothèque."
+          }
+        }
+      }
+    },
     "The episodes stay in your library. Podcasts that added new episodes to this playlist will add them to Up Next instead." : {
       "localizations" : {
         "de" : {
@@ -47623,6 +47847,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cela supprime de cet appareil l’historique local des liens ouverts depuis les notes d’épisode."
+          }
+        }
+      }
+    },
+    "This removes the podcast and its episodes from your library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Podcast und seine Episoden werden aus deiner Mediathek entfernt."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le podcast et ses épisodes seront supprimés de votre bibliothèque."
           }
         }
       }

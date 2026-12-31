@@ -22,9 +22,19 @@ enum InboxSection: String, CaseIterable, Identifiable {
 }
 
 struct InboxView: View {
+    @Environment(\.usesSidebarPages) private var usesSidebarPages
     @State private var selectedSection: InboxSection = .inbox
 
     var body: some View {
+        if usesSidebarPages {
+            // Sideloading has its own place in the sidebar.
+            InboxListView()
+        } else {
+            sectionedInbox
+        }
+    }
+
+    private var sectionedInbox: some View {
         VStack(spacing: 12) {
             Picker("Inbox section", selection: $selectedSection) {
                 ForEach(InboxSection.allCases) { section in
@@ -60,6 +70,8 @@ struct InboxListView: View {
     @State private var isSelecting = false
 #if !os(macOS)
     @State private var editMode: EditMode = .inactive
+#else
+    @State private var macNavigation = MacEpisodeListNavigation()
 #endif
     @State private var selectedEpisodeKeys: Set<String> = []
     @State private var isPerformingTriage = false
@@ -193,6 +205,7 @@ struct InboxListView: View {
                 }
             } else {
                 VStack(spacing: 0) {
+#if !os(macOS)
                     HStack {
                         Label("Collection", systemImage: "folder")
                         Spacer()
@@ -203,6 +216,7 @@ struct InboxListView: View {
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
+#endif
 
                     List(selection: $selectedEpisodeKeys) {
                         ForEach(groupedEpisodes) { group in
@@ -220,7 +234,14 @@ struct InboxListView: View {
                                     }
                                 }
                             } header: {
+#if os(macOS)
+                                // One header for everything would repeat the subtitle.
+                                if groupedEpisodes.count > 1 {
+                                    InboxGroupHeader(group: group, grouping: grouping)
+                                }
+#else
                                 InboxGroupHeader(group: group, grouping: grouping)
+#endif
                             }
                         }
                     }
@@ -230,6 +251,22 @@ struct InboxListView: View {
 #endif
 #if !os(macOS)
                     .environment(\.editMode, $editMode)
+#else
+                    .contextMenu(forSelectionType: String.self) { keys in
+                        let episodes = keys.compactMap { episodeByStableIdentity[$0] }
+                        if episodes.isEmpty == false {
+                            MacEpisodeActions(episodes: episodes, actionContext: .inbox)
+                        }
+                    } primaryAction: { keys in
+                        macNavigation.episode = keys.first.flatMap { episodeByStableIdentity[$0] }
+                    }
+                    .onKeyPress(.return) {
+                        guard let episode = selectedEpisodes.first else { return .ignored }
+                        macNavigation.episode = episode
+                        return .handled
+                    }
+                    .onKeyPress(.space) { MacEpisodeCommands.toggleCurrentPlayback() }
+                    .onDeleteCommand(perform: selectedCount == 0 ? nil : { triageSelection(.dismiss) })
 #endif
                     .animation(.default, value: grouping)
                     .animation(.default, value: selectedEpisodeKeys)
@@ -242,6 +279,16 @@ struct InboxListView: View {
             }
         }
         .navigationTitle("Inbox")
+#if os(macOS)
+        .navigationSubtitle(inboxProjections.isEmpty ? "" : String(localized: "\(inboxProjections.count) episodes"))
+        .macEpisodeListDestinations(macNavigation)
+        .onAppear {
+            // Dismissing goes through this view, which offers Undo.
+            macNavigation.dismissFromInbox = { episodes in
+                Task { await performTriage(.dismiss, on: episodes) }
+            }
+        }
+#endif
         .task {
             if !hasLoaded {
                 await loadEpisodes()
@@ -335,10 +382,27 @@ struct InboxListView: View {
                     refreshButton
                 }
                 if episodes.isEmpty == false {
+#if os(macOS)
+                    ToolbarItem(placement: .primaryAction) {
+                        PodcastCollectionFilterMenu(
+                            snapshot: collectionWorkspace.snapshot,
+                            selection: $selectedCollectionID
+                        )
+                    }
+                    // Rows are always selectable on the Mac.
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Dismiss from Inbox", systemImage: "tray.and.arrow.up") {
+                            triageSelection(.dismiss)
+                        }
+                        .help("Dismiss from Inbox")
+                        .disabled(selectedCount == 0 || isPerformingTriage)
+                    }
+#else
                     ToolbarItem(placement: .primaryAction) {
                         Button("Select", systemImage: "checkmark.circle", action: beginSelection)
                             .disabled(isPerformingTriage)
                     }
+#endif
                     ToolbarItem(placement: .primaryAction) {
                         optionsMenu
                     }
@@ -528,13 +592,14 @@ struct InboxListView: View {
                 actionContext: .inbox,
                 groupPosition: groupPosition
             )
+#if !os(macOS)
             NavigationLink(destination: EpisodeDetailView(episode: episode)) {
                 EmptyView()
             }
             .opacity(0)
+#endif
         }
         .buttonStyle(.plain)
-        .tag(projection.id)
         .episodeRowSwipeActions(for: episode)
         .accessibilityLabel("Open episode \(episode.title)")
         .accessibilityHint(isSelecting ? "Selects this episode for batch actions" : "Opens this episode details screen")
@@ -565,6 +630,7 @@ struct InboxListView: View {
             }
             .tint(.pink)
         }
+#if !os(macOS)
         .contextMenu {
             Button {
                 Task { await performTriage(.playNext, on: [episode]) }
@@ -610,9 +676,10 @@ struct InboxListView: View {
                 Label("Dismiss from Inbox", systemImage: "tray.and.arrow.up")
             }
         }
-        .listRowSeparator(.hidden)
-        .listRowBackground(Color.clear)
-        .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+#endif
+        .episodeListRow(episode)
+        // Outermost, so this list's own key wins over the row's model ID.
+        .tag(projection.id)
     }
 
     // MARK: - Data Loading
@@ -1030,33 +1097,35 @@ struct TriageEpisodeListView: View {
                         : "Favorite episodes from Inbox or episode actions to find them here.")
                 )
             } else {
-                List(Array(episodes.enumerated()), id: \.element.persistentModelID) { index, episode in
-                    ZStack {
-                        EpisodeRowView(
-                            episode: episode,
-                            groupPosition: EpisodeRowGroupPosition(index: index, count: episodes.count)
-                        )
-                        NavigationLink(destination: EpisodeDetailView(episode: episode)) { EmptyView() }
-                            .opacity(0)
-                    }
-                    .episodeRowSwipeActions(for: episode)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button {
-                            Task {
-                                await EpisodeActor(modelContainer: modelContext.container).setTriageFlag(
-                                    episodeURL: episode.url,
-                                    savedForLater: savedForLater ? false : nil,
-                                    favorite: savedForLater ? nil : false
-                                )
-                            }
-                        } label: {
-                            Label(savedForLater ? "Remove Saved" : "Unfavorite", systemImage: "xmark")
+                EpisodeList {
+                    ForEach(Array(episodes.enumerated()), id: \.element.persistentModelID) { index, episode in
+                        ZStack {
+                            EpisodeRowView(
+                                episode: episode,
+                                groupPosition: EpisodeRowGroupPosition(index: index, count: episodes.count)
+                            )
+#if !os(macOS)
+                            NavigationLink(destination: EpisodeDetailView(episode: episode)) { EmptyView() }
+                                .opacity(0)
+#endif
                         }
-                        .tint(.secondary)
+                        .episodeRowSwipeActions(for: episode)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button {
+                                Task {
+                                    await EpisodeActor(modelContainer: modelContext.container).setTriageFlag(
+                                        episodeURL: episode.url,
+                                        savedForLater: savedForLater ? false : nil,
+                                        favorite: savedForLater ? nil : false
+                                    )
+                                }
+                            } label: {
+                                Label(savedForLater ? "Remove Saved" : "Unfavorite", systemImage: "xmark")
+                            }
+                            .tint(.secondary)
+                        }
+                        .episodeListRow(episode)
                     }
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
                 }
                 .listStyle(.plain)
             }
