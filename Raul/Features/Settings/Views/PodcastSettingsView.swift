@@ -3512,7 +3512,6 @@ private struct AppIconPreview: View {
 
     var body: some View {
         previewImage
-            .id(appearance)
             .resizable()
             .scaledToFill()
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -3521,17 +3520,12 @@ private struct AppIconPreview: View {
                     .strokeBorder(Color.white.opacity(0.28), lineWidth: 1)
             )
             .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
+            .id("\(icon.id)-\(resolvedPreviewStyle.rawValue)")
     }
 
     private var previewImage: Image {
 #if canImport(UIKit)
-        if let imageAsset = UIImage(
-            named: icon.previewAssetName,
-            in: .main,
-            compatibleWith: nil
-        )?.imageAsset {
-            return Image(uiImage: imageAsset.image(with: previewTraitCollection))
-        } else if let image = UIImage(
+        if let image = UIImage(
             named: icon.previewAssetName,
             in: .main,
             compatibleWith: previewTraitCollection
@@ -3547,13 +3541,17 @@ private struct AppIconPreview: View {
 
 #if canImport(UIKit)
     private var previewTraitCollection: UITraitCollection {
+        UITraitCollection(userInterfaceStyle: resolvedPreviewStyle)
+    }
+
+    private var resolvedPreviewStyle: UIUserInterfaceStyle {
         switch appearance {
         case .automatic:
-            UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+            colorScheme == .dark ? .dark : .light
         case .light:
-            UITraitCollection(userInterfaceStyle: .light)
+            .light
         case .dark:
-            UITraitCollection(userInterfaceStyle: .dark)
+            .dark
         }
     }
 #endif
