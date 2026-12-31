@@ -412,6 +412,8 @@ private struct IOSPlayerPresentationHost: ViewModifier {
                                 width: proxy.size.width * layout.playerPanelFraction,
                                 height: proxy.size.height
                             )
+                            // The player's own background is translucent.
+                            .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .all)
                             .transition(.move(edge: .trailing))
                         }
                     }

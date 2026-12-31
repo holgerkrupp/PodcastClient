@@ -43,7 +43,9 @@ enum ScreenshotStore {
                 episode.podcast = podcast
                 episode.desc = entry.summary
                 episode.mediaType = "audio/wav"
-                episode.imageURL = podcast.imageURL
+                episode.imageURL = try entry.artworkFile.map {
+                    try ScreenshotFixture.mediaURL($0, in: directory)
+                } ?? podcast.imageURL
 
                 let metadata = episode.metaData
                 metadata?.isInbox = entry.inbox == true

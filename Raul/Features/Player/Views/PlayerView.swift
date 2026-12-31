@@ -68,6 +68,8 @@ struct PlayerView: View {
     @State private var contentAvailability: PlayerContentAvailability?
     @State private var isTransportPinned = false
     @State private var showTranscriptSheet = false
+    /// The scrolled cover hero has grown to about the player's height.
+    @State private var isHeroGrown = false
     @State private var expandedControlsHeight: CGFloat = 0
     /// The player's size without the keyboard: typing must neither switch the
     /// arrangement nor push the transport out of sight.
@@ -228,7 +230,12 @@ struct PlayerView: View {
             }
 #if os(iOS)
             .background {
-                ESADesignKit.ESAFullBackground(image: currentArtworkSource)
+                // The blurred cover is larger than the player. Clipped, or it covers
+                // the list next to the player panel on an open iPhone Duo.
+                Color.clear
+                    .overlay { ESADesignKit.ESAFullBackground(image: currentArtworkSource) }
+                    .clipped()
+                    .ignoresSafeArea()
             }
 #endif
             .onChange(of: episode.url) { _, _ in
@@ -490,6 +497,9 @@ struct PlayerView: View {
 
     private func compactFullPlayer(episode: Episode, in size: CGSize) -> some View {
         let usesArtworkHero = !player.currentPlaybackIsVideo && colorSchemeContrast != .increased
+        // How far to scroll until the cover fills the player's height.
+        let artworkSize = player.currentArtworkImage?.size ?? CGSize(width: 1, height: 1)
+        let heroGrowth = max(1, size.height - size.width * artworkSize.height / max(1, artworkSize.width))
 
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -528,6 +538,11 @@ struct PlayerView: View {
             .safeAreaPadding(.top, usesArtworkHero ? 0 : nil)
         }
         .coordinateSpace(name: "playerViewport")
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > heroGrowth * 0.7
+        } action: { _, isGrown in
+            isHeroGrown = isGrown
+        }
         .coverHero(
             image: currentArtworkSource,
             enabled: usesArtworkHero,
@@ -550,9 +565,17 @@ struct PlayerView: View {
             }
         }
         // A square cover should fit within a short landscape iPhone viewport. A
-        // short iPad window keeps enough width for the controls instead.
-        .frame(width: min(size.width, max(size.height * 0.55, PlatformSupport.isPhone ? 0 : 375)))
+        // short iPad window keeps enough width for the controls instead. Taller
+        // than wide on iPhone, the player fills its width without side gaps.
+        .frame(width: PlatformSupport.isPhone && size.height > size.width
+            ? size.width
+            : min(size.width, max(size.height * 0.55, PlatformSupport.isPhone ? 0 : 375)))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if usesArtworkHero, let edge = verticalBar.edge {
+                verticalBarFrost(edge: edge)
+            }
+        }
         .overlay {
             if isTransportPinned, let edge = verticalBar.edge {
                 verticalTransportColumn(edge: edge)
@@ -571,6 +594,40 @@ struct PlayerView: View {
 #if SCREENSHOT_MODE
         .modifier(ScreenshotScroll(screens: [.playerChapters, .playerTranscript], anchor: UnitPoint(x: 0.5, y: 0.28)))
 #endif
+    }
+
+    /// Continues the player's frosted sheet under the vertical bar, which lies
+    /// outside the safe area, so no edge shows between the two.
+    private func verticalBarFrost(edge: VerticalBarPlacement.Edge) -> some View {
+        GeometryReader { proxy in
+            let barWidth = edge == .trailing ? proxy.safeAreaInsets.trailing : proxy.safeAreaInsets.leading
+            let heroHeight = proxy.size.height + proxy.safeAreaInsets.top
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .background {
+                    // The grown hero, mirrored at the player's edge like the
+                    // system's background extension, so both sides match there.
+                    if let artwork = player.currentArtworkImage {
+                        Image(uiImage: artwork)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(height: heroHeight)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .scaleEffect(x: -1)
+                            .offset(x: (proxy.size.width - barWidth) / (edge == .trailing ? 2 : -2))
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .opacity(isHeroGrown ? 1 : 0)
+                            .animation(.smooth, value: isHeroGrown)
+                    }
+                }
+                .frame(width: barWidth)
+                .clipped()
+                .frame(maxWidth: .infinity, alignment: edge == .trailing ? .trailing : .leading)
+                .offset(x: edge == .trailing ? barWidth : -barWidth)
+                .ignoresSafeArea(edges: .vertical)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// The pinned transport as a column in the vertical bar strip, below the

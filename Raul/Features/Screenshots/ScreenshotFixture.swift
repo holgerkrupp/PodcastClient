@@ -20,6 +20,8 @@ struct ScreenshotFixture: Decodable, Equatable {
         var id: String
         var title: String
         var summary: String
+        /// The episode's own cover; without it the podcast's cover is shown.
+        var artworkFile: String?
         var durationSeconds: Double
         /// Relative to launch time, so "2 days ago" labels stay the same on every run.
         var ageHours: Double
@@ -62,6 +64,9 @@ struct ScreenshotFixture: Decodable, Equatable {
         }
         for podcast in fixture.podcasts {
             _ = try mediaURL(podcast.artworkFile, in: directory)
+            for file in podcast.episodes.compactMap(\.artworkFile) {
+                _ = try mediaURL(file, in: directory)
+            }
         }
         guard fixture.podcasts.flatMap(\.episodes).filter({ $0.current == true }).count == 1 else {
             throw ScreenshotError.invalidFixture("exactly one episode must be marked current")
