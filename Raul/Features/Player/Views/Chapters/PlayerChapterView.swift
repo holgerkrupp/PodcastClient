@@ -95,6 +95,7 @@ struct PlayerChapterView: View {
                             .sheet(isPresented: $presentingModal, content: {
                                 if let episode = player.currentEpisode{
                                     ChapterListView(episode: episode)
+                                        .platformSheetDoneButtonInStack(title: "Chapters")
                                         .presentationDragIndicator(.visible)
                                         .presentationBackground(.thinMaterial)
                                 }

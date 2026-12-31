@@ -125,8 +125,10 @@ struct EpisodeDetailView: View {
                     }
                     .navigationTitle("Captions & Transcript")
                     .platformInlineNavigationTitle()
+                    .platformSheetDoneButton()
                 } else {
                     ContentUnavailableView("Transcript Unavailable", systemImage: "quote.bubble")
+                        .platformSheetDoneButton()
                 }
             }
         }
@@ -664,6 +666,7 @@ private struct EpisodeDetailContentToolsView: View {
                 NavigationStack {
                     ChapterListView(episode: episode)
                         .platformInlineNavigationTitle()
+                        .platformSheetDoneButton()
                 }
                 .presentationDragIndicator(.visible)
             }

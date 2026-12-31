@@ -434,6 +434,7 @@ struct PodcastSettingsView: View {
                     initialPeriodStart: podcastYearDebugShareGalleryStart,
                     presentShareGalleryOnAppear: true
                 )
+                .platformSheetDoneButton()
             }
         }
         .alert("No Podcast Year Available", isPresented: $showPodcastYearDebugUnavailableAlert) {

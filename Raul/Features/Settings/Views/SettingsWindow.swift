@@ -127,13 +127,15 @@ struct SettingsWindowContent: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// iPad sheets need a visible way back; iPhone swipes down and the Mac
-    /// has its window controls.
+    /// iPad and Vision Pro sheets need a visible way back; iPhone swipes down
+    /// and the Mac has its window controls.
     private var doneAction: (() -> Void)? {
 #if os(iOS) && !targetEnvironment(macCatalyst)
         if PlatformSupport.isPhone == false {
             return { dismiss() }
         }
+#elseif os(visionOS)
+        return { dismiss() }
 #endif
         return nil
     }

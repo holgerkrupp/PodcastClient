@@ -387,6 +387,7 @@ struct PodcastDetailView: View {
                     title: String(localized: "Search \(podcast.title)"),
                     emptyDescription: String(localized: "Search every locally available transcript in this podcast.")
                 )
+                .platformSheetDoneButton()
             }
         }
         .sheet(isPresented: $showFeedRepair) {

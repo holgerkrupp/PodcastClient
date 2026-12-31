@@ -697,6 +697,7 @@ struct StatisticsView: View {
                     dateRangeLabel: selectedShareDateRangeLabel,
                     stats: selectedShareStats
                 )
+                .platformSheetDoneButton()
             }
         }
         .onChange(of: selectedPeriod) { _, newValue in

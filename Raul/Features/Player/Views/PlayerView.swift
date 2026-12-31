@@ -199,6 +199,7 @@ struct PlayerView: View {
                     )
                     .navigationTitle("Captions & Transcript")
                     .platformInlineNavigationTitle()
+                    .platformSheetDoneButton()
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)

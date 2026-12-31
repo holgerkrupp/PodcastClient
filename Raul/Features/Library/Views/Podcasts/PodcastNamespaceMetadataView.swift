@@ -339,6 +339,7 @@ struct PodcastNamespaceMetadataView: View {
                     .sheet(isPresented: $showDetails) {
                         NavigationStack {
                             PodcastNamespaceMetadataDetailView(title: title, items: section.detailItems)
+                                .platformSheetDoneButton()
                         }
                     }
                 }

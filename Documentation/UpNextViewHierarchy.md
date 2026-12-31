@@ -118,7 +118,7 @@ Toolbars hold a screen's one or two frequent actions as visible buttons, then at
 | Downloads | none | **More**: Sort By, Rescan Files, Delete Played Downloads |
 | Bookmarks | none | **Sort Bookmarks** |
 | Sideloading | Import from Files, refresh | none |
-| Transcript | Previous and next match while searching | none |
+| Transcript | Previous and next match while searching; on Mac also **Done**, which closes the sheet (as does Escape) | none |
 
 - Settings: the gear is in the Queue toolbar in the compact layout and at the top of the sidebar on iPad, wide iPhone Duo and Vision Pro. The Mac has no gear; use the app menu.
 - All Episodes and Recently Played have no delete action. Delete downloads in Downloads or Settings → Storage, which protect files that are still needed.

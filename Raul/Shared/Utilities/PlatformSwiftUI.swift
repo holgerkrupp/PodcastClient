@@ -57,18 +57,33 @@ extension View {
 
 extension View {
     /// Adds a Done button to sheet content that people otherwise close by
-    /// swiping down. macOS sheets have no swipe or click-outside dismissal, so
-    /// without a button they can't be closed at all. Escape works as well.
+    /// swiping down. Sheets on macOS and visionOS have no swipe or
+    /// tap-outside dismissal, so without a button they can't be closed at all.
+    /// Escape works as well.
     func platformSheetDoneButton() -> some View {
-#if os(macOS)
+#if os(macOS) || os(visionOS)
         return modifier(SheetDoneButtonModifier())
 #else
         return self
 #endif
     }
+
+    /// The same button for sheet content without a navigation stack of its own.
+    /// visionOS shows toolbar items only inside one.
+    @ViewBuilder
+    func platformSheetDoneButtonInStack(title: LocalizedStringKey) -> some View {
+#if os(visionOS)
+        NavigationStack {
+            navigationTitle(title)
+                .platformSheetDoneButton()
+        }
+#else
+        platformSheetDoneButton()
+#endif
+    }
 }
 
-#if os(macOS)
+#if os(macOS) || os(visionOS)
 private struct SheetDoneButtonModifier: ViewModifier {
     @Environment(\.dismiss) private var dismiss
 

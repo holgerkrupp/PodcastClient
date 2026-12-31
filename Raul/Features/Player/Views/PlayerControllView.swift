@@ -143,6 +143,7 @@ struct PlayerControllView: View {
                     )
                     .navigationTitle("Captions & Transcript")
                     .platformInlineNavigationTitle()
+                    .platformSheetDoneButton()
                 }
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
@@ -374,6 +375,7 @@ private struct PlayerPlaybackSpeedControl: View {
 #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
 #endif
+            .platformSheetDoneButton()
         }
         .onAppear { PlayerOpeningPerformance.interactionVisible(.speedSheet) }
         .presentationDragIndicator(.visible)
@@ -416,6 +418,7 @@ private struct PlayerSleepTimerControl: View {
         sleepTimerButton
             .sheet(isPresented: $showSleepTimerSettings) {
                 PlayerSleepTimerSheet()
+                    .platformSheetDoneButtonInStack(title: "Sleep Timer")
             }
     }
 
