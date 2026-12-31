@@ -269,16 +269,23 @@ final class TVLibrary {
                 group.addTask { (key, await Self.load(url)) }
             }
             for _ in 0..<4 { addNext() }
+            var published = ContinuousClock.now
             for await (key, podcast) in group {
                 // Keep what was already shown if a later refresh fails.
                 if podcast.loadFailed == false || feeds[key] == nil {
                     feeds[key] = podcast
                 }
                 if podcast.loadFailed == false { fetchedAt[key] = .now }
-                publish()
+                // Every publish goes through all episodes, so a large library
+                // must not do it once per feed.
+                if published.duration(to: .now) > .milliseconds(500) {
+                    publish()
+                    published = .now
+                }
                 addNext()
             }
         }
+        publish()
     }
 
     @concurrent
@@ -310,7 +317,8 @@ final class TVLibrary {
                     artworkURL: draft.imageURL ?? artwork,
                     publishDate: draft.publishDate,
                     duration: draft.duration,
-                    chapters: TVEpisode.chapters(from: draft.rawEpisodeData)
+                    chapters: TVEpisode.chapters(from: draft.rawEpisodeData),
+                    transcriptURL: TVEpisode.transcriptURL(from: draft.rawEpisodeData)
                 )
             }
             return TVPodcast(
@@ -350,8 +358,12 @@ final class TVLibrary {
             byKey[PlaylistMembershipResolver.identityKey(feedURL: session.feedURL, episodeID: session.episodeID)]
         }.flatMap { isPlayed($0) ? nil : $0 }
 
-        latest = Array(podcasts.flatMap(\.episodes)
-            .filter { progress[$0.membershipKey].map { $0.isPlayed == false && $0.isArchived == false } ?? true }
+        // Episodes are sorted per podcast, so only its newest can make the list.
+        latest = Array(podcasts.flatMap { podcast in
+            podcast.episodes.lazy
+                .filter { [progress] in progress[$0.membershipKey].map { $0.isPlayed == false && $0.isArchived == false } ?? true }
+                .prefix(60)
+        }
             .sorted { ($0.publishDate ?? .distantPast) > ($1.publishDate ?? .distantPast) }
             .prefix(60))
         favorites = progress
@@ -464,6 +476,13 @@ final class TVLibrary {
             return 0
         }
         return state.position
+    }
+
+    /// How much of a started episode was heard, for progress bars.
+    func fractionPlayed(_ episode: TVEpisode) -> Double? {
+        guard isPlayed(episode) == false, let duration = episode.duration, duration > 0 else { return nil }
+        let position = resumePosition(for: episode)
+        return position > 1 ? min(position / duration, 1) : nil
     }
 
     func record(

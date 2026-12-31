@@ -6,6 +6,7 @@ struct TVPodcastView: View {
     @Environment(TVLibrary.self) private var library
     let feedURL: URL
 
+    @FocusState private var focusedEpisode: TVEpisode.ID?
     @State private var isSaving = false
     @State private var saveFailed = false
     @State private var confirmsUnsubscribe = false
@@ -13,41 +14,48 @@ struct TVPodcastView: View {
     var body: some View {
         let podcast = library.podcast(for: feedURL)
         let subscribed = library.isSubscribed(feedURL)
-        List {
+        TVDetailLayout(artworkURL: podcast?.artworkURL) {
             if let podcast, podcast.loadFailed == false {
-                HStack(alignment: .top, spacing: 48) {
-                    TVArtwork(url: podcast.artworkURL, size: 300)
-                    VStack(alignment: .leading, spacing: 16) {
-                        Text(podcast.title)
-                            .font(.title3)
-                        if let summary = podcast.summary {
-                            Text(summary)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(5)
-                        }
-                    }
+                Text(podcast.title)
+                    .font(.headline)
+                    .lineLimit(2)
+                if let summary = podcast.summary {
+                    Text(summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(6)
                 }
-                Section {
-                    Button(subscribed ? "Unsubscribe" : "Add to Library",
-                           systemImage: subscribed ? "minus.circle" : "plus.circle") {
-                        if subscribed {
-                            confirmsUnsubscribe = true
-                        } else {
-                            save(true)
-                        }
+                Button {
+                    if subscribed {
+                        confirmsUnsubscribe = true
+                    } else {
+                        save(true)
                     }
-                    .disabled(isSaving)
-                    if saveFailed {
-                        Text("Your change could not be saved. Please try again.")
-                            .foregroundStyle(.secondary)
-                    }
+                } label: {
+                    Label(subscribed ? "Unsubscribe" : "Add to Library",
+                          systemImage: subscribed ? "minus.circle" : "plus.circle")
+                        .frame(maxWidth: .infinity)
                 }
+                .disabled(isSaving)
+                .padding(.top, 16)
+                if saveFailed {
+                    Text("Your change could not be saved. Please try again.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } content: {
+            if let podcast, podcast.loadFailed == false {
                 Section("Episodes") {
-                    ForEach(podcast.episodes) { TVEpisodeRow(episode: $0) }
+                    ForEach(podcast.episodes) { episode in
+                        TVEpisodeRow(episode: episode, isInPodcast: true)
+                            .focused($focusedEpisode, equals: episode.id)
+                    }
                 }
             }
         }
+        // The episodes, not Unsubscribe, are what most visits are for.
+        .defaultFocus($focusedEpisode, podcast?.episodes.first?.id, priority: .userInitiated)
         .overlay {
             if podcast == nil {
                 ProgressView("Loading…")
@@ -192,7 +200,12 @@ struct TVGenreShelf: View {
             HStack(spacing: 32) {
                 ForEach(genres) { genre in
                     NavigationLink(value: TVRoute.genre(genre)) {
-                        Label(genre.name, systemImage: genre.symbolName)
+                        // Symbols differ in height, which would make some buttons taller.
+                        Label {
+                            Text(genre.name)
+                        } icon: {
+                            Image(systemName: genre.symbolName).frame(height: 36)
+                        }
                     }
                 }
             }

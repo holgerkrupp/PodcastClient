@@ -18663,6 +18663,22 @@
         }
       }
     },
+    "Hide Transcript" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkript ausblenden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer la transcription"
+          }
+        }
+      }
+    },
     "Hides details" : {
       "localizations" : {
         "de" : {
@@ -40284,6 +40300,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transkript anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher la transcription"
+          }
+        }
+      }
+    },
+    "Show Transcript" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transkript einblenden"
           }
         },
         "fr" : {

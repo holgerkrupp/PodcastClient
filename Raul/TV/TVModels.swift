@@ -6,6 +6,13 @@ struct TVChapter: Sendable, Hashable {
     let title: String
 }
 
+struct TVTranscriptLine: Sendable, Hashable {
+    let start: TimeInterval
+    /// Set only where the speaker changes.
+    let speaker: String?
+    let text: String
+}
+
 struct TVEpisode: Identifiable, Sendable, Hashable {
     let identity: EpisodeStableIdentity
     let feedURL: URL
@@ -17,6 +24,7 @@ struct TVEpisode: Identifiable, Sendable, Hashable {
     let publishDate: Date?
     let duration: TimeInterval?
     let chapters: [TVChapter]
+    let transcriptURL: URL?
 
     var id: String { membershipKey }
 
@@ -109,6 +117,34 @@ extension TVEpisode {
             return TVChapter(start: start, title: title)
         }
         .sorted { $0.start < $1.start }
+    }
+
+    /// The timed transcript the publisher offers, in the phone's order of preference.
+    static func transcriptURL(from data: [String: Any]) -> URL? {
+        let files = data["transcripts"] as? [ExternalFile] ?? []
+        for type in ["vtt", "subrip", "srt", "json", "text/plain"] {
+            if let file = files.first(where: { $0.fileType?.localizedCaseInsensitiveContains(type) == true }) {
+                return URL(string: file.url)
+            }
+        }
+        return nil
+    }
+
+    @concurrent
+    static func loadTranscript(from url: URL) async -> [TVTranscriptLine] {
+        guard let (data, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode ?? 200 < 400,
+              let content = String(data: data, encoding: .utf8) else { return [] }
+        var speaker: String?
+        return TranscriptDecoder(content).transcriptLines.compactMap { line in
+            let text = line.text
+                .replacing(/<[^>]+>/, with: "")
+                .replacing(/\s+/, with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard text.isEmpty == false else { return nil }
+            defer { speaker = line.speaker }
+            return TVTranscriptLine(start: line.startTime, speaker: line.speaker == speaker ? nil : line.speaker, text: text)
+        }
     }
 
     /// Feed descriptions are HTML; a TV screen only needs the text.

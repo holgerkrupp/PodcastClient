@@ -64,13 +64,28 @@ def feed(locale, podcast):
             f"<description>{escape(e['summary'])}</description><pubDate>{format_datetime(published(e))}</pubDate>"
             f"<itunes:duration>{int(e['durationSeconds'])}</itunes:duration>"
             f"<enclosure url=\"{audio_url(e)}\" type=\"audio/wav\" length=\"1\"/>"
+            + (f"<itunes:image href=\"{BASE}/{e['artworkFile']}\"/>" if "artworkFile" in e else "")
+            + (f"<podcast:transcript url=\"{BASE}/{locale}/transcript/{e['id']}.vtt\" type=\"text/vtt\"/>" if e.get("transcript") else "")
             + (f"<psc:chapters version=\"1.2\">{chapters}</psc:chapters>" if chapters else "") + "</item>")
     return (
         '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" '
-        'xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:psc="http://podlove.org/simple-chapters">'
+        'xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:psc="http://podlove.org/simple-chapters" '
+        'xmlns:podcast="https://podcastindex.org/namespace/1.0">'
         f"<channel><title>{escape(podcast['title'])}</title><itunes:author>{escape(podcast['author'])}</itunes:author>"
         f"<description>{escape(podcast['summary'])}</description><language>{locale}</language>"
         f"<itunes:image href=\"{art}\"/>{''.join(items)}</channel></rss>").encode()
+
+
+def transcript(locale, episode_id):
+    """The episode's transcript as WebVTT."""
+    def stamp(seconds):
+        return f"{int(seconds // 3600):02}:{int(seconds // 60 % 60):02}:{seconds % 60:06.3f}"
+    for p in library(locale)["podcasts"]:
+        for e in p["episodes"]:
+            if e["id"] == episode_id:
+                cues = [f"{stamp(l['startSeconds'])} --> {stamp(l['endSeconds'])}\n<v {l['speaker']}>{l['text']}\n"
+                        for l in e.get("transcript", [])]
+                return ("WEBVTT\n\n" + "\n".join(cues)).encode()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -88,6 +103,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             for p in library(m[1])["podcasts"] if m[1] in LOCALES else []:
                 if p["id"] == m[2]:
                     return self.reply(feed(m[1], p), "application/rss+xml")
+        elif (m := re.fullmatch(r"/([a-z]{2}-[A-Z]{2})/transcript/([\w-]+)\.vtt", path)) and m[1] in LOCALES:
+            if body := transcript(m[1], m[2]):
+                return self.reply(body, "text/vtt")
         elif m := re.fullmatch(r"/([a-z]{2}-[A-Z]{2})/artwork/([\w-]+\.png)", path):
             file = FIXTURES / m[1] / "artwork" / m[2]
             if file.exists():

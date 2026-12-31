@@ -1,5 +1,6 @@
 #if os(tvOS)
 import AVKit
+import MediaPlayer
 import SwiftUI
 
 enum TVSleepTimer: Equatable {
@@ -15,13 +16,25 @@ final class TVPlayer {
     /// Matches the phone: an episode counts as played from here on.
     private static let playedThreshold = 0.99
     private static let saveInterval: TimeInterval = 15
+    private static let transcriptKey = "tv.showsTranscript"
 
     let player = AVPlayer()
     private(set) var episode: TVEpisode?
     /// Cover art for audio episodes, which would otherwise play on a black screen.
     private(set) var artwork: UIImage?
     private(set) var backdrop: UIImage?
+    private(set) var isVideo = false
+    private(set) var isPlaying = false
+    private(set) var transcript: [TVTranscriptLine] = []
+    /// Index of the transcript line being spoken.
+    private(set) var currentLine: Int?
+    private(set) var currentChapter: String?
     private(set) var sleepTimer: TVSleepTimer = .off
+    var showsTranscript = UserDefaults.standard.object(forKey: transcriptKey) as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsTranscript, forKey: Self.transcriptKey) }
+    }
+    /// The system controls cover the lower part of the screen.
+    var showsControls = false
     var isPresented = false
     var errorMessage: String?
 
@@ -32,18 +45,26 @@ final class TVPlayer {
     private var sleepTask: Task<Void, Never>?
     private var lastSaved: TimeInterval = 0
     private var outroSkip: TimeInterval = 0
+    /// Counts as played, which happens shortly before the end; nothing more to save.
     private var didFinish = false
+    private var hasEnded = false
+    private var remoteTargets: [(MPRemoteCommand, Any)] = []
+
+    /// The loaded episode, playing or paused.
+    var activeEpisode: TVEpisode? { hasEnded ? nil : episode }
 
     init(library: TVLibrary) {
         self.library = library
         player.allowsExternalPlayback = true
     }
 
-    /// - Parameter time: Where to start, for chapters and bookmarks. `nil` resumes.
-    func play(_ episode: TVEpisode, at time: TimeInterval? = nil) {
-        if self.episode?.id == episode.id, didFinish == false {
+    /// - Parameters:
+    ///   - time: Where to start, for chapters and bookmarks. `nil` resumes.
+    ///   - presenting: `false` keeps the current screen while the next episode starts.
+    func play(_ episode: TVEpisode, at time: TimeInterval? = nil, presenting: Bool = true) {
+        if self.episode?.id == episode.id, hasEnded == false {
             if let time { player.seek(to: CMTime(seconds: time, preferredTimescale: 600)) }
-            isPresented = true
+            if presenting { present() }
             player.play()
             return
         }
@@ -64,8 +85,13 @@ final class TVPlayer {
 
         self.episode = episode
         didFinish = false
+        hasEnded = false
         artwork = nil
         backdrop = nil
+        isVideo = false
+        transcript = []
+        currentLine = nil
+        currentChapter = nil
         outroSkip = preference.outroSkip
         let item = AVPlayerItem(url: decision.url)
         item.externalMetadata = metadata(for: episode, artwork: nil)
@@ -84,16 +110,94 @@ final class TVPlayer {
         try? AVAudioSession.sharedInstance().setActive(true)
         observe(item)
         player.play()
-        isPresented = true
+        isPlaying = true
+        updatePosition(start)
+        if presenting { present() } else { updateSystemPlayer() }
 
         Task { await loadArtwork(for: episode, into: item) }
+        Task { await loadTranscript(for: episode, trackingProtection: preference.trackingProtection) }
     }
 
-    /// Called when the full-screen player is dismissed.
-    func stop() {
-        player.pause()
-        setSleepTimer(.off)
-        save(isPlaying: false)
+    /// The Play/Pause button outside the full-screen player.
+    func togglePlayback() {
+        if activeEpisode != nil {
+            if player.rate == 0 { player.play() } else { player.pause() }
+        } else if let episode = library.continueEpisode ?? library.upNext.first {
+            play(episode, presenting: false)
+        }
+    }
+
+    private func present() {
+        isPresented = true
+        // The full-screen player talks to the system itself.
+        removeRemoteCommands()
+    }
+
+    /// Called when the full-screen player is dismissed. Audio goes on while
+    /// people look around; nobody can watch a video that is not on screen.
+    func dismissed() {
+        showsControls = false
+        guard activeEpisode != nil else { return }
+        if isVideo {
+            player.pause()
+            setSleepTimer(.off)
+        }
+        save(isPlaying: player.rate != 0)
+        addRemoteCommands()
+        updateSystemPlayer()
+    }
+
+    // MARK: Control Center and remotes, without the full-screen player
+
+    private func addRemoteCommands() {
+        removeRemoteCommands()
+        let center = MPRemoteCommandCenter.shared()
+        func add(_ command: MPRemoteCommand, _ action: @escaping @MainActor @Sendable (TVPlayer) -> Void) {
+            // Called on a queue of the system's choice.
+            let target = command.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in self.map(action) }
+                return .success
+            }
+            remoteTargets.append((command, target))
+        }
+        add(center.playCommand) { $0.player.play() }
+        add(center.pauseCommand) { $0.player.pause() }
+    }
+
+    private func removeRemoteCommands() {
+        for (command, target) in remoteTargets { command.removeTarget(target) }
+        remoteTargets = []
+    }
+
+    private func updateSystemPlayer() {
+        guard isPresented == false else { return }
+        guard let episode = activeEpisode else {
+            removeRemoteCommands()
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        if remoteTargets.isEmpty { addRemoteCommands() }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: episode.title,
+            MPMediaItemPropertyArtist: episode.podcastTitle,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: position,
+            MPNowPlayingInfoPropertyPlaybackRate: player.rate
+        ]
+        info[MPMediaItemPropertyPlaybackDuration] = duration
+        if let artwork {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { @Sendable _ in artwork }
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    // MARK: Position
+
+    private func updatePosition(_ time: TimeInterval) {
+        // Assigned only when they change, so the screen is not redrawn all the time.
+        let line = transcript.lastIndex { $0.start <= time }
+        if line != currentLine { currentLine = line }
+        let chapter = episode?.chapters.last { $0.start <= time }?.title
+        if chapter != currentChapter { currentChapter = chapter }
     }
 
     func setSleepTimer(_ timer: TVSleepTimer) {
@@ -145,11 +249,13 @@ final class TVPlayer {
 
     private func observe(_ item: AVPlayerItem) {
         timeObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 1, preferredTimescale: 1),
+            forInterval: CMTime(seconds: 0.5, preferredTimescale: 600),
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.player.rate != 0 else { return }
+                guard let self else { return }
+                self.updatePosition(self.position)
+                guard self.player.rate != 0 else { return }
                 if self.outroSkip > 0, self.didFinish == false, let duration = self.duration,
                    duration > self.outroSkip, duration - self.position <= self.outroSkip {
                     self.didFinish = true
@@ -163,6 +269,8 @@ final class TVPlayer {
         rateObserver = Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: AVPlayer.rateDidChangeNotification) {
                 guard let self else { return }
+                self.isPlaying = self.player.rate != 0
+                self.updateSystemPlayer()
                 if self.player.rate == 0 { self.save(isPlaying: false) }
             }
         }
@@ -180,6 +288,7 @@ final class TVPlayer {
     private func finish() async {
         guard let episode else { return }
         didFinish = true
+        hasEnded = true
         let stopHere = sleepTimer == .endOfEpisode
         let next = library.continuousPlay && stopHere == false ? library.nextEpisode(after: episode) : nil
         await library.record(
@@ -189,11 +298,13 @@ final class TVPlayer {
             isPlaying: false,
             finished: true
         )
-        if let next, isPresented {
-            play(next)
+        if let next {
+            play(next, presenting: isPresented)
         } else {
+            isPlaying = false
             setSleepTimer(.off)
             isPresented = false
+            updateSystemPlayer()
         }
     }
 
@@ -226,16 +337,33 @@ final class TVPlayer {
     }
 
     private func loadArtwork(for episode: TVEpisode, into item: AVPlayerItem) async {
-        guard let url = episode.artworkURL,
-              let (data, _) = try? await URLSession.shared.data(from: url) else { return }
-        item.externalMetadata = metadata(for: episode, artwork: data)
         // Video episodes keep the picture to themselves.
         let videoTracks = try? await item.asset.loadTracks(withMediaType: .video)
-        guard videoTracks?.isEmpty != false, self.episode?.id == episode.id else { return }
-        artwork = UIImage(data: data)
+        guard self.episode?.id == episode.id else { return }
+        isVideo = videoTracks?.isEmpty == false
+        if isVideo, isPresented == false { player.pause() }
+        guard let url = episode.artworkURL,
+              let (data, _) = try? await URLSession.shared.data(from: url),
+              self.episode?.id == episode.id else { return }
+        item.externalMetadata = metadata(for: episode, artwork: data)
+        guard isVideo == false else { return }
+        artwork = await TVImageLoader.downsampled(data, to: 1400)
+        updateSystemPlayer()
         let blurred = await TVCoverBackground.blurred(data)
         guard self.episode?.id == episode.id else { return }
         backdrop = blurred
+    }
+
+    private func loadTranscript(for episode: TVEpisode, trackingProtection: Bool?) async {
+        guard let url = episode.transcriptURL else { return }
+        let decision = PodcastNetworkPrivacyPolicy.prepare(
+            url, purpose: .transcript, enabled: trackingProtection ?? PodcastNetworkPrivacyPolicy.isEnabled
+        )
+        guard decision.outcome != .blocked else { return }
+        let lines = await TVEpisode.loadTranscript(from: decision.url)
+        guard self.episode?.id == episode.id, lines.isEmpty == false else { return }
+        transcript = lines
+        updatePosition(position)
     }
 
     private func chapterGroups(for episode: TVEpisode) -> [AVNavigationMarkersGroup] {
@@ -261,57 +389,68 @@ final class TVPlayer {
 }
 
 /// The system player gives Siri Remote control, scrubbing, chapters, speed and
-/// Now Playing. Bookmark and sleep timer join its transport bar.
+/// Now Playing. Transcript, bookmark and sleep timer join its transport bar.
 struct TVPlayerScreen: UIViewControllerRepresentable {
     let player: TVPlayer
 
     @MainActor
-    final class Coordinator {
-        let artwork = UIImageView()
-        let backdrop = UIImageView()
-        var shownTimer: TVSleepTimer?
+    final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
+        struct Menu: Equatable {
+            var timer: TVSleepTimer
+            var hasTranscript: Bool
+            var showsTranscript: Bool
+        }
+
+        let player: TVPlayer
+        var shownMenu: Menu?
+
+        init(player: TVPlayer) { self.player = player }
+
+        func playerViewController(
+            _ playerViewController: AVPlayerViewController,
+            willTransitionToVisibilityOfTransportBar visible: Bool,
+            with coordinator: any AVPlayerViewControllerAnimationCoordinator
+        ) {
+            player.showsControls = visible
+        }
     }
 
     func makeUIViewController(context: Context) -> AVPlayerViewController {
         let controller = AVPlayerViewController()
         controller.player = player.player
-        let imageView = context.coordinator.artwork
-        imageView.contentMode = .scaleAspectFit
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        let backdrop = context.coordinator.backdrop
-        backdrop.contentMode = .scaleAspectFill
-        backdrop.clipsToBounds = true
-        backdrop.translatesAutoresizingMaskIntoConstraints = false
+        controller.delegate = context.coordinator
         if let overlay = controller.contentOverlayView {
-            overlay.addSubview(backdrop)
-            overlay.addSubview(imageView)
+            let host = UIHostingController(rootView: TVNowPlayingView(player: player))
+            host.view.backgroundColor = .clear
+            // An open transport bar menu makes most of the screen "unsafe" and would squeeze the content.
+            host.safeAreaRegions = []
+            host.view.translatesAutoresizingMaskIntoConstraints = false
+            controller.addChild(host)
+            overlay.addSubview(host.view)
             NSLayoutConstraint.activate([
-                backdrop.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
-                backdrop.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
-                backdrop.topAnchor.constraint(equalTo: overlay.topAnchor),
-                backdrop.bottomAnchor.constraint(equalTo: overlay.bottomAnchor)
+                host.view.leadingAnchor.constraint(equalTo: overlay.leadingAnchor),
+                host.view.trailingAnchor.constraint(equalTo: overlay.trailingAnchor),
+                host.view.topAnchor.constraint(equalTo: overlay.topAnchor),
+                host.view.bottomAnchor.constraint(equalTo: overlay.bottomAnchor)
             ])
-            // Upper part of the screen, clear of the transport controls.
-            NSLayoutConstraint.activate([
-                imageView.centerXAnchor.constraint(equalTo: overlay.centerXAnchor),
-                imageView.topAnchor.constraint(equalTo: overlay.topAnchor, constant: 80),
-                imageView.heightAnchor.constraint(equalTo: overlay.heightAnchor, multiplier: 0.5),
-                imageView.widthAnchor.constraint(equalTo: imageView.heightAnchor)
-            ])
+            host.didMove(toParent: controller)
         }
         return controller
     }
 
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
-        context.coordinator.artwork.image = player.artwork
-        context.coordinator.backdrop.image = player.backdrop
+        let menu = Coordinator.Menu(
+            timer: player.sleepTimer,
+            hasTranscript: player.transcript.isEmpty == false,
+            showsTranscript: player.showsTranscript
+        )
         // Rebuilding an open menu would close it.
-        guard context.coordinator.shownTimer != player.sleepTimer else { return }
-        context.coordinator.shownTimer = player.sleepTimer
+        guard context.coordinator.shownMenu != menu else { return }
+        context.coordinator.shownMenu = menu
         controller.transportBarCustomMenuItems = menuItems()
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(player: player) }
 
     private func menuItems() -> [UIMenuElement] {
         let bookmark = UIAction(
@@ -336,7 +475,12 @@ struct TVPlayerScreen: UIViewControllerRepresentable {
                 }
             }
         )
-        return [bookmark, timer]
+        guard player.transcript.isEmpty == false else { return [bookmark, timer] }
+        let transcript = UIAction(
+            title: player.showsTranscript ? String(localized: "Hide Transcript") : String(localized: "Show Transcript"),
+            image: UIImage(systemName: player.showsTranscript ? "quote.bubble.fill" : "quote.bubble")
+        ) { [player] _ in player.showsTranscript.toggle() }
+        return [transcript, bookmark, timer]
     }
 }
 #endif

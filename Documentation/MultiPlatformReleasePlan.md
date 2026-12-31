@@ -36,12 +36,12 @@ The TV app plays and manages the synced library.
 
 - **Syncs** through the same CloudKit-backed `UserState` models (`UserStateSchema.models`): subscriptions, Up Next membership and order, manual playlists, bookmarks, episode progress/played/favorite state, the playback session, default and per-podcast playback settings.
 - **Local data:** no library database. Feeds are fetched and parsed on the Apple TV and held in memory. The UserState store lives in Caches because tvOS has no durable app storage; after a purge it downloads again. Settings changed on the TV are stored in `UserDefaults` and are not synced.
-- **Screens:** Up Next, Library, Browse, Search, Settings, podcast and episode details, system player with bookmarks, sleep timer, chapters, per-podcast speed and intro/outro skip. Subscribe and unsubscribe. German and French.
-- **Not in this version:** downloads, transcripts, ads, statistics, smart playlists, collections, password-protected private feeds, further pages of paged feeds.
+- **Screens:** Up Next, Library, Browse, Search, Settings, podcast and episode details, system player with cover, publisher transcripts, bookmarks, sleep timer, chapters, per-podcast speed and intro/outro skip. Audio keeps playing after Back. Subscribe and unsubscribe. German and French.
+- **Not in this version:** downloads, transcripts made on the device, ads, statistics, smart playlists, collections, password-protected private feeds, further pages of paged feeds.
 
-Run in the Apple TV simulator (tvOS 27.0) with the DEBUG sample feeds (`UPNEXT_TV_SAMPLE=1`): Browse, a public broadcaster, subscribing, Library, Search, playback, adding a bookmark and playing from it, Settings.
+Run in the Apple TV simulator (tvOS 27.0) with the DEBUG sample feeds (`UPNEXT_TV_SAMPLE=1`): Browse, a public broadcaster, subscribing, Library, Search, playback, adding a bookmark and playing from it, Settings, a filled Up Next list, podcast and episode details, transcripts, playback after Back, the change to the next episode, the sleep timer menu and German layout.
 
-**Not verified:** a physical Apple TV, real iCloud sync, a filled Up Next queue on screen, the press-and-hold menu (and so Episode Details), the sleep timer menu and German/French layout.
+**Not verified:** a physical Apple TV, real iCloud sync, the press-and-hold menu, video episodes and French layout.
 
 Before submitting:
 - Deploy the CloudKit schema to Production (`PlaybackSessionSync` included). Debug builds use the Development environment and will not show App Store data.
@@ -53,7 +53,7 @@ Before submitting:
 ### Release plumbing (manual, in the developer portal and App Store Connect)
 - Add macOS and tvOS to the existing app record (same bundle ID gives a universal purchase).
 - Enable the capabilities on the Mac App ID and create a Mac App Store profile: iCloud (CloudKit, CloudDocuments, key-value), Push, App Groups, Siri, Group Activities.
-- Screenshots: iPad 13-inch, Mac, and tvOS 1920x1080. The screenshot tool and fixtures currently cover iPhone only.
+- Screenshots: Mac, Apple Vision Pro and Apple TV sets are in `appstore Images/`. The iPad pictures there are older; check them against the current layout.
 - Release notes and the User Guide: mention iPad and Mac availability and review the guide topics for Mac-specific wording (menus, windows, keyboard).
 - Update `Docs/platforms.md` and the README comparison once the platforms ship.
 
