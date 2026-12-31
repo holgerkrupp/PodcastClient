@@ -5,11 +5,12 @@ import UIKit
 #endif
 import ESADesignKit
 
-private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiable {
+private enum GlobalSettingsCategory: Hashable, Identifiable {
     case playback
     case podcasts
     case playlists
     case transcriptions
+    case importExport
     case appearance
     case integrations
     case privacy
@@ -27,6 +28,7 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
         case .podcasts: String(localized: "Podcasts")
         case .playlists: String(localized: "Playlists")
         case .transcriptions: String(localized: "Transcriptions")
+        case .importExport: String(localized: "Import / Export")
         case .appearance: String(localized: "Appearance")
         case .integrations: String(localized: "Integrations")
         case .privacy: String(localized: "Privacy")
@@ -48,6 +50,8 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
             String(localized: "Create and delete playlists, and set their downloads and icons")
         case .transcriptions:
             String(localized: "On-device transcripts and stored text")
+        case .importExport:
+            String(localized: "Move podcast subscriptions with OPML files")
         case .appearance:
             String(localized: "Choose how Up Next looks on this device")
         case .integrations:
@@ -71,6 +75,7 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
         case .podcasts: "dot.radiowaves.left.and.right"
         case .playlists: "list.bullet.rectangle.portrait.fill"
         case .transcriptions: "captions.bubble.fill"
+        case .importExport: "arrow.left.arrow.right"
         case .appearance: "paintbrush.fill"
         case .integrations: "puzzlepiece.extension.fill"
         case .privacy: "hand.raised.fill"
@@ -88,6 +93,7 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
         case .podcasts: .purple
         case .playlists: .red
         case .transcriptions: .blue
+        case .importExport: .cyan
         case .appearance: .pink
         case .integrations: .indigo
         case .privacy: .teal
@@ -96,6 +102,42 @@ private enum GlobalSettingsCategory: String, CaseIterable, Hashable, Identifiabl
         case .refreshHistory: .teal
 #endif
         case .helpAndAbout: .gray
+        }
+    }
+}
+
+/// The groups of the settings menu, in display order.
+private enum GlobalSettingsGroup: CaseIterable, Identifiable {
+    case listening
+    case library
+    case app
+    case support
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .listening: String(localized: "Listening")
+        case .library: String(localized: "Library")
+        case .app: String(localized: "App")
+        case .support: String(localized: "Support")
+        }
+    }
+
+    var categories: [GlobalSettingsCategory] {
+        switch self {
+        case .listening:
+            return [.playback, .playlists, .transcriptions]
+        case .library:
+            return [.podcasts, .importExport, .dataAndStorage]
+        case .app:
+            return [.appearance, .integrations, .privacy]
+        case .support:
+#if DEBUG
+            return [.helpAndAbout, .refreshHistory]
+#else
+            return [.helpAndAbout]
+#endif
         }
     }
 }
@@ -278,10 +320,6 @@ struct PodcastSettingsView: View {
 
     private var manualPlaylists: [Playlist] {
         Playlist.manualVisibleSorted(playlists)
-    }
-
-    private var globalSettingsCategories: [GlobalSettingsCategory] {
-        GlobalSettingsCategory.allCases
     }
 
     private var currentPlaybackPodcastWithCustomSettings: Podcast? {
@@ -616,16 +654,22 @@ struct PodcastSettingsView: View {
         Group {
             if PlatformSupport.usesDesktopLayout {
                 NavigationSplitView {
-                    List(globalSettingsCategories, selection: $selectedGlobalCategory) { category in
-                        Label(category.title, systemImage: category.systemImage)
-                            .tag(category)
+                    List(selection: $selectedGlobalCategory) {
+                        ForEach(GlobalSettingsGroup.allCases) { group in
+                            Section(group.title) {
+                                ForEach(group.categories) { category in
+                                    Label(category.title, systemImage: category.systemImage)
+                                        .tag(category)
+                                }
+                            }
+                        }
                     }
                     .listStyle(.sidebar)
                     .navigationTitle("Settings")
                     .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 260)
                 } detail: {
                     NavigationStack {
-                        globalCategoryList(
+                        globalCategoryDestination(
                             selectedGlobalCategory ?? .playback,
                             effectiveSettings: effectiveSettings,
                             globalSettings: globalSettings
@@ -638,20 +682,26 @@ struct PodcastSettingsView: View {
                         podcastSpecificSettingsShortcutSection(podcast: currentPlaybackPodcastWithCustomSettings)
                     }
 
-                    Section {
-                        ForEach(globalSettingsCategories) { category in
-                            NavigationLink(value: category) {
-                                GlobalSettingsCategoryRow(category: category)
+                    ForEach(GlobalSettingsGroup.allCases) { group in
+                        Section {
+                            ForEach(group.categories) { category in
+                                NavigationLink(value: category) {
+                                    GlobalSettingsCategoryRow(category: category)
+                                }
+                            }
+                        } header: {
+                            Text(group.title)
+                        } footer: {
+                            if group == .library {
+                                Text("Podcast-specific choices can be managed from Podcasts.")
                             }
                         }
-                    } footer: {
-                        Text("Podcast-specific choices can be managed from Podcasts.")
                     }
                 }
                 .navigationTitle("Settings")
                 .platformInlineNavigationTitle()
                 .navigationDestination(for: GlobalSettingsCategory.self) { category in
-                    globalCategoryList(
+                    globalCategoryDestination(
                         category,
                         effectiveSettings: effectiveSettings,
                         globalSettings: globalSettings
@@ -699,6 +749,26 @@ struct PodcastSettingsView: View {
         .formStyle(.grouped)
         .navigationTitle("Podcast Settings")
         .platformInlineNavigationTitle()
+    }
+
+    /// Import / Export is a complete screen of its own; every other category
+    /// is a form assembled from settings sections.
+    @ViewBuilder
+    private func globalCategoryDestination(
+        _ category: GlobalSettingsCategory,
+        effectiveSettings: PodcastSettings,
+        globalSettings: PodcastSettings
+    ) -> some View {
+        if category == .importExport {
+            ImportExportView()
+                .platformInlineNavigationTitle()
+        } else {
+            globalCategoryList(
+                category,
+                effectiveSettings: effectiveSettings,
+                globalSettings: globalSettings
+            )
+        }
     }
 
     private func globalCategoryList(
@@ -756,6 +826,9 @@ struct PodcastSettingsView: View {
             PlaylistsSettingsSections(onCreatePlaylist: onCreatePlaylist)
         case .transcriptions:
             transcriptionSection(settings: globalSettings)
+        case .importExport:
+            // Shown by `globalCategoryDestination` instead of this form.
+            EmptyView()
         case .appearance:
             appearanceSection
         case .integrations:

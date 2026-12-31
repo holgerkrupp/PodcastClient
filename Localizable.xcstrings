@@ -5648,6 +5648,22 @@
         }
       }
     },
+    "App" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App"
+          }
+        }
+      }
+    },
     "App %@ (%@) · %@ · %@" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -24164,6 +24180,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déplacer ou supprimer l'épisode actuel"
+          }
+        }
+      }
+    },
+    "Move podcast subscriptions with OPML files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast-Abos mit OPML-Dateien übertragen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transférez vos abonnements aux podcasts avec des fichiers OPML"
           }
         }
       }
@@ -43575,6 +43607,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vos abonnements sont temporairement indisponibles. Veuillez réessayer."
+          }
+        }
+      }
+    },
+    "Subscriptions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abos"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abonnements"
           }
         }
       }

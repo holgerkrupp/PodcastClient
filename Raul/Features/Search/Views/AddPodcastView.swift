@@ -57,7 +57,16 @@ struct AddPodcastView: View {
                     Text("Discover")
                 }
 
-                Section("Add a Private Feed") {
+                // The keyboard opens with the search tab and covers the lower
+                // half of this list, so Import / Export comes first here.
+                Section("Subscriptions") {
+                    NavigationLink {
+                        ImportExportView()
+                            .modelContext(context)
+                    } label: {
+                        Label("Import / Export Subscriptions", systemImage: "arrow.left.arrow.right")
+                    }
+
                     NavigationLink {
                         PrivatePodcastEntryView()
                             .modelContext(context)
@@ -87,15 +96,6 @@ struct AddPodcastView: View {
                             .font(.caption)
                             .accessibilityLabel("Clear recent searches")
                         }
-                    }
-                }
-
-                Section("Library") {
-                    NavigationLink {
-                        ImportExportView()
-                            .modelContext(context)
-                    } label: {
-                        Label("Import / Export Subscriptions", systemImage: "square.and.arrow.down.on.square")
                     }
                 }
             }
