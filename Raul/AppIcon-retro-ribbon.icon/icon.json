@@ -1,0 +1,121 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.04314,0.11765,0.26667,1.00000",
+          "srgb:0.01961,0.05882,0.14902,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.02745,0.08235,0.19216,1.00000",
+          "srgb:0.00784,0.02745,0.07843,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "blend-mode-specializations": [
+            {
+              "value": "normal"
+            },
+            {
+              "appearance": "dark",
+              "value": "normal"
+            }
+          ],
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.96471,0.87843,1.00000",
+                  "srgb:1.00000,0.86667,0.65098,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.96471,0.87843,1.00000",
+                  "srgb:1.00000,0.86667,0.65098,1.00000"
+                ]
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "play.svg",
+          "name": "play",
+          "opacity-specializations": [
+            {
+              "value": 1
+            },
+            {
+              "appearance": "dark",
+              "value": 1
+            }
+          ],
+          "position": {
+            "scale": 0.7,
+            "translation-in-points": [
+              -355.8828125,
+              -516.03125
+            ]
+          }
+        }
+      ],
+      "position": {
+        "scale": 1,
+        "translation-in-points": [
+          386.3203125,
+          506.1171875
+        ]
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "glass": false,
+          "hidden": false,
+          "image-name": "retro-ribbon.svg",
+          "name": "retro-ribbon"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

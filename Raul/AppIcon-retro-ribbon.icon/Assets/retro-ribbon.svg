@@ -1,0 +1,25 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="shade" x1="171.9" y1="0" x2="301.9" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#020A1C" stop-opacity="0.9"/><stop offset="1" stop-color="#020A1C" stop-opacity="0"/></linearGradient></defs>
+<!-- The ribbon end that passes underneath, with the shadow of the crossing. -->
+<g fill="none" stroke-width="29">
+<path d="M867.1 427L-116.8 -65" stroke="#F2463F"/>
+<path d="M883.6 393.9L-100.3 -98.1" stroke="#FF7A35"/>
+<path d="M900.2 360.8L-83.7 -131.1" stroke="#FFB06B"/>
+<path d="M916.7 327.7L-67.2 -164.2" stroke="#FFE7BC"/>
+<path d="M933.3 294.6L-50.6 -197.3" stroke="#12B5B8"/>
+<path d="M949.8 261.5L-34.1 -230.4" stroke="#0A7596"/>
+<path d="M966.4 228.4L-17.5 -263.5" stroke="#123C78"/>
+</g>
+<path d="M0 0H301.9V180H0Z" fill="url(#shade)"/>
+<path d="M0 0H179.9V400H0Z" fill="#071531"/>
+<!-- Concentric offsets of the canonical play outline. -->
+<g fill="none" stroke-width="29">
+<path d="M157.4 -60V796.3A85 85 0 0 0 280.4 872.4L867.1 579A85 85 0 0 0 867.1 427L375.1 181" stroke="#F2463F"/>
+<path d="M120.4 -60V796.3A122 122 0 0 0 297 905.4L883.6 612.1A122 122 0 0 0 883.6 393.9L391.7 147.9" stroke="#FF7A35"/>
+<path d="M83.4 -60V796.3A159 159 0 0 0 313.5 938.5L900.2 645.2A159 159 0 0 0 900.2 360.8L408.2 114.8" stroke="#FFB06B"/>
+<path d="M46.4 -60V796.3A196 196 0 0 0 330.1 971.6L916.7 678.3A196 196 0 0 0 916.7 327.7L424.8 81.7" stroke="#FFE7BC"/>
+<path d="M9.4 -60V796.3A233 233 0 0 0 346.6 1004.7L933.3 711.4A233 233 0 0 0 933.3 294.6L441.3 48.6" stroke="#12B5B8"/>
+<path d="M-27.6 -60V796.3A270 270 0 0 0 363.1 1037.8L949.8 744.5A270 270 0 0 0 949.8 261.5L457.9 15.5" stroke="#0A7596"/>
+<path d="M-64.6 -60V796.3A307 307 0 0 0 379.7 1070.9L966.4 777.6A307 307 0 0 0 966.4 228.4L474.4 -17.6" stroke="#123C78"/>
+</g>
+</svg>

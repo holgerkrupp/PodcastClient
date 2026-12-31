@@ -14,6 +14,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
     case gradients
     case neonRetro = "neon-retro"
     case vcrGlitch = "vcr-glitch"
+    case retroArt = "retro-art"
 
     var id: Self { self }
 
@@ -25,6 +26,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .gradients: String(localized: "Gradients")
         case .neonRetro: String(localized: "Neon & Retro")
         case .vcrGlitch: String(localized: "VCR Glitch")
+        case .retroArt: String(localized: "Retro Art")
         }
     }
 
@@ -36,6 +38,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .gradients: "circle.lefthalf.filled"
         case .neonRetro: "bolt.horizontal.circle.fill"
         case .vcrGlitch: "waveform.path.ecg"
+        case .retroArt: "scribble.variable"
         }
     }
 }
@@ -140,7 +143,11 @@ enum AppIconCatalog {
 
         AlternateAppIcon(id: "AppIcon-vcr-bleed", iconName: "AppIcon-vcr-bleed", title: String(localized: "VCR Bleed"), category: .vcrGlitch, sortOrder: 60),
         AlternateAppIcon(id: "AppIcon-vhs-magenta", iconName: "AppIcon-vhs-magenta", title: String(localized: "VHS Magenta"), category: .vcrGlitch, sortOrder: 61),
-        AlternateAppIcon(id: "AppIcon-tape-burn", iconName: "AppIcon-tape-burn", title: String(localized: "Tape Burn"), category: .vcrGlitch, sortOrder: 62)
+        AlternateAppIcon(id: "AppIcon-tape-burn", iconName: "AppIcon-tape-burn", title: String(localized: "Tape Burn"), category: .vcrGlitch, sortOrder: 62),
+
+        AlternateAppIcon(id: "AppIcon-retro-ribbon", iconName: "AppIcon-retro-ribbon", title: String(localized: "Retro Ribbon"), category: .retroArt, sortOrder: 70),
+        AlternateAppIcon(id: "AppIcon-synthwave-horizon", iconName: "AppIcon-synthwave-horizon", title: String(localized: "Synthwave Horizon"), category: .retroArt, sortOrder: 71),
+        AlternateAppIcon(id: "AppIcon-solar-ribbon", iconName: "AppIcon-solar-ribbon", title: String(localized: "Solar Ribbon"), category: .retroArt, sortOrder: 72)
     ].sorted { $0.sortOrder < $1.sortOrder }
 }
 
