@@ -13,6 +13,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
     case seasons
     case gradients
     case neonRetro = "neon-retro"
+    case vcrGlitch = "vcr-glitch"
 
     var id: Self { self }
 
@@ -23,6 +24,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .seasons: String(localized: "Seasons")
         case .gradients: String(localized: "Gradients")
         case .neonRetro: String(localized: "Neon & Retro")
+        case .vcrGlitch: String(localized: "VCR Glitch")
         }
     }
 
@@ -33,6 +35,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .seasons: "calendar"
         case .gradients: "circle.lefthalf.filled"
         case .neonRetro: "bolt.horizontal.circle.fill"
+        case .vcrGlitch: "waveform.path.ecg"
         }
     }
 }
@@ -133,7 +136,11 @@ enum AppIconCatalog {
         AlternateAppIcon(id: "AppIcon-watermelon", iconName: "AppIcon-watermelon", title: String(localized: "Watermelon"), category: .seasons, sortOrder: 34),
 
         AlternateAppIcon(id: "AppIcon-sunset", iconName: "AppIcon-sunset", title: String(localized: "Sunset"), category: .gradients, sortOrder: 40),
-        AlternateAppIcon(id: "AppIcon-vector-valley", iconName: "AppIcon-vector-valley", title: String(localized: "Vector Valley"), category: .neonRetro, sortOrder: 50)
+        AlternateAppIcon(id: "AppIcon-vector-valley", iconName: "AppIcon-vector-valley", title: String(localized: "Vector Valley"), category: .neonRetro, sortOrder: 50),
+
+        AlternateAppIcon(id: "AppIcon-vcr-bleed", iconName: "AppIcon-vcr-bleed", title: String(localized: "VCR Bleed"), category: .vcrGlitch, sortOrder: 60),
+        AlternateAppIcon(id: "AppIcon-vhs-magenta", iconName: "AppIcon-vhs-magenta", title: String(localized: "VHS Magenta"), category: .vcrGlitch, sortOrder: 61),
+        AlternateAppIcon(id: "AppIcon-tape-burn", iconName: "AppIcon-tape-burn", title: String(localized: "Tape Burn"), category: .vcrGlitch, sortOrder: 62)
     ].sorted { $0.sortOrder < $1.sortOrder }
 }
 

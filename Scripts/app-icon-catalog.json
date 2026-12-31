@@ -15,7 +15,10 @@
     "AppIcon-autumn-leaves",
     "AppIcon-sunset",
     "AppIcon-watermelon",
-    "AppIcon-vector-valley"
+    "AppIcon-vector-valley",
+    "AppIcon-vcr-bleed",
+    "AppIcon-vhs-magenta",
+    "AppIcon-tape-burn"
   ],
   "icons": [
   {"id":"sunset","title":"Sunset","category":"gradients","background":["#FFCF70","#D83B79"],"symbol":["#FFF1BA","#FFAA65"],"sortOrder":10},
@@ -87,6 +90,9 @@
   {"id":"laser-drive","title":"Laser Drive","category":"neon-retro","subcategory":"synthwave-outrun","background":["#100329","#290D4F"],"symbol":["#00FFFF","#FF008C"],"graphic":"laser-drive","sortOrder":210},
   {"id":"retro-chrome","title":"Retro Chrome","category":"neon-retro","subcategory":"synthwave-outrun","background":["#290D4F","#730C59"],"symbol":["#FFFFFF","#AE29BC","#00FFFF"],"graphic":"retro-chrome","sortOrder":220},
   {"id":"vector-valley","title":"Vector Valley","category":"neon-retro","subcategory":"synthwave-outrun","background":["#100329","#290D4F"],"symbol":["#FFF58A","#FF8C29","#FF008C"],"graphic":"vector-valley","sortOrder":230},
+  {"id":"vcr-bleed","title":"VCR Bleed","category":"vcr-glitch","subcategory":"chromatic","background":["#160B20","#05050B"],"symbol":["#FF255F","#20E8FF"],"effect":"vcr-glitch","sortOrder":10},
+  {"id":"vhs-magenta","title":"VHS Magenta","category":"vcr-glitch","subcategory":"chromatic","background":["#1C071A","#05050F"],"symbol":["#FF18D0","#4D6BFF"],"effect":"vcr-glitch","sortOrder":20},
+  {"id":"tape-burn","title":"Tape Burn","category":"vcr-glitch","subcategory":"chromatic","background":["#1A1208","#070A05"],"symbol":["#FF7A18","#B4FF3C"],"effect":"vcr-glitch","sortOrder":30},
   {"id":"pixel-outrun","title":"Pixel Outrun","category":"neon-retro","subcategory":"synthwave-outrun","background":["#100329","#290D4F"],"symbol":["#FFF58A","#FF8C29","#FF008C"],"pixelated":true,"graphic":"pixel-outrun","sortOrder":240},
 
   {"id":"tangerine","title":"Tangerine","category":"retro-computing","subcategory":"imac-colors","background":["#FFD0A0","#E86A20"],"symbol":["#FFF4D6","#B33D12"],"sortOrder":10},

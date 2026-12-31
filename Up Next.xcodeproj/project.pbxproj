@@ -263,6 +263,9 @@
 				"AppIcon-sunset.icon",
 				"AppIcon-watermelon.icon",
 				"AppIcon-vector-valley.icon",
+				"AppIcon-vcr-bleed.icon",
+				"AppIcon-vhs-magenta.icon",
+				"AppIcon-tape-burn.icon",
 				AppIcon.icon,
 				Assets.xcassets,
 				Features/Chapters/SkipChapter.swift,
@@ -288,6 +291,9 @@
 				"AppIcon-sunset.icon",
 				"AppIcon-watermelon.icon",
 				"AppIcon-vector-valley.icon",
+				"AppIcon-vcr-bleed.icon",
+				"AppIcon-vhs-magenta.icon",
+				"AppIcon-tape-burn.icon",
 				AppIcon.icon,
 				Assets.xcassets,
 			);
@@ -313,6 +319,9 @@
 				"AppIcon-sunset.icon",
 				"AppIcon-watermelon.icon",
 				"AppIcon-vector-valley.icon",
+				"AppIcon-vcr-bleed.icon",
+				"AppIcon-vhs-magenta.icon",
+				"AppIcon-tape-burn.icon",
 				AppIcon.icon,
 			);
 			target = D4C010002FB9000100000001 /* UpNextWatchComplications */;
@@ -1293,7 +1302,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley AppIcon-vcr-bleed AppIcon-vhs-magenta AppIcon-tape-burn";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1442,7 +1451,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley AppIcon-vcr-bleed AppIcon-vhs-magenta AppIcon-tape-burn";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -1790,7 +1799,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley AppIcon-vcr-bleed AppIcon-vhs-magenta AppIcon-tape-burn";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=appletv*]" = "";
 				"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES[sdk=xr*]" = "";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -2303,7 +2312,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley AppIcon-vcr-bleed AppIcon-vhs-magenta AppIcon-tape-burn";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
@@ -2359,7 +2368,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley AppIcon-vcr-bleed AppIcon-vhs-magenta AppIcon-tape-burn";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Raul/Raul.entitlements;
@@ -2415,7 +2424,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				APP_BUNDLE_IDENTIFIER = de.holgerkrupp.PodcastClient.screenshots;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-blue AppIcon-green AppIcon-yellow AppIcon-orange AppIcon-red AppIcon-purple AppIcon-pride AppIcon-trans AppIcon-progress AppIcon-winter-frost AppIcon-cherry-blossom AppIcon-summer-beach AppIcon-autumn-leaves AppIcon-sunset AppIcon-watermelon AppIcon-vector-valley AppIcon-vcr-bleed AppIcon-vhs-magenta AppIcon-tape-burn";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Raul/Screenshots.entitlements;
