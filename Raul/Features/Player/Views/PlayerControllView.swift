@@ -326,7 +326,7 @@ struct PlayerPlaybackUtilitiesRow: View {
     }
 }
 
-private struct PlayerPlaybackSpeedControl: View {
+struct PlayerPlaybackSpeedControl: View {
     @Bindable private var player = Player.shared
     @State private var currentAudioSettings: PodcastSettings?
 
@@ -383,7 +383,7 @@ private struct PlayerPlaybackSpeedControl: View {
     }
 }
 
-private struct PlayerMaxPlayPositionButton: View {
+struct PlayerMaxPlayPositionButton: View {
     private var player: Player { .shared }
     private let furthestPositionTip = FurthestPositionTip()
 
@@ -410,7 +410,7 @@ private struct PlayerMaxPlayPositionButton: View {
     }
 }
 
-private struct PlayerSleepTimerControl: View {
+struct PlayerSleepTimerControl: View {
     private var player: Player { .shared }
     @State private var showSleepTimerSettings = false
 
@@ -654,6 +654,37 @@ private struct NativeVideoPlayerView: View {
     }
 }
 
+#if os(iOS) || os(visionOS)
+extension View {
+    /// Clip export for the current episode. Attach it outside a row of icon
+    /// buttons: the sheet inherits their button and label styles.
+    func clipExportSheet(isPresented: Binding<Bool>) -> some View {
+        sheet(isPresented: isPresented) {
+            let player = Player.shared
+            if let episode = player.currentEpisode, let audioURL = player.currentPlaybackURL {
+                AudioClipExportView(
+                    title: episode.title,
+                    episodeURL: episode.url,
+                    episodeLink: episode.link,
+                    audioURL: audioURL,
+                    isVideo: player.currentPlaybackIsVideo,
+                    coverImageURL: episode.imageURL,
+                    fallbackCoverImageURL: episode.podcast?.imageURL,
+                    playPosition: player.playPosition,
+                    duration: episode.duration ?? 60
+                )
+#if os(visionOS)
+                // The default sheet height cuts off the trim controls.
+                .frame(minWidth: 560, minHeight: 760)
+#endif
+            } else {
+                EmptyView()
+            }
+        }
+    }
+}
+#endif
+
 struct PlayerPrimaryTransportControlsView: View {
     @Bindable private var player = Player.shared
     var includeBookmark: Bool = false
@@ -808,27 +839,7 @@ struct PlayerPrimaryTransportControlsView: View {
         .help("Share audio clip")
         .accessibilityLabel("Create audio clip")
         .accessibilityHint("Opens clip export for the current episode")
-        .sheet(isPresented: $showClipExport) {
-            if let episode = player.currentEpisode, let audioURL = player.currentPlaybackURL {
-                AudioClipExportView(
-                    title: episode.title,
-                    episodeURL: episode.url,
-                    episodeLink: episode.link,
-                    audioURL: audioURL,
-                    isVideo: player.currentPlaybackIsVideo,
-                    coverImageURL: episode.imageURL,
-                    fallbackCoverImageURL: episode.podcast?.imageURL,
-                    playPosition: player.playPosition,
-                    duration: episode.duration ?? 60
-                )
-#if os(visionOS)
-                // The default sheet height cuts off the trim controls.
-                .frame(minWidth: 560, minHeight: 760)
-#endif
-            } else {
-                EmptyView()
-            }
-        }
+        .clipExportSheet(isPresented: $showClipExport)
     }
 #endif
 

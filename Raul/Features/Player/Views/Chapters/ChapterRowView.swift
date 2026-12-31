@@ -164,9 +164,17 @@ struct ChapterRowView: View {
         .foregroundStyle(
             shouldPlay == false || isAutomaticallySkipped
                 ? AnyShapeStyle(.tertiary)
-                : resolvedIsCurrentChapter ? AnyShapeStyle(Color.accent) : AnyShapeStyle(.primary)
+                : resolvedIsCurrentChapter ? Self.currentChapterStyle : AnyShapeStyle(.primary)
         )
     }
+
+#if os(visionOS)
+    /// The row's tint marks the current chapter; accent text on it is hard to
+    /// read through glass.
+    private static let currentChapterStyle = AnyShapeStyle(.primary)
+#else
+    private static let currentChapterStyle = AnyShapeStyle(Color.accent)
+#endif
 
     private var playsChapter: Binding<Bool> {
         Binding(
@@ -265,6 +273,7 @@ struct ChapterRowView: View {
                 
             }
             .padding(.horizontal)
+            .platformLookHighlight()
             .onTapGesture {
                 Task{
                     if let timelineSegment, let episode {

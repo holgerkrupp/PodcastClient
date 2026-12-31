@@ -126,12 +126,26 @@ struct ScreenshotApp: App {
 #elseif os(visionOS)
         Window("Up Next", id: AppWindowID.main) {
             ScreenshotRootView { ContentView() }
+                .minimumWindowSize(VisionWindowMinimumSize.main)
         }
+        .windowResizability(.contentMinSize)
 
         Window("Now Playing", id: AppWindowID.player) {
             ScreenshotRootView { VisionPlayerWindowContent() }
+                .minimumWindowSize(VisionWindowMinimumSize.player)
         }
-        .defaultSize(width: 640, height: 860)
+        // In front of the main window, unlike in the app, so one picture shows
+        // all of it.
+        .defaultSize(width: 1040, height: 760)
+        .windowResizability(.contentMinSize)
+
+        Window("Queue", id: AppWindowID.queue) {
+            ScreenshotRootView { VisionQueueWindowContent() }
+                .minimumWindowSize(VisionWindowMinimumSize.queue)
+        }
+        .defaultSize(width: 620, height: 860)
+        .windowResizability(.contentMinSize)
+        .placedBesideMainWindow(leading: true)
 #else
         WindowGroup {
             ScreenshotRootView { ContentView() }

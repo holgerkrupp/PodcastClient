@@ -66,6 +66,18 @@ extension View {
 }
 
 extension View {
+    /// Highlights a tappable view that is not a button when people look at it.
+    /// Other platforms have no such highlight.
+    func platformLookHighlight() -> some View {
+#if os(visionOS)
+        return contentShape(.hoverEffect, .rect(cornerRadius: 12)).hoverEffect()
+#else
+        return self
+#endif
+    }
+}
+
+extension View {
     /// Adds a Done button to sheet content that people otherwise close by
     /// swiping down. Sheets on macOS and visionOS have no swipe or
     /// tap-outside dismissal, so without a button they can't be closed at all.

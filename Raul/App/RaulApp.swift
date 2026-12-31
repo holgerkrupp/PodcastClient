@@ -820,6 +820,7 @@ struct RaulApp: App {
         // One instance per window, so opening a window that is already there
         // brings it forward instead of duplicating it.
         let mainWindow = Window("Up Next", id: AppWindowID.main, content: RootWindowView.make)
+            .windowResizability(.contentMinSize)
 #elseif os(iOS) && !targetEnvironment(macCatalyst)
         // SwiftUI may evaluate a WindowGroup's static content callback on its
         // async-renderer thread. Pass a genuinely nonisolated function value:
@@ -1265,9 +1266,13 @@ struct RaulApp: App {
         // People can leave these floating or snap them to a wall or table;
         // visionOS restores them there.
         Window("Now Playing", id: AppWindowID.player, content: RootWindowView.makePlayer)
-            .defaultSize(width: 640, height: 860)
+            .defaultSize(width: 1040, height: 760)
+            .windowResizability(.contentMinSize)
+            .placedBesideMainWindow()
         Window("Queue", id: AppWindowID.queue, content: RootWindowView.makeQueue)
             .defaultSize(width: 620, height: 860)
+            .windowResizability(.contentMinSize)
+            .placedBesideMainWindow(leading: true)
 #endif
         WindowGroup(
             "Settings",
@@ -1885,7 +1890,20 @@ private struct RootWindowView: View {
 #if os(iOS) || os(macOS) || os(visionOS)
         .modifier(PlaybackHandoffModifier(library: modelContainerManager.preparedContainer))
 #endif
+#if os(visionOS)
+        .minimumWindowSize(minimumSize)
+#endif
     }
+
+#if os(visionOS)
+    private var minimumSize: CGSize {
+        switch content {
+        case .main: VisionWindowMinimumSize.main
+        case .player: VisionWindowMinimumSize.player
+        case .queue: VisionWindowMinimumSize.queue
+        }
+    }
+#endif
 
     @ViewBuilder
     private var windowContent: some View {

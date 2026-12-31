@@ -129,6 +129,22 @@ struct TranscriptListView: View {
         (selectionActive ? frozenActive : tracker.active)?.segmentID
     }
 
+#if os(visionOS)
+    private static let actionFont = Font.callout.weight(.semibold)
+    private static let activeTimeColor = Color.primary
+    /// Coloured text is hard to read on glass with a room behind it.
+    private static let usesSpeakerColors = false
+#else
+    private static let actionFont = Font.caption.weight(.semibold)
+    private static let activeTimeColor = Color.accentColor
+    private static let usesSpeakerColors = true
+#endif
+
+    private func speakerColor(_ speaker: String) -> Color {
+        guard Self.usesSpeakerColors, differentiateWithoutColor == false else { return .primary }
+        return speakerColorMap[speaker] ?? .accent
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
@@ -164,7 +180,7 @@ struct TranscriptListView: View {
                     }
                 } label: {
                     Label(passageSelectionMode ? "Done Copying" : "Select Passage", systemImage: "text.cursor")
-                        .font(.caption.weight(.semibold))
+                        .font(Self.actionFont)
                 }
                 .buttonStyle(.glass(.clear))
                 .accessibilityHint("Select and copy words across multiple transcript lines without changing playback")
@@ -182,10 +198,16 @@ struct TranscriptListView: View {
                         }
                     } label: {
                         Label(selectionActive && !isShowingCurrentEpisode ? "Done Selecting" : (followPlayback ? "Following" : "Follow"), systemImage: "dot.radiowaves.left.and.right")
-                            .font(.caption.weight(.semibold))
+                            .font(Self.actionFont)
+#if !os(visionOS)
                             .foregroundStyle(followPlayback ? Color.accentColor : Color.secondary)
+#endif
                     }
                     .buttonStyle(.glass(.clear))
+#if os(visionOS)
+                    // Accent text on glass is hard to read, so it fills the button.
+                    .tint(followPlayback ? Color.accentColor : nil)
+#endif
                     .help(followPlayback ? "Stop following playback" : "Keep the current transcript line centered")
                     .accessibilityLabel(selectionActive && !isShowingCurrentEpisode ? "Done Selecting" : (followPlayback ? "Following playback" : "Follow playback"))
                     .accessibilityHint(isShowingCurrentEpisode ? "Keeps captions centered around the current playback time" : "Resumes transcript updates")
@@ -419,7 +441,7 @@ struct TranscriptListView: View {
                 Text(formatTime(row.startTime))
                     .font(.callout)
                     .monospacedDigit()
-                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isActive ? Self.activeTimeColor : Color.secondary)
                     .frame(minWidth: 58, alignment: .trailing)
                     .contentShape(.rect)
             }
@@ -432,7 +454,7 @@ struct TranscriptListView: View {
                 if row.showsSpeaker, let speaker = row.speaker {
                     Text(speaker)
                         .font(.headline)
-                        .foregroundStyle(differentiateWithoutColor ? Color.primary : (speakerColorMap[speaker] ?? .accent))
+                        .foregroundStyle(speakerColor(speaker))
                 }
                 captionText(row, isSearchMatch: isSearchMatch)
                     .frame(maxWidth: 720, alignment: .leading)
@@ -480,7 +502,7 @@ struct TranscriptListView: View {
                             .font(.caption)
                             .monospacedDigit()
                     }
-                    .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isActive ? Self.activeTimeColor : Color.secondary)
                 }
                 .buttonStyle(.plain)
                 .disabled(!canFollowPlayback || !canSeek)
@@ -491,7 +513,7 @@ struct TranscriptListView: View {
                 if row.showsSpeaker, let speaker = row.speaker {
                     Text("\(speaker):")
                         .font(.headline)
-                        .foregroundColor(differentiateWithoutColor ? .primary : (speakerColorMap[speaker] ?? .accent))
+                        .foregroundStyle(speakerColor(speaker))
                 }
 
                 if isActive && differentiateWithoutColor {

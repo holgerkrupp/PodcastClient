@@ -1,16 +1,23 @@
-#if os(macOS)
+#if os(macOS) || os(visionOS)
 import SwiftData
 import SwiftUI
 
-/// The control column of the Mac's player window.
-struct MacPlayerControls: View {
+/// Artwork and controls in the player window on Mac and Vision Pro.
+struct PlayerControlColumn: View {
     let episode: Episode
     let contentAvailability: PlayerContentAvailability?
     let artworkSide: CGFloat
 
     @Environment(\.openPodcastSettings) private var openSettings
     @State private var bookmarkError: String?
+    @State private var showsClipExport = false
     private var player: Player { .shared }
+
+#if os(visionOS)
+    private static let titleFont = Font.title2.weight(.semibold)
+#else
+    private static let titleFont = Font.title3.weight(.semibold)
+#endif
 
     var body: some View {
         ScrollView {
@@ -24,7 +31,7 @@ struct MacPlayerControls: View {
 
                 VStack(spacing: 3) {
                     Text(episode.title)
-                        .font(.title3.weight(.semibold))
+                        .font(Self.titleFont)
                         .lineLimit(2)
                         .textSelection(.enabled)
                     Text(episode.displayPodcastTitle ?? episode.author ?? "")
@@ -39,33 +46,13 @@ struct MacPlayerControls: View {
 
                 TransportButtons(isLarge: true)
 
-                MacChapterControls(episode: episode, contentAvailability: contentAvailability)
+                ColumnChapterControls(episode: episode, contentAvailability: contentAvailability)
 
                 ChapterSkipSuggestionIsland(episode: episode) { podcast, suggestion in
                     openSettings(.suggestedChapterRule(for: podcast, suggestion: suggestion))
                 }
 
-                HStack(spacing: 18) {
-                    PlaybackSpeedMenu()
-                    SleepTimerMenu()
-                    AirPlayButtonView()
-                        .frame(width: 24, height: 24)
-                        .help("Choose where audio plays")
-                    Button("Add Bookmark", systemImage: "bookmark") {
-                        Task {
-                            do { try await player.createBookmark() }
-                            catch { bookmarkError = error.localizedDescription }
-                        }
-                    }
-                    .help("Save this moment to your bookmarks")
-                    Button("Playback Settings", systemImage: "slider.horizontal.3") {
-                        openSettings(.playback(for: episode.podcast))
-                    }
-                    .help("Playback Settings")
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .font(.title3)
+                options
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 20)
@@ -73,6 +60,7 @@ struct MacPlayerControls: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .defaultScrollAnchor(.center, for: .alignment)
+#if os(macOS)
         .background {
             // A soft wash of the cover, behind the controls only: transcript,
             // chapters and notes stay on a plain reading surface.
@@ -85,6 +73,9 @@ struct MacPlayerControls: View {
             .ignoresSafeArea()
             .accessibilityHidden(true)
         }
+#else
+        .clipExportSheet(isPresented: $showsClipExport)
+#endif
         .alert("Couldn’t Save Bookmark", isPresented: Binding(
             get: { bookmarkError != nil },
             set: { if $0 == false { bookmarkError = nil } }
@@ -95,10 +86,64 @@ struct MacPlayerControls: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Playback controls for \(episode.title)")
     }
+
+#if os(visionOS)
+    /// Speed and sleep timer open their full sheets, so the icon styles stay
+    /// on the other buttons.
+    private var options: some View {
+        HStack(spacing: 14) {
+            PlayerPlaybackSpeedControl()
+            PlayerMaxPlayPositionButton()
+            PlayerSleepTimerControl()
+            Group {
+                Button("Create audio clip", systemImage: "scissors") { showsClipExport = true }
+                    .disabled(player.currentPlaybackURL == nil)
+                    .help("Share audio clip")
+                bookmarkButton
+                settingsButton
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.circle)
+        }
+    }
+#else
+    private var options: some View {
+        HStack(spacing: 18) {
+            PlaybackSpeedMenu()
+            SleepTimerMenu()
+            AirPlayButtonView()
+                .frame(width: 24, height: 24)
+                .help("Choose where audio plays")
+            bookmarkButton
+            settingsButton
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .font(.title3)
+    }
+#endif
+
+    private var bookmarkButton: some View {
+        Button("Add Bookmark", systemImage: "bookmark") {
+            Task {
+                do { try await player.createBookmark() }
+                catch { bookmarkError = error.localizedDescription }
+            }
+        }
+        .help("Save this moment to your bookmarks")
+    }
+
+    private var settingsButton: some View {
+        Button("Playback Settings", systemImage: "slider.horizontal.3") {
+            openSettings(.playback(for: episode.podcast))
+        }
+        .help("Playback Settings")
+    }
 }
 
 /// Previous and next chapter around the title of the current one.
-private struct MacChapterControls: View {
+private struct ColumnChapterControls: View {
     @Environment(\.modelContext) private var modelContext
     let episode: Episode
     let contentAvailability: PlayerContentAvailability?
@@ -118,8 +163,11 @@ private struct MacChapterControls: View {
             hasPlaybackChapters: hasPlaybackChapters
         ) {
             HStack(spacing: 8) {
-                Button("Previous Chapter", systemImage: "backward.end.fill") {
+                Button {
                     Task { await player.skipToChapterStart() }
+                } label: {
+                    Label("Previous Chapter", systemImage: "backward.end.fill")
+                        .touchTarget()
                 }
                 .help("Previous Chapter")
 
@@ -136,8 +184,11 @@ private struct MacChapterControls: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                Button("Next Chapter", systemImage: "forward.end.fill") {
+                Button {
                     Task { await player.skipToNextChapter() }
+                } label: {
+                    Label("Next Chapter", systemImage: "forward.end.fill")
+                        .touchTarget()
                 }
                 .help("Next Chapter")
             }

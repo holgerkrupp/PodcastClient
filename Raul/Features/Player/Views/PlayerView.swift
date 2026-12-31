@@ -149,6 +149,8 @@ struct PlayerView: View {
             GeometryReader { geometry in
 #if os(macOS)
                 macPlayer(episode: episode, in: geometry.size)
+#elseif os(visionOS)
+                visionPlayer(episode: episode, in: geometry.size)
 #else
                 let layoutSize = sizeWithoutKeyboard ?? geometry.size
                 Group {
@@ -205,7 +207,7 @@ struct PlayerView: View {
                 .presentationDragIndicator(.visible)
                 .onAppear { PlayerOpeningPerformance.interactionVisible(.fullTranscript) }
             }
-#if !os(macOS)
+#if os(iOS)
             .esaResolveTheme(image: currentArtworkSource)
 #endif
 #if SCREENSHOT_MODE
@@ -213,8 +215,10 @@ struct PlayerView: View {
             .onAppear {
                 if let screen = ScreenshotSession.shared.request?.scenario {
                     contentTabRawValue = screen.playerTab
+#if os(iOS)
                     showTranscriptSheet = screen.playerTab == PlayerContentTab.transcript.rawValue
                         && (PlatformSupport.isPhone || horizontalSizeClass != .regular)
+#endif
                 }
             }
 #endif
@@ -222,7 +226,7 @@ struct PlayerView: View {
                 PlayerOpeningPerformance.noteInteraction()
                 PlayerOpeningPerformance.firstMeaningfulFrame(artworkReady: player.currentArtworkImage != nil)
             }
-#if !os(macOS)
+#if os(iOS)
             .background {
                 ESADesignKit.ESAFullBackground(image: currentArtworkSource)
             }
@@ -260,7 +264,7 @@ struct PlayerView: View {
     private func macPlayer(episode: Episode, in size: CGSize) -> some View {
         let columnWidth = min(380, max(300, size.width * 0.36))
         return HStack(spacing: 0) {
-            MacPlayerControls(
+            PlayerControlColumn(
                 episode: episode,
                 contentAvailability: contentAvailability,
                 artworkSide: min(columnWidth - 56, max(140, size.height * 0.44))
@@ -291,6 +295,30 @@ struct PlayerView: View {
 #if SCREENSHOT_MODE
         .onAppear { ScreenshotSession.shared.hasScrolled = true }
 #endif
+    }
+#endif
+
+#if os(visionOS)
+    /// The Vision Pro player window, on the system's glass. Artwork and
+    /// controls stay in view while transcript, chapters or notes are read
+    /// beside them. A narrow window is a small player without the reading pane.
+    private func visionPlayer(episode: Episode, in size: CGSize) -> some View {
+        let showsReadingPane = size.width >= 760
+        let columnWidth = showsReadingPane ? min(420, size.width * 0.36) : size.width
+        return HStack(spacing: 0) {
+            PlayerControlColumn(
+                episode: episode,
+                contentAvailability: contentAvailability,
+                artworkSide: min(columnWidth - 56, max(140, size.height * 0.42))
+            )
+            .frame(width: columnWidth)
+
+            if showsReadingPane {
+                Divider()
+
+                playerContentPane(episode: episode)
+            }
+        }
     }
 #endif
 
