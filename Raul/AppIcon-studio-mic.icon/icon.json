@@ -1,0 +1,189 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:1.00000,0.41961,0.29020,1.00000",
+          "srgb:0.83137,0.18431,0.27059,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.36863,0.08235,0.15686,1.00000",
+          "srgb:0.13333,0.02353,0.05882,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.82745,0.35294,1.00000",
+                  "srgb:0.96078,0.60392,0.10588,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,0.82745,0.35294,1.00000",
+                  "srgb:0.96078,0.60392,0.10588,1.00000"
+                ]
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "mic-band.svg",
+          "name": "mic-band"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.16471,0.18431,0.27059,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.10588,0.12157,0.20000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "hidden": false,
+          "image-name": "mic-grille.svg",
+          "name": "mic-grille"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:1.00000,1.00000,1.00000,1.00000",
+                  "srgb:0.78824,0.81961,0.87059,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.95686,0.96471,0.98431,1.00000",
+                  "srgb:0.66275,0.70196,0.77647,1.00000"
+                ]
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "mic-body.svg",
+          "name": "mic-body"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.23137,0.26275,0.39216,1.00000",
+                  "srgb:0.11765,0.13725,0.21961,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.46275,0.50196,0.62353,1.00000",
+                  "srgb:0.23529,0.26667,0.38824,1.00000"
+                ]
+              }
+            }
+          ],
+          "glass": true,
+          "hidden": false,
+          "image-name": "mic-stand.svg",
+          "name": "mic-stand"
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.4
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "blur-material": null,
+      "hidden": false,
+      "layers": [
+        {
+          "glass": false,
+          "hidden": false,
+          "image-name": "mic-rays.svg",
+          "name": "mic-rays"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "circles": [
+      "watchOS"
+    ],
+    "squares": "shared"
+  }
+}

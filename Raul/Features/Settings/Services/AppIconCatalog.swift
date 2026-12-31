@@ -15,6 +15,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
     case neonRetro = "neon-retro"
     case vcrGlitch = "vcr-glitch"
     case retroArt = "retro-art"
+    case podcasting
 
     var id: Self { self }
 
@@ -27,6 +28,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .neonRetro: String(localized: "Neon & Retro")
         case .vcrGlitch: String(localized: "VCR Glitch")
         case .retroArt: String(localized: "Retro Art")
+        case .podcasting: String(localized: "Podcasting")
         }
     }
 
@@ -39,6 +41,7 @@ enum AppIconCategory: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .neonRetro: "bolt.horizontal.circle.fill"
         case .vcrGlitch: "waveform.path.ecg"
         case .retroArt: "scribble.variable"
+        case .podcasting: "mic.fill"
         }
     }
 }
@@ -147,7 +150,12 @@ enum AppIconCatalog {
 
         AlternateAppIcon(id: "AppIcon-retro-ribbon", iconName: "AppIcon-retro-ribbon", title: String(localized: "Retro Ribbon"), category: .retroArt, sortOrder: 70),
         AlternateAppIcon(id: "AppIcon-synthwave-horizon", iconName: "AppIcon-synthwave-horizon", title: String(localized: "Synthwave Horizon"), category: .retroArt, sortOrder: 71),
-        AlternateAppIcon(id: "AppIcon-solar-ribbon", iconName: "AppIcon-solar-ribbon", title: String(localized: "Solar Ribbon"), category: .retroArt, sortOrder: 72)
+        AlternateAppIcon(id: "AppIcon-solar-ribbon", iconName: "AppIcon-solar-ribbon", title: String(localized: "Solar Ribbon"), category: .retroArt, sortOrder: 72),
+
+        AlternateAppIcon(id: "AppIcon-studio-mic", iconName: "AppIcon-studio-mic", title: String(localized: "Studio Mic"), category: .podcasting, sortOrder: 80),
+        AlternateAppIcon(id: "AppIcon-on-air", iconName: "AppIcon-on-air", title: String(localized: "On Air"), category: .podcasting, sortOrder: 81),
+        AlternateAppIcon(id: "AppIcon-headphones", iconName: "AppIcon-headphones", title: String(localized: "Headphones"), category: .podcasting, sortOrder: 82),
+        AlternateAppIcon(id: "AppIcon-cassette", iconName: "AppIcon-cassette", title: String(localized: "Cassette"), category: .podcasting, sortOrder: 83)
     ].sorted { $0.sortOrder < $1.sortOrder }
 }
 

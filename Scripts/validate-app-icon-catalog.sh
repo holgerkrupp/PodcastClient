@@ -175,6 +175,8 @@ neon_geometry_layer_names = neon_layer_names - {"neon-background"}
 catalog = load_json(catalog_path, "catalog")
 catalog_names: set[str] = set()
 pixel_catalog_names: set[str] = set()
+# Catalog entries with "playSymbol": false deliberately show another motif.
+no_play_names: set[str] = set()
 catalog_ids: set[str] = set()
 active_names: set[str] = {"AppIcon"}
 if isinstance(catalog, dict):
@@ -201,6 +203,8 @@ if isinstance(catalog, list):
         catalog_names.add(bundle_name)
         if entry.get("category") == "pixel-gaming" or entry.get("pixelated") is True:
             pixel_catalog_names.add(bundle_name)
+        if entry.get("playSymbol") is False:
+            no_play_names.add(bundle_name)
         if not isinstance(entry.get("title"), str) or not entry["title"]:
             error(f"catalog {identifier}: missing title")
         if not isinstance(entry.get("category"), str) or not entry["category"]:
@@ -434,7 +438,10 @@ for bundle in icon_paths:
         "synthwave-segmented-play.svg",
         "neon-tube.svg",
     })
-    if len(play_names) != 1:
+    if name in no_play_names:
+        if play_names:
+            error(f"{name}: catalog says playSymbol is false, but icon.json references {sorted(play_names)}")
+    elif len(play_names) != 1:
         error(f"{name}: icon.json must reference exactly one approved play source")
     elif ("play-pixel.svg" in play_names) != (name in pixel_catalog_names):
         error(f"{name}: play-pixel.svg is reserved for pixel-gaming catalog entries")
@@ -501,7 +508,7 @@ for bundle in icon_paths:
 
     positions: list[dict] = []
     collect_play_positions(metadata, positions)
-    if not any(play_position_matches(position) for position in positions):
+    if name not in no_play_names and not any(play_position_matches(position) for position in positions):
         error(
             f"{name}: play layer geometry must use scale 0.7 and "
             "translation [-355.8828125, -516.03125]"

@@ -21,7 +21,11 @@
     "AppIcon-tape-burn",
     "AppIcon-retro-ribbon",
     "AppIcon-synthwave-horizon",
-    "AppIcon-solar-ribbon"
+    "AppIcon-solar-ribbon",
+    "AppIcon-studio-mic",
+    "AppIcon-on-air",
+    "AppIcon-headphones",
+    "AppIcon-cassette"
   ],
   "icons": [
   {"id":"sunset","title":"Sunset","category":"gradients","background":["#FFCF70","#D83B79"],"symbol":["#FFF1BA","#FFAA65"],"sortOrder":10},
@@ -100,6 +104,10 @@
   {"id":"retro-ribbon","title":"Retro Ribbon","category":"retro-art","subcategory":"striped-ribbons","background":["#0B1E44","#050F26"],"symbol":["#FFF6E0","#FFDDA6"],"effect":"retro-art","graphic":"retro-ribbon","sortOrder":10},
   {"id":"synthwave-horizon","title":"Synthwave Horizon","category":"retro-art","subcategory":"synthwave","background":["#1A0A3E","#0B0424"],"symbol":["#FFF06A","#FF2E93"],"effect":"retro-art","graphic":"synthwave-horizon","sortOrder":20},
   {"id":"solar-ribbon","title":"Solar Ribbon","category":"retro-art","subcategory":"solar-ribbon","background":["#FFF1D0","#FFE6B4"],"symbol":["#8E1838","#4A0718"],"effect":"retro-art","graphic":"solar-ribbon","sortOrder":30},
+  {"id":"studio-mic","title":"Studio Mic","category":"podcasting","background":["#FF6B4A","#D42F45"],"symbol":["#FFFFFF","#C9D1DE"],"playSymbol":false,"sortOrder":10},
+  {"id":"on-air","title":"On Air","category":"podcasting","background":["#3A2230","#1C1018"],"symbol":["#FF5A3C","#B80D26"],"playSymbol":false,"sortOrder":20},
+  {"id":"headphones","title":"Headphones","category":"podcasting","background":["#FFD54A","#FF9A1F"],"symbol":["#33478F","#16204A"],"playSymbol":false,"sortOrder":30},
+  {"id":"cassette","title":"Cassette","category":"podcasting","background":["#5FE0CF","#129C9C"],"symbol":["#4A4068","#2A2242"],"playSymbol":false,"sortOrder":40},
 
   {"id":"tangerine","title":"Tangerine","category":"retro-computing","subcategory":"imac-colors","background":["#FFD0A0","#E86A20"],"symbol":["#FFF4D6","#B33D12"],"sortOrder":10},
   {"id":"strawberry","title":"Strawberry","category":"retro-computing","subcategory":"imac-colors","background":["#FFB5B2","#D83B52"],"symbol":["#FFF2F0","#A31936"],"sortOrder":20},
