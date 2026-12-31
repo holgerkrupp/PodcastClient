@@ -1,8 +1,8 @@
 # Up Next app icons
 
-This project uses Apple Icon Composer `.icon` bundles. The 14 currently shipped
+This project uses Apple Icon Composer `.icon` bundles. The 20 currently shipped
 bundles live in `Raul/`: the primary bundle is `Raul/AppIcon.icon`, and alternate
-icons are named `AppIcon-<stable-id>.icon`. The remaining 98 `.icon` bundles and
+icons are named `AppIcon-<stable-id>.icon`. The remaining archived `.icon` bundles and
 their previews remain intact under `AppIconArchive/` and are repository-only
 resources outside the Xcode-synchronized runtime tree.
 The play symbol is shared by copying the canonical
@@ -32,17 +32,27 @@ only when Icon Composer requires the referenced layer to be local.
    templates. Keep background and play-symbol layers separate, retain the
    canonical `play.svg`, and add light/dark specializations only with keys
    already present in an existing Icon Composer asset.
-4. Add or update the matching picker metadata/localization. The shipped
-   identifiers are preserved: `AppIcon-blue`, `AppIcon-green`, `AppIcon-orange`,
-   `AppIcon-purple`, `AppIcon-red`, `AppIcon-yellow`, `AppIcon-pride`,
-   `AppIcon-trans`, `AppIcon-progress`, `AppIcon-winter-frost`,
-   `AppIcon-cherry-blossom`, `AppIcon-summer-beach`, and
-   `AppIcon-autumn-leaves`.
+4. Add or update the matching picker metadata/localization in
+   `Raul/Features/Settings/Services/AppIconCatalog.swift`. The picker metadata
+   must use the same stable `AppIcon-<id>` identifier as the bundle and preview.
 
-The active collection is exactly 14 icons: 6 Colors plus the six solid-color
-alternates in Classic; Pride, Trans and Progress in Pride; and Winter Frost,
-Cherry Blossom, Summer Beach and Autumn Leaves in Seasons. All other designs
-remain available as archived source material and are not selectable or shipped.
+The active collection currently contains 20 icons across Classic, Pride, Seasons,
+Gradients, Neon & Retro, and VCR Glitch. All other designs remain available as
+archived source material and are not selectable or shipped.
+
+For a standard gradient or striped icon, add its catalog entry first and run:
+
+```sh
+swift Scripts/generate-icon-variants.swift
+```
+
+This creates a missing bundle from the existing gradient or stripe template. For
+a custom layered design, duplicate an existing `.icon` bundle and edit its
+`icon.json` and local SVG layers. The VCR Glitch examples use:
+
+```sh
+swift Scripts/generate-vcr-glitch-icons.swift
+```
 
 If an archived icon was selected in an older installation, launch reconciliation
 detects the unavailable identifier and resets the system icon to the unchanged
@@ -90,8 +100,8 @@ Run the non-destructive catalog check:
 ./Scripts/validate-app-icon-catalog.sh
 ```
 
-It checks unique catalog IDs, the active 14-icon catalog, preservation of all
-112 repository bundles, every `icon.json` image reference and SVG,
+It checks unique catalog IDs, the active catalog, preservation of all repository
+bundles, every `icon.json` image reference and SVG,
 canonical play-symbol bytes and geometry (including shared pixel-source parity,
 Neon Tube layer names, color-section bundles, and shared geometry parity),
 light/dark preview imagesets, and agreement between the project’s
@@ -121,15 +131,13 @@ implemented only where the platform exposes the iOS/iPadOS alternate-icon API;
 the macOS picker remains hidden and the Apple TV/visionOS overrides stay empty.
 
 The generator and normalization pass encode identical gradient stops as native
-Icon Composer `solid` fills. The previous 112-icon compile measured
-552,979,096 bytes (about 553.0 MB) in `Assets.car`. The active 14-icon compile
-measured 74,435,240 bytes (about 74.4 MB), saving 478,543,856 bytes (about
-86.5%) from the compiled icon catalog. Active picker previews measure about
-832 KB. These are uncompressed `actool` measurements; final compressed and
-device-thinned application sizes depend on the release archive and device.
+Icon Composer `solid` fills. Historical measurements are 552,979,096 bytes
+(about 553.0 MB) for the 112-icon compile and 74,435,240 bytes (about 74.4 MB)
+for the earlier 14-icon compile. These are uncompressed `actool` measurements;
+rerun the command above after changing the active catalog to measure the current
+20-icon result. Final compressed and device-thinned application sizes depend on
+the release archive and device.
 
-The full Release app build was attempted, but the repository currently has an
-unrelated missing `ESADesignKit_ESADesignKit.bundle` while building
-`PlayNextWidget`; therefore a complete application-bundle before/after delta
-could not be measured here. The build log did confirm that the UpNext target's
-`actool` inputs contain only the 14 active `.icon` bundles.
+The full Release app build was previously blocked by an unrelated missing
+`ESADesignKit_ESADesignKit.bundle` while building `PlayNextWidget`; therefore a
+complete application-bundle before/after delta was not measured there.
