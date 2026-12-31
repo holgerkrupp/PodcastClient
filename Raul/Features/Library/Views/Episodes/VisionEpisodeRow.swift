@@ -59,8 +59,14 @@ struct VisionEpisodeRow: View {
                 HStack(spacing: 12) {
                     if isCurrent { VisionNowPlayingLabel() }
                     if let typeBadge { Text(typeBadge) }
-                    VisionEpisodeRowTime(episode: episode, settings: defaultSettings.first, isCurrent: isCurrent)
-                    status
+                    // A narrow queue window keeps the time and drops the icons.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            time
+                            status
+                        }
+                        time
+                    }
                     // Not at the trailing edge, where it would sit too close
                     // to the button below it.
                     if showsControls {
@@ -89,6 +95,10 @@ struct VisionEpisodeRow: View {
         }
         .padding(.vertical, 14)
         .contentShape(.rect)
+    }
+
+    private var time: some View {
+        VisionEpisodeRowTime(episode: episode, settings: defaultSettings.first, isCurrent: isCurrent)
     }
 
     @ViewBuilder
@@ -148,14 +158,17 @@ private struct VisionEpisodeRowTime: View {
         let time = Duration.seconds(showsRemaining ? remaining : total).formatted(.units(width: .narrow))
         let progress = isCurrent ? Player.shared.progress : episode.displayProgress
 
-        if progress.isFinite, progress > 0, progress < 1 {
-            ProgressView(value: progress)
-                .frame(width: 90)
-                .accessibilityHidden(true)
+        HStack(spacing: 12) {
+            if progress.isFinite, progress > 0, progress < 1 {
+                ProgressView(value: progress)
+                    .frame(minWidth: 30, idealWidth: 90, maxWidth: 90)
+                    .accessibilityHidden(true)
+            }
+            Text(showsRemaining ? String(localized: "\(time) remaining") : time)
+                .monospacedDigit()
+                .lineLimit(1)
+                .layoutPriority(1)
         }
-        Text(showsRemaining ? String(localized: "\(time) remaining") : time)
-            .monospacedDigit()
-            .lineLimit(1)
     }
 }
 #endif
