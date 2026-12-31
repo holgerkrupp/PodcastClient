@@ -420,10 +420,17 @@ private struct EpisodeQueueControls: View {
     @Binding var isSelectingEndPlaylist: Bool
     let onQueue: (UUID?, Playlist.Position) -> Void
 
+#if os(visionOS)
+    /// Far enough apart to pick either one by looking at it.
+    private static let pairSpacing: CGFloat = 16
+#else
+    private static let pairSpacing: CGFloat = 0
+#endif
+
     var body: some View {
         ViewThatFits(in: .horizontal) {
             GlassEffectContainer(spacing: 20) {
-                HStack(spacing: 0) {
+                HStack(spacing: Self.pairSpacing) {
                     queueButton(.front)
                     queueButton(.end)
                 }

@@ -99,6 +99,14 @@ struct EpisodeRowView: View {
             actionContext: actionContext,
             usesLivePlaybackProgress: usesLivePlaybackProgress
         )
+#elseif os(visionOS)
+        VisionEpisodeRow(
+            episode: episode,
+            actionContext: actionContext,
+            showsControls: simplifiedRowsEnabled == false,
+            availability: referenceEntry?.availability ?? EpisodeReferenceAvailability()
+        )
+        .task(id: episode.url) { loadReferenceAvailability() }
 #else
         touchRow
 #endif
@@ -276,15 +284,7 @@ struct EpisodeRowView: View {
                     height: nowPlayingBadgeHeight
                 )
             }
-            .task(id: episode.url) {
-                guard let referenceEntry,
-                      let container = episode.modelContext?.container else { return }
-                EpisodeReferenceAvailabilityStore.shared.loadIfNeeded(
-                    referenceEntry,
-                    episodeID: episode.persistentModelID,
-                    container: container
-                )
-            }
+            .task(id: episode.url) { loadReferenceAvailability() }
 
         if visualStyle == .artwork {
             rowContent
@@ -299,6 +299,16 @@ struct EpisodeRowView: View {
             .contentShape(Rectangle())
         }
 
+    }
+
+    private func loadReferenceAvailability() {
+        guard let referenceEntry,
+              let container = episode.modelContext?.container else { return }
+        EpisodeReferenceAvailabilityStore.shared.loadIfNeeded(
+            referenceEntry,
+            episodeID: episode.persistentModelID,
+            container: container
+        )
     }
 
     @ViewBuilder
@@ -440,7 +450,7 @@ enum EpisodeRowArtworkPolicy {
 
 /// Observes only the player's current episode, so playback changes do not
 /// recompute the whole row.
-private struct EpisodeRowControlsSlot: View {
+struct EpisodeRowControlsSlot: View {
     let episode: Episode
     let actionContext: EpisodeRowActionContext
     let controlsHeight: CGFloat

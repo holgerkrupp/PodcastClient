@@ -70,6 +70,11 @@ struct QueueFilterBar: View {
     @Binding var filterState: QueueFilterState
     var hidesEmptySummary = false
     @Environment(\.usesSidebarPages) private var usesSidebarPages
+#if os(visionOS)
+    private static let chipSize = ControlSize.regular
+#else
+    private static let chipSize = ControlSize.small
+#endif
     @State private var showingCustomDuration = false
     @State private var customDurationText = ""
 
@@ -201,7 +206,7 @@ struct QueueFilterBar: View {
                 }
             }
             .buttonStyle(.bordered)
-            .controlSize(.small)
+            .controlSize(Self.chipSize)
             .accessibilityLabel(menuAccessibilityLabel)
         }
     }
@@ -334,7 +339,7 @@ struct QueueFilterBar: View {
             Label(title, systemImage: systemImage)
         }
         .buttonStyle(.bordered)
-        .controlSize(.small)
+        .controlSize(Self.chipSize)
 #if os(visionOS)
         // A .secondary tint fills the chip almost white behind a white label.
         .tint(isSelected ? .accentColor : .gray)

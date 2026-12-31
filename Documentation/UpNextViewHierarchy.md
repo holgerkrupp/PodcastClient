@@ -155,7 +155,7 @@ A wide iPhone Duo has the same sidebar entries, but keeps its own pages and the 
 
 The Mac has views of its own in `Raul/Features/Mac/` where the touch layout does not fit. Models, actions and the detail pages are shared.
 
-- **Episode lists** (`EpisodeList`, `MacEpisodeRow`): compact, selectable rows. Double-click or Return opens details, the cover plays or pauses, Space toggles playback, Delete removes from a manual playlist or dismisses in Inbox (with Undo). The context menu acts on the whole selection; the row's **…** button acts on that episode. iPhone, iPad and Vision Pro keep `EpisodeRowView`.
+- **Episode lists** (`EpisodeList`, `MacEpisodeRow`): compact, selectable rows. Double-click or Return opens details, the cover plays or pauses, Space toggles playback, Delete removes from a manual playlist or dismisses in Inbox (with Undo). The context menu acts on the whole selection; the row's **…** button acts on that episode. iPhone and iPad keep the touch row of `EpisodeRowView`. Vision Pro uses `VisionEpisodeRow`: plain on the window glass, with the touch row's play, playlist and context buttons beside the artwork.
 - **Inbox**: the collection filter is a toolbar button, as in Podcasts.
 - **Now Playing window**: controls in a left column, content on a plain surface on the right. The content tabs and **More** are in the toolbar.
 - **Menu bar player**: current episode, transport, playlist picker and upcoming episodes; actions are in the **…** menu, **Open Up Next** and **Open Player** at the bottom.

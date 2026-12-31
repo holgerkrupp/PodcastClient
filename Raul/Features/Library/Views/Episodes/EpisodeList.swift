@@ -70,6 +70,10 @@ extension View {
 #if os(macOS)
         return tag(episode.persistentModelID)
             .listRowInsets(.init(top: 0, leading: 8, bottom: 0, trailing: 8))
+#elseif os(visionOS)
+        // Rows sit on the window's glass, with the system's separators.
+        return listRowBackground(Color.clear)
+            .listRowInsets(.init(top: 0, leading: 20, bottom: 0, trailing: 20))
 #else
         return listRowSeparator(.hidden)
             .listRowBackground(clearsBackground ? Color.clear : nil)

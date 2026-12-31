@@ -1,15 +1,21 @@
 import SwiftUI
 
-/// The library as a cover grid on Mac and iPad.
+/// The library as a cover grid on Mac, iPad and Vision Pro.
 struct PodcastGrid<Destination: View, Actions: View>: View {
     let podcasts: [Podcast]
     @ViewBuilder let destination: (Podcast) -> Destination
     @ViewBuilder let actions: (Podcast) -> Actions
 
+#if os(visionOS)
+    private static var minimumWidth: CGFloat { 170 }
+#else
+    private static var minimumWidth: CGFloat { 140 }
+#endif
+
     var body: some View {
         ScrollView {
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: 20, alignment: .top)],
+                columns: [GridItem(.adaptive(minimum: Self.minimumWidth, maximum: 200), spacing: 20, alignment: .top)],
                 alignment: .leading,
                 spacing: 22
             ) {
@@ -72,6 +78,11 @@ private struct PodcastGridCell: View {
                 }
             }
         }
+#if os(visionOS)
+        // The highlight people see when they look at the podcast.
+        .padding(10)
+        .contentShape(.hoverEffect, .rect(cornerRadius: 20))
+#endif
         .contentShape(.rect)
         .onHover { isHovering = $0 }
         .help(presentation.title)
