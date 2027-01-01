@@ -3431,20 +3431,6 @@ private struct AppIconSelectionView: View {
                     .accessibilityLabel("Current app icon, \(selectedIcon.title)")
                 }
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Preview appearance")
-                        .font(.headline)
-
-                    Picker("Preview appearance", selection: $previewAppearance) {
-                        ForEach(AppIconPreviewAppearance.allCases) { appearance in
-                            Text(appearance.title).tag(appearance)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityHint("Changes only the icon previews, not the selected app icon or system appearance.")
-                }
-                .frame(maxWidth: 420, alignment: .leading)
-
                 ForEach(AppIconCategory.allCases) { category in
                     AppIconCategorySection(
                         category: category,
@@ -3458,6 +3444,26 @@ private struct AppIconSelectionView: View {
             .padding(.horizontal, 20)
             .padding(.top, 18)
             .padding(.bottom, 28)
+        }
+        // Stays in reach while scrolling, so any icon can be compared.
+        .safeAreaBar(edge: .top, alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Preview appearance")
+                    .font(.subheadline.weight(.semibold))
+                    .accessibilityHidden(true)
+
+                Picker("Preview appearance", selection: $previewAppearance) {
+                    ForEach(AppIconPreviewAppearance.allCases) { appearance in
+                        Text(appearance.title).tag(appearance)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityHint("Changes only the icon previews, not the selected app icon or system appearance.")
+            }
+            .frame(maxWidth: 420, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
         }
         .navigationTitle("App Icon")
         .platformInlineNavigationTitle()
