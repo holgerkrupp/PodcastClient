@@ -1,6 +1,6 @@
 # Up Next app icons
 
-This project uses Apple Icon Composer `.icon` bundles. The 27 currently shipped
+This project uses Apple Icon Composer `.icon` bundles. The 28 currently shipped
 bundles live in `Raul/`: the primary bundle is `Raul/AppIcon.icon`, and alternate
 icons are named `AppIcon-<stable-id>.icon`. The remaining archived `.icon` bundles and
 their previews remain intact under `AppIconArchive/` and are repository-only
@@ -36,7 +36,7 @@ only when Icon Composer requires the referenced layer to be local.
    `Raul/Features/Settings/Services/AppIconCatalog.swift`. The picker metadata
    must use the same stable `AppIcon-<id>` identifier as the bundle and preview.
 
-The active collection currently contains 27 icons across Classic, Pride, Seasons,
+The active collection currently contains 28 icons across Classic, Pride, Seasons,
 Gradients, Neon & Retro, VCR Glitch, Retro Art, and
 Podcasting. All other designs remain available as
 archived source material and are not selectable or shipped.
@@ -61,11 +61,16 @@ it into the bundle's `Assets/`, and regenerate the preview. In
 Synthwave Horizon the play symbol sets behind the `-ground` layer, and the
 `-slats` layer repeats the sky of the background SVG, so change the sky in both.
 
-The Podcasting icons (Studio Mic, On Air, Headphones, Cassette) show an object
+The Podcasting icons (Studio Mic, On Air, Headphones, Cassette, Podcast Feed) show an object
 instead of the play symbol. Their catalog entries set `"playSymbol": false`, which
 exempts them from the play-symbol checks. Edit their SVG layers directly in the
 bundle. Draw shapes as closed outlines, not strokes: Icon Composer fills the
 inside of an open stroke when a layer has its own fill.
+
+Podcast Feed is adapted from the 2006 podcast logo by Alina Marquardt and is
+licensed under CC BY-SA 2.0, not MIT. Keep the credit in the icon picker (the
+`credit` value in `AppIconCatalog.swift`) and in `THIRD_PARTY_NOTICES.md` for as
+long as the icon ships.
 
 If an archived icon was selected in an older installation, launch reconciliation
 detects the unavailable identifier and resets the system icon to the unchanged
@@ -148,7 +153,7 @@ Icon Composer `solid` fills. Historical measurements are 552,979,096 bytes
 (about 553.0 MB) for the 112-icon compile and 74,435,240 bytes (about 74.4 MB)
 for the earlier 14-icon compile. These are uncompressed `actool` measurements;
 rerun the command above after changing the active catalog to measure the current
-27-icon result. Final compressed and device-thinned application sizes depend on
+28-icon result. Final compressed and device-thinned application sizes depend on
 the release archive and device.
 
 The full Release app build was previously blocked by an unrelated missing

@@ -25,7 +25,8 @@
     "AppIcon-studio-mic",
     "AppIcon-on-air",
     "AppIcon-headphones",
-    "AppIcon-cassette"
+    "AppIcon-cassette",
+    "AppIcon-podcast-feed"
   ],
   "icons": [
   {"id":"sunset","title":"Sunset","category":"gradients","background":["#FFCF70","#D83B79"],"symbol":["#FFF1BA","#FFAA65"],"sortOrder":10},
@@ -108,6 +109,7 @@
   {"id":"on-air","title":"On Air","category":"podcasting","background":["#3A2230","#1C1018"],"symbol":["#FF5A3C","#B80D26"],"playSymbol":false,"sortOrder":20},
   {"id":"headphones","title":"Headphones","category":"podcasting","background":["#FFD54A","#FF9A1F"],"symbol":["#33478F","#16204A"],"playSymbol":false,"sortOrder":30},
   {"id":"cassette","title":"Cassette","category":"podcasting","background":["#5FE0CF","#129C9C"],"symbol":["#4A4068","#2A2242"],"playSymbol":false,"sortOrder":40},
+  {"id":"podcast-feed","title":"Podcast Feed","category":"podcasting","background":["#FFFFFF","#DCE3EA"],"symbol":["#FFA040","#EE5F0C"],"playSymbol":false,"sortOrder":50},
 
   {"id":"tangerine","title":"Tangerine","category":"retro-computing","subcategory":"imac-colors","background":["#FFD0A0","#E86A20"],"symbol":["#FFF4D6","#B33D12"],"sortOrder":10},
   {"id":"strawberry","title":"Strawberry","category":"retro-computing","subcategory":"imac-colors","background":["#FFB5B2","#D83B52"],"symbol":["#FFF2F0","#A31936"],"sortOrder":20},

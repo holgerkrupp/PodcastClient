@@ -3509,6 +3509,14 @@ private struct AppIconCategorySection: View {
                     onSelect: onSelect
                 )
             }
+
+            ForEach(icons) { icon in
+                if let credit = icon.credit {
+                    Text(LocalizedStringKey(credit))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 }

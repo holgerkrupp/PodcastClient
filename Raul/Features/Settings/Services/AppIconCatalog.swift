@@ -54,6 +54,8 @@ struct AlternateAppIcon: Identifiable, Hashable, Sendable {
     let previewAssetName: String
     let sortOrder: Int
     let supportedPlatforms: Set<AppIconPlatform>
+    /// Markdown credit for artwork that is based on someone else's work.
+    let credit: String?
 
     static let primaryID = "primary"
     static let favoritesStorageKey = "AppIcon.favoriteIDs"
@@ -103,7 +105,8 @@ struct AlternateAppIcon: Identifiable, Hashable, Sendable {
         title: String,
         category: AppIconCategory,
         sortOrder: Int,
-        supportedPlatforms: Set<AppIconPlatform> = [.iOS]
+        supportedPlatforms: Set<AppIconPlatform> = [.iOS],
+        credit: String? = nil
     ) {
         self.id = id
         self.iconName = iconName
@@ -112,6 +115,7 @@ struct AlternateAppIcon: Identifiable, Hashable, Sendable {
         self.previewAssetName = "iconPreviews/\(iconName ?? "AppIcon")"
         self.sortOrder = sortOrder
         self.supportedPlatforms = supportedPlatforms
+        self.credit = credit
     }
 }
 
@@ -155,7 +159,15 @@ enum AppIconCatalog {
         AlternateAppIcon(id: "AppIcon-studio-mic", iconName: "AppIcon-studio-mic", title: String(localized: "Studio Mic"), category: .podcasting, sortOrder: 80),
         AlternateAppIcon(id: "AppIcon-on-air", iconName: "AppIcon-on-air", title: String(localized: "On Air"), category: .podcasting, sortOrder: 81),
         AlternateAppIcon(id: "AppIcon-headphones", iconName: "AppIcon-headphones", title: String(localized: "Headphones"), category: .podcasting, sortOrder: 82),
-        AlternateAppIcon(id: "AppIcon-cassette", iconName: "AppIcon-cassette", title: String(localized: "Cassette"), category: .podcasting, sortOrder: 83)
+        AlternateAppIcon(id: "AppIcon-cassette", iconName: "AppIcon-cassette", title: String(localized: "Cassette"), category: .podcasting, sortOrder: 83),
+        AlternateAppIcon(
+            id: "AppIcon-podcast-feed",
+            iconName: "AppIcon-podcast-feed",
+            title: String(localized: "Podcast Feed"),
+            category: .podcasting,
+            sortOrder: 84,
+            credit: String(localized: "Podcast Feed is based on the 2006 podcast logo by Alina Marquardt, redrawn and modified. Original and adaptation: [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/).")
+        )
     ].sorted { $0.sortOrder < $1.sortOrder }
 }
 
