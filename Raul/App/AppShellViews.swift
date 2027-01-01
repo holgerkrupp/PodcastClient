@@ -213,6 +213,10 @@ struct AppSectionHost: View {
                             requestedPlaylistID: $navigation.requestedPlaylistID,
                             search: $search
                         )
+                    case .importSubscriptions:
+                        ImportExportView()
+                    case .topCharts:
+                        HotPodcastView()
                     }
                 }
         }

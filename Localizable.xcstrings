@@ -5418,6 +5418,22 @@
         }
       }
     },
+    "Already using Up Next on another device? Your library comes back through iCloud, so you don’t need to import it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzt du Up Next schon auf einem anderen Gerät? Deine Mediathek kommt über iCloud zurück, du musst sie nicht importieren."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vous utilisez déjà Up Next sur un autre appareil ? Votre bibliothèque revient via iCloud, inutile de l’importer."
+          }
+        }
+      }
+    },
     "Also send a local notification with an Undo action. It is removed after one minute." : {
       "localizations" : {
         "de" : {
@@ -7768,6 +7784,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Parcourir les podcasts de ce diffuseur"
+          }
+        }
+      }
+    },
+    "Browse Popular Podcasts" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beliebte Podcasts entdecken"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parcourir les podcasts populaires"
           }
         }
       }
@@ -17126,6 +17158,22 @@
         }
       }
     },
+    "Find a show by name, or paste a website or RSS link." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finde einen Podcast nach Namen oder füge einen Website- oder RSS-Link ein."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trouvez une émission par son nom ou collez un lien de site web ou RSS."
+          }
+        }
+      }
+    },
     "Find current live subscribed podcasts and play or stop them." : {
       "localizations" : {
         "de" : {
@@ -17689,6 +17737,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du %@ au %@"
+          }
+        }
+      }
+    },
+    "From Apple Podcasts, Overcast, Pocket Casts, Castro or any OPML file." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Apple Podcasts, Overcast, Pocket Casts, Castro oder einer beliebigen OPML-Datei."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis Apple Podcasts, Overcast, Pocket Casts, Castro ou n’importe quel fichier OPML."
           }
         }
       }
@@ -18972,6 +19036,22 @@
         }
       }
     },
+    "How do you want to add your first podcasts? You can start listening while the rest is still loading." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie möchtest du deine ersten Podcasts hinzufügen? Du kannst schon hören, während der Rest noch lädt."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment voulez-vous ajouter vos premiers podcasts ? Vous pouvez déjà écouter pendant que le reste se charge."
+          }
+        }
+      }
+    },
     "How It Works" : {
       "localizations" : {
         "de" : {
@@ -19528,6 +19608,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Importer un fichier de téléchargement latéral"
+          }
+        }
+      }
+    },
+    "Import Subscriptions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abos importieren"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importer des abonnements"
           }
         }
       }
@@ -38499,6 +38595,22 @@
         }
       }
     },
+    "Search or Add a Feed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suchen oder Feed hinzufügen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher ou ajouter un flux"
+          }
+        }
+      }
+    },
     "Search Podcasts" : {
       "localizations" : {
         "de" : {
@@ -38959,6 +39071,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Découvrez les commandes et actions d’automatisation disponibles dans Up Next."
+          }
+        }
+      }
+    },
+    "See the top charts in your region." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sieh dir die Charts deiner Region an."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultez les classements de votre région."
           }
         }
       }
@@ -53082,6 +53210,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible d’accéder à vos identifiants de podcast sur cet appareil. Déverrouillez l’appareil et réessayez."
+          }
+        }
+      }
+    },
+    "Your podcasts are being added" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Podcasts werden hinzugefügt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos podcasts sont en cours d’ajout"
           }
         }
       }

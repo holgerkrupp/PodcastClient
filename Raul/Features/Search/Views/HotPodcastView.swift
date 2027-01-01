@@ -14,6 +14,8 @@ struct HotPodcastView: View {
     @Query private var allPodcasts: [Podcast]
     @State private var subscriptionLookup = PodcastDiscoverySubscriptionLookup(podcasts: [])
     @StateObject private var viewModel = PodcastSearchViewModel()
+    /// Before the first load, an empty list says nothing about the region.
+    @State private var hasLoaded = false
 
     var body: some View {
         List{
@@ -37,7 +39,7 @@ struct HotPodcastView: View {
         
         
      
-            if viewModel.isLoading {
+            if viewModel.isLoading || (hasLoaded == false && viewModel.hotPodcasts.isEmpty) {
                 ProgressView()
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
@@ -88,6 +90,7 @@ struct HotPodcastView: View {
             if viewModel.hotPodcasts.isEmpty {
                 await viewModel.loadHotPodcasts()
             }
+            hasLoaded = true
         }
         .onChange(of: allPodcasts.map(PodcastDiscoverySubscriptionLookup.signature(for:))) {
             subscriptionLookup = PodcastDiscoverySubscriptionLookup(podcasts: allPodcasts)

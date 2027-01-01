@@ -35,6 +35,7 @@ struct ContentView: View {
     @State private var navigation = AppNavigationModel()
     @State private var didRestoreSelection = false
     @State private var showOnboarding: Bool = false
+    @State private var firstPodcastSource: FirstPodcastSource?
     @State private var showVisualDesignWhatsNew = false
 #if os(iOS) || os(macOS) || os(visionOS)
     @Environment(\.playbackHandoffSceneState) private var playbackHandoffSceneState
@@ -269,9 +270,14 @@ struct ContentView: View {
             openHandoffAfterSetupIfNeeded()
 #endif
             evaluateVisualDesignWhatsNewIfNeeded()
+            if let firstPodcastSource {
+                self.firstPodcastSource = nil
+                navigation.addFirstPodcasts(from: firstPodcastSource)
+            }
         }) {
             OnboardingView(
-                requiresInitialCloudImport: ModelContainerManager.shared.requiresInitialCloudImport
+                requiresInitialCloudImport: ModelContainerManager.shared.requiresInitialCloudImport,
+                onAddPodcasts: { firstPodcastSource = $0 }
             )
                 .interactiveDismissDisabled()
         }

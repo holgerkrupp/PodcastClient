@@ -5,6 +5,13 @@ enum OnboardingPreferenceKeys {
     static let didCompleteOnboarding = "didCompleteOnboarding"
 }
 
+/// The ways to get the first podcasts, offered on the first page of the setup.
+enum FirstPodcastSource: CaseIterable {
+    case importFile
+    case search
+    case topCharts
+}
+
 struct OnboardingView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -14,15 +21,33 @@ struct OnboardingView: View {
     @State private var selectedVisualStyle: ESAVisualStyle
 
     private let requiresInitialCloudImport: Bool
+    /// Settings shows the tour without it: the listener has podcasts already.
+    private let onAddPodcasts: ((FirstPodcastSource) -> Void)?
 
-    init(requiresInitialCloudImport: Bool = false) {
+    init(
+        requiresInitialCloudImport: Bool = false,
+        onAddPodcasts: ((FirstPodcastSource) -> Void)? = nil
+    ) {
         self.requiresInitialCloudImport = requiresInitialCloudImport
+        self.onAddPodcasts = onAddPodcasts
         let rawStyle = UpNextVisualDesignPreference.appDefaults().string(forKey: UpNextVisualDesignPreference.storageKey) ?? ESAVisualStyle.artwork.rawValue
         _selectedVisualStyle = State(initialValue: ESAVisualStyle(rawValue: rawStyle) ?? .artwork)
     }
 
+    private func finish() {
+        storedVisualStyle = selectedVisualStyle.rawValue
+        WidgetAppearancePublisher.publishAndReloadDebounced()
+        dismiss()
+    }
+
+    private func addPodcasts(from source: FirstPodcastSource) {
+        onAddPodcasts?(source)
+        finish()
+    }
+
     private func pages(for layout: AdaptiveAppLayout) -> [OnboardingPage] {
-        [
+        // The page with the choices takes the place of these two.
+        let introduction = onAddPodcasts == nil ? [
             OnboardingPage(
                 title: "Welcome to Up Next",
                 summary: "Up Next helps you collect new podcast episodes, choose what is worth hearing, and keep one clear playback list.",
@@ -46,7 +71,9 @@ struct OnboardingView: View {
                     "Search for a podcast or paste its RSS feed URL.",
                     "Select Subscribe to add the show to your library and start receiving episodes."
                 ]
-            ),
+            )
+        ] : []
+        return introduction + [
             OnboardingPage(
                 title: "Inbox",
                 summary: "Inbox is the calm sorting place for new episodes before they join your listening queue.",
@@ -81,7 +108,7 @@ struct OnboardingView: View {
                 isPhone: PlatformSupport.isPhone
             )
             let pages = pages(for: layout)
-            let pageCount = pages.count + 1 + (requiresInitialCloudImport ? 1 : 0)
+            let pageCount = firstTextPage + pages.count + 1 + (requiresInitialCloudImport ? 1 : 0)
 
             NavigationStack {
                 pageContent(pages: pages)
@@ -107,9 +134,7 @@ struct OnboardingView: View {
                             Spacer()
 
                             Button {
-                                storedVisualStyle = selectedVisualStyle.rawValue
-                                WidgetAppearancePublisher.publishAndReloadDebounced()
-                                dismiss()
+                                finish()
                             } label: {
                                 Text("Start Listening")
                                     .font(.headline)
@@ -123,37 +148,48 @@ struct OnboardingView: View {
         }
     }
 
+    private var firstTextPage: Int { onAddPodcasts == nil ? 0 : 1 }
+
     @ViewBuilder
     private func pageContent(pages: [OnboardingPage]) -> some View {
         #if os(macOS)
         ZStack {
+            if onAddPodcasts != nil, selectedPage == 0 {
+                FirstPodcastsPageView(restoresFromCloud: requiresInitialCloudImport, onChoose: addPodcasts)
+            }
+
             ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
-                if selectedPage == index {
+                if selectedPage == firstTextPage + index {
                     OnboardingPageView(page: page)
                 }
             }
 
-            if selectedPage == pages.count {
+            if selectedPage == firstTextPage + pages.count {
                 VisualDesignChooser(selection: $selectedVisualStyle)
             }
 
-            if selectedPage == pages.count + 1, requiresInitialCloudImport {
+            if selectedPage == firstTextPage + pages.count + 1, requiresInitialCloudImport {
                 OnboardingCloudSyncPageView()
             }
         }
         #else
         TabView(selection: $selectedPage) {
+            if onAddPodcasts != nil {
+                FirstPodcastsPageView(restoresFromCloud: requiresInitialCloudImport, onChoose: addPodcasts)
+                    .tag(0)
+            }
+
             ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
                 OnboardingPageView(page: page)
-                    .tag(index)
+                    .tag(firstTextPage + index)
             }
 
             VisualDesignChooser(selection: $selectedVisualStyle)
-                .tag(pages.count)
+                .tag(firstTextPage + pages.count)
 
             if requiresInitialCloudImport {
                 OnboardingCloudSyncPageView()
-                    .tag(pages.count + 1)
+                    .tag(firstTextPage + pages.count + 1)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -221,6 +257,95 @@ private struct OnboardingPageView: View {
         }
         .padding()
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct FirstPodcastsPageView: View {
+    let restoresFromCloud: Bool
+    let onChoose: (FirstPodcastSource) -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Welcome to Up Next")
+                    .font(.title.bold())
+                Text("How do you want to add your first podcasts? You can start listening while the rest is still loading.")
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 8)
+
+                ForEach(FirstPodcastSource.allCases, id: \.self) { source in
+                    Button {
+                        onChoose(source)
+                    } label: {
+                        row(for: source)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if restoresFromCloud {
+                    Label("Already using Up Next on another device? Your library comes back through iCloud, so you don’t need to import it.", systemImage: "icloud")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 8)
+                }
+            }
+            .padding()
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func row(for source: FirstPodcastSource) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: source.symbolName)
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .frame(width: 36)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(source.title)
+                    .font(.headline)
+                Text(source.summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.forward")
+                .font(.footnote.bold())
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding()
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 16))
+        .contentShape(.rect(cornerRadius: 16))
+    }
+}
+
+private extension FirstPodcastSource {
+    var title: LocalizedStringKey {
+        switch self {
+        case .importFile: "Import Subscriptions"
+        case .search: "Search or Add a Feed"
+        case .topCharts: "Browse Popular Podcasts"
+        }
+    }
+
+    var summary: LocalizedStringKey {
+        switch self {
+        case .importFile: "From Apple Podcasts, Overcast, Pocket Casts, Castro or any OPML file."
+        case .search: "Find a show by name, or paste a website or RSS link."
+        case .topCharts: "See the top charts in your region."
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .importFile: "square.and.arrow.down"
+        case .search: "magnifyingglass"
+        case .topCharts: "chart.line.uptrend.xyaxis"
+        }
     }
 }
 

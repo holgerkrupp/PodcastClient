@@ -182,6 +182,8 @@ DEBUG builds add **Release Calendar** at the leading edge of the Inbox toolbar. 
 
 DEBUG builds add **Restore Timings** to the development settings. It shows how long each part of this device's first restore from iCloud took and can copy the result as text. It is not part of the in-app user guide.
 
+Getting Started opens on first launch with three choices for the first podcasts: **Import Subscriptions** opens Library → Import / Export Subscriptions, **Search or Add a Feed** opens Search, and **Browse Popular Podcasts** opens Search → Top Charts. A device that may still receive a library from iCloud also shows a note that no import is needed. **Settings → Help & About** shows the same tour without the choices. The import continues when its page is closed; Library shows its progress above the podcasts, and podcasts appear in Library one after another.
+
 All subscriptions, including OPML imports, admit only episodes released strictly after the subscription date to Inbox. Older or undated episodes remain in Library as suppressed back catalogue.
 
 

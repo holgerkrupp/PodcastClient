@@ -242,6 +242,8 @@ struct PodcastListView: View {
                     let firstID = visiblePodcasts.first?.persistentModelID
                     let lastID = visiblePodcasts.last?.persistentModelID
                     let isSingle = visiblePodcasts.count == 1
+                    SubscriptionImportStatusView()
+                        .listRowSeparator(.hidden)
 #if SCREENSHOT_MODE
                     Color.clear.frame(height: 0).listRowSeparator(.hidden).listRowInsets(.init())
                         .screenshotReady(.library)
@@ -324,6 +326,13 @@ struct PodcastListView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom) {
+                if visiblePodcasts.isEmpty == false {
+                    SubscriptionImportStatusView()
+                        .frame(maxWidth: 420)
+                        .padding()
+                }
+            }
             .platformNavigationSubtitle(String(localized: "\(visiblePodcasts.count) podcasts"))
         }
         .id(selectedScope)

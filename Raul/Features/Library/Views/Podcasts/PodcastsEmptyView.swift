@@ -11,8 +11,28 @@ struct PodcastsEmptyView: View {
     var body: some View {
         if LibraryBootstrapMonitor.shared.phase.isRestoring {
             LibraryRestoringView(content: .library)
+        } else if SubscriptionImportStatus.shared.current != nil {
+            VStack {
+                Text("Your podcasts are being added")
+                    .font(.headline)
+                SubscriptionImportStatusView()
+            }
+            .padding()
         } else {
             EmptyLibraryMessage()
+        }
+    }
+}
+
+/// Empty while no subscription import is running.
+struct SubscriptionImportStatusView: View {
+    var body: some View {
+        if let status = SubscriptionImportStatus.shared.current {
+            ProgressView(value: status.fractionCompleted) {
+                Text(status.message)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }

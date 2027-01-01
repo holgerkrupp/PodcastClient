@@ -786,63 +786,97 @@ actor SubscriptionManager:NSObject{
     }
     
     
+    private static let maximumConcurrentFeedChecks = 6
+
+    private enum FeedCheck: Sendable {
+        case subscribed
+        /// Downloaded and parsed. `addToLibrary` needs no request of its own.
+        case validated
+        case needsValidation
+        case failed(any Error)
+    }
+
+    /// The slow part of subscribing. It runs for several feeds at once, so one
+    /// slow or broken address does not hold up the others.
+    private nonisolated static func check(_ feed: PodcastFeed, modelContainer: ModelContainer) async -> FeedCheck {
+        guard let url = feed.url else { return .failed(SubscribeError.loadfeed) }
+        if await PodcastSubscriptionPersistence.isSubscribed(feedURL: url, legacyContainer: modelContainer) {
+            return .subscribed
+        }
+        // Credentials are validated and committed together in `addToLibrary`.
+        guard feed.accessCredential == nil, url.user() == nil else { return .needsValidation }
+        do {
+            let validated = try await PodcastFeedResolver.resolveExistingEndpoint(from: url)
+            feed.initialImportSeed = validated.initialImportSeed
+            if let resolvedURL = validated.url { feed.url = resolvedURL }
+            return .validated
+        } catch {
+            return .failed(error)
+        }
+    }
+
     func subscribe(all newPodcasts: [PodcastFeed], progress: SubscriptionProgressHandler? = nil) async {
         let total = max(newPodcasts.count, 1)
         var subscribed = 0
         var alreadyPresent = 0
         var rejected = 0
         var pendingImports = 0
+        var completed = 0
+        let container = modelContainer
 
-        for (index, feed) in newPodcasts.enumerated() {
-            guard let feedURL = feed.url else {
-                rejected += 1
-                continue
+        await withTaskGroup(of: (PodcastFeed, FeedCheck).self) { group in
+            var waiting = newPodcasts.makeIterator()
+            for _ in 0..<Self.maximumConcurrentFeedChecks {
+                guard let feed = waiting.next() else { break }
+                group.addTask { (feed, await Self.check(feed, modelContainer: container)) }
             }
-            let wasSubscribed = await PodcastSubscriptionPersistence.isSubscribed(
-                feedURL: feedURL,
-                legacyContainer: modelContainer
-            )
-            do {
-                _ = try await addToLibrary(
-                    feed,
-                    subscribe: true,
-                    knownSubscriptionStatus: wasSubscribed
-                )
-                await MainActor.run {
-                    feed.added = true
-                    feed.existing = true
-                    feed.subscriptionErrorMessage = nil
+
+            // Saving stays one feed at a time.
+            while let (feed, check) = await group.next() {
+                do {
+                    if case .failed(let error) = check { throw error }
+                    var wasSubscribed = false
+                    var wasValidated = false
+                    switch check {
+                    case .subscribed: wasSubscribed = true
+                    case .validated: wasValidated = true
+                    case .needsValidation, .failed: break
+                    }
+                    _ = try await addToLibrary(
+                        feed,
+                        subscribe: true,
+                        feedWasValidated: wasValidated,
+                        knownSubscriptionStatus: wasSubscribed
+                    )
+                    await MainActor.run {
+                        feed.added = true
+                        feed.existing = true
+                        feed.subscriptionErrorMessage = nil
+                    }
+                    if wasSubscribed {
+                        alreadyPresent += 1
+                    } else {
+                        subscribed += 1
+                    }
+                    if feed.importNeedsRetry || feed.isImportingEpisodes { pendingImports += 1 }
+                } catch {
+                    let message = Self.subscriptionErrorMessage(for: error)
+                    await MainActor.run {
+                        feed.added = false
+                        feed.subscriptionErrorMessage = message
+                    }
+                    rejected += 1
                 }
-                if wasSubscribed {
-                    alreadyPresent += 1
-                } else {
-                    subscribed += 1
+                completed += 1
+                if let progress {
+                    await progress(SubscriptionProgressUpdate(
+                        Double(completed) / Double(total),
+                        String(localized: "Subscribing \(completed) of \(newPodcasts.count)")
+                    ))
                 }
-                if feed.importNeedsRetry || feed.isImportingEpisodes { pendingImports += 1 }
-            } catch {
-                let message: String
-                if case PodcastFeedResolverError.authenticationRequired = error {
-                    message = String(localized: "This feed requires authentication.")
-                } else if case PodcastFeedResolverError.bearerAuthenticationRequired = error {
-                    message = String(localized: "This feed requires a bearer token.")
-                } else if case PodcastParserError.couldNotLoad(_, let statusCode, _) = error,
-                          statusCode == 401 || statusCode == 403 {
-                    message = String(localized: "This feed requires authentication.")
-                } else {
-                    message = String(localized: "Could not validate this feed.")
+                if let next = waiting.next() {
+                    group.addTask { (next, await Self.check(next, modelContainer: container)) }
                 }
-                await MainActor.run {
-                    feed.added = false
-                    feed.subscriptionErrorMessage = message
-                }
-                rejected += 1
-            }
-            if let progress {
-                let completed = index + 1
-                await progress(SubscriptionProgressUpdate(
-                    Double(completed) / Double(total),
-                    String(localized: "Subscribing \(completed) of \(newPodcasts.count)")
-                ))
             }
         }
         await SubscriptionManifestSync.publishCurrentSubscriptions(modelContainer: modelContainer)
@@ -851,6 +885,19 @@ actor SubscriptionManager:NSObject{
                 1,
                 String(localized: "\(subscribed) subscribed, \(alreadyPresent) already present, \(rejected) could not validate, \(pendingImports) imports pending")
             ))
+        }
+    }
+
+    private nonisolated static func subscriptionErrorMessage(for error: any Error) -> String {
+        switch error {
+        case PodcastFeedResolverError.bearerAuthenticationRequired:
+            String(localized: "This feed requires a bearer token.")
+        case PodcastFeedResolverError.authenticationRequired,
+             PodcastParserError.couldNotLoad(_, 401, _),
+             PodcastParserError.couldNotLoad(_, 403, _):
+            String(localized: "This feed requires authentication.")
+        default:
+            String(localized: "Could not validate this feed.")
         }
     }
 

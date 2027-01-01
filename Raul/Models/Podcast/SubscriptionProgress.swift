@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import Observation
 
 struct SubscriptionProgressUpdate: Sendable {
     let fractionCompleted: Double
@@ -18,3 +19,17 @@ struct SubscriptionProgressUpdate: Sendable {
 }
 
 typealias SubscriptionProgressHandler = @Sendable (SubscriptionProgressUpdate) async -> Void
+
+/// The running subscription import, for screens other than the import page,
+/// which may be closed before the import has finished.
+@Observable
+@MainActor
+final class SubscriptionImportStatus {
+    static let shared = SubscriptionImportStatus()
+
+    private(set) var current: SubscriptionProgressUpdate?
+
+    func update(_ update: SubscriptionProgressUpdate?) {
+        current = update
+    }
+}

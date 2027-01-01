@@ -9,6 +9,24 @@ import SwiftUI
 import SwiftData
 import UniformTypeIdentifiers
 
+/// A note below a section. Inset lists pin their footers over the next section.
+private struct ImportExportNote: View {
+    let text: LocalizedStringKey
+
+    init(_ text: LocalizedStringKey) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+            .listRowInsets(.init(top: 0, leading: 14, bottom: 8, trailing: 14))
+    }
+}
+
 struct ImportExportView: View {
     @Environment(\.modelContext) private var context
     @Query private var allPodcasts: [Podcast]
@@ -250,10 +268,10 @@ struct ImportExportView: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(.init(top: 0, leading: 14, bottom: 4, trailing: 14))
                 }
+
+                ImportExportNote("Import from another app, review your feeds, then subscribe only to what is new.")
             } header: {
                 Text("Actions")
-            } footer: {
-                Text("Import from another app, review your feeds, then subscribe only to what is new.")
             }
 
             Section {
@@ -263,10 +281,10 @@ struct ImportExportView: View {
                         .listRowBackground(Color.clear)
                         .listRowInsets(.init(top: 4, leading: 14, bottom: 8, trailing: 14))
                 }
+
+                ImportExportNote("OPML moves podcast subscriptions only. Playback history, queues, and episode progress usually stay in the original app.")
             } header: {
                 Text("Import from Other Apps")
-            } footer: {
-                Text("OPML moves podcast subscriptions only. Playback history, queues, and episode progress usually stay in the original app.")
             }
 
             if !newPodcasts.isEmpty {
@@ -567,16 +585,19 @@ struct ImportExportView: View {
             await MainActor.run {
                 isSubscribing = true
                 importProgress = SubscriptionProgressUpdate(0, String(localized: "Preparing subscription"))
+                SubscriptionImportStatus.shared.update(importProgress)
             }
             await Task.detached(priority: .utility) {
                 await SubscriptionManager(modelContainer: modelContainer).subscribe(all: toSubscribe) { update in
                     await MainActor.run {
                         importProgress = update
+                        SubscriptionImportStatus.shared.update(update)
                     }
                 }
             }.value
             await MainActor.run {
                 isSubscribing = false
+                SubscriptionImportStatus.shared.update(nil)
             }
         }
     }
@@ -765,6 +786,7 @@ private struct OPMLImportPreviewView: View {
                             .listRowInsets(.init(top: 4, leading: 14, bottom: 8, trailing: 14))
                     } else {
                         Button {
+                            Task { await feedPreviewLoader.cancelAll() }
                             onSubscribeAll()
                         } label: {
                             subscribeAllCard
@@ -964,6 +986,12 @@ private actor OPMLImportFeedPreviewLoader {
     private var failedURLs = Set<URL>()
     private var tasks: [URL: Task<PodcastFeed?, Never>] = [:]
 
+    /// Only two requests per server run at once. Previews must not hold up the
+    /// import itself.
+    func cancelAll() {
+        tasks.values.forEach { $0.cancel() }
+    }
+
     func preview(for url: URL) async -> PodcastFeed? {
         if let cached = cache[url] {
             return cached
@@ -987,7 +1015,7 @@ private actor OPMLImportFeedPreviewLoader {
 
         if let feed {
             cache[url] = feed
-        } else {
+        } else if task.isCancelled == false {
             failedURLs.insert(url)
         }
 

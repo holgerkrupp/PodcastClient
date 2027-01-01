@@ -125,6 +125,8 @@ enum AppRoute: Hashable {
     case podcast(URL)
     /// A sidebar section that the compact layout shows inside Library.
     case section(AppSection)
+    case importSubscriptions
+    case topCharts
 }
 
 @Observable
@@ -180,6 +182,20 @@ final class AppNavigationModel {
     func select(_ section: AppSection) {
         SystemPressureGate.shared.noteUserInteraction()
         selectedSection = section
+    }
+
+    func addFirstPodcasts(from source: FirstPodcastSource) {
+        switch source {
+        case .importFile:
+            select(.library)
+            paths[.library] = NavigationPath([AppRoute.importSubscriptions])
+        case .search:
+            resetPath(for: .search)
+            select(.search)
+        case .topCharts:
+            select(.search)
+            paths[.search] = NavigationPath([AppRoute.topCharts])
+        }
     }
 
     func selectQueue(playlistID: String?) {
