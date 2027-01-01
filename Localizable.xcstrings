@@ -75,22 +75,6 @@
         }
       }
     },
-    "%@ left in chapter" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch %@ im Kapitel"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ restantes dans le chapitre"
-          }
-        }
-      }
-    },
     "%@ · %@%@ remaining" : {
       "localizations" : {
         "de" : {
@@ -384,6 +368,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ restantes"
+          }
+        }
+      }
+    },
+    "%@ left in chapter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch %@ im Kapitel"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ restantes dans le chapitre"
           }
         }
       }
@@ -6883,7 +6883,20 @@
       }
     },
     "Autumn Leaves" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Herbstlaub"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feuilles d’automne"
+          }
+        }
+      }
     },
     "Available" : {
       "localizations" : {
@@ -8262,6 +8275,22 @@
         }
       }
     },
+    "Cassette" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kassette"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cassette"
+          }
+        }
+      }
+    },
     "Categories" : {
       "localizations" : {
         "de" : {
@@ -8375,7 +8404,20 @@
       }
     },
     "Changes only the icon previews, not the selected app icon or system appearance." : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ändert nur die Vorschau der Symbole, nicht das ausgewählte App-Symbol oder das Erscheinungsbild des Systems."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifie uniquement l’aperçu des icônes, pas l’icône de l’app choisie ni l’apparence du système."
+          }
+        }
+      }
     },
     "Changing this setting affects newly created requests. Active playback and downloads may continue using their current request." : {
       "localizations" : {
@@ -9004,7 +9046,20 @@
       }
     },
     "Cherry Blossom" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kirschblüte"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fleur de cerisier"
+          }
+        }
+      }
     },
     "Choose a duration from 1 minute to 24 hours." : {
       "localizations" : {
@@ -11985,10 +12040,36 @@
       }
     },
     "Current app icon" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelles App-Symbol"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icône actuelle de l’app"
+          }
+        }
+      }
     },
     "Current app icon, %@" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktuelles App-Symbol, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Icône actuelle de l’app, %@"
+          }
+        }
+      }
     },
     "Current caption" : {
       "localizations" : {
@@ -12344,7 +12425,20 @@
       }
     },
     "Dark" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dunkel"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sombre"
+          }
+        }
+      }
     },
     "Data & Storage" : {
       "localizations" : {
@@ -12682,54 +12776,6 @@
         }
       }
     },
-    "Delete Playlist…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Playlist löschen …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer la playlist…"
-          }
-        }
-      }
-    },
-    "Delete Podcast" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podcast löschen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer le podcast"
-          }
-        }
-      }
-    },
-    "Delete Podcast…" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Podcast löschen …"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer le podcast…"
-          }
-        }
-      }
-    },
     "Delete “%@”?" : {
       "localizations" : {
         "de" : {
@@ -12951,6 +12997,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer la playlist ?"
+          }
+        }
+      }
+    },
+    "Delete Playlist…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist löschen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer la playlist…"
+          }
+        }
+      }
+    },
+    "Delete Podcast" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast löschen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le podcast"
+          }
+        }
+      }
+    },
+    "Delete Podcast…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcast löschen …"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le podcast…"
           }
         }
       }
@@ -18249,7 +18343,20 @@
       }
     },
     "Gradients" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbverläufe"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dégradés"
+          }
+        }
+      }
     },
     "Green" : {
       "localizations" : {
@@ -18439,6 +18546,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avec transcription"
+          }
+        }
+      }
+    },
+    "Headphones" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopfhörer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Casque"
           }
         }
       }
@@ -21344,7 +21467,20 @@
       }
     },
     "Light" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hell"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clair"
+          }
+        }
+      }
     },
     "Likely ad break" : {
       "extractionState" : "stale",
@@ -21476,7 +21612,20 @@
       }
     },
     "List" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste"
+          }
+        }
+      }
     },
     "Listen" : {
       "localizations" : {
@@ -24553,7 +24702,20 @@
       }
     },
     "Neon & Retro" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neon & Retro"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Néon et rétro"
+          }
+        }
+      }
     },
     "Network" : {
       "localizations" : {
@@ -26926,7 +27088,20 @@
       }
     },
     "Not selected" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht ausgewählt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non sélectionné"
+          }
+        }
+      }
     },
     "Not Started" : {
       "localizations" : {
@@ -27548,6 +27723,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activé"
+          }
+        }
+      }
+    },
+    "On Air" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On Air"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À l’antenne"
           }
         }
       }
@@ -32369,6 +32560,22 @@
         }
       }
     },
+    "Podcasting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcasting"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podcasting"
+          }
+        }
+      }
+    },
     "Podcasts" : {
       "localizations" : {
         "de" : {
@@ -33378,7 +33585,20 @@
       }
     },
     "Preview appearance" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erscheinungsbild der Vorschau"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apparence de l’aperçu"
+          }
+        }
+      }
     },
     "Preview is only available for downloaded media files." : {
       "localizations" : {
@@ -36853,6 +37073,38 @@
         }
       }
     },
+    "Retro Art" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retro-Kunst"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Art rétro"
+          }
+        }
+      }
+    },
+    "Retro Ribbon" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retro-Band"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruban rétro"
+          }
+        }
+      }
+    },
     "Retry" : {
       "localizations" : {
         "de" : {
@@ -38769,7 +39021,20 @@
       }
     },
     "Seasons" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahreszeiten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisons"
+          }
+        }
+      }
     },
     "Seconds" : {
       "localizations" : {
@@ -39060,7 +39325,20 @@
       }
     },
     "Selected on this device" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Gerät ausgewählt"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnée sur cet appareil"
+          }
+        }
+      }
     },
     "Selected Podcast" : {
       "localizations" : {
@@ -41841,6 +42119,22 @@
         }
       }
     },
+    "Solar Ribbon" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonnenband"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruban solaire"
+          }
+        }
+      }
+    },
     "Some captions are waiting to be saved. Keep Up Next open and check available storage." : {
       "localizations" : {
         "de" : {
@@ -43322,6 +43616,22 @@
         }
       }
     },
+    "Studio Mic" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Studiomikrofon"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micro de studio"
+          }
+        }
+      }
+    },
     "Subscribe" : {
       "localizations" : {
         "de" : {
@@ -43884,10 +44194,36 @@
       }
     },
     "Summer Beach" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sommerstrand"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plage d’été"
+          }
+        }
+      }
     },
     "Sunset" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonnenuntergang"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coucher de soleil"
+          }
+        }
+      }
     },
     "Support" : {
       "localizations" : {
@@ -44274,6 +44610,22 @@
         }
       }
     },
+    "Synthwave Horizon" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synthwave-Horizont"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizon synthwave"
+          }
+        }
+      }
+    },
     "System audio" : {
       "localizations" : {
         "de" : {
@@ -44387,7 +44739,20 @@
       }
     },
     "Tape Burn" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bandbrand"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bande brûlée"
+          }
+        }
+      }
     },
     "Targeted refresh eligibility" : {
       "localizations" : {
@@ -51540,16 +51905,68 @@
       }
     },
     "VCR Bleed" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VCR-Farbbluten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bavure VCR"
+          }
+        }
+      }
     },
     "VCR Glitch" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VCR-Störung"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Glitch VCR"
+          }
+        }
+      }
     },
     "Vector Valley" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vektortal"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vallée vectorielle"
+          }
+        }
+      }
     },
     "VHS Magenta" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VHS-Magenta"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Magenta VHS"
+          }
+        }
+      }
     },
     "Video saved · Copying the episode link was unavailable" : {
       "localizations" : {
@@ -51888,7 +52305,20 @@
       }
     },
     "Watermelon" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wassermelone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pastèque"
+          }
+        }
+      }
     },
     "Week" : {
       "localizations" : {
@@ -52420,7 +52850,20 @@
       }
     },
     "Winter Frost" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Winterfrost"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Givre d’hiver"
+          }
+        }
+      }
     },
     "Within last days" : {
       "localizations" : {
