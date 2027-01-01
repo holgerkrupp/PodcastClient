@@ -51,9 +51,7 @@ struct AllEpisodesListView: View {
                         )
 
 #if !os(macOS)
-                        NavigationLink(destination: EpisodeDetailView(episode: episode)) {
-                            EmptyView()
-                        }.opacity(0)
+                        EpisodeRowLink(episode: episode)
 #endif
                     }
                     .episodeRowSwipeActions(for: episode)

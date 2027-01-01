@@ -160,7 +160,10 @@ struct PodcastSettingsView: View {
     private var shownoteLinkPreviewsEnabled = true
     @AppStorage(UpNextVisualDesignPreference.carPlayEpisodeDurationKey, store: UpNextVisualDesignPreference.appDefaults())
     private var showCarPlayEpisodeDuration = false
+    private let rowStyle = EpisodeRowStylePreference()
+#if os(macOS)
     @AppStorage("SimplifiedRows") private var simplifiedRowsEnabled = false
+#endif
 #if os(macOS)
     @AppStorage(MacMenuBarPlayerPreferenceKeys.isEnabled)
     private var isMacMenuBarPlayerEnabled = true
@@ -957,11 +960,18 @@ struct PodcastSettingsView: View {
     private var appearanceSection: some View {
 #if canImport(UIKit)
         return Section("Appearance") {
-            Toggle(isOn: $simplifiedRowsEnabled) {
-                SettingsControlLabel(
-                    title: "Simplified Rows",
-                    detail: "Show quieter podcast and episode rows without inline episode controls."
-                )
+            // The description is below the picker: inside its label it pushes
+            // longer choices onto a line of their own.
+            VStack(alignment: .leading, spacing: 2) {
+                Picker("Row Style", selection: rowStyle.binding) {
+                    ForEach(EpisodeRowStyle.available) { style in
+                        Text(style.title).tag(style)
+                    }
+                }
+                Text(rowStyle.style.detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             NavigationLink {

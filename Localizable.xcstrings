@@ -7900,6 +7900,22 @@
         }
       }
     },
+    "Buttons on Tap" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tasten beim Antippen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boutons au toucher"
+          }
+        }
+      }
+    },
     "By listening above 1x" : {
       "localizations" : {
         "de" : {
@@ -10092,6 +10108,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Événements CloudKit par base (observation locale ; ne correspond pas au nombre d’enregistrements sur le serveur) :"
+          }
+        }
+      }
+    },
+    "Collapsed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geschlossen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réduit"
           }
         }
       }
@@ -13331,6 +13363,22 @@
         }
       }
     },
+    "Details" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Détails"
+          }
+        }
+      }
+    },
     "Detect advertisements" : {
       "localizations" : {
         "de" : {
@@ -16039,6 +16087,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Existants"
+          }
+        }
+      }
+    },
+    "Expanded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geöffnet"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Développé"
           }
         }
       }
@@ -29592,6 +29656,22 @@
         }
       }
     },
+    "Opens this episode's page" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnet die Seite dieser Episode"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre la page de cet épisode"
+          }
+        }
+      }
+    },
     "Opens this playback source" : {
       "localizations" : {
         "de" : {
@@ -37794,6 +37874,22 @@
         }
       }
     },
+    "Row Style" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeilenstil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Style des lignes"
+          }
+        }
+      }
+    },
     "Rule" : {
       "localizations" : {
         "de" : {
@@ -40163,6 +40259,22 @@
         }
       }
     },
+    "Show all buttons in every episode row." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt alle Tasten in jeder Episodenzeile."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche tous les boutons dans chaque ligne d’épisode."
+          }
+        }
+      }
+    },
     "Show All Play Sessions" : {
       "localizations" : {
         "de" : {
@@ -40399,6 +40511,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notes de l’épisode"
+          }
+        }
+      }
+    },
+    "Tap an episode for more buttons." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Episode für mehr Tasten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez un épisode pour plus de boutons."
           }
         }
       }
@@ -40803,6 +40931,22 @@
         }
       }
     },
+    "Shows or hides more buttons for this episode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blendet weitere Tasten für diese Episode ein oder aus"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Affiche ou masque d’autres boutons pour cet épisode"
+          }
+        }
+      }
+    },
     "Shows podcasts recommended by this podcast" : {
       "localizations" : {
         "de" : {
@@ -41119,6 +41263,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Silences économisés"
+          }
+        }
+      }
+    },
+    "Simplified" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vereinfacht"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Simplifié"
           }
         }
       }

@@ -161,6 +161,7 @@ private struct MacEpisodeRowArtwork: View {
 /// What the episode offers and where its audio is. A running download shows
 /// its progress and controls here.
 private struct MacEpisodeRowStatus: View {
+    @Environment(\.deviceUIStyle) private var deviceStyle
     let episode: Episode
     let isDownloaded: Bool
 
@@ -188,7 +189,7 @@ private struct MacEpisodeRowStatus: View {
             if download?.isStarting == true || download?.isRemoving == true || download?.item != nil {
                 DownloadControllView(episode: episode, showDelete: false, presentation: .rowInline)
             } else if isDownloaded {
-                Image(systemName: "arrow.down.circle.fill")
+                Image(systemName: deviceStyle.sfSymbolName)
                     .help("Downloaded")
                     .accessibilityLabel("Downloaded")
             }

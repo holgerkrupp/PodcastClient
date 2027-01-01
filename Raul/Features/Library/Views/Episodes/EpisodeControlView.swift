@@ -54,11 +54,19 @@ private enum EpisodeQueueFeedback: Equatable {
     case failed(Playlist.Position, EpisodeQueueOperation, String)
 }
 
+/// A row that opens on tap shows play and the other buttons in two places.
+enum EpisodeControlPart {
+    case all
+    case playback
+    case more
+}
+
 struct EpisodeControlView: View {
     let episode: Episode
     let actionContext: EpisodeRowActionContext
     let showsPlaylistPickerTip: Bool
     let usesDetailLayout: Bool
+    let part: EpisodeControlPart
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.episodeControlPlaylists) private var manualPlaylists
@@ -74,12 +82,14 @@ struct EpisodeControlView: View {
         episode: Episode,
         actionContext: EpisodeRowActionContext = .none,
         showsPlaylistPickerTip: Bool = false,
-        usesDetailLayout: Bool = false
+        usesDetailLayout: Bool = false,
+        part: EpisodeControlPart = .all
     ) {
         self.episode = episode
         self.actionContext = actionContext
         self.showsPlaylistPickerTip = showsPlaylistPickerTip
         self.usesDetailLayout = usesDetailLayout
+        self.part = part
     }
 
     private var resolvedPlaylistID: UUID? {
@@ -124,9 +134,20 @@ struct EpisodeControlView: View {
 
     @ViewBuilder
     var body: some View {
+        if part == .playback {
+            detailPlayButton
+                .fixedSize()
+        } else {
+            controls
+        }
+    }
+
+    private var controls: some View {
         HStack(spacing: 0) {
             Group {
-                if usesDetailLayout {
+                if part == .more {
+                    detailsButton
+                } else if usesDetailLayout {
                     detailPlayButton
                 } else {
                     rowPlayButton
@@ -152,6 +173,23 @@ struct EpisodeControlView: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var detailsButton: some View {
+        NavigationLink(destination: EpisodeDetailView(episode: episode)) {
+            // A List drops the button style of a link, so the label carries the
+            // glass and the insets the system gives the buttons next to it.
+            Text("Details")
+                .lineLimit(1)
+                .esaForeground(.control)
+                .episodeActionIconContent()
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .glassEffect(.clear.interactive())
+        }
+        .buttonStyle(.plain)
+        .navigationLinkIndicatorVisibility(.hidden)
+        .accessibilityHint("Opens this episode's page")
     }
 
     private var rowPlayButton: some View {

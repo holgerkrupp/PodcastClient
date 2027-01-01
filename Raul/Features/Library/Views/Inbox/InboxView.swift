@@ -624,16 +624,11 @@ struct InboxListView: View {
                 groupPosition: groupPosition
             )
 #if !os(macOS)
-            NavigationLink(destination: EpisodeDetailView(episode: episode)) {
-                EmptyView()
-            }
-            .opacity(0)
+            EpisodeRowLink(episode: episode)
 #endif
         }
         .buttonStyle(.plain)
         .episodeRowSwipeActions(for: episode)
-        .accessibilityLabel("Open episode \(episode.title)")
-        .accessibilityHint(isSelecting ? "Selects this episode for batch actions" : "Opens this episode details screen")
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive) {
                 Task { await performTriage(.dismiss, on: [episode]) }
@@ -1104,8 +1099,7 @@ struct FavoriteEpisodesView: View {
                                 groupPosition: EpisodeRowGroupPosition(index: index, count: episodes.count)
                             )
 #if !os(macOS)
-                            NavigationLink(destination: EpisodeDetailView(episode: episode)) { EmptyView() }
-                                .opacity(0)
+                            EpisodeRowLink(episode: episode)
 #endif
                         }
                         .episodeRowSwipeActions(for: episode)

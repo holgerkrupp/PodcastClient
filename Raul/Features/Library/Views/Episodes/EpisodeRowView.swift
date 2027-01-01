@@ -60,7 +60,7 @@ struct EpisodeRowView: View {
     @Environment(\.esaVisualStyle) private var visualStyle
     @Environment(\.esaArtworkBlurLevel) private var artworkBlurLevel
     @Query(filter: PodcastSettingsView.defaultSettingsFilter) private var defaultSettings: [PodcastSettings]
-    @AppStorage("SimplifiedRows") private var simplifiedRowsEnabled = false
+    private let rowStyle = EpisodeRowStylePreference()
 
     @Bindable var episode: Episode
     let actionContext: EpisodeRowActionContext
@@ -74,7 +74,15 @@ struct EpisodeRowView: View {
     @ScaledMetric(relativeTo: .title3) private var nowPlayingBadgeWidth: CGFloat = 300
     @ScaledMetric(relativeTo: .title3) private var nowPlayingBadgeHeight: CGFloat = 120
 
-    private var rowHeight: CGFloat { simplifiedRowsEnabled ? 112 : standardRowHeight }
+    private var simplifiedRowsEnabled: Bool { rowStyle.style == .simplified }
+    private var showsButtonsOnTap: Bool { rowStyle.style == .buttonsOnTap }
+    private var rowHeight: CGFloat {
+        switch rowStyle.style {
+        case .standard: standardRowHeight
+        case .buttonsOnTap: 96
+        case .simplified: 112
+        }
+    }
 
     init(
         episode: Episode,
@@ -146,6 +154,20 @@ struct EpisodeRowView: View {
                     hasTranscript: hasTranscript,
                     hasChapters: hasChapters
                 )
+            } else if showsButtonsOnTap {
+#if os(iOS)
+                ButtonsOnTapEpisodeRow(
+                    episode: episode,
+                    actionContext: actionContext,
+                    podcastTitle: podcastTitle,
+                    publishText: publishText,
+                    timeDisplay: timeDisplay,
+                    isPlayed: completionDate != nil,
+                    isDownloaded: isDownloaded,
+                    typeBadgeText: episodeTypeBadgeText,
+                    availability: referenceAvailability
+                )
+#endif
             } else {
         VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 14) {
@@ -199,6 +221,7 @@ struct EpisodeRowView: View {
                             .font(.headline)
                             .lineLimit(4)
                             .esaForeground(.primary)
+                            .accessibilityAddTraits(.isButton)
 
                         Spacer(minLength: 0)
 
@@ -266,7 +289,7 @@ struct EpisodeRowView: View {
                 maxPixelSize: 512,
                 loadDelay: EpisodeRowArtworkPolicy.decorativeLoadDelay
             )
-            .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight)
+            .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: showsButtonsOnTap ? .infinity : rowHeight)
             .clipShape(groupPosition.backgroundShape)
             .accessibilityHidden(true)
             }
@@ -278,11 +301,13 @@ struct EpisodeRowView: View {
             )
         }
             .overlay {
-                EpisodeRowNowPlayingBadge(
-                    episodeURL: episode.url,
-                    width: nowPlayingBadgeWidth,
-                    height: nowPlayingBadgeHeight
-                )
+                if showsButtonsOnTap == false {
+                    EpisodeRowNowPlayingBadge(
+                        episodeURL: episode.url,
+                        width: nowPlayingBadgeWidth,
+                        height: nowPlayingBadgeHeight
+                    )
+                }
             }
             .task(id: episode.url) { loadReferenceAvailability() }
 
@@ -358,12 +383,13 @@ struct EpisodeRowView: View {
                     .font(.headline)
                     .lineLimit(3)
                     .esaForeground(.primary)
+                    .accessibilityAddTraits(.isButton)
                 HStack(spacing: 8) {
                     Text(timeDisplay)
                     if completionDate != nil {
                         Label("Played", systemImage: "checkmark.circle")
                     } else if isDownloaded {
-                        Label("Downloaded", systemImage: "arrow.down.circle")
+                        Image(systemName: style.sfSymbolName).accessibilityLabel("Downloaded")
                     }
                     if hasChapters { Image(systemName: "list.bullet").accessibilityLabel("Has chapters") }
                     if hasTranscript { Image(systemName: "quote.bubble").accessibilityLabel("Has transcript") }

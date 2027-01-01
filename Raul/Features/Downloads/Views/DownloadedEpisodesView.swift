@@ -37,15 +37,11 @@ struct DownloadedEpisodesView: View {
                             )
 
 #if !os(macOS)
-                            NavigationLink(destination: EpisodeDetailView(episode: episode)) {
-                                EmptyView()
-                            }.opacity(0)
+                            EpisodeRowLink(episode: episode)
 #endif
                         }
                         .buttonStyle(.plain)
                         .episodeRowSwipeActions(for: episode)
-                        .accessibilityLabel("Open episode \(episode.title)")
-                        .accessibilityHint("Opens this episode details screen")
                        // .onDelete(perform: delete)
                         .episodeListRow(episode)
                     }

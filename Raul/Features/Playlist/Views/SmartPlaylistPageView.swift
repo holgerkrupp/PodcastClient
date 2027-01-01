@@ -142,16 +142,11 @@ struct SmartPlaylistPageView: View {
                                     groupPosition: EpisodeRowGroupPosition(index: index, count: filteredEntries.count)
                                 )
 #if !os(macOS)
-                                NavigationLink(destination: EpisodeDetailView(episode: episode)) {
-                                    EmptyView()
-                                }
-                                .opacity(0)
+                                EpisodeRowLink(episode: episode)
 #endif
                             }
                             .buttonStyle(.plain)
                             .episodeRowSwipeActions(for: episode)
-                            .accessibilityLabel("Open episode \(episode.title)")
-                            .accessibilityHint("Opens this episode details screen")
                             .episodeListRow(episode)
                         }
                     }

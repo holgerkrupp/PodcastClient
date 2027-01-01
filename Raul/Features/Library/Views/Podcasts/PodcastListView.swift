@@ -752,10 +752,7 @@ struct SideLoadedEpisodesView: View {
                                             groupPosition: EpisodeRowGroupPosition(index: index, count: importedEpisodes.count)
                                         )
 #if !os(macOS)
-                                        NavigationLink(destination: EpisodeDetailView(episode: episode)) {
-                                            EmptyView()
-                                        }
-                                        .opacity(0)
+                                        EpisodeRowLink(episode: episode)
 #endif
                                     }
                                     .episodeRowSwipeActions(for: episode)
