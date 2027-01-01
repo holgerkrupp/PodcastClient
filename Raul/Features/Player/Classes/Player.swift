@@ -3377,6 +3377,7 @@ class Player {
             self.playPosition = restoredPosition
             currentEpisode?.metaData?.playPosition = restoredPosition
         }
+        commitEpisodeChanges()
 
         if currentEpisode?.chapters?.isEmpty == false {
             updateChapters()
@@ -3482,6 +3483,15 @@ class Player {
         return isCurrentlyQueued
     }
 
+    /// Saves the player's own edits at once. Left to autosave, they would be
+    /// written seconds later, over what an actor saved in between.
+    private func commitEpisodeChanges() {
+        if let metadata = currentEpisode?.metaData, metadata.hasChanges {
+            metadata.adoptStoredState()
+        }
+        ModelContainerManager.shared.preparedContainer?.mainContext.saveIfNeeded()
+    }
+
     private func snapshotCurrentEpisodeForFastSwitch(episodeURL: URL) async -> EpisodeUnloadSnapshot? {
         guard isPreviewingPlaybackContinuation == false,
               currentEpisodeURL == episodeURL,
@@ -3505,6 +3515,7 @@ class Player {
 
         currentEpisode?.metaData?.playPosition = currentPlayPosition
         currentEpisode?.metaData?.maxPlayposition = currentMaxPosition
+        commitEpisodeChanges()
 
         PlaybackProgressDefaultsStore.update(
             episodeURL: episodeURL,
@@ -3827,6 +3838,7 @@ class Player {
                 currentEpisode?.metaData = metadata
             }
             currentEpisode?.metaData?.lastPlayed = Date()
+            commitEpisodeChanges()
             Task {
                 await episodeActor?.setLastPlayed(episodeURL: episodeURL)
             }
@@ -3888,6 +3900,7 @@ class Player {
                 currentEpisode?.metaData?.maxPlayposition = sanitizedPersistedMaxPosition
             }
         }
+        commitEpisodeChanges()
 
         engine.pause()
         await resetPlaybackAudioProcessing(for: item)
@@ -4475,6 +4488,7 @@ class Player {
             self.updateTranscriptPlaybackMetadata(for: episode, playback: replacement)
             self.playPosition = position
             self.currentEpisode?.metaData?.playPosition = position
+            self.commitEpisodeChanges()
             self.cacheCurrentPlaybackState()
             self.schedulePlaybackAudioProcessing(
                 for: replacement.item,
@@ -4499,6 +4513,7 @@ class Player {
         stopPlaybackUpdates()
         playPosition = position
         currentEpisode?.metaData?.playPosition = position
+        commitEpisodeChanges()
         cacheCurrentPlaybackState()
         updateNowPlayingInfo()
 

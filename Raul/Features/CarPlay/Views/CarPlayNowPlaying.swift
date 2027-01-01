@@ -90,7 +90,7 @@ class CarPlayNowPlaying {
                     let chapterList = CarPlayChapterMarkList(interfaceController: interfaceController)
                     self.chapterList?.invalidate()
                     self.chapterList = chapterList
-                    interfaceController.pushTemplate(chapterList.template, animated: false, completion: nil)
+                    interfaceController.pushTemplate(chapterList.template, animated: false, completion: CarPlayDiagnostics.navigationResult)
                 }
                 buttons.append(listButton)
             }
@@ -140,6 +140,8 @@ class CarPlayNowPlaying {
     }
 
     private func showPlaybackRatePicker() {
+        // A quick second tap must not open the list twice.
+        guard interfaceController.topTemplate === template else { return }
         let rates: [Float] = [0.5, 1.0, 1.5, 2.0]
         let items = rates.map { rate in
             let label = rate.formatted(.number.precision(.fractionLength(0...1))) + "×"
@@ -155,7 +157,8 @@ class CarPlayNowPlaying {
                 // Now Playing information, and remote-command state stay in sync.
                 self.player.playbackRate = rate
                 completion()
-                self.interfaceController.popTemplate(animated: true, completion: nil)
+                guard self.interfaceController.topTemplate !== self.template else { return }
+                self.interfaceController.popTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
             return item
         }
@@ -163,15 +166,15 @@ class CarPlayNowPlaying {
             title: String(localized: "Playback Speed"),
             sections: [CPListSection(items: items)]
         )
-        interfaceController.pushTemplate(speedTemplate, animated: true, completion: nil)
+        interfaceController.pushTemplate(speedTemplate, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func showBookmarkError(_ message: String) {
         let ok = CPAlertAction(title: String(localized: "OK"), style: .default) { [weak self] _ in
-            self?.interfaceController.dismissTemplate(animated: true, completion: nil)
+            self?.interfaceController.dismissTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
         }
         let alert = CPAlertTemplate(titleVariants: [message], actions: [ok])
-        interfaceController.presentTemplate(alert, animated: true, completion: nil)
+        interfaceController.presentTemplate(alert, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func preferredChapters() -> [ChapterTimelineSegment] {

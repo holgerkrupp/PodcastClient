@@ -161,7 +161,7 @@ class CarPlayPlayNext {
                 guard let self else { return }
                 let controller = self.interfaceController
                 Task { await Player.shared.playEpisode(current.url) }
-                controller.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+                controller.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
             if let url = current.summary.cover ?? current.summary.podcastCover {
                 imageTargets.append((currentItem, url))
@@ -195,7 +195,7 @@ class CarPlayPlayNext {
                 completion()
                 guard let self else { return }
                 let controller = self.interfaceController
-                controller.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+                controller.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: CarPlayDiagnostics.navigationResult)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     if episode.url == Player.shared.currentEpisodeURL {
@@ -276,7 +276,7 @@ class CarPlayPlayNext {
                 let chapterList = CarPlayChapterMarkList(interfaceController: self.interfaceController)
                 self.textChapterList?.invalidate()
                 self.textChapterList = chapterList
-                self.interfaceController.pushTemplate(chapterList.template, animated: true, completion: nil)
+                self.interfaceController.pushTemplate(chapterList.template, animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
             actions.append(chaptersItem)
         }
@@ -286,7 +286,7 @@ class CarPlayPlayNext {
             Task {
                 do {
                     try await Player.shared.createBookmark()
-                    self.interfaceController.popTemplate(animated: true, completion: nil)
+                    self.interfaceController.popTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
                 } catch {
                     self.showBookmarkError(error.localizedDescription)
                 }
@@ -295,15 +295,15 @@ class CarPlayPlayNext {
         }
         actions.append(bookmarkItem)
         let actionTemplate = CPListTemplate(title: String(localized: "Playback actions"), sections: [CPListSection(items: actions)])
-        interfaceController.pushTemplate(actionTemplate, animated: true, completion: nil)
+        interfaceController.pushTemplate(actionTemplate, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func showBookmarkError(_ message: String) {
         let ok = CPAlertAction(title: String(localized: "OK"), style: .default) { [weak self] _ in
-            self?.interfaceController.dismissTemplate(animated: true, completion: nil)
+            self?.interfaceController.dismissTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
         }
         let alert = CPAlertTemplate(titleVariants: [message], actions: [ok])
-        interfaceController.presentTemplate(alert, animated: true, completion: nil)
+        interfaceController.presentTemplate(alert, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func configureNavigationButtons() {
@@ -315,7 +315,7 @@ class CarPlayPlayNext {
             )
             self.inbox?.invalidate()
             self.inbox = inbox
-            self.interfaceController.pushTemplate(inbox.template, animated: true, completion: nil)
+            self.interfaceController.pushTemplate(inbox.template, animated: true, completion: CarPlayDiagnostics.navigationResult)
         }
         let playlistsButton = CPBarButton(title: String(localized: "Playlists")) { [weak self] _ in
             self?.presentPlaylistSelection()
@@ -358,7 +358,7 @@ class CarPlayPlayNext {
             guard let self else { return }
             self.applyPlaylistSelection(id: selectedID, title: selectedTitle)
         }
-        interfaceController.pushTemplate(selector.template, animated: true, completion: nil)
+        interfaceController.pushTemplate(selector.template, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func presentCollectionSelection() {
@@ -367,7 +367,7 @@ class CarPlayPlayNext {
             interfaceController: interfaceController
         )
         collectionSelection = selector
-        interfaceController.pushTemplate(selector.template, animated: true, completion: nil)
+        interfaceController.pushTemplate(selector.template, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func applyPlaylistSelection(id: UUID, title: String) {
@@ -383,7 +383,7 @@ class CarPlayPlayNext {
         artworkTask?.cancel()
         publishedSignature = nil
         template = CPListTemplate(title: selectedPlaylistTitle, sections: [])
-        interfaceController.setRootTemplate(template, animated: true, completion: nil)
+        interfaceController.setRootTemplate(template, animated: true, completion: CarPlayDiagnostics.navigationResult)
         scheduleRefresh()
     }
 }

@@ -42,7 +42,7 @@ class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
             let nowPlayingItem = CPListItem(text: String(localized: "Now Playing"), detailText: nil)
             nowPlayingItem.handler = { _, completion in
                 completion()
-                interfaceController.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+                interfaceController.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
             loadingTemplate.updateSections([CPListSection(items: [nowPlayingItem])])
         }

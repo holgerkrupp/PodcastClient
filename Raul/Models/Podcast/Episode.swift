@@ -1556,8 +1556,41 @@ enum EpisodeSystemSuppressionReason: String, Codable, Sendable {
         archivedAt = archived ? date : nil
         reconcileLegacyStatus()
     }
-   
-    
+
+    /// Takes over what other contexts have saved, except for the playback
+    /// position and a newer play date of this copy.
+    ///
+    /// SwiftData saves whole rows and does not always refresh a model that is
+    /// in use. Saving an older copy would return the episode to the Inbox and
+    /// undo its history, favorite, archive state, and listening time.
+    func adoptStoredState() {
+        guard let modelContext else { return }
+        let id = persistentModelID
+        var descriptor = FetchDescriptor<EpisodeMetaData>(predicate: #Predicate { $0.persistentModelID == id })
+        descriptor.fetchLimit = 1
+        guard let stored = try? ModelContext(modelContext.container).fetch(descriptor).first else { return }
+        lastPlayed = [lastPlayed, stored.lastPlayed].compactMap { $0 }.max()
+        isAvailableLocally = stored.isAvailableLocally
+        isArchived = stored.isArchived
+        isHistory = stored.isHistory
+        isInbox = stored.isInbox
+        isSavedForLater = stored.isSavedForLater
+        isFavorite = stored.isFavorite
+        status = stored.status
+        systemSuppressionReasonRawValue = stored.systemSuppressionReasonRawValue
+        completionDate = stored.completionDate
+        archivedAt = stored.archivedAt
+        playbackStartTimes = stored.playbackStartTimes
+        playbackDurations = stored.playbackDurations
+        silenceGapTimeSavedDurations = stored.silenceGapTimeSavedDurations
+        totalListenTime = stored.totalListenTime
+        totalSilenceGapTimeSaved = stored.totalSilenceGapTimeSaved
+        playbackSpeeds = stored.playbackSpeeds
+        firstListenDate = stored.firstListenDate
+        wasSkipped = stored.wasSkipped
+        stateUpdatedAt = stored.stateUpdatedAt
+    }
+
     @Relationship(inverse: \Episode.metaData) var episode: Episode?
     
     /// Date the episode was finished

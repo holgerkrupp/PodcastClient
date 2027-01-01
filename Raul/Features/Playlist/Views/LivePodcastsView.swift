@@ -13,6 +13,10 @@ struct LivePodcastEntry: Identifiable {
 enum LivePodcastDiscovery {
     /// Derives the live destination from the same subscribed podcast models that
     /// are refreshed by the feed pipeline. No separate live-state is persisted.
+    ///
+    /// Callers pass podcasts from a query that only returns subscribed ones.
+    /// Don't read `isSubscribed` here: unsubscribing deletes the podcast in the
+    /// background, and reading its metadata before the query updates crashes.
     static func entries(from podcasts: [Podcast], isEnabled: Bool, now: Date = .now) -> [LivePodcastEntry] {
         let candidates = podcasts.map { (podcast: $0, items: $0.liveItems) }
         return entries(from: candidates, isEnabled: isEnabled, now: now)
@@ -26,7 +30,6 @@ enum LivePodcastDiscovery {
         guard isEnabled else { return [] }
 
         return candidates
-            .filter { $0.podcast.isSubscribed }
             .flatMap { candidate in
                 candidate.items
                     .filter { isCurrentOrScheduled($0, now: now) }

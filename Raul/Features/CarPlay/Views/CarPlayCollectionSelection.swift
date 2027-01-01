@@ -47,7 +47,7 @@ final class CarPlayCollectionSelection {
                 interfaceController: interfaceController,
                 collectionID: collectionID
             )
-            interfaceController.pushTemplate(list.template, animated: true, completion: nil)
+            interfaceController.pushTemplate(list.template, animated: true, completion: CarPlayDiagnostics.navigationResult)
         }
         return item
     }

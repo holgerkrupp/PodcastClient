@@ -124,7 +124,7 @@ class CarPlayInbox {
             titleVariants: [String(localized: "Refresh unavailable")],
             actions: [retry, cancel]
         )
-        interfaceController.presentTemplate(alert, animated: true, completion: nil)
+        interfaceController.presentTemplate(alert, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func scheduleRefresh() {
@@ -210,7 +210,7 @@ class CarPlayInbox {
                     try? await playlistActor.insert(episodeURL: url, after: Player.shared.currentEpisodeURL)
                     refreshTemplate()
                 }
-                interfaceController.dismissTemplate(animated: true, completion: nil)
+                interfaceController.dismissTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
         }
         let playLast = CPAlertAction(title: String(localized: "Play Last"), style: .default) { _ in
@@ -219,25 +219,25 @@ class CarPlayInbox {
                     try? await playlistActor.add(episodeURL: url, to: .end)
                     refreshTemplate()
                 }
-                interfaceController.dismissTemplate(animated: true, completion: nil)
+                interfaceController.dismissTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
         }
         let removeFromInbox = CPAlertAction(title: String(localized: "Remove from Inbox"), style: .destructive) { _ in
             Task {
                 await episodeActor.removeFromInbox(episode.url)
                 refreshTemplate()
-                interfaceController.dismissTemplate(animated: true, completion: nil)
+                interfaceController.dismissTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
         }
         let cancel = CPAlertAction(title: String(localized: "Cancel"), style: .cancel) { _ in
-            interfaceController.dismissTemplate(animated: true, completion: nil)
+            interfaceController.dismissTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
         }
         let sheet = CPActionSheetTemplate(
             title: episode.title,
             message: episode.displayPodcastTitle,
             actions: [playNext, playLast, removeFromInbox, cancel]
         )
-        interfaceController.presentTemplate(sheet, animated: true, completion: nil)
+        interfaceController.presentTemplate(sheet, animated: true, completion: CarPlayDiagnostics.navigationResult)
     }
 
     private func carPlayText(_ text: String?) -> String {

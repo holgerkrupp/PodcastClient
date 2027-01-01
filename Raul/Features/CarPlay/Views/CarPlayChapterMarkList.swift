@@ -53,7 +53,7 @@ class CarPlayChapterMarkList {
                 guard let self else { return }
                 guard let episode = Player.shared.currentEpisode else { return }
                 Task { await Player.shared.skipTo(segment: segment, in: episode) }
-                self.interfaceController.popTemplate(animated: true, completion: nil)
+                self.interfaceController.popTemplate(animated: true, completion: CarPlayDiagnostics.navigationResult)
             }
             if let imageData = chapter?.imageData {
                 artworkTargets.append((item, CarPlayArtworkProvider.Request(
