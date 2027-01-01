@@ -63,7 +63,8 @@ struct PodcastListView: View {
                 ToolbarItem(placement: .primaryAction) {
                     PodcastCollectionFilterMenu(
                         snapshot: collectionWorkspace.snapshot,
-                        selection: $selectedCollectionID
+                        selection: $selectedCollectionID,
+                        onManage: { showsCollectionManagement = true }
                     )
                 }
             }
@@ -88,10 +89,8 @@ struct PodcastListView: View {
 
                     Divider()
 
-                    if usesSidebarPages {
-                        Button("Manage Collections", systemImage: "folder.badge.gearshape") {
-                            showsCollectionManagement = true
-                        }
+                    Button("Manage Collections", systemImage: "folder.badge.gearshape") {
+                        showsCollectionManagement = true
                     }
                     Button("Import / Export Subscriptions", systemImage: "arrow.left.arrow.right") {
                         showsImportExport = true
@@ -167,24 +166,23 @@ struct PodcastListView: View {
 
     private var listLibrary: some View {
         List {
-            HStack(spacing: 12) {
-                Label("Collection", systemImage: "folder")
-                    .font(.headline)
-                Spacer()
-                PodcastCollectionFilterMenu(
-                    snapshot: collectionWorkspace.snapshot,
-                    selection: $selectedCollectionID
-                )
-            }
-            .listRowSeparator(.hidden)
-
-            NavigationLink(destination: PodcastCollectionManagementView()) {
-                Label("Manage Collections", systemImage: "folder.badge.gearshape")
+            NavigationLink(destination: LibraryPlaylistsView()) {
+                Label("Playlists", systemImage: "list.bullet")
                     .font(.headline)
             }
 
-            NavigationLink(destination: LibrarySearchView()) {
-                Label("Search Library", systemImage: "magnifyingglass")
+            NavigationLink(destination: DownloadedEpisodesView()) {
+                Label("Downloads", systemImage: "arrow.down.circle")
+                    .font(.headline)
+            }
+
+            NavigationLink(destination: FavoriteEpisodesView()) {
+                Label("Favorites", systemImage: "heart")
+                    .font(.headline)
+            }
+
+            NavigationLink(destination: BookmarkListView()) {
+                Label("Bookmarks", systemImage: "bookmark")
                     .font(.headline)
             }
 
@@ -193,50 +191,27 @@ struct PodcastListView: View {
                     .font(.headline)
             }
 
-            NavigationLink(destination: AllEpisodesListView().onlyPlayed()) {
-                Label("Recently Played Episodes", systemImage: "clock.arrow.circlepath")
+            NavigationLink(destination: LibraryHistoryView()) {
+                Label(AppSection.historyGroupTitle, systemImage: "clock.arrow.circlepath")
                     .font(.headline)
             }
+            .listRowSeparator(.hidden, edges: .bottom)
 
-            NavigationLink(destination: DownloadedEpisodesView()) {
-                Label("Downloaded Episodes", systemImage: "arrow.down.circle")
-                    .font(.headline)
+            // A row instead of a section header, which would stay pinned over
+            // the podcasts' full-width artwork.
+            HStack(spacing: 12) {
+                Text("Podcasts")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                PodcastCollectionFilterMenu(
+                    snapshot: collectionWorkspace.snapshot,
+                    selection: $selectedCollectionID,
+                    onManage: { showsCollectionManagement = true }
+                )
             }
-
-            NavigationLink(destination: SideLoadedEpisodesView(modelContainer: modelContainer)) {
-                Label("Sideloaded", systemImage: "square.and.arrow.down.on.square")
-                    .font(.headline)
-            }
-
-            NavigationLink(destination: BookmarkListView()) {
-                Label("All Bookmarks", systemImage: "bookmark")
-                    .font(.headline)
-            }
-
-            NavigationLink(destination: TriageEpisodeListView(savedForLater: true)) {
-                Label("Saved for Later", systemImage: "bookmark")
-                    .font(.headline)
-            }
-
-            NavigationLink(destination: TriageEpisodeListView(savedForLater: false)) {
-                Label("Favorites", systemImage: "heart")
-                    .font(.headline)
-            }
-
-            NavigationLink(destination: LibraryPlaylistsView()) {
-                Label("Playlists", systemImage: "list.bullet")
-                    .font(.headline)
-            }
-
-            NavigationLink(destination: StatisticsView()) {
-                Label("Listening History", systemImage: "waveform")
-                    .font(.headline)
-            }
-
-            NavigationLink(destination: ShownoteLinkHistoryView()) {
-                Label("Recent Links", systemImage: "link")
-                    .font(.headline)
-            }
+            .padding(.top, 12)
+            .listRowSeparator(.hidden)
 
             PodcastScopeQueryView(
                 scope: selectedScope,
@@ -529,6 +504,30 @@ private struct LibraryRefreshToolbarControl: View {
         .accessibilityInputLabels([Text("Refresh Podcasts"), Text("Refresh library")])
         .onReceive(PodcastRefreshCoordinator.shared.progressPublisher) { progress = $0 }
         .onAppear { progress = PodcastRefreshCoordinator.shared.progress }
+    }
+}
+
+/// The pages about past listening, which the sidebar lists under History.
+private struct LibraryHistoryView: View {
+    var body: some View {
+        List {
+            NavigationLink(destination: AllEpisodesListView().onlyPlayed()) {
+                Label("Recently Played", systemImage: AppSection.recentlyPlayed.symbolName)
+                    .font(.headline)
+            }
+
+            NavigationLink(destination: StatisticsView()) {
+                Label("Listening History", systemImage: AppSection.history.symbolName)
+                    .font(.headline)
+            }
+
+            NavigationLink(destination: ShownoteLinkHistoryView()) {
+                Label("Recent Links", systemImage: AppSection.recentLinks.symbolName)
+                    .font(.headline)
+            }
+        }
+        .listStyle(.plain)
+        .navigationTitle(Text(AppSection.historyGroupTitle))
     }
 }
 

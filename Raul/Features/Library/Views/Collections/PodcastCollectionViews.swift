@@ -17,6 +17,7 @@ private let podcastCollectionSymbols = [
 struct PodcastCollectionFilterMenu: View {
     let snapshot: PodcastCollectionsSnapshot
     @Binding var selection: UUID?
+    var onManage: (() -> Void)?
 
     var body: some View {
         Menu {
@@ -38,6 +39,11 @@ struct PodcastCollectionFilterMenu: View {
                         )
                     }
                 }
+            }
+
+            if let onManage {
+                Divider()
+                Button("Manage Collections", systemImage: "folder.badge.gearshape", action: onManage)
             }
         } label: {
             Label(

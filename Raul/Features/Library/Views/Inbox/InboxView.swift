@@ -126,8 +126,7 @@ struct InboxListView: View {
                 podcastTitle: episode.displayPodcastTitle ?? String(localized: "Sideloaded"),
                 publishedAt: episode.publishDate,
                 remainingDuration: max(0, episode.displayRemainingTime ?? episode.duration ?? 0),
-                isSavedForLater: episode.metaData?.isSavedForLater == true,
-                isFavorite: episode.metaData?.isFavorite == true,
+                isFavorite: episode.metaData?.countsAsFavorite == true,
                 // Queue membership is intentionally not read by each row. The
                 // cleanup preview asks the actor for its one batched snapshot.
                 isQueued: false,
@@ -540,8 +539,8 @@ struct InboxListView: View {
 
             Divider()
 
-            Button("Save for Later", systemImage: "bookmark") {
-                triageSelection(.save)
+            Button("Favorite", systemImage: "heart") {
+                triageSelection(.favorite)
             }
             Button("Mark Played", systemImage: "checkmark.circle") {
                 triageSelection(.markPlayed)
@@ -612,20 +611,11 @@ struct InboxListView: View {
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
             Button {
-                Task { await updateTriage(episode, savedForLater: episode.metaData?.isSavedForLater != true, favorite: nil) }
+                Task { await setFavorite(episode.metaData?.countsAsFavorite != true, for: episode) }
             } label: {
                 Label(
-                    episode.metaData?.isSavedForLater == true ? "Remove Saved" : "Save for Later",
-                    systemImage: episode.metaData?.isSavedForLater == true ? "bookmark.slash" : "bookmark"
-                )
-            }
-            .tint(.indigo)
-            Button {
-                Task { await updateTriage(episode, savedForLater: nil, favorite: episode.metaData?.isFavorite != true) }
-            } label: {
-                Label(
-                    episode.metaData?.isFavorite == true ? "Unfavorite" : "Favorite",
-                    systemImage: episode.metaData?.isFavorite == true ? "heart.slash" : "heart"
+                    episode.metaData?.countsAsFavorite == true ? "Unfavorite" : "Favorite",
+                    systemImage: episode.metaData?.countsAsFavorite == true ? "heart.slash" : "heart"
                 )
             }
             .tint(.pink)
@@ -649,19 +639,11 @@ struct InboxListView: View {
                 Label("Add to \(selectedPlaylistTitle)", systemImage: "text.line.last.and.arrowtriangle.forward")
             }
             Button {
-                Task { await updateTriage(episode, savedForLater: episode.metaData?.isSavedForLater != true, favorite: nil) }
+                Task { await setFavorite(episode.metaData?.countsAsFavorite != true, for: episode) }
             } label: {
                 Label(
-                    episode.metaData?.isSavedForLater == true ? "Remove Saved" : "Save for Later",
-                    systemImage: episode.metaData?.isSavedForLater == true ? "bookmark.slash" : "bookmark"
-                )
-            }
-            Button {
-                Task { await updateTriage(episode, savedForLater: nil, favorite: episode.metaData?.isFavorite != true) }
-            } label: {
-                Label(
-                    episode.metaData?.isFavorite == true ? "Unfavorite" : "Favorite",
-                    systemImage: episode.metaData?.isFavorite == true ? "heart.slash" : "heart"
+                    episode.metaData?.countsAsFavorite == true ? "Unfavorite" : "Favorite",
+                    systemImage: episode.metaData?.countsAsFavorite == true ? "heart.slash" : "heart"
                 )
             }
             Divider()
@@ -729,27 +711,22 @@ struct InboxListView: View {
         }
     }
 
-    private func updateTriage(_ episode: Episode, savedForLater: Bool?, favorite: Bool?) async {
+    private func setFavorite(_ favorite: Bool, for episode: Episode) async {
         guard let url = episode.url else { return }
         let previousInbox = episode.metaData?.isInbox == true
-        let previousSaved = episode.metaData?.isSavedForLater == true
-        let previousFavorite = episode.metaData?.isFavorite == true
-        let resultSaved = savedForLater ?? previousSaved
-        let resultFavorite = favorite ?? previousFavorite
+        let previousFavorite = episode.metaData?.countsAsFavorite == true
         let actor = EpisodeActor(modelContainer: modelContext.container)
-        await actor.setTriageFlag(episodeURL: url, savedForLater: savedForLater, favorite: favorite)
-        if previousSaved != resultSaved || previousFavorite != resultFavorite {
+        await actor.setFavorite(favorite, episodeURL: url)
+        if previousFavorite != favorite {
             undoTriage = InboxTriageUndo(
                 changes: [InboxTriageChange(
                     episodeURL: url,
                     previousInbox: previousInbox,
-                    previousSavedForLater: previousSaved,
                     previousFavorite: previousFavorite,
                     resultInbox: previousInbox,
-                    resultSavedForLater: resultSaved,
-                    resultFavorite: resultFavorite
+                    resultFavorite: favorite
                 )],
-                message: resultSaved != previousSaved ? String(localized: "Saved for Later updated") : String(localized: "Favorite updated")
+                message: String(localized: "Favorite updated")
             )
         }
         await loadEpisodes()
@@ -776,16 +753,9 @@ struct InboxListView: View {
 
         do {
             switch action {
-            case .save:
-                let changes = triageChanges(for: episodes, resultSavedForLater: true)
-                await actor.setTriageFlags(episodeURLs: urls, savedForLater: true)
-                undoTriage = InboxTriageUndo(
-                    changes: changes,
-                    message: String(localized: "Saved \(episodes.count) episodes for later")
-                )
             case .favorite:
                 let changes = triageChanges(for: episodes, resultFavorite: true)
-                await actor.setTriageFlags(episodeURLs: urls, favorite: true)
+                await actor.setFavorite(true, episodeURLs: urls)
                 undoTriage = InboxTriageUndo(
                     changes: changes,
                     message: String(localized: "Favorited \(episodes.count) episodes")
@@ -859,21 +829,17 @@ struct InboxListView: View {
     private func triageChanges(
         for episodes: [Episode],
         resultInbox: Bool? = nil,
-        resultSavedForLater: Bool? = nil,
         resultFavorite: Bool? = nil
     ) -> [InboxTriageChange] {
         episodes.compactMap { episode in
             guard let url = episode.url else { return nil }
             let previousInbox = episode.metaData?.isInbox == true
-            let previousSaved = episode.metaData?.isSavedForLater == true
-            let previousFavorite = episode.metaData?.isFavorite == true
+            let previousFavorite = episode.metaData?.countsAsFavorite == true
             return InboxTriageChange(
                 episodeURL: url,
                 previousInbox: previousInbox,
-                previousSavedForLater: previousSaved,
                 previousFavorite: previousFavorite,
                 resultInbox: resultInbox ?? previousInbox,
-                resultSavedForLater: resultSavedForLater ?? previousSaved,
                 resultFavorite: resultFavorite ?? previousFavorite
             )
         }
@@ -966,7 +932,6 @@ struct InboxListView: View {
 
 private enum InboxTriageAction {
     case dismiss
-    case save
     case favorite
     case markPlayed
     case queue
@@ -1079,22 +1044,17 @@ private struct InboxCleanupEditor: View {
     }
 }
 
-struct TriageEpisodeListView: View {
-    let savedForLater: Bool
+struct FavoriteEpisodesView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var episodes: [Episode] = []
-
-    private var title: String { savedForLater ? String(localized: "Saved for Later") : String(localized: "Favorites") }
 
     var body: some View {
         Group {
             if episodes.isEmpty {
                 ContentUnavailableView(
-                    savedForLater ? "No Saved Episodes" : "No Favorite Episodes",
-                    systemImage: savedForLater ? "bookmark" : "heart",
-                    description: Text(savedForLater
-                        ? "Save an episode for later to keep it here without adding it to Up Next."
-                        : "Favorite episodes from Inbox or episode actions to find them here.")
+                    "No Favorite Episodes",
+                    systemImage: "heart",
+                    description: Text("Favorite episodes from Inbox or episode actions to find them here.")
                 )
             } else {
                 EpisodeList {
@@ -1113,14 +1073,11 @@ struct TriageEpisodeListView: View {
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button {
                                 Task {
-                                    await EpisodeActor(modelContainer: modelContext.container).setTriageFlag(
-                                        episodeURL: episode.url,
-                                        savedForLater: savedForLater ? false : nil,
-                                        favorite: savedForLater ? nil : false
-                                    )
+                                    await EpisodeActor(modelContainer: modelContext.container)
+                                        .setFavorite(false, episodeURL: episode.url)
                                 }
                             } label: {
-                                Label(savedForLater ? "Remove Saved" : "Unfavorite", systemImage: "xmark")
+                                Label("Unfavorite", systemImage: "xmark")
                             }
                             .tint(.secondary)
                         }
@@ -1130,7 +1087,7 @@ struct TriageEpisodeListView: View {
                 .listStyle(.plain)
             }
         }
-        .navigationTitle(title)
+        .navigationTitle("Favorites")
         .task { await load() }
         .onReceive(NotificationCenter.default.publisher(for: .inboxDidChange)) { _ in
             Task { await load() }
@@ -1140,7 +1097,7 @@ struct TriageEpisodeListView: View {
     private func load() async {
         do {
             let ids = try await EpisodeListQueryActor(modelContainer: modelContext.container)
-                .triageEpisodeIDs(savedForLater: savedForLater)
+                .favoriteEpisodeIDs()
             let byID: [PersistentIdentifier: Episode] = modelContext.existingModels(for: ids)
             episodes = ids.compactMap { byID[$0] }
         } catch {

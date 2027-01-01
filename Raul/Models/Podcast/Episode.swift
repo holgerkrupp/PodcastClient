@@ -1504,10 +1504,20 @@ enum EpisodeSystemSuppressionReason: String, Codable, Sendable {
     var isArchived: Bool? = false
     var isHistory: Bool? = false
     var isInbox: Bool? = true
-    /// Personal triage flags. These are independent of queue, bookmark,
-    /// download, archive, and played state.
+    /// Retired "Saved for Later" flag. It stays stored because the schema is
+    /// frozen, and older app versions still sync it. Read `countsAsFavorite`.
     var isSavedForLater: Bool = false
+    /// Personal flag, independent of queue, bookmark, download, archive, and
+    /// played state.
     var isFavorite: Bool = false
+
+    /// Episodes once saved for later are shown as favorites, so none is lost.
+    var countsAsFavorite: Bool { isFavorite || isSavedForLater }
+
+    func setFavorite(_ favorite: Bool) {
+        isFavorite = favorite
+        if favorite == false { isSavedForLater = false }
+    }
     
     var status: EpisodeStatus? = EpisodeStatus.inbox
     var systemSuppressionReasonRawValue: String?

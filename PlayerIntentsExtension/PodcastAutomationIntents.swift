@@ -475,22 +475,6 @@ struct UnarchiveEpisodeIntent: AppIntent {
     }
 }
 
-struct SetEpisodeSavedForLaterIntent: AppIntent {
-    static let title: LocalizedStringResource = "Set Episode Saved for Later"
-    static let description = IntentDescription("Save an episode for later without adding it to Up Next, or remove it from Saved for Later.")
-
-    @Parameter(title: "Episode") var episode: EpisodeEntity
-    @Parameter(title: "Save") var save: Bool
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let url = URL(string: episode.id) else { throw PlayPodcastEpisodeError.episodeNotFound }
-        await EpisodeActor(modelContainer: try await PodcastIntentSupport.container())
-            .setTriageFlag(episodeURL: url, savedForLater: save)
-        return .result(dialog: save ? "Saved for later. It was not added to Up Next." : "Removed from Saved for Later.")
-    }
-}
-
 struct SetEpisodeFavoriteIntent: AppIntent {
     static let title: LocalizedStringResource = "Set Episode Favorite"
     static let description = IntentDescription("Favorite an episode or remove it from Favorites. Favorite is separate from bookmarks and queue placement.")
@@ -502,7 +486,7 @@ struct SetEpisodeFavoriteIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let url = URL(string: episode.id) else { throw PlayPodcastEpisodeError.episodeNotFound }
         await EpisodeActor(modelContainer: try await PodcastIntentSupport.container())
-            .setTriageFlag(episodeURL: url, favorite: favorite)
+            .setFavorite(favorite, episodeURL: url)
         return .result(dialog: favorite ? "Added to Favorites." : "Removed from Favorites.")
     }
 }

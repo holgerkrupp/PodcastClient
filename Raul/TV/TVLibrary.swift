@@ -367,7 +367,7 @@ final class TVLibrary {
             .sorted { ($0.publishDate ?? .distantPast) > ($1.publishDate ?? .distantPast) }
             .prefix(60))
         favorites = progress
-            .filter { $0.value.isFavorite || $0.value.isSavedForLater }
+            .filter { $0.value.countsAsFavorite }
             .sorted { $0.value.updatedAt > $1.value.updatedAt }
             .compactMap { byKey[$0.key] }
         history = Array(progress
@@ -553,7 +553,7 @@ final class TVLibrary {
     }
 
     func isFavorite(_ episode: TVEpisode) -> Bool {
-        progress[episode.membershipKey]?.isFavorite ?? false
+        progress[episode.membershipKey]?.countsAsFavorite ?? false
     }
 
     /// Marking is not listening: the playback session stays untouched.

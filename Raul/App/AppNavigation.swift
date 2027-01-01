@@ -11,13 +11,16 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
     case history
     // The sidebar has room for the pages that Library lists in the compact layout.
     case allEpisodes
-    case savedForLater
     case favorites
     case sideloaded
     case recentlyPlayed
     case recentLinks
 
     var id: String { rawValue }
+
+    /// Separate key: "History" is also a podcast category, which other
+    /// languages translate with a different word.
+    static let historyGroupTitle = LocalizedStringResource("library.history", defaultValue: "History")
 
     /// Sections with a tab of their own in the compact layout.
     static let compactSections: [AppSection] = [.queue, .inbox, .library, .search]
@@ -36,7 +39,6 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
         case .bookmarks: String(localized: "Bookmarks")
         case .history: String(localized: "Listening History")
         case .allEpisodes: String(localized: "All Episodes")
-        case .savedForLater: String(localized: "Saved for Later")
         case .favorites: String(localized: "Favorites")
         case .sideloaded: String(localized: "Sideloading")
         case .recentlyPlayed: String(localized: "Recently Played")
@@ -54,7 +56,6 @@ enum AppSection: String, CaseIterable, Identifiable, Codable, Hashable {
         case .bookmarks: "bookmark"
         case .history: "waveform"
         case .allEpisodes: "rectangle.stack"
-        case .savedForLater: "clock"
         case .favorites: "heart"
         case .sideloaded: "square.and.arrow.down.on.square"
         case .recentlyPlayed: "clock.arrow.circlepath"

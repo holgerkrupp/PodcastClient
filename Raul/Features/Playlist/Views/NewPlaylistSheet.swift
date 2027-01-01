@@ -151,7 +151,7 @@ struct PlaylistCreationDraft {
 
 enum SmartPlaylistExample: String, CaseIterable, Hashable {
     case morningBriefing, serialCatchUp, commute
-    case offlineCommute, shortEpisodes, freshNews, germanListening, deepDive, continueListening, savedForLater, favorites
+    case offlineCommute, shortEpisodes, freshNews, germanListening, deepDive, continueListening, favorites
     var title: String {
         switch self {
         case .morningBriefing: String(localized: "Morning Briefing")
@@ -163,7 +163,6 @@ enum SmartPlaylistExample: String, CaseIterable, Hashable {
         case .germanListening: String(localized: "German Listening")
         case .deepDive: String(localized: "Deep Dive")
         case .continueListening: String(localized: "Continue Listening")
-        case .savedForLater: String(localized: "Saved for Later")
         case .favorites: String(localized: "Favorites")
         }
     }
@@ -178,7 +177,6 @@ enum SmartPlaylistExample: String, CaseIterable, Hashable {
         case .germanListening: "globe"
         case .deepDive: "text.book.closed.fill"
         case .continueListening: "play.circle.fill"
-        case .savedForLater: "clock"
         case .favorites: "star"
         }
     }
@@ -212,8 +210,6 @@ enum SmartPlaylistExample: String, CaseIterable, Hashable {
             result.rules = [rule(.duration, .greaterThan, "60")]
         case .continueListening:
             result.rules = [rule(.status, .equals, "In Progress")]
-        case .savedForLater:
-            result.rules = [rule(.savedForLater, .equals, "Yes")]
         case .favorites:
             result.rules = [rule(.favorite, .equals, "Yes")]
         }
@@ -495,7 +491,7 @@ private struct SmartPlaylistRuleEditorRow: View {
     @ViewBuilder
     private var valueEditor: some View {
         switch rule.field {
-        case .downloaded, .archived, .savedForLater, .favorite:
+        case .downloaded, .archived, .favorite:
             Picker("Value", selection: queryBinding) {
                 Text("Yes").tag("Yes")
                 Text("No").tag("No")

@@ -52,7 +52,7 @@ struct AppCommands: Commands {
 #if os(macOS)
                 Divider()
 
-                ForEach([AppSection.allEpisodes, .savedForLater, .favorites, .sideloaded, .recentlyPlayed, .recentLinks]) {
+                ForEach([AppSection.allEpisodes, .favorites, .sideloaded, .recentlyPlayed, .recentLinks]) {
                     sectionButton($0)
                 }
 #endif

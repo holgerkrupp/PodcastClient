@@ -732,20 +732,11 @@ private struct EpisodeDetailMoreMenu: View {
             }
 
             Button {
-                Task { await toggleSavedForLater() }
-            } label: {
-                Label(
-                    episode.metaData?.isSavedForLater == true ? "Remove from Saved for Later" : "Save for Later",
-                    systemImage: episode.metaData?.isSavedForLater == true ? "bookmark.slash" : "bookmark"
-                )
-            }
-
-            Button {
                 Task { await toggleFavorite() }
             } label: {
                 Label(
-                    episode.metaData?.isFavorite == true ? "Remove Favorite" : "Favorite Episode",
-                    systemImage: episode.metaData?.isFavorite == true ? "heart.slash" : "heart"
+                    episode.metaData?.countsAsFavorite == true ? "Remove Favorite" : "Favorite Episode",
+                    systemImage: episode.metaData?.countsAsFavorite == true ? "heart.slash" : "heart"
                 )
             }
 
@@ -824,17 +815,10 @@ private struct EpisodeDetailMoreMenu: View {
     }
 
     @MainActor
-    private func toggleSavedForLater() async {
-        guard let url = episode.url else { return }
-        let actor = EpisodeActor(modelContainer: modelContext.container)
-        await actor.setTriageFlag(episodeURL: url, savedForLater: episode.metaData?.isSavedForLater != true)
-    }
-
-    @MainActor
     private func toggleFavorite() async {
         guard let url = episode.url else { return }
         let actor = EpisodeActor(modelContainer: modelContext.container)
-        await actor.setTriageFlag(episodeURL: url, favorite: episode.metaData?.isFavorite != true)
+        await actor.setFavorite(episode.metaData?.countsAsFavorite != true, episodeURL: url)
     }
 }
 

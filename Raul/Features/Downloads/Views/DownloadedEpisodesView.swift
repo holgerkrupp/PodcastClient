@@ -4,6 +4,7 @@ import SwiftData
 struct DownloadedEpisodesView: View {
     @Environment(DownloadedFilesManager.self) private var filesManager
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.usesSidebarPages) private var usesSidebarPages
 
     // Optional: simple sort toggle
     enum Sort: String, CaseIterable, Identifiable { case newestFirst, titleAZ; var id: String { rawValue } }
@@ -14,6 +15,15 @@ struct DownloadedEpisodesView: View {
 
     var body: some View {
         EpisodeList(actionContext: .downloads) {
+#if os(iOS)
+            // The sidebar has an entry of its own for these files.
+            if usesSidebarPages == false {
+                NavigationLink(destination: SideLoadedEpisodesView(modelContainer: modelContext.container)) {
+                    Label("Sideloaded", systemImage: AppSection.sideloaded.symbolName)
+                        .font(.headline)
+                }
+            }
+#endif
             if downloadedEpisodes.isEmpty {
                 ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle", description: Text("Episodes you download will appear here."))
             } else {

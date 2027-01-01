@@ -481,12 +481,9 @@ enum SmartPlaylistEngine {
             let expected = queryValue.lowercased() == "yes" || queryValue.lowercased() == "true"
             return (episode.metaData?.isArchived == true) == expected ? .match : .noMatch
         }
-        if rule.field == .savedForLater || rule.field == .favorite {
+        if rule.field == .favorite {
             let expected = queryValue.lowercased() == "yes" || queryValue.lowercased() == "true"
-            let actual = rule.field == .savedForLater
-                ? episode.metaData?.isSavedForLater == true
-                : episode.metaData?.isFavorite == true
-            return actual == expected ? .match : .noMatch
+            return (episode.metaData?.countsAsFavorite == true) == expected ? .match : .noMatch
         }
         if rule.field == .status {
             switch queryValue.lowercased() {
@@ -836,7 +833,7 @@ enum SmartPlaylistEngine {
             let podcastTags = flattenedNamespaceText(tags: episode.podcast?.optionalTags)
             return [episodeTags, podcastTags].compactMap { $0 }
         case .downloaded, .language, .duration, .published, .status, .archived,
-             .savedForLater, .favorite, .episodeType, .source, .category, .collection:
+             .favorite, .episodeType, .source, .category, .collection:
             return []
         }
     }

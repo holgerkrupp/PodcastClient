@@ -82,12 +82,22 @@ enum SmartPlaylistField: String, Codable, CaseIterable, Hashable, Sendable {
     case published
     case status
     case archived
-    case savedForLater
     case favorite
     case episodeType
     case source
     case category
     case collection
+
+    /// "Saved for Later" was merged into Favorites. Rules written before that,
+    /// or by an older app version on another device, now mean Favorite.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let rawValue = try container.decode(String.self)
+        guard let field = Self(rawValue: rawValue == "savedForLater" ? Self.favorite.rawValue : rawValue) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown smart playlist field \(rawValue)")
+        }
+        self = field
+    }
 
     var displayName: String {
         switch self {
@@ -111,7 +121,6 @@ enum SmartPlaylistField: String, Codable, CaseIterable, Hashable, Sendable {
         case .published: return String(localized: "Published")
         case .status: return String(localized: "Listening status")
         case .archived: return String(localized: "Archived")
-        case .savedForLater: return String(localized: "Saved for Later")
         case .favorite: return String(localized: "Favorite")
         case .episodeType: return String(localized: "Episode type")
         case .source: return String(localized: "Source")

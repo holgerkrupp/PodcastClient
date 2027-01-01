@@ -36,12 +36,12 @@ struct LibrarySidebar: View {
             }
 
             Section("Library") {
-                ForEach([AppSection.library, .allEpisodes, .downloads, .savedForLater, .favorites, .bookmarks, .sideloaded]) {
+                ForEach([AppSection.library, .allEpisodes, .downloads, .favorites, .bookmarks, .sideloaded]) {
                     row($0)
                 }
             }
 
-            Section("History") {
+            Section(AppSection.historyGroupTitle) {
                 ForEach([AppSection.recentlyPlayed, .history, .recentLinks]) {
                     row($0)
                 }

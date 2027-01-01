@@ -82,12 +82,12 @@ actor EpisodeListQueryActor {
         return try modelContext.fetch(descriptor).map(\.persistentModelID)
     }
 
-    func triageEpisodeIDs(savedForLater: Bool) throws -> [PersistentIdentifier] {
+    func favoriteEpisodeIDs() throws -> [PersistentIdentifier] {
         let descriptor = FetchDescriptor<Episode>(
             predicate: #Predicate<Episode> { episode in
-                savedForLater
-                    ? episode.metaData?.isSavedForLater == true
-                    : episode.metaData?.isFavorite == true
+                // Includes the retired "Saved for Later" flag, see
+                // EpisodeMetaData.countsAsFavorite.
+                episode.metaData?.isFavorite == true || episode.metaData?.isSavedForLater == true
             },
             sortBy: [SortDescriptor(\.publishDate, order: .reverse)]
         )

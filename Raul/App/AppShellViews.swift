@@ -250,10 +250,8 @@ private struct AppSectionDestinationView: View {
             StatisticsView()
         case .allEpisodes:
             AllEpisodesListView()
-        case .savedForLater:
-            TriageEpisodeListView(savedForLater: true)
         case .favorites:
-            TriageEpisodeListView(savedForLater: false)
+            FavoriteEpisodesView()
         case .sideloaded:
             SideLoadedEpisodesView(modelContainer: ModelContainerManager.shared.container)
         case .recentlyPlayed:

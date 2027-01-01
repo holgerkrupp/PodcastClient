@@ -55,6 +55,8 @@ struct TVProgress: Sendable {
     var wasSkipped = false
     var isSavedForLater = false
     var isFavorite = false
+    /// Episodes once saved for later are shown as favorites.
+    var countsAsFavorite: Bool { isFavorite || isSavedForLater }
     var completedAt: Date?
     var archivedAt: Date?
     var firstPlayedAt: Date?

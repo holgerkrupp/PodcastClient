@@ -14073,22 +14073,6 @@
         }
       }
     },
-    "Downloaded Episodes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Heruntergeladene Episoden"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Épisodes téléchargés"
-          }
-        }
-      }
-    },
     "Downloaded episodes only" : {
       "localizations" : {
         "de" : {
@@ -21466,6 +21450,29 @@
         }
       }
     },
+    "library.history" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verlauf"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "History"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historique"
+          }
+        }
+      }
+    },
     "Light" : {
       "localizations" : {
         "de" : {
@@ -26523,22 +26530,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pas encore de règles"
-          }
-        }
-      }
-    },
-    "No Saved Episodes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Keine gespeicherten Episoden"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun épisode enregistré"
           }
         }
       }
@@ -34897,22 +34888,6 @@
         }
       }
     },
-    "Recently Played Episodes" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kürzlich gespielte Episoden"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Épisodes récemment joués"
-          }
-        }
-      }
-    },
     "Recipient" : {
       "localizations" : {
         "de" : {
@@ -35953,22 +35928,6 @@
         }
       }
     },
-    "Remove from Saved for Later" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Aus „Für später gespeichert“ entfernen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer de « Pour plus tard »"
-          }
-        }
-      }
-    },
     "Remove from Up Next" : {
       "localizations" : {
         "de" : {
@@ -36045,22 +36004,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer la règle %lld"
-          }
-        }
-      }
-    },
-    "Remove Saved" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Gespeichertes entfernen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retirer des enregistrés"
           }
         }
       }
@@ -36237,22 +36180,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retiré de la playlist"
-          }
-        }
-      }
-    },
-    "Removed from Saved for Later." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Aus „Für später gespeichert“ entfernt."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retiré de « Pour plus tard »."
           }
         }
       }
@@ -37857,38 +37784,6 @@
         }
       }
     },
-    "Save an episode for later to keep it here without adding it to Up Next." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Episode für später sichern, damit sie hier bleibt, ohne sie zu „Als Nächstes“ hinzuzufügen."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrez un épisode pour plus tard afin de le garder ici sans l’ajouter à À suivre."
-          }
-        }
-      }
-    },
-    "Save an episode for later without adding it to Up Next, or remove it from Saved for Later." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Episode für später sichern, ohne sie zu „Als Nächstes“ hinzuzufügen, oder aus „Für später gespeichert“ entfernen."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrez un épisode pour plus tard sans l’ajouter à À suivre, ou retirez-le de « Pour plus tard »."
-          }
-        }
-      }
-    },
     "Save Chapter Skip Rule" : {
       "localizations" : {
         "de" : {
@@ -37937,22 +37832,6 @@
         }
       }
     },
-    "Save Episode for Later" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Episode für später sichern"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrer l’épisode pour plus tard"
-          }
-        }
-      }
-    },
     "Save episode transcriptions" : {
       "localizations" : {
         "de" : {
@@ -37965,22 +37844,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrer les transcriptions d'épisodes"
-          }
-        }
-      }
-    },
-    "Save for Later" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Für später sichern"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrer pour plus tard"
           }
         }
       }
@@ -38065,64 +37928,6 @@
         }
       }
     },
-    "Saved %lld episodes for later" : {
-      "localizations" : {
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld Episode für später gespeichert"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld Episoden für später gespeichert"
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Saved %lld episode for later"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "Saved %lld episodes for later"
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld épisode gardé pour plus tard"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "%lld épisodes gardés pour plus tard"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Saved custom settings are inactive" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -38152,54 +37957,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Épisode enregistré"
-          }
-        }
-      }
-    },
-    "Saved for Later" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Für später gespeichert"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour plus tard"
-          }
-        }
-      }
-    },
-    "Saved for Later updated" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "„Für später gespeichert“ aktualisiert"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "« Pour plus tard » mis à jour"
-          }
-        }
-      }
-    },
-    "Saved for later. It was not added to Up Next." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Für später gespeichert. Nicht zu „Als Nächstes“ hinzugefügt."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistré pour plus tard. Il n’a pas été ajouté à À suivre."
           }
         }
       }
@@ -39548,22 +39305,6 @@
         }
       }
     },
-    "Set Episode Saved for Later" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Episode für später speichern"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Définir l’épisode comme enregistré pour plus tard"
-          }
-        }
-      }
-    },
     "Set Forward button to Chapter and Back button to Seconds. On compatible headphones, a forward command moves to the next chapter when one is available, while a back command rewinds by your configured interval. The in-app time-skip buttons still use seconds." : {
       "localizations" : {
         "de" : {
@@ -39592,22 +39333,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajoute ou retire l’épisode des favoris, indépendamment des signets."
-          }
-        }
-      }
-    },
-    "Set or clear the episode's Saved for Later flag without queueing it." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Setze oder entferne den Status „Für später gespeichert“ der Episode, ohne sie zu „Als Nächstes“ hinzuzufügen."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoute ou retire l’épisode de « Pour plus tard » sans le mettre en file d’attente."
           }
         }
       }

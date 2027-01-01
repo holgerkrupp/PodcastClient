@@ -925,28 +925,17 @@ actor EpisodeActor {
         WatchSyncCoordinator.refreshSoon(force: true)
     }
 
-    func setTriageFlag(
-        episodeURL: URL?,
-        savedForLater: Bool? = nil,
-        favorite: Bool? = nil
-    ) async {
+    func setFavorite(_ favorite: Bool, episodeURL: URL?) async {
         guard let episodeURL else { return }
         let episodes = await fetchEpisodes(byURL: episodeURL)
         guard episodes.isEmpty == false else { return }
         var changed: [Episode] = []
         for episode in episodes {
             ensureMetadata(for: episode)
-            guard let metadata = episode.metaData else { continue }
-            var didChange = false
-            if let savedForLater, metadata.isSavedForLater != savedForLater {
-                metadata.isSavedForLater = savedForLater
-                didChange = true
-            }
-            if let favorite, metadata.isFavorite != favorite {
-                metadata.isFavorite = favorite
-                didChange = true
-            }
-            if didChange { changed.append(episode) }
+            guard let metadata = episode.metaData,
+                  metadata.countsAsFavorite != favorite else { continue }
+            metadata.setFavorite(favorite)
+            changed.append(episode)
         }
         guard changed.isEmpty == false else { return }
         modelContext.saveIfNeeded()
@@ -958,31 +947,20 @@ actor EpisodeActor {
         }
     }
 
-    /// Applies one triage choice to a stable URL snapshot and emits one Inbox
+    /// Applies one favorite choice to a stable URL snapshot and emits one Inbox
     /// refresh notification. The view remains responsive while the actor walks
     /// large selections in bounded fetches.
-    func setTriageFlags(
-        episodeURLs: [URL],
-        savedForLater: Bool? = nil,
-        favorite: Bool? = nil
-    ) async {
+    func setFavorite(_ favorite: Bool, episodeURLs: [URL]) async {
         guard let episodes = try? fetchEpisodes(byURLs: episodeURLs), episodes.isEmpty == false else { return }
         var changed: [Episode] = []
         changed.reserveCapacity(episodes.count)
 
         for episode in episodes {
             ensureMetadata(for: episode)
-            guard let metadata = episode.metaData else { continue }
-            var didChange = false
-            if let savedForLater, metadata.isSavedForLater != savedForLater {
-                metadata.isSavedForLater = savedForLater
-                didChange = true
-            }
-            if let favorite, metadata.isFavorite != favorite {
-                metadata.isFavorite = favorite
-                didChange = true
-            }
-            if didChange { changed.append(episode) }
+            guard let metadata = episode.metaData,
+                  metadata.countsAsFavorite != favorite else { continue }
+            metadata.setFavorite(favorite)
+            changed.append(episode)
         }
 
         guard changed.isEmpty == false else { return }
@@ -1009,11 +987,11 @@ actor EpisodeActor {
             ensureMetadata(for: episode)
             guard let metadata = episode.metaData,
                   metadata.isInbox == change.resultInbox,
-                  metadata.isSavedForLater == change.resultSavedForLater,
-                  metadata.isFavorite == change.resultFavorite else { continue }
+                  metadata.countsAsFavorite == change.resultFavorite else { continue }
             metadata.setInboxMembership(change.previousInbox)
-            metadata.isSavedForLater = change.previousSavedForLater
-            metadata.isFavorite = change.previousFavorite
+            if metadata.countsAsFavorite != change.previousFavorite {
+                metadata.setFavorite(change.previousFavorite)
+            }
             changed.append(episode)
         }
 
@@ -1088,8 +1066,7 @@ actor EpisodeActor {
                 podcastTitle: episode.displayPodcastTitle ?? String(localized: "Sideloaded"),
                 publishedAt: episode.publishDate,
                 remainingDuration: max(0, duration - playPosition),
-                isSavedForLater: metadata?.isSavedForLater == true,
-                isFavorite: metadata?.isFavorite == true,
+                isFavorite: metadata?.countsAsFavorite == true,
                 isQueued: episode.url.map(queuedURLs.contains) == true,
                 isDownloaded: episode.source == .sideLoaded
                     || metadata?.calculatedIsAvailableLocally == true

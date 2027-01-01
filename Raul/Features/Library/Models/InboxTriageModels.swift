@@ -27,15 +27,13 @@ struct InboxEpisodeProjection: Identifiable, Hashable, Sendable {
     let podcastTitle: String
     let publishedAt: Date?
     let remainingDuration: TimeInterval
-    let isSavedForLater: Bool
     let isFavorite: Bool
     let isQueued: Bool
     let isDownloaded: Bool
     let hasPlaybackHistory: Bool
 
     var isProtectedFromCleanup: Bool {
-        isSavedForLater
-            || isFavorite
+        isFavorite
             || isQueued
             || isDownloaded
             || hasPlaybackHistory
@@ -186,9 +184,7 @@ enum InboxCleanupPolicy: Equatable, Sendable {
 struct InboxTriageChange: Hashable, Sendable {
     let episodeURL: URL
     let previousInbox: Bool
-    let previousSavedForLater: Bool
     let previousFavorite: Bool
     let resultInbox: Bool
-    let resultSavedForLater: Bool
     let resultFavorite: Bool
 }

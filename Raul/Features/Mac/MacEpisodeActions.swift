@@ -83,13 +83,9 @@ struct MacEpisodeActions: View {
         }
 
         let urls = episodes.compactMap(\.url)
-        let allSaved = episodes.allSatisfy { $0.metaData?.isSavedForLater == true }
-        Button(allSaved ? "Remove Saved" : "Save for Later", systemImage: allSaved ? "bookmark.slash" : "bookmark") {
-            Task { await EpisodeActor(modelContainer: container).setTriageFlags(episodeURLs: urls, savedForLater: !allSaved) }
-        }
-        let allFavorite = episodes.allSatisfy { $0.metaData?.isFavorite == true }
+        let allFavorite = episodes.allSatisfy { $0.metaData?.countsAsFavorite == true }
         Button(allFavorite ? "Unfavorite" : "Favorite", systemImage: allFavorite ? "heart.slash" : "heart") {
-            Task { await EpisodeActor(modelContainer: container).setTriageFlags(episodeURLs: urls, favorite: !allFavorite) }
+            Task { await EpisodeActor(modelContainer: container).setFavorite(!allFavorite, episodeURLs: urls) }
         }
         Button("Mark Played", systemImage: "checkmark.circle") {
             Task { await EpisodeActor(modelContainer: container).markEpisodesAsPlayed(urls) }
