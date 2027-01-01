@@ -3585,9 +3585,13 @@ private struct AppIconPreview: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        previewImage
+        // Choose the variant through the environment. A UIImage loaded for one
+        // trait collection keeps its image asset, and SwiftUI then swaps it back
+        // to the variant that matches the system appearance.
+        Image(icon.previewAssetName)
             .resizable()
             .scaledToFill()
+            .environment(\.colorScheme, previewColorScheme)
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -3596,34 +3600,13 @@ private struct AppIconPreview: View {
             .shadow(color: .black.opacity(0.18), radius: 8, x: 0, y: 4)
     }
 
-    private var previewImage: Image {
-#if canImport(UIKit)
-        if let image = UIImage(
-            named: icon.previewAssetName,
-            in: .main,
-            compatibleWith: previewTraitCollection
-        ) {
-            return Image(uiImage: image)
-        } else {
-            return Image(icon.previewAssetName)
-        }
-#else
-        Image(icon.previewAssetName)
-#endif
-    }
-
-#if canImport(UIKit)
-    private var previewTraitCollection: UITraitCollection? {
+    private var previewColorScheme: ColorScheme {
         switch appearance {
-        case .automatic:
-            UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
-        case .light:
-            UITraitCollection(userInterfaceStyle: .light)
-        case .dark:
-            UITraitCollection(userInterfaceStyle: .dark)
+        case .automatic: colorScheme
+        case .light: .light
+        case .dark: .dark
         }
     }
-#endif
 }
 
 #if canImport(UIKit)
