@@ -43,12 +43,11 @@ struct SelectableTranscriptText: UIViewRepresentable {
             value.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: NSRange(location: 0, length: value.length))
         }
         if active?.segmentID == segment.id, let location = active?.location, let length = active?.length,
-           location >= 0, length > 0, location <= value.length, length <= value.length - location,
-           Range(NSRange(location: location, length: length), in: segment.text) != nil {
-            let range = NSRange(location: location, length: length)
-            let descriptor = font.fontDescriptor.withSymbolicTraits(.traitBold) ?? font.fontDescriptor
-            value.addAttribute(.font, value: UIFont(descriptor: descriptor, size: font.pointSize), range: range)
-            value.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: range)
+           let range = SpokenWordHighlight.range(in: segment.text, location: location, length: length) {
+            value.addAttributes([
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .backgroundColor: UIColor(Color.accent).withAlphaComponent(SpokenWordHighlight.backgroundOpacity)
+            ], range: range)
         }
         if view.attributedText != value { view.attributedText = value }
     }

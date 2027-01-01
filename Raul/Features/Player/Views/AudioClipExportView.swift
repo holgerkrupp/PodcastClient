@@ -577,10 +577,7 @@ struct AudioClipExportView: View {
         let aspectRatio = videoSize.width / max(videoSize.height, 1)
         let previewCanvas = CGSize(width: containerWidth, height: containerWidth / max(aspectRatio, 0.1))
         let caption = AudioClipExporter.captionWindow(source, canvasSize: previewCanvas)
-        if let range = Range(NSRange(location: caption.location, length: caption.length), in: caption.text) {
-            let before = String(caption.text[..<range.lowerBound])
-            let current = String(caption.text[range])
-            let after = String(caption.text[range.upperBound...])
+        if Range(NSRange(location: caption.location, length: caption.length), in: caption.text) != nil {
             VStack(alignment: .leading, spacing: 2) {
                 if let speaker = caption.speaker, speaker.isEmpty == false {
                     Text("\(speaker):")
@@ -588,7 +585,7 @@ struct AudioClipExportView: View {
                         .foregroundStyle(.green)
                 }
 
-                Text("\(Text(before))\(Text(current).bold().underline())\(Text(after))")
+                SpokenWordHighlight.text(caption.text, location: caption.location, length: caption.length)
                     .font(.system(size: max(12, min(containerWidth * 0.045, 32))))
                     .foregroundStyle(.primary)
                     .lineLimit(2)

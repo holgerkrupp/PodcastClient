@@ -642,10 +642,12 @@ private extension AudioClipExporter {
         paragraph.alignment = .left
         paragraph.lineBreakMode = .byWordWrapping
         value.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: value.length))
-        value.addAttributes([
-            .font: platformSystemFont(ofSize: fontSize, weight: .bold),
-            .underlineStyle: NSUnderlineStyle.single.rawValue
-        ], range: NSRange(location: bodyStart + display.location, length: display.length))
+        if let word = SpokenWordHighlight.range(in: display.text, location: display.location, length: display.length) {
+            value.addAttributes([
+                .underlineStyle: NSUnderlineStyle.single.rawValue,
+                .backgroundColor: platformCaptionHighlightColor
+            ], range: NSRange(location: bodyStart + word.location, length: word.length))
+        }
         let widthRatio = captionWidthRatio(for: canvasSize)
         let maxWidth = max(1, canvasSize.width * widthRatio)
         let maxHeight = fontSize * 3.6
@@ -734,6 +736,7 @@ private extension AudioClipExporter {
 #if canImport(UIKit)
     static let platformWhiteObject = UIColor.white
     static let platformSpeakerColorObject = UIColor.systemGreen
+    static let platformCaptionHighlightColor = UIColor(Color.accent).withAlphaComponent(0.6)
 
     static func platformWhite(alpha: CGFloat) -> CGColor {
         UIColor(white: 1.0, alpha: alpha).cgColor
@@ -753,6 +756,7 @@ private extension AudioClipExporter {
 #else
     static let platformWhiteObject = NSColor.white
     static let platformSpeakerColorObject = NSColor.systemGreen
+    static let platformCaptionHighlightColor = NSColor(Color.accent).withAlphaComponent(0.6)
 
     static func platformWhite(alpha: CGFloat) -> CGColor {
         NSColor.white.withAlphaComponent(alpha).cgColor

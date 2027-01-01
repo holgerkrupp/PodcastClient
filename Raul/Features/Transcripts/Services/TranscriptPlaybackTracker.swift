@@ -5,14 +5,35 @@ import SwiftUI
 
 extension TranscriptSegment {
     func highlightedText(_ active: TranscriptPlaybackTracker.Active?) -> Text {
-        guard active?.segmentID == id,
-              let location = active?.location, let length = active?.length,
-              location >= 0, length > 0, location <= text.utf16.count,
-              length <= text.utf16.count - location,
-              let range = Range(NSRange(location: location, length: length), in: text) else {
+        guard active?.segmentID == id, let location = active?.location, let length = active?.length else {
             return Text(text)
         }
-        return Text("\(Text(String(text[..<range.lowerBound])))\(Text(String(text[range])).bold().underline())\(Text(String(text[range.upperBound...])))")
+        return SpokenWordHighlight.text(text, location: location, length: length)
+    }
+}
+
+/// Marks the spoken word with an underline and a tinted background. Both keep
+/// the letter widths; a bold word is wider and makes the text around it move.
+enum SpokenWordHighlight {
+    static let backgroundOpacity = 0.35
+
+    /// The word without surrounding spaces, which recognized words often carry.
+    static func range(in text: String, location: Int, length: Int) -> NSRange? {
+        guard location >= 0, length > 0, location <= text.utf16.count,
+              length <= text.utf16.count - location,
+              let range = Range(NSRange(location: location, length: length), in: text),
+              let first = text[range].firstIndex(where: { !$0.isWhitespace }),
+              let last = text[range].lastIndex(where: { !$0.isWhitespace }) else { return nil }
+        return NSRange(first...last, in: text)
+    }
+
+    static func text(_ text: String, location: Int, length: Int) -> Text {
+        var value = AttributedString(text)
+        guard let word = range(in: text, location: location, length: length),
+              let range = Range(word, in: value) else { return Text(text) }
+        value[range].swiftUI.underlineStyle = .single
+        value[range].swiftUI.backgroundColor = Color.accentColor.opacity(backgroundOpacity)
+        return Text(value)
     }
 }
 
