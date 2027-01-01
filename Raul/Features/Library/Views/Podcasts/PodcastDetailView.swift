@@ -126,11 +126,16 @@ struct PodcastDetailView: View {
         case .committing(let targetState):
             return targetState ? String(localized: "Subscribing") : String(localized: "Unsubscribing")
         case .idle:
-            return displayedIsSubscribed ? String(localized: "Subscribed") : String(localized: "Subscribe")
+            return String(localized: "Subscribe")
         }
     }
 
-    private var subscriptionControls: some View {
+    /// A subscribed podcast needs no button here; Unsubscribe is in the menu.
+    private var showsSubscriptionControl: Bool {
+        displayedIsSubscribed == false || subscriptionOperation != .idle
+    }
+
+    private var subscriptionControl: some View {
         Button {
             guard displayedIsSubscribed == false else { return }
             Task { await toggleSubscriptionStatus() }
@@ -141,47 +146,32 @@ struct PodcastDetailView: View {
                     ProgressView()
                         .accessibilityLabel(targetState ? "Subscribing" : "Unsubscribing")
                 case .idle:
-                    if displayedIsSubscribed {
-                        Label("Subscribed", systemImage: "checkmark.circle.fill")
-                            .labelStyle(.iconOnly)
-                    } else {
-                        Label("Subscribe", systemImage: "plus.circle.fill")
-                            .labelStyle(.iconOnly)
-                    }
+                    Label("Subscribe", systemImage: "plus.circle.fill")
+                        .labelStyle(.iconOnly)
                 }
             }
-            
         }
         .buttonStyle(.glass(.clear))
-        .disabled(displayedIsSubscribed || subscriptionOperation != .idle)
+        .disabled(subscriptionOperation != .idle)
         .accessibilityLabel(subscriptionAccessibilityLabel)
-        .accessibilityHint(displayedIsSubscribed ? "This podcast is already in your library" : "Subscribes to this podcast")
+        .accessibilityHint("Subscribes to this podcast")
         .accessibilityIdentifier("podcast-detail-subscription-button")
     }
 
-    private var transcriptSearchControl: some View {
-        Button {
-            showTranscriptSearch = true
-        } label: {
-            Label("Search Transcripts", systemImage: "text.magnifyingglass")
-                .labelStyle(.iconOnly)
-        }
-        .buttonStyle(.glass(.clear))
-        .accessibilityLabel("Search Transcripts")
-        .accessibilityHint("Searches every locally available transcript in this podcast")
-    }
-
+    @ViewBuilder
     private func headerActionControls(includesWebsite: Bool) -> some View {
-        FlowRows(spacing: 10) {
-            subscriptionControls
-            if hasSearchableTranscripts {
-                transcriptSearchControl
+        let showsWebsite = includesWebsite && podcast.link != nil
+        if showsSubscriptionControl || showsWebsite {
+            FlowRows(spacing: 10) {
+                if showsSubscriptionControl {
+                    subscriptionControl
+                }
+                if showsWebsite {
+                    websiteButton
+                }
             }
-            if includesWebsite {
-                websiteButton
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var abandonedFeedCard: some View {
@@ -467,10 +457,19 @@ struct PodcastDetailView: View {
         }
     }
 
-    /// One menu in this order: episode list, settings, feed, then the actions
+    /// One menu in this order: transcript search, episode list, settings, feed, then the actions
     /// that change the whole podcast.
     private var managePodcastMenu: some View {
         Menu {
+            if hasSearchableTranscripts {
+                Section {
+                    Button("Search Transcripts", systemImage: "text.magnifyingglass") {
+                        showTranscriptSearch = true
+                    }
+                    .accessibilityHint("Searches every locally available transcript in this podcast")
+                }
+            }
+
             Section {
                 Picker("Sort By", systemImage: "arrow.up.arrow.down", selection: $sortOptionRawValue) {
                     ForEach(EpisodeSortOption.allCases) { option in
