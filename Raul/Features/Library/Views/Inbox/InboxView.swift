@@ -90,6 +90,12 @@ struct InboxListView: View {
     @State private var liveNotificationFeed: URL?
     @State private var showLiveNotificationPodcast = false
     @State private var undoTriage: InboxTriageUndo?
+    /// New episodes that wait until the list is back at the top. Inserting them
+    /// above the visible rows would move everything under the user's finger.
+    @State private var waitingEpisodeCount = 0
+    @State private var isScrolledDown = false
+    /// Undo has to bring an episode back wherever the list is.
+    @State private var showsNewEpisodesOnNextLoad = false
     @State private var collectionWorkspace = PodcastCollectionWorkspace.shared
     @State private var selectedCollectionID: UUID?
 #if DEBUG
@@ -217,61 +223,87 @@ struct InboxListView: View {
                     .padding(.vertical, 8)
 #endif
 
-                    List(selection: $selectedEpisodeKeys) {
-                        ForEach(groupedEpisodes) { group in
-                            Section {
-                                ForEach(Array(group.episodes.enumerated()), id: \.element.id) { index, projection in
-                                    if let episode = episodeByStableIdentity[projection.id] {
-                                        inboxRow(
-                                            episode,
-                                            projection: projection,
-                                            groupPosition: EpisodeRowGroupPosition(
-                                                index: index,
-                                                count: group.episodes.count
+                    // `ScrollPosition` has no effect on a List.
+                    ScrollViewReader { proxy in
+                        List(selection: $selectedEpisodeKeys) {
+                            ForEach(groupedEpisodes) { group in
+                                Section {
+                                    ForEach(Array(group.episodes.enumerated()), id: \.element.id) { index, projection in
+                                        if let episode = episodeByStableIdentity[projection.id] {
+                                            inboxRow(
+                                                episode,
+                                                projection: projection,
+                                                groupPosition: EpisodeRowGroupPosition(
+                                                    index: index,
+                                                    count: group.episodes.count
+                                                )
                                             )
-                                        )
+                                        }
                                     }
-                                }
-                            } header: {
+                                } header: {
 #if os(macOS)
-                                // One header for everything would repeat the subtitle.
-                                if groupedEpisodes.count > 1 {
-                                    InboxGroupHeader(group: group, grouping: grouping)
-                                }
+                                    // One header for everything would repeat the subtitle.
+                                    if groupedEpisodes.count > 1 {
+                                        InboxGroupHeader(group: group, grouping: grouping)
+                                    }
 #else
-                                InboxGroupHeader(group: group, grouping: grouping)
+                                    InboxGroupHeader(group: group, grouping: grouping)
 #endif
+                                }
                             }
                         }
-                    }
-                    .listStyle(.plain)
+                        .listStyle(.plain)
 #if SCREENSHOT_MODE
-                    .screenshotReady(.inbox, when: hasLoaded && groupedEpisodes.isEmpty == false)
+                        .screenshotReady(.inbox, when: hasLoaded && groupedEpisodes.isEmpty == false)
 #endif
 #if !os(macOS)
-                    .environment(\.editMode, $editMode)
+                        .environment(\.editMode, $editMode)
 #else
-                    .contextMenu(forSelectionType: String.self) { keys in
-                        let episodes = keys.compactMap { episodeByStableIdentity[$0] }
-                        if episodes.isEmpty == false {
-                            MacEpisodeActions(episodes: episodes, actionContext: .inbox)
+                        .contextMenu(forSelectionType: String.self) { keys in
+                            let episodes = keys.compactMap { episodeByStableIdentity[$0] }
+                            if episodes.isEmpty == false {
+                                MacEpisodeActions(episodes: episodes, actionContext: .inbox)
+                            }
+                        } primaryAction: { keys in
+                            macNavigation.episode = keys.first.flatMap { episodeByStableIdentity[$0] }
                         }
-                    } primaryAction: { keys in
-                        macNavigation.episode = keys.first.flatMap { episodeByStableIdentity[$0] }
-                    }
-                    .onKeyPress(.return) {
-                        guard let episode = selectedEpisodes.first else { return .ignored }
-                        macNavigation.episode = episode
-                        return .handled
-                    }
-                    .onKeyPress(.space) { MacEpisodeCommands.toggleCurrentPlayback() }
-                    .onDeleteCommand(perform: selectedCount == 0 ? nil : { triageSelection(.dismiss) })
+                        .onKeyPress(.return) {
+                            guard let episode = selectedEpisodes.first else { return .ignored }
+                            macNavigation.episode = episode
+                            return .handled
+                        }
+                        .onKeyPress(.space) { MacEpisodeCommands.toggleCurrentPlayback() }
+                        .onDeleteCommand(perform: selectedCount == 0 ? nil : { triageSelection(.dismiss) })
 #endif
-                    .animation(.default, value: grouping)
-                    .animation(.default, value: selectedEpisodeKeys)
-                    .refreshable {
-                        await refreshEpisodes()
-                        await loadEpisodes()
+                        .animation(.default, value: grouping)
+                        .animation(.default, value: selectedEpisodeKeys)
+                        .refreshable {
+                            await refreshEpisodes()
+                            await loadEpisodes()
+                        }
+                        .onScrollGeometryChange(for: Bool.self) { geometry in
+                            geometry.contentOffset.y + geometry.contentInsets.top > 100
+                        } action: { _, scrolledDown in
+                            isScrolledDown = scrolledDown
+                            if scrolledDown == false, waitingEpisodeCount > 0 {
+                                Task { await loadEpisodes() }
+                            }
+                        }
+                        .overlay(alignment: .top) {
+                            if waitingEpisodeCount > 0 {
+                                Button {
+                                    guard let first = groupedEpisodes.first?.episodes.first else { return }
+                                    withAnimation { proxy.scrollTo(first.id, anchor: .bottom) }
+                                } label: {
+                                    Label("\(waitingEpisodeCount) new episodes", systemImage: "arrow.up")
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .buttonBorderShape(.capsule)
+                                .padding(.top, 56)
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                            }
+                        }
+                        .animation(.default, value: waitingEpisodeCount > 0)
                     }
                 }
             }
@@ -672,10 +704,15 @@ struct InboxListView: View {
         let actor = EpisodeListQueryActor(modelContainer: modelContext.container)
 
         do {
-            let episodeIDs = try await actor.inboxEpisodeIDs()
+            let inboxIDs = try await actor.inboxEpisodeIDs()
             guard Task.isCancelled == false, generation == loadGeneration else {
                 return
             }
+            let holdsNewEpisodes = isScrolledDown && episodes.isEmpty == false && showsNewEpisodesOnNextLoad == false
+            showsNewEpisodesOnNextLoad = false
+            let shownIDs = Set(episodes.map(\.persistentModelID))
+            let episodeIDs = holdsNewEpisodes ? inboxIDs.filter(shownIDs.contains) : inboxIDs
+            waitingEpisodeCount = inboxIDs.count - episodeIDs.count
             // A refresh publishes new episodes every second or so. Reassigning an
             // unchanged list would reset the rows the user is currently swiping.
             if episodeIDs != episodes.map(\.persistentModelID) {
@@ -735,7 +772,9 @@ struct InboxListView: View {
     private func undoLastTriage() async {
         guard let undoTriage else { return }
         let actor = EpisodeActor(modelContainer: modelContext.container)
+        showsNewEpisodesOnNextLoad = true
         await actor.undoTriageChanges(undoTriage.changes)
+        showsNewEpisodesOnNextLoad = true
         self.undoTriage = nil
         await loadEpisodes()
     }
