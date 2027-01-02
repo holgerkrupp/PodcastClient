@@ -821,7 +821,6 @@ struct PodcastDetailView: View {
         }
         .coverHero(
             image: .url(podcast.imageURL),
-            title: podcast.title,
             enabled: headerArtworkSide == nil,
             material: artworkBlurLevel.detailMaterial
         )
