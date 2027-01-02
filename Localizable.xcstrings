@@ -29673,6 +29673,7 @@
       }
     },
     "Opens this episode details screen" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -39540,6 +39541,7 @@
       }
     },
     "Selects this episode for batch actions" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
