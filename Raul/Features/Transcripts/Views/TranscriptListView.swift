@@ -204,6 +204,8 @@ struct TranscriptListView: View {
 #endif
                     }
                     .buttonStyle(.glass(.clear))
+                    // The search field gives way first, so the word never breaks.
+                    .layoutPriority(1)
 #if os(visionOS)
                     // Accent text on glass is hard to read, so it fills the button.
                     .tint(followPlayback ? Color.accentColor : nil)

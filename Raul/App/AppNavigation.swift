@@ -382,6 +382,7 @@ private struct MacPlayerPresentationHost: ViewModifier {
 #else
 private struct IOSPlayerPresentationHost: ViewModifier {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Bindable var navigation: AppNavigationModel
 
     func body(content: Content) -> some View {
@@ -416,21 +417,26 @@ private struct IOSPlayerPresentationHost: ViewModifier {
                         .bookmarkCommandErrorAlert(navigation, inPlayer: true)
                     }
             } else if layout.playerPresentation == .contextPanel {
+                // Regular in both directions is the open iPhone Duo: the player
+                // uses both halves of the display. A large iPhone in landscape
+                // keeps the panel beside the list.
+                let fillsDisplay = verticalSizeClass == .regular
                 playerActionContent
                     .overlay(alignment: .trailing) {
                         if navigation.isPlayerPresented {
                             PlayerView(
                                 fullSize: true,
-                                usesExpandedLayout: true,
+                                usesExpandedLayout: fillsDisplay,
                                 onDismiss: { navigation.isPlayerPresented = false }
                             )
                             .environment(\.userGuideNavigation, navigation)
                             .frame(
-                                width: proxy.size.width * layout.playerPanelFraction,
+                                width: proxy.size.width * (fillsDisplay ? 1 : layout.playerPanelFraction),
                                 height: proxy.size.height
                             )
                             // The player's own background is translucent.
                             .background(Color(uiColor: .systemBackground), ignoresSafeAreaEdges: .all)
+                            .accessibilityAddTraits(fillsDisplay ? .isModal : [])
                             .transition(.move(edge: .trailing))
                         }
                     }

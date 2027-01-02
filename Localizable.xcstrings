@@ -15721,6 +15721,22 @@
         }
       }
     },
+    "Episodes Unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Episoden nicht verfügbar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Épisodes indisponibles"
+          }
+        }
+      }
+    },
     "Episodes with a recorded completion" : {
       "localizations" : {
         "de" : {
@@ -24366,6 +24382,22 @@
         }
       }
     },
+    "More from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr von %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus de %@"
+          }
+        }
+      }
+    },
     "More pages pending" : {
       "localizations" : {
         "de" : {
@@ -26332,6 +26364,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun autre crédit trouvé"
+          }
+        }
+      }
+    },
+    "No Other Episodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine weiteren Episoden"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun autre épisode"
           }
         }
       }
@@ -40515,6 +40563,22 @@
         }
       }
     },
+    "Show More Episodes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr Episoden anzeigen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher plus d’épisodes"
+          }
+        }
+      }
+    },
     "Show my library in Spotlight" : {
       "localizations" : {
         "de" : {
@@ -40543,22 +40607,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Notes de l’épisode"
-          }
-        }
-      }
-    },
-    "Tap an episode for more buttons." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tippe auf eine Episode für mehr Tasten."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Touchez un épisode pour plus de boutons."
           }
         }
       }
@@ -44777,6 +44825,22 @@
         }
       }
     },
+    "Tap an episode for more buttons." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf eine Episode für mehr Tasten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez un épisode pour plus de boutons."
+          }
+        }
+      }
+    },
     "Tap Captions to turn the overlay on or off." : {
       "localizations" : {
         "de" : {
@@ -47797,6 +47861,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "C'est la file d'attente intégrée, donc son nom est fixe. Vous pouvez toujours lui donner n'importe quelle icône."
+          }
+        }
+      }
+    },
+    "This is the only episode of this podcast in your library." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist die einzige Episode dieses Podcasts in deiner Mediathek."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est le seul épisode de ce podcast dans votre bibliothèque."
           }
         }
       }

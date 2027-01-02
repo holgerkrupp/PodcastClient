@@ -54,6 +54,11 @@ private enum EpisodeQueueFeedback: Equatable {
     case failed(Playlist.Position, EpisodeQueueOperation, String)
 }
 
+extension EnvironmentValues {
+    /// Set where rows have no navigation stack to push the episode page onto.
+    @Entry var openEpisodeDetails: (@MainActor (Episode) -> Void)?
+}
+
 /// A row that opens on tap shows play and the other buttons in two places.
 enum EpisodeControlPart {
     case all
@@ -70,6 +75,7 @@ struct EpisodeControlView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.episodeControlPlaylists) private var manualPlaylists
+    @Environment(\.openEpisodeDetails) private var openEpisodeDetails
     @Bindable private var player = Player.shared
     @AppStorage(PlaylistPreferenceKeys.selectedPlaylistID) private var preferredPlaylistID = ""
     @State private var isSelectingFrontPlaylist = false
@@ -176,16 +182,21 @@ struct EpisodeControlView: View {
     }
 
     private var detailsButton: some View {
-        NavigationLink(destination: EpisodeDetailView(episode: episode)) {
-            // A List drops the button style of a link, so the label carries the
-            // glass and the insets the system gives the buttons next to it.
-            Text("Details")
-                .lineLimit(1)
-                .esaForeground(.control)
-                .episodeActionIconContent()
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .glassEffect(.clear.interactive())
+        // A List drops the button style of a link, so the label carries the
+        // glass and the insets the system gives the buttons next to it.
+        let label = Text("Details")
+            .lineLimit(1)
+            .esaForeground(.control)
+            .episodeActionIconContent()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .glassEffect(.clear.interactive())
+        return Group {
+            if let openEpisodeDetails {
+                Button { openEpisodeDetails(episode) } label: { label }
+            } else {
+                NavigationLink(destination: EpisodeDetailView(episode: episode)) { label }
+            }
         }
         .buttonStyle(.plain)
         .navigationLinkIndicatorVisibility(.hidden)

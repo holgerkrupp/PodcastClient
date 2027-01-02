@@ -205,28 +205,6 @@ struct QueueProjection: Equatable, Sendable {
             entries: entries.filter { state.matches($0) }
         )
     }
-
-    func upcoming(after episodeURL: URL) -> UpcomingQueueSnapshot {
-        guard let currentIndex = entries.firstIndex(where: { $0.episodeURL == episodeURL }) else {
-            return UpcomingQueueSnapshot(
-                playlistID: playlistID,
-                playlistTitle: playlistTitle,
-                isSmartPlaylist: isSmartPlaylist,
-                currentEpisodeURL: episodeURL,
-                upcoming: [],
-                isIndependentPlayback: true
-            )
-        }
-
-        return UpcomingQueueSnapshot(
-            playlistID: playlistID,
-            playlistTitle: playlistTitle,
-            isSmartPlaylist: isSmartPlaylist,
-            currentEpisodeURL: episodeURL,
-            upcoming: Array(entries.dropFirst(currentIndex + 1)),
-            isIndependentPlayback: false
-        )
-    }
 }
 
 /// When a cached `QueueProjection` must be rebuilt (#498, #519).
@@ -332,23 +310,6 @@ struct QueueFilterState: Equatable, Sendable {
             return false
         }
         return true
-    }
-}
-
-struct UpcomingQueueSnapshot: Equatable, Sendable {
-    let playlistID: UUID?
-    let playlistTitle: String
-    let isSmartPlaylist: Bool
-    let currentEpisodeURL: URL
-    let upcoming: [QueueEpisodeValue]
-    let isIndependentPlayback: Bool
-
-    var upcomingCount: Int { upcoming.count }
-
-    var remainingDuration: TimeInterval? {
-        let durations = upcoming.compactMap(\.remainingDuration)
-        guard durations.isEmpty == false else { return nil }
-        return durations.reduce(0, +)
     }
 }
 

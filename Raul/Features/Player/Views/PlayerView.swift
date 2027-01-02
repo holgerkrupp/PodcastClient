@@ -19,10 +19,9 @@ enum PlayerLayoutPolicy {
     static let horizontalArrangementMinimumWidth: CGFloat = 820
     static let verticalArrangementMinimumHeight: CGFloat = 700
 
-    /// - Parameter isPhone: Every iPhone, including a wide or unfolded iPhone
-    ///   Duo, keeps the cover-hero player (AGENTS.md player requirements):
-    ///   only its dimensions adapt. The context-pane arrangements are for
-    ///   iPad and Mac.
+    /// - Parameter isPhone: iPhones keep the cover-hero player (AGENTS.md
+    ///   player requirements). Only the open iPhone Duo, for which the host
+    ///   requests the expanded layout, uses both halves of its display.
     static func mode(
         fullSize: Bool,
         size: CGSize,
@@ -31,7 +30,10 @@ enum PlayerLayoutPolicy {
         isPhone: Bool
     ) -> PlayerLayoutMode {
         guard fullSize else { return .compact }
-        guard isPhone == false else { return .compactFull }
+        if isPhone {
+            guard requestedExpandedLayout == true else { return .compactFull }
+            return size.width >= size.height ? .expandedHorizontal : .expandedVertical
+        }
 
         let isExpanded = requestedExpandedLayout
             ?? (horizontalSizeClass == .regular
@@ -57,6 +59,26 @@ extension EnvironmentValues {
 #else
     @Entry var isReadingPane = false
 #endif
+}
+
+private struct DisplayFold {
+    /// Empty across the fold while the display is flat.
+    let frame: CGRect
+    /// The display is partly folded.
+    let isActive: Bool
+}
+
+private extension GeometryProxy {
+    /// Where the display of an iPhone Duo folds, in this view's coordinates.
+    var displayFold: DisplayFold? {
+#if os(iOS)
+        if #available(iOS 27.1, *),
+           let region = reservedRegions(kind: .division, options: .includeInactive).first {
+            return DisplayFold(frame: region.frame, isActive: region.isActive)
+        }
+#endif
+        return nil
+    }
 }
 
 struct PlayerView: View {
@@ -170,14 +192,14 @@ struct PlayerView: View {
                     case .expandedHorizontal:
                         expandedPlayer(
                             episode: episode,
-                            in: geometry.size,
+                            in: geometry,
                             showsArtwork: geometry.size.height > max(layoutSize.height - 100, 440),
                             arrangement: .horizontal
                         )
                     case .expandedVertical:
                         expandedPlayer(
                             episode: episode,
-                            in: geometry.size,
+                            in: geometry,
                             showsArtwork: geometry.size.height > layoutSize.height - 100,
                             arrangement: .vertical
                         )
@@ -219,7 +241,7 @@ struct PlayerView: View {
                     contentTabRawValue = screen.playerTab
 #if os(iOS)
                     showTranscriptSheet = screen.playerTab == PlayerContentTab.transcript.rawValue
-                        && (PlatformSupport.isPhone || horizontalSizeClass != .regular)
+                        && (PlatformSupport.isPhone ? usesExpandedLayout != true : horizontalSizeClass != .regular)
 #endif
                 }
             }
@@ -239,7 +261,7 @@ struct PlayerView: View {
             }
 #endif
             .onChange(of: episode.url) { _, _ in
-                isTransportPinned = false
+                // The scroll position stays, so the transport stays pinned too.
                 contentAvailability = nil
             }
             .task(id: episode.url) {
@@ -334,44 +356,59 @@ struct PlayerView: View {
         case vertical
     }
 
-    /// iPad and Mac: the controls never scroll with the content. Side by side
-    /// in a wide window, above the content in a tall one.
+    /// iPad and the open iPhone Duo: the controls never scroll with the
+    /// content. Side by side in a wide window, above the content in a tall one.
+    /// On iPhone Duo the two parts meet at the fold.
     @ViewBuilder
     private func expandedPlayer(
         episode: Episode,
-        in size: CGSize,
+        in geometry: GeometryProxy,
         showsArtwork: Bool,
         arrangement: ExpandedArrangement
     ) -> some View {
+        let size = geometry.size
+        let fold = geometry.displayFold
         Group {
             switch arrangement {
             case .horizontal:
-                let columnWidth = size.width * 0.42
-                HStack(spacing: 0) {
+                // While the display rotates, the fold can still be the old one.
+                let sideFold = fold.flatMap { $0.frame.height > $0.frame.width ? $0.frame : nil }
+                let columnWidth = sideFold?.minX ?? size.width * 0.42
+                HStack(spacing: sideFold?.width ?? 0) {
                     expandedControlsColumn(
                         episode: episode,
                         showsArtwork: showsArtwork,
-                        mediaHeight: min(columnWidth - 64, size.height * 0.42),
+                        mediaHeight: min(columnWidth - 64, size.height * (sideFold == nil ? 0.42 : 0.46)),
                         availableHeight: size.height
                     )
                     .padding(.horizontal, 24)
                     .frame(width: columnWidth, height: size.height)
 
-                    playerContentPane(episode: episode, onDismiss: onDismiss)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if let edge = verticalBar.edge {
+                        playerContentPane(episode: episode, showsMoreActions: false)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .overlay { verticalBarActions(episode: episode, edge: edge) }
+                    } else {
+                        playerContentPane(episode: episode, onDismiss: onDismiss)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             case .vertical:
-                VStack(spacing: 0) {
+                // A flat display needs no gap. Partly folded, each part stays
+                // on its own half.
+                let bend = fold.flatMap { $0.isActive && $0.frame.width > $0.frame.height ? $0.frame : nil }
+                VStack(spacing: bend?.height ?? 0) {
                     // As tall as the controls, so none of them is cut off. Only
                     // very large text or a short window makes them scroll.
                     expandedControlsColumn(
                         episode: episode,
                         showsArtwork: showsArtwork,
-                        mediaHeight: min(size.width * 0.33, size.height * 0.24),
-                        availableHeight: size.height * 0.7
+                        mediaHeight: bend.map { max(80, $0.minY - 300) }
+                            ?? min(size.width * 0.33, size.height * 0.24),
+                        availableHeight: bend?.minY ?? size.height * 0.7
                     )
                     .padding(.horizontal, 24)
-                    .frame(height: min(expandedControlsHeight, size.height * 0.7))
+                    .frame(height: bend?.minY ?? min(expandedControlsHeight, size.height * 0.7))
                     .overlay(alignment: .topTrailing) {
                         if showsArtwork, let onDismiss {
                             closeButton(action: onDismiss)
@@ -379,7 +416,9 @@ struct PlayerView: View {
                         }
                     }
 
-                    Divider()
+                    if bend == nil {
+                        Divider()
+                    }
 
                     // Without the artwork the corner belongs to the settings button.
                     playerContentPane(episode: episode, onDismiss: showsArtwork ? nil : onDismiss)
@@ -389,6 +428,37 @@ struct PlayerView: View {
         }
         // One continuous surface over the blurred artwork behind both parts.
         .background(.regularMaterial, ignoresSafeAreaEdges: .all)
+#if os(iOS)
+        .background {
+            VerticalBarProbe(placement: $verticalBar)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+#endif
+    }
+
+    /// Close and More in the vertical bar strip of the open iPhone Duo, below
+    /// the status items. The strip lies outside the safe area.
+    private func verticalBarActions(episode: Episode, edge: VerticalBarPlacement.Edge) -> some View {
+        GeometryReader { proxy in
+            let barWidth = edge == .trailing ? proxy.safeAreaInsets.trailing : proxy.safeAreaInsets.leading
+            let windowTop = proxy.frame(in: .global).minY
+            VStack(spacing: 16) {
+                if let onDismiss {
+                    closeButton(action: onDismiss)
+                }
+                PlayerMoreActionsMenu(episode: episode, isIconOnly: true)
+                    .buttonStyle(.glass(.clear))
+            }
+            .frame(width: max(barWidth, 64))
+            .padding(.top, max(VerticalBarPlacement.reservedStatusHeight - windowTop, 0))
+            .frame(
+                maxWidth: .infinity,
+                maxHeight: .infinity,
+                alignment: edge == .trailing ? .topTrailing : .topLeading
+            )
+            .offset(x: edge == .trailing ? barWidth : -barWidth)
+        }
     }
 
     private func closeButton(action: @escaping () -> Void) -> some View {
@@ -437,7 +507,11 @@ struct PlayerView: View {
         )
     }
 
-    private func playerContentPane(episode: Episode, onDismiss: (() -> Void)? = nil) -> some View {
+    private func playerContentPane(
+        episode: Episode,
+        showsMoreActions: Bool = true,
+        onDismiss: (() -> Void)? = nil
+    ) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Picker("Player content", selection: expandedContentTabSelection) {
@@ -449,7 +523,9 @@ struct PlayerView: View {
                 .pickerStyle(.segmented)
                 .accessibilityLabel("Player content")
 
-                PlayerMoreActionsMenu(episode: episode)
+                if showsMoreActions {
+                    PlayerMoreActionsMenu(episode: episode)
+                }
 
                 if let onDismiss {
                     closeButton(action: onDismiss)
@@ -483,9 +559,10 @@ struct PlayerView: View {
                 .environment(\.transcriptShowsInlineMatchButtons, true)
             case .chapters:
                 PlayerChaptersTabContent(episode: episode)
-            case .upNext:
+            case .episodes:
                 ScrollView {
-                    UpcomingQueuePreview()
+                    PlayerMoreEpisodesView(episode: episode)
+                        .padding()
                 }
             }
         }
@@ -702,8 +779,8 @@ struct PlayerView: View {
                     EmptyView()
                 case .chapters:
                     PlayerChaptersTabContent(episode: episode)
-                case .upNext:
-                    UpcomingQueuePreview()
+                case .episodes:
+                    PlayerMoreEpisodesView(episode: episode, rowOutset: 20)
                 }
             }
             .id(contentTab)
@@ -1021,7 +1098,7 @@ private enum PlayerContentTab: String, CaseIterable, Identifiable {
     case shownotes
     case transcript
     case chapters
-    case upNext
+    case episodes
 
     var id: Self { self }
 
@@ -1030,7 +1107,7 @@ private enum PlayerContentTab: String, CaseIterable, Identifiable {
         case .shownotes: String(localized: "Shownotes")
         case .transcript: String(localized: "Transcript")
         case .chapters: String(localized: "Chapters")
-        case .upNext: String(localized: "Up Next")
+        case .episodes: String(localized: "Episodes")
         }
     }
 }
@@ -1054,6 +1131,7 @@ private struct PlayerShownotesView: View {
 /// in its own view: playback ticks rebuild this menu, not the player (#520).
 private struct PlayerMoreActionsMenu: View {
     let episode: Episode
+    var isIconOnly = false
     private var player: Player { .shared }
 
     var body: some View {
@@ -1102,9 +1180,15 @@ private struct PlayerMoreActionsMenu: View {
             }
 #endif
         } label: {
-            Label("More", systemImage: "ellipsis")
-                .labelStyle(.titleAndIcon)
-            
+            if isIconOnly {
+                // The ellipsis is flat; this makes the button as tall as Close.
+                Label("More", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+                    .frame(minHeight: 22)
+            } else {
+                Label("More", systemImage: "ellipsis")
+                    .labelStyle(.titleAndIcon)
+            }
         }
       
         .accessibilityLabel("More episode actions")
