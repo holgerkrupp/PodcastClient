@@ -36882,6 +36882,22 @@
         }
       }
     },
+    "Restart After It Ends" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Ablauf neu starten"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancer après la fin"
+          }
+        }
+      }
+    },
     "Restart Current Chapter" : {
       "localizations" : {
         "de" : {
@@ -46885,6 +46901,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’abonnement n’a pas été entièrement appliqué à la bibliothèque. Veuillez réessayer."
+          }
+        }
+      }
+    },
+    "The timer waits while playback is paused. When it has ended, the same timer can start again the next time you play something." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Timer wartet, solange die Wiedergabe pausiert ist. Ist er abgelaufen, kann derselbe Timer bei der nächsten Wiedergabe neu starten."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le minuteur attend pendant que la lecture est en pause. Une fois terminé, le même minuteur peut redémarrer à la lecture suivante."
           }
         }
       }

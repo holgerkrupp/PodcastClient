@@ -217,7 +217,7 @@ private struct ReadyPlaybackCommands: View {
     }
 
     private var isSleepTimerActive: Bool {
-        player.endDate != nil || player.stopAfterEpisode || player.isStopAfterChapterEnabled
+        player.isSleepTimerActive
     }
 
     private func report(_ error: Error) {
@@ -262,6 +262,7 @@ struct SleepTimerMenuItems: View {
 
         Divider()
 
+        Toggle("Restart After It Ends", isOn: $player.restartsSleepTimerAfterEnd)
         Button("Turn Off Sleep Timer") { player.cancelSleepTimer() }
             .disabled(isActive == false)
     }

@@ -17,6 +17,9 @@ final class TVPlayer {
     private static let playedThreshold = 0.99
     private static let saveInterval: TimeInterval = 15
     private static let transcriptKey = "tv.showsTranscript"
+    private static let sleepRestartKey = "tv.sleepTimer.restartsAfterEnd"
+    /// Minutes of the ended timer to start again, -1 for the end of the episode.
+    private static let endedSleepTimerKey = "tv.sleepTimer.ended"
 
     let player = AVPlayer()
     private(set) var episode: TVEpisode?
@@ -24,7 +27,9 @@ final class TVPlayer {
     private(set) var artwork: UIImage?
     private(set) var backdrop: UIImage?
     private(set) var isVideo = false
-    private(set) var isPlaying = false
+    private(set) var isPlaying = false {
+        didSet { if isPlaying != oldValue { updateSleepTimerForPlaybackChange() } }
+    }
     private(set) var transcript: [TVTranscriptLine] = []
     /// Index of the transcript line being spoken.
     private(set) var currentLine: Int?
@@ -32,6 +37,13 @@ final class TVPlayer {
     private(set) var sleepTimer: TVSleepTimer = .off
     var showsTranscript = UserDefaults.standard.object(forKey: transcriptKey) as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsTranscript, forKey: Self.transcriptKey) }
+    }
+    /// An ended sleep timer starts again with the next playback.
+    var restartsSleepTimer = UserDefaults.standard.bool(forKey: sleepRestartKey) {
+        didSet {
+            UserDefaults.standard.set(restartsSleepTimer, forKey: Self.sleepRestartKey)
+            if restartsSleepTimer == false { UserDefaults.standard.removeObject(forKey: Self.endedSleepTimerKey) }
+        }
     }
     /// The system controls cover the lower part of the screen.
     var showsControls = false
@@ -43,6 +55,9 @@ final class TVPlayer {
     private var endObserver: Task<Void, Never>?
     private var rateObserver: Task<Void, Never>?
     private var sleepTask: Task<Void, Never>?
+    /// Set while the countdown runs; it waits while playback is paused.
+    private var sleepEnd: Date?
+    private var sleepTimeLeft: TimeInterval = 0
     private var lastSaved: TimeInterval = 0
     private var outroSkip: TimeInterval = 0
     /// Counts as played, which happens shortly before the end; nothing more to save.
@@ -202,12 +217,47 @@ final class TVPlayer {
 
     func setSleepTimer(_ timer: TVSleepTimer) {
         sleepTask?.cancel()
+        sleepEnd = nil
         sleepTimer = timer
+        UserDefaults.standard.removeObject(forKey: Self.endedSleepTimerKey)
         guard case .minutes(let minutes) = timer else { return }
-        sleepTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(minutes * 60)) } catch { return }
+        sleepTimeLeft = TimeInterval(minutes * 60)
+        if isPlaying { runSleepTimer() }
+    }
+
+    private func runSleepTimer() {
+        guard case .minutes = sleepTimer, sleepEnd == nil else { return }
+        sleepEnd = Date(timeIntervalSinceNow: sleepTimeLeft)
+        sleepTask = Task { [weak self, sleepTimeLeft] in
+            do { try await Task.sleep(for: .seconds(sleepTimeLeft)) } catch { return }
+            self?.endSleepTimer()
             self?.player.pause()
-            self?.sleepTimer = .off
+        }
+    }
+
+    /// The timer did its job, as opposed to being turned off.
+    private func endSleepTimer() {
+        let ended = sleepTimer
+        setSleepTimer(.off)
+        guard restartsSleepTimer else { return }
+        switch ended {
+        case .off: break
+        case .minutes(let minutes): UserDefaults.standard.set(minutes, forKey: Self.endedSleepTimerKey)
+        case .endOfEpisode: UserDefaults.standard.set(-1, forKey: Self.endedSleepTimerKey)
+        }
+    }
+
+    private func updateSleepTimerForPlaybackChange() {
+        if isPlaying == false {
+            guard let sleepEnd else { return }
+            sleepTask?.cancel()
+            sleepTimeLeft = max(0, sleepEnd.timeIntervalSinceNow)
+            self.sleepEnd = nil
+        } else if sleepTimer != .off {
+            runSleepTimer()
+        } else if restartsSleepTimer {
+            let ended = UserDefaults.standard.integer(forKey: Self.endedSleepTimerKey)
+            if ended != 0 { setSleepTimer(ended < 0 ? .endOfEpisode : .minutes(ended)) }
         }
     }
 
@@ -302,7 +352,7 @@ final class TVPlayer {
             play(next, presenting: isPresented)
         } else {
             isPlaying = false
-            setSleepTimer(.off)
+            endSleepTimer()
             isPresented = false
             updateSystemPlayer()
         }
@@ -397,6 +447,7 @@ struct TVPlayerScreen: UIViewControllerRepresentable {
     final class Coordinator: NSObject, @MainActor AVPlayerViewControllerDelegate {
         struct Menu: Equatable {
             var timer: TVSleepTimer
+            var restartsTimer: Bool
             var hasTranscript: Bool
             var showsTranscript: Bool
         }
@@ -441,6 +492,7 @@ struct TVPlayerScreen: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: AVPlayerViewController, context: Context) {
         let menu = Coordinator.Menu(
             timer: player.sleepTimer,
+            restartsTimer: player.restartsSleepTimer,
             hasTranscript: player.transcript.isEmpty == false,
             showsTranscript: player.showsTranscript
         )
@@ -466,6 +518,10 @@ struct TVPlayerScreen: UIViewControllerRepresentable {
             (.minutes(60), String(localized: "\(60) Minutes")),
             (.endOfEpisode, String(localized: "End of Episode"))
         ]
+        let restart = UIAction(
+            title: String(localized: "Restart After It Ends"),
+            state: player.restartsSleepTimer ? .on : .off
+        ) { [player] _ in player.restartsSleepTimer.toggle() }
         let timer = UIMenu(
             title: String(localized: "Sleep Timer"),
             image: UIImage(systemName: player.sleepTimer == .off ? "moon" : "moon.fill"),
@@ -473,7 +529,7 @@ struct TVPlayerScreen: UIViewControllerRepresentable {
                 UIAction(title: title, state: choice == player.sleepTimer ? .on : .off) { [player] _ in
                     player.setSleepTimer(choice)
                 }
-            }
+            } + [UIMenu(options: .displayInline, children: [restart])]
         )
         guard player.transcript.isEmpty == false else { return [bookmark, timer] }
         let transcript = UIAction(

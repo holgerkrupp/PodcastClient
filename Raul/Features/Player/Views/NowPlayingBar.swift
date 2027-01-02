@@ -265,7 +265,7 @@ struct SleepTimerMenu: View {
     @Bindable private var player = Player.shared
 
     private var isActive: Bool {
-        player.endDate != nil || player.stopAfterEpisode || player.isStopAfterChapterEnabled
+        player.isSleepTimerActive
     }
 
     var body: some View {

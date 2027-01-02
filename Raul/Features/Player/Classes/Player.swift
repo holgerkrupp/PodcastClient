@@ -387,6 +387,73 @@ enum SleepTimerPolicy {
     }
 }
 
+/// A timed sleep countdown. It only runs while something plays: pausing holds
+/// the time that is left, and playing on continues from there.
+struct SleepTimerCountdown: Equatable {
+    private(set) var endDate: Date?
+    private(set) var heldTime: TimeInterval?
+
+    init() {}
+
+    init(duration: TimeInterval, isPlaying: Bool, now: Date) {
+        if isPlaying {
+            endDate = now.addingTimeInterval(duration)
+        } else {
+            heldTime = duration
+        }
+    }
+
+    var isActive: Bool { endDate != nil || heldTime != nil }
+
+    /// Nil once the time is up, or when no countdown was started.
+    func remaining(now: Date) -> TimeInterval? {
+        heldTime ?? endDate.flatMap { SleepTimerPolicy.remaining(until: $0, now: now) }
+    }
+
+    mutating func hold(now: Date) {
+        // A countdown that is already over must still end, so it isn't held.
+        guard endDate != nil, let remaining = remaining(now: now) else { return }
+        heldTime = remaining
+        endDate = nil
+    }
+
+    mutating func resume(now: Date) {
+        guard let heldTime else { return }
+        endDate = now.addingTimeInterval(heldTime)
+        self.heldTime = nil
+    }
+}
+
+/// An ended timer that starts again with the next playback. Saved, because the
+/// app rarely survives a night in the background.
+enum SleepTimerPendingRestart: Codable, Equatable {
+    case duration(TimeInterval)
+    case episode
+    case chapter
+
+    init(_ mode: SleepTimerRestartMode) {
+        switch mode {
+        case .duration(let duration): self = .duration(duration)
+        case .episode: self = .episode
+        case .chapter: self = .chapter
+        }
+    }
+
+    private static let defaultsKey = "player.sleepTimer.pendingRestart"
+
+    static func load(from defaults: UserDefaults = .standard) -> Self? {
+        defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+    }
+
+    static func save(_ restart: Self?, to defaults: UserDefaults = .standard) {
+        if let restart, let data = try? JSONEncoder().encode(restart) {
+            defaults.set(data, forKey: defaultsKey)
+        } else {
+            defaults.removeObject(forKey: defaultsKey)
+        }
+    }
+}
+
 struct ChapterSleepTimerOption: Identifiable, Equatable {
     let id: String
     let chapterID: UUID?
@@ -605,12 +672,6 @@ class Player {
     /// redirect successor/dequeue logic at completion time.
     private var currentPlaybackPlaylistID: UUID?
 
-    /// The playlist captured when the current episode entered playback. A
-    /// browsed playlist is allowed to change independently, so queue UI must
-    /// use this identity when it needs to describe or mutate Up Next.
-    var playbackQueuePlaylistID: UUID? {
-        currentPlaybackPlaylistID
-    }
     private var isSkippingChapters = false
     private var chapterSkipPlan = ChapterSkipPlan(entries: [])
     private var adDetectionTask: Task<Void, Never>?
@@ -688,8 +749,20 @@ class Player {
     // timers while backgrounded, so a long-running mode could stop at an
     // unexpected time. Duration timers remain bounded in the presentation.
     private var timer: Timer?
-    var endDate: Date? // when playback should pause
-    var remainingTime: TimeInterval?
+    private var sleepCountdown = SleepTimerCountdown()
+    private(set) var remainingTime: TimeInterval?
+    /// Changes only when a timer starts or ends, unlike `remainingTime`.
+    var isSleepTimerActive: Bool {
+        sleepCountdown.isActive || stopAfterEpisode || isStopAfterChapterEnabled
+    }
+    /// Local preference: an ended timer starts again with the next playback.
+    var restartsSleepTimerAfterEnd: Bool {
+        get { LocalSettingFlags.shared["player.sleepTimer.restartsAfterEnd"] }
+        set {
+            LocalSettingFlags.shared["player.sleepTimer.restartsAfterEnd"] = newValue
+            if newValue == false { SleepTimerPendingRestart.save(nil) }
+        }
+    }
     private(set) var lastSleepTimerMode: SleepTimerRestartMode?
     private(set) var stopAfterChapterTarget: Double?
     private(set) var stopAfterChapterTitle: String?
@@ -735,9 +808,10 @@ class Player {
         didSet {
             guard stopAfterEpisode else { return }
             lastSleepTimerMode = .episode
+            SleepTimerPendingRestart.save(nil)
             timer?.invalidate()
             timer = nil
-            endDate = nil
+            sleepCountdown = SleepTimerCountdown()
             clearChapterSleepTarget()
             remainingTime = nil
         }
@@ -811,7 +885,8 @@ class Player {
         }
         timer?.invalidate()
         timer = nil
-        endDate = nil
+        sleepCountdown = SleepTimerCountdown()
+        SleepTimerPendingRestart.save(nil)
         stopAfterEpisode = false
         stopAfterChapterEpisodeURL = option.episodeURL
         stopAfterChapterID = option.chapterID
@@ -873,10 +948,7 @@ class Player {
 
     private func finishChapterSleepTimer(at target: Double) {
         guard stopAfterChapterTarget != nil else { return }
-        timer?.invalidate()
-        timer = nil
-        clearChapterSleepTarget()
-        remainingTime = nil
+        endSleepTimer()
         Task { @MainActor [weak self] in
             guard let self else { return }
             await self.engine.seek(to: CMTime(seconds: target, preferredTimescale: 600))
@@ -912,7 +984,7 @@ class Player {
         switch lastSleepTimerMode {
         case .duration(let duration):
             setSleepTimer(duration: duration)
-            return endDate != nil
+            return sleepCountdown.isActive
         case .episode:
             stopAfterEpisode = true
             return stopAfterEpisode
@@ -1083,6 +1155,7 @@ class Player {
     var isPlaying: Bool = false {
         didSet {
             guard isPlaying != oldValue else { return }
+            updateSleepTimerForPlaybackChange()
             let playbackStarted = isPlaying
             Self.hasActivePlaybackInProcess = playbackStarted
             if playbackStarted { StoreLaunchTimer.recordMilestone("playback_started") }
@@ -1717,7 +1790,8 @@ class Player {
         stopAfterEpisode = false
         clearChapterSleepTarget()
         lastSleepTimerMode = .duration(duration)
-        endDate = Date().addingTimeInterval(duration)
+        SleepTimerPendingRestart.save(nil)
+        sleepCountdown = SleepTimerCountdown(duration: duration, isPlaying: isPlaying, now: Date())
         startSleepTimer()
     }
 
@@ -1726,7 +1800,7 @@ class Player {
         timer = nil
         updateRemainingTime()
 
-        guard endDate != nil || stopAfterChapterTarget != nil else { return }
+        guard sleepCountdown.endDate != nil || stopAfterChapterTarget != nil else { return }
 
         let interval: TimeInterval
         let repeats: Bool
@@ -1741,7 +1815,7 @@ class Player {
             )
             repeats = false
         } else {
-            interval = max(endDate?.timeIntervalSinceNow ?? 1, 1)
+            interval = max(sleepCountdown.endDate?.timeIntervalSinceNow ?? 1, 1)
             repeats = false
         }
 
@@ -1772,21 +1846,45 @@ class Player {
             finishChapterSleepTimer(at: target)
             return
         }
-        if let endDate {
-            remainingTime = SleepTimerPolicy.remaining(until: endDate, now: Date())
-            if remainingTime == nil {
-                cancelSleepTimer()
-                pause()
+        remainingTime = sleepCountdown.remaining(now: Date())
+        if sleepCountdown.isActive, remainingTime == nil {
+            endSleepTimer()
+            pause()
+        }
+    }
+
+    /// The timer did its job, as opposed to being turned off by the listener.
+    private func endSleepTimer() {
+        cancelSleepTimer()
+        if restartsSleepTimerAfterEnd, let lastSleepTimerMode {
+            SleepTimerPendingRestart.save(SleepTimerPendingRestart(lastSleepTimerMode))
+        }
+    }
+
+    private func updateSleepTimerForPlaybackChange() {
+        if isPlaying == false {
+            guard sleepCountdown.endDate != nil else { return }
+            sleepCountdown.hold(now: Date())
+            startSleepTimer()
+        } else if sleepCountdown.heldTime != nil {
+            sleepCountdown.resume(now: Date())
+            startSleepTimer()
+        } else if restartsSleepTimerAfterEnd, isSleepTimerActive == false,
+                  let restart = SleepTimerPendingRestart.load() {
+            switch restart {
+            case .duration(let duration): setSleepTimer(duration: duration)
+            case .episode: stopAfterEpisode = true
+            // Stays pending when the chapters aren't loaded yet.
+            case .chapter: stopAfterCurrentChapter()
             }
-        } else {
-            remainingTime = nil
         }
     }
 
     func cancelSleepTimer() {
         timer?.invalidate()
         timer = nil
-        endDate = nil
+        sleepCountdown = SleepTimerCountdown()
+        SleepTimerPendingRestart.save(nil)
         remainingTime = nil
         clearChapterSleepTarget()
         stopAfterEpisode = false
@@ -4688,7 +4786,7 @@ class Player {
     }
 
     private func restartSleepTimerIfNeeded() {
-        guard endDate != nil || stopAfterChapterTarget != nil else { return }
+        guard sleepCountdown.endDate != nil || stopAfterChapterTarget != nil else { return }
         startSleepTimer()
     }
 
@@ -5630,6 +5728,11 @@ class Player {
                     finishEpisodeTransitionBackgroundTask()
                 }
             } else {
+                // Nothing follows, so there is nothing left to stop.
+                if currentEpisodeURL == nil {
+                    if isSleepTimerActive { endSleepTimer() }
+                    isPlaying = false
+                }
                 finishingEpisodeURL = nil
                 finishEpisodeTransitionBackgroundTask()
             }

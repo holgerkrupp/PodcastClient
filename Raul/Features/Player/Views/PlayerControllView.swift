@@ -506,6 +506,12 @@ private struct PlayerSleepTimerSheet: View {
                 Toggle("Stop after this episode", isOn: $player.stopAfterEpisode)
             }
 
+            Section {
+                Toggle("Restart After It Ends", isOn: $player.restartsSleepTimerAfterEnd)
+            } footer: {
+                Text("The timer waits while playback is paused. When it has ended, the same timer can start again the next time you play something.")
+            }
+
             Section("Stop after chapter") {
                 if chapterOptions.isEmpty {
                     Text("No current or upcoming chapter has a known end time.")
